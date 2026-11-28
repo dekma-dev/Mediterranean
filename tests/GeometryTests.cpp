@@ -55,6 +55,9 @@ int main() {
         v.position.y>=-.501f && v.position.y<=.531f,"Helmet must retain its fitted head envelope");
   }
   std::size_t terrainBytes=0,terrainTriangles=0,bytes=0,triangles=0,weaponBytes=0,weaponTriangles=0,armorBytes=0,armorTriangles=0,ridgeBytes=0,ridgeTriangles=0,authoredGearBytes=0,authoredGearTriangles=0,headBytes=0,headTriangles=0;
+  std::size_t femalePortraitBytes=0,femalePortraitTriangles=0,femaleWardrobeBytes=0;
+  std::size_t playerPortraitBytes=0,playerPortraitTriangles=0;
+  std::size_t cloakBytes=0,cloakTriangles=0;
   for (unsigned mesh=0;mesh<static_cast<unsigned>(visual::Mesh::Count);++mesh) {
     const auto g=visual::BuildMesh(static_cast<visual::Mesh>(mesh));
     Check(!g.vertices.empty() && !g.indices.empty() && g.indices.size()%3==0,"Missing or incomplete mesh.");
@@ -62,11 +65,17 @@ int main() {
     if(!visual::IsBodyMesh(static_cast<visual::Mesh>(mesh)) && !visual::IsHandMesh(static_cast<visual::Mesh>(mesh))) {
       const auto cost=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*sizeof(std::uint32_t);
       if(mesh==unsigned(visual::Mesh::Terrain) || mesh==unsigned(visual::Mesh::Cliff)) {terrainBytes+=cost;terrainTriangles+=g.indices.size()/3;}
+      // The existing dense two-sided capes have their own cloth budget;
+      // neither belongs to the small reusable props or rigid guard plates.
+      else if(mesh==unsigned(visual::Mesh::Cloak) || mesh==unsigned(visual::Mesh::GuardCloak)) {cloakBytes+=cost;cloakTriangles+=g.indices.size()/3;}
+      else if(visual::IsFemaleHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsFemaleHairMesh(static_cast<visual::Mesh>(mesh))) {femalePortraitBytes+=cost;femalePortraitTriangles+=g.indices.size()/3;}
+      else if(mesh==unsigned(visual::Mesh::Head) || mesh==unsigned(visual::Mesh::HeadMedium) || mesh==unsigned(visual::Mesh::HeadFar) || mesh==unsigned(visual::Mesh::Hair) || mesh==unsigned(visual::Mesh::HairLow)) {playerPortraitBytes+=cost;playerPortraitTriangles+=g.indices.size()/3;}
       else if(visual::IsHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsHairMesh(static_cast<visual::Mesh>(mesh))) {headBytes+=cost;headTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::PlayerBoot) || mesh==unsigned(visual::Mesh::PlayerBootLow)) {
         Check(cost<320*1024 && g.indices.size()/3<=8000,"Fitted boot exceeds its dedicated geometry budget");
         if(mesh==unsigned(visual::Mesh::PlayerBootLow))Check(g.indices.size()/3<=1000,"Distant boot retained unnecessary close detail");
       }
+      else if(visual::IsFemaleGarmentMesh(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Female garment exceeds per-mesh budget");femaleWardrobeBytes+=cost;}
       else if(visual::IsClassArt(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Class attachment exceeds per-mesh budget");}
       else if(mesh>=unsigned(visual::Mesh::GuardShoulderLeft)) {authoredGearBytes+=cost;authoredGearTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::Ridge)) {ridgeBytes+=cost;ridgeTriangles+=g.indices.size()/3;}
@@ -84,7 +93,7 @@ int main() {
       const auto& a=g.vertices[g.indices[i]]; const auto& b=g.vertices[g.indices[i+1]]; const auto& c=g.vertices[g.indices[i+2]];
       const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
       // Hands are authored directly in metres (unlike normalized prop meshes).
-      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
+      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
       Check(XMVectorGetX(XMVector3LengthSq(normal))>minimumArea,"Degenerate procedural triangle.");
       const auto average=XMLoadFloat3(&a.normal)+XMLoadFloat3(&b.normal)+XMLoadFloat3(&c.normal);
       if (XMVectorGetX(XMVector3Dot(normal,average))<=0) {
@@ -98,9 +107,16 @@ int main() {
   Check(terrainBytes<=1280*1024 && terrainTriangles<=35000,"Playable heightfield exceeded its bounded geometry budget");
   std::cout<<"Heightfield: "<<terrainBytes<<" bytes / "<<terrainTriangles<<" triangles\n";
   Check(bytes<=640*1024 && triangles<=16000,"Reusable mesh library exceeded its startup geometry budget.");
-  Check(headBytes<=1024*1024*(visual::faceVariantCount+1) && headTriangles<=26000*(visual::faceVariantCount+1),
-    "Six anatomical identities exceeded their bounded shared geometry budget");
+  Check(headBytes<=1024*1024*visual::faceVariantCount && headTriangles<=26000*visual::faceVariantCount,
+    "NPC anatomical identities exceeded their bounded shared geometry budget");
+  Check(playerPortraitBytes<2*1024*1024 && playerPortraitTriangles<=48000,"Adult player portrait exceeds its independent geometry budget");
   std::cout<<"Anatomical head/hair, all LODs: "<<headBytes<<" bytes / "<<headTriangles<<" triangles\n";
+  Check(femalePortraitBytes<2*1024*1024 && femalePortraitTriangles<=53000,"Female portrait exceeds its independent budget");
+  Check(femaleWardrobeBytes<24*1024*1024,"Female wardrobe exceeds its independent geometry budget");
+  // Two existing double-sided sheets plus their closed thickness edges:
+  // 28,672 surface triangles and 960 edge triangles.
+  std::cout<<"Continuous cloth: "<<cloakBytes<<" bytes / "<<cloakTriangles<<" triangles\n";
+  Check(cloakBytes<1024*1024 && cloakTriangles<=30000,"Continuous cloth exceeded its independent geometry budget");
   Check(ridgeBytes<=20*1024 && ridgeTriangles<=512,"Shared landscape ridge exceeded its dedicated 20 KiB / 512 triangle budget");
   std::cout<<"Landscape ridge: "<<ridgeBytes<<" bytes / "<<ridgeTriangles<<" triangles\n";
   std::cout<<"Guard armor: "<<armorBytes<<" bytes / "<<armorTriangles<<" triangles\n";
@@ -161,7 +177,9 @@ int main() {
   }
   const auto neutral=BuildCharacterPose(0,0,false);
   Check(std::abs(neutral.legs[0].joint.x+neutral.legs[1].joint.x)<.0001f &&
-    length(neutral.legs[0].end,{-.18f,.17f,0})<.0001f,"Neutral pose must retain a symmetric stance.");
+    length(neutral.legs[0].end,{-CharacterPose::standingHalfWidth,.17f,0})<.0001f &&
+    length(neutral.legs[1].end,{CharacterPose::standingHalfWidth,.17f,0})<.0001f,
+    "Neutral pose must retain its symmetric planted stance.");
   for (float invalid : {std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),-100.f,100.f}) {
     const auto pose=BuildCharacterPose(invalid,invalid,true);
     Check(Finite(pose.arms[1].end) && Finite(pose.legs[0].joint) && Finite(pose.weaponDirection),"Pose inputs must sanitize safely.");

@@ -1,4 +1,5 @@
 #include "engine/ClassArt.h"
+#include "engine/FemaleArt.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cstring>
@@ -100,6 +101,7 @@ std::string_view GarmentWeightBytes() {
  Check(data!=nullptr,"Cannot read garment weights");return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
 const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
+ if(visual::IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).influences;
  Check(visual::IsGarmentMesh(mesh),"Not a skinned garment mesh");
  static const auto weights=[] {auto result=DecodeGarmentWeights(GarmentWeightBytes(),Collection());
   for(unsigned part=0;part<result.size();++part)for(unsigned lod=0;lod<2;++lod)

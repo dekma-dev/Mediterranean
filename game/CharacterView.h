@@ -14,6 +14,7 @@ struct CharacterOutfit {
   rpg::ClassId classId=rpg::ClassId::Warrior;
   rpg::Appearance appearance;
   HumanFace face=HumanFace::Player;
+  visual::BodyModel model=visual::BodyModel::Male;
   static CharacterOutfit From(const rpg::Inventory& inventory,rpg::ClassId id=rpg::ClassId::Warrior,rpg::Appearance look={});
 };
 void DrawCharacter(Renderer& renderer,rpg::Vec2 position,float base,float yaw,DirectX::XMFLOAT4 color,

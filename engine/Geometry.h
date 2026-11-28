@@ -1,5 +1,6 @@
 #pragma once
 #include <DirectXMath.h>
+#include "engine/CharacterModel.h"
 #include <array>
 #include <algorithm>
 #include <cstdint>
@@ -8,22 +9,28 @@
 namespace visual {
 enum class ShadowMode { Cast, None };
 inline constexpr unsigned materialSize=128,shadowSize=1024,shadowLayers=2;
-enum class Mesh : unsigned { Box, Roof, Sphere, Rock, Trunk, Foliage, Torso, Limb, Blade, Crystal, Terrain, Cliff, Head, Boot, Hair, Grass, Barrel,Arch,Canopy,Masonry,Cloak,Body,BodyMedium,BodyFar,Feature,Palm,Finger,HeadMedium,HeadFar,HairLow,BootLow,SphereLow,TorsoLow,LimbLow,Hand,HandMirrored,HandMedium,HandMirroredMedium,HandFar,HandMirroredFar,CoatPanel,Helm,HelmLow,Pauldron,PauldronLow,GuardCuirass,GuardCuirassLow,GuardPlate,GuardPlateLow,GuardCloak,WeaponMace,WeaponHandbow,WeaponScepter,WeaponGroveStaff,WeaponAstralStaff,WeaponAshStaff,WeaponFocus,WeaponBaton,WeaponPistol,WeaponCleaver,Ridge,GuardShoulderLeft,GuardShoulderLeftLow,GuardShoulderRight,GuardShoulderRightLow,GuardFauld,GuardFauldLow,OldWarriorChest,OldWarriorChestLow,OldWarriorVeteranChest,OldWarriorVeteranChestLow,OldWarriorShoulder,OldWarriorShoulderLow,OldWarriorHelm,OldWarriorHelmLow,OldWarriorShield,OldWarriorShieldLow,OldWarriorSword,OldWarriorSwordLow,OldWarriorVeteranSword,OldWarriorVeteranSwordLow,OldScoutChest,OldScoutChestLow,OldScoutVeteranChest,OldScoutVeteranChestLow,OldScoutShoulder,OldScoutShoulderLow,OldScoutHood,OldScoutHoodLow,OldScoutShield,OldScoutShieldLow,OldScoutBow,OldScoutBowLow,OldScoutVeteranBow,OldScoutVeteranBowLow,OldMageChest,OldMageChestLow,OldMageVeteranChest,OldMageVeteranChestLow,OldMageShoulder,OldMageShoulderLow,OldMageHood,OldMageHoodLow,OldMageShield,OldMageShieldLow,OldMageStaff,OldMageStaffLow,OldMageVeteranStaff,OldMageVeteranStaffLow,OldWarriorSkirt,OldWarriorSkirtLow,OldScoutSkirt,OldScoutSkirtLow,OldMageSkirt,OldMageSkirtLow,OldWarriorBelt,OldWarriorBeltLow,OldScoutBelt,OldScoutBeltLow,OldMageBelt,OldMageBeltLow,OldWarriorBracer,OldWarriorBracerLow,OldWarriorGreave,OldWarriorGreaveLow,OldWarriorKnee,OldWarriorKneeLow,OldWarriorThigh,OldWarriorThighLow,OldScoutBracer,OldScoutBracerLow,OldMageCuff,OldMageCuffLow,PlayerBoot,PlayerBootLow,FaceBroadHead,FaceBroadHeadMedium,FaceBroadHeadFar,FaceBroadHair,FaceBroadHairLow,FaceLeanHead,FaceLeanHeadMedium,FaceLeanHeadFar,FaceLeanHair,FaceLeanHairLow,FaceYoungHead,FaceYoungHeadMedium,FaceYoungHeadFar,FaceYoungHair,FaceYoungHairLow,FaceMatureHead,FaceMatureHeadMedium,FaceMatureHeadFar,FaceMatureHair,FaceMatureHairLow,FaceElderHead,FaceElderHeadMedium,FaceElderHeadFar,FaceElderHair,FaceElderHairLow,Count };
+enum class Mesh : unsigned { Box, Roof, Sphere, Rock, Trunk, Foliage, Torso, Limb, Blade, Crystal, Terrain, Cliff, Head, Boot, Hair, Grass, Barrel,Arch,Canopy,Masonry,Cloak,Body,BodyMedium,BodyFar,Feature,Palm,Finger,HeadMedium,HeadFar,HairLow,BootLow,SphereLow,TorsoLow,LimbLow,Hand,HandMirrored,HandMedium,HandMirroredMedium,HandFar,HandMirroredFar,CoatPanel,Helm,HelmLow,Pauldron,PauldronLow,GuardCuirass,GuardCuirassLow,GuardPlate,GuardPlateLow,GuardCloak,WeaponMace,WeaponHandbow,WeaponScepter,WeaponGroveStaff,WeaponAstralStaff,WeaponAshStaff,WeaponFocus,WeaponBaton,WeaponPistol,WeaponCleaver,Ridge,GuardShoulderLeft,GuardShoulderLeftLow,GuardShoulderRight,GuardShoulderRightLow,GuardFauld,GuardFauldLow,OldWarriorChest,OldWarriorChestLow,OldWarriorVeteranChest,OldWarriorVeteranChestLow,OldWarriorShoulder,OldWarriorShoulderLow,OldWarriorHelm,OldWarriorHelmLow,OldWarriorShield,OldWarriorShieldLow,OldWarriorSword,OldWarriorSwordLow,OldWarriorVeteranSword,OldWarriorVeteranSwordLow,OldScoutChest,OldScoutChestLow,OldScoutVeteranChest,OldScoutVeteranChestLow,OldScoutShoulder,OldScoutShoulderLow,OldScoutHood,OldScoutHoodLow,OldScoutShield,OldScoutShieldLow,OldScoutBow,OldScoutBowLow,OldScoutVeteranBow,OldScoutVeteranBowLow,OldMageChest,OldMageChestLow,OldMageVeteranChest,OldMageVeteranChestLow,OldMageShoulder,OldMageShoulderLow,OldMageHood,OldMageHoodLow,OldMageShield,OldMageShieldLow,OldMageStaff,OldMageStaffLow,OldMageVeteranStaff,OldMageVeteranStaffLow,OldWarriorSkirt,OldWarriorSkirtLow,OldScoutSkirt,OldScoutSkirtLow,OldMageSkirt,OldMageSkirtLow,OldWarriorBelt,OldWarriorBeltLow,OldScoutBelt,OldScoutBeltLow,OldMageBelt,OldMageBeltLow,OldWarriorBracer,OldWarriorBracerLow,OldWarriorGreave,OldWarriorGreaveLow,OldWarriorKnee,OldWarriorKneeLow,OldWarriorThigh,OldWarriorThighLow,OldScoutBracer,OldScoutBracerLow,OldMageCuff,OldMageCuffLow,PlayerBoot,PlayerBootLow,FaceBroadHead,FaceBroadHeadMedium,FaceBroadHeadFar,FaceBroadHair,FaceBroadHairLow,FaceLeanHead,FaceLeanHeadMedium,FaceLeanHeadFar,FaceLeanHair,FaceLeanHairLow,FaceYoungHead,FaceYoungHeadMedium,FaceYoungHeadFar,FaceYoungHair,FaceYoungHairLow,FaceMatureHead,FaceMatureHeadMedium,FaceMatureHeadFar,FaceMatureHair,FaceMatureHairLow,FaceElderHead,FaceElderHeadMedium,FaceElderHeadFar,FaceElderHair,FaceElderHairLow,FemaleBody,FemaleBodyMedium,FemaleBodyFar,FemaleHead,FemaleHeadMedium,FemaleHeadFar,FemaleHair,FemaleHairLow,FemaleWarriorChest,FemaleWarriorChestLow,FemaleWarriorVeteranChest,FemaleWarriorVeteranChestLow,FemaleScoutChest,FemaleScoutChestLow,FemaleScoutVeteranChest,FemaleScoutVeteranChestLow,FemaleMageChest,FemaleMageChestLow,FemaleMageVeteranChest,FemaleMageVeteranChestLow,FemaleWarriorSkirt,FemaleWarriorSkirtLow,FemaleScoutSkirt,FemaleScoutSkirtLow,FemaleMageSkirt,FemaleMageSkirtLow,FemaleWarriorBelt,FemaleWarriorBeltLow,FemaleScoutBelt,FemaleScoutBeltLow,FemaleMageBelt,FemaleMageBeltLow,Count };
 inline constexpr unsigned faceVariantCount=5;
 inline bool IsFaceVariant(Mesh mesh) {return mesh>=Mesh::FaceBroadHead && mesh<=Mesh::FaceElderHairLow;}
 static_assert(unsigned(Mesh::FaceElderHairLow)-unsigned(Mesh::FaceBroadHead)+1==faceVariantCount*5);
 inline bool IsClassArt(Mesh mesh) {return mesh>=Mesh::OldWarriorChest && mesh<=Mesh::OldMageCuffLow;}
-inline bool IsBodyMesh(Mesh mesh) { return mesh>=Mesh::Body && mesh<=Mesh::BodyFar; }
+inline bool IsFemaleBodyMesh(Mesh mesh) {return mesh>=Mesh::FemaleBody && mesh<=Mesh::FemaleBodyFar;}
+inline bool IsBodyMesh(Mesh mesh) {return (mesh>=Mesh::Body && mesh<=Mesh::BodyFar) || IsFemaleBodyMesh(mesh);}
+inline unsigned BodyMeshLevel(Mesh mesh) {return unsigned(mesh)-unsigned(IsFemaleBodyMesh(mesh)?Mesh::FemaleBody:Mesh::Body);}
+inline BodyModel MeshBodyModel(Mesh mesh) {return IsFemaleBodyMesh(mesh)?BodyModel::Female:BodyModel::Male;}
+inline bool IsFemaleGarmentMesh(Mesh mesh) {return mesh>=Mesh::FemaleWarriorChest && mesh<=Mesh::FemaleMageBeltLow;}
+inline bool IsFemaleHeadMesh(Mesh mesh) {return mesh>=Mesh::FemaleHead && mesh<=Mesh::FemaleHeadFar;}
+inline bool IsFemaleHairMesh(Mesh mesh) {return mesh==Mesh::FemaleHair || mesh==Mesh::FemaleHairLow;}
 inline bool IsGarmentMesh(Mesh mesh) {
- return (mesh>=Mesh::OldWarriorSkirt && mesh<=Mesh::OldMageBeltLow) ||
+ return IsFemaleGarmentMesh(mesh) || (mesh>=Mesh::OldWarriorSkirt && mesh<=Mesh::OldMageBeltLow) ||
    (mesh>=Mesh::OldWarriorChest && mesh<=Mesh::OldWarriorVeteranChestLow) ||
    (mesh>=Mesh::OldScoutChest && mesh<=Mesh::OldScoutVeteranChestLow) ||
    (mesh>=Mesh::OldMageChest && mesh<=Mesh::OldMageVeteranChestLow);
 }
 inline bool IsHandMesh(Mesh mesh) { return mesh>=Mesh::Hand && mesh<=Mesh::HandMirroredFar; }
-inline bool IsHeadMesh(Mesh mesh) { return mesh==Mesh::Head || mesh==Mesh::HeadMedium || mesh==Mesh::HeadFar ||
+inline bool IsHeadMesh(Mesh mesh) { return IsFemaleHeadMesh(mesh) || mesh==Mesh::Head || mesh==Mesh::HeadMedium || mesh==Mesh::HeadFar ||
   (IsFaceVariant(mesh) && (unsigned(mesh)-unsigned(Mesh::FaceBroadHead))%5<3); }
-inline bool IsHairMesh(Mesh mesh) {return mesh==Mesh::Hair || mesh==Mesh::HairLow ||
+inline bool IsHairMesh(Mesh mesh) {return IsFemaleHairMesh(mesh) || mesh==Mesh::Hair || mesh==Mesh::HairLow ||
   (IsFaceVariant(mesh) && (unsigned(mesh)-unsigned(Mesh::FaceBroadHead))%5>=3);}
 inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
   if(!level) return mesh;
@@ -31,6 +38,9 @@ inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
     const unsigned index=unsigned(mesh)-unsigned(Mesh::FaceBroadHead),part=index%5;
     return Mesh(unsigned(Mesh::FaceBroadHead)+index/5*5+(part<3?std::min(2u,part+level):4u));
   }
+  if(IsFemaleHeadMesh(mesh))return Mesh(unsigned(Mesh::FemaleHead)+std::min(2u,unsigned(mesh)-unsigned(Mesh::FemaleHead)+level));
+  if(IsFemaleHairMesh(mesh))return Mesh::FemaleHairLow;
+  if(IsFemaleGarmentMesh(mesh))return Mesh(unsigned(Mesh::FemaleWarriorChest)+(unsigned(mesh)-unsigned(Mesh::FemaleWarriorChest))/2*2+1);
   if(IsClassArt(mesh))return Mesh(unsigned(Mesh::OldWarriorChest)+(unsigned(mesh)-unsigned(Mesh::OldWarriorChest))/2*2+1);
   switch(mesh) {
     case Mesh::Head: return level==1?Mesh::HeadMedium:Mesh::HeadFar;

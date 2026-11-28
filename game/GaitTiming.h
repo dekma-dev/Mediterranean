@@ -1,8 +1,19 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <array>
 
 namespace animation {
+// A lateral run turns the foot tracks towards travel while the chest can
+// continue aiming. Separating feet in the chest's X axis prevents the trailing
+// foot passing the leading foot and causes both knee collision and deep crouch.
+inline float TravelHeading(const std::array<float,4>& weights,float run) {
+  const float lateral=weights[3]-weights[2];
+  const float longitudinal=weights[0]+weights[1];
+  const float amount=std::clamp(longitudinal+std::abs(lateral),0.f,1.f);
+  return std::clamp(std::atan2(lateral,longitudinal),-1.18f,1.18f)*
+    (.55f+.45f*std::clamp(run,0.f,1.f))*amount;
+}
 struct GaitTiming { float stride,stance,period,swing,reach,run; };
 inline GaitTiming TravelGait(float speed) {
   speed=std::isfinite(speed)?std::max(0.f,speed):0;

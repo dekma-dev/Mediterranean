@@ -124,7 +124,7 @@ Vertex SkinVertex(const Vertex& vertex,const SkinInfluence& influence,const Body
   Vertex result=vertex; XMStoreFloat3(&result.position,p); XMStoreFloat3(&result.normal,XMVector3Normalize(n));
   return result;
 }
-const BodyGeometry& CharacterBody(unsigned level) {
-  return playerbody::Collection()[std::min(level,bodyLodCount-1)];
+const BodyGeometry& CharacterBody(unsigned level,BodyModel model) {
+  return playerbody::Collection(model)[std::min(level,bodyLodCount-1)];
 }
 }

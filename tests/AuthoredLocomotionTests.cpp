@@ -429,6 +429,27 @@ void FlightClockChecks(){
   Check(state.pose.extendedFall>.99f,"Deep fall did not enter the separate falling pose");
   std::cout<<"Flight poses: independent of idle clock; extended fall driven by descent velocity\n";
 }
+void RelaxedStanceChecks(){
+  const auto bend=[](const LimbPose& limb){
+    const auto upper=XMVector3Normalize(XMLoadFloat3(&limb.joint)-XMLoadFloat3(&limb.root));
+    const auto lower=XMVector3Normalize(XMLoadFloat3(&limb.end)-XMLoadFloat3(&limb.joint));
+    return std::acos(std::clamp(XMVectorGetX(XMVector3Dot(upper,lower)),-1.f,1.f));
+  };
+  for(auto equipment:{playerclips::Equipment::None,playerclips::Equipment::Sword,playerclips::Equipment::Staff,playerclips::Equipment::Bow}){
+    animation::State state;animation::FootPlacement feet;const rpg::Vec2 position{0,-10};feet.Reset(position,0);
+    const auto form=equipment==playerclips::Equipment::Staff?rpg::WeaponForm::AstralStaff:equipment==playerclips::Equipment::Bow?rpg::WeaponForm::Handbow:rpg::WeaponForm::Blade;
+    for(int tick=0;tick<600;++tick){
+      constexpr float dt=1.f/120;state.Update(dt,0,0,0,true,0);state.locomotion.Update(dt,0,0,0,0,true,0,0,true);
+      animation::ApplyAuthoredLocomotion(state,dt,equipment);feet.Update(dt,position,0,true,true,state.pose);
+      if(tick<120)continue;
+      const auto pose=BuildCharacterPose(0,0,false,state.pose,form);
+      for(const auto& leg:pose.legs)Check(bend(leg)<.14f,"Relaxed idle retained a crouch");
+      Check(bend(pose.arms[0])<.45f,"Free arm stayed raised or flexed in relaxed idle");
+      Check(bend(pose.arms[1])<(equipment==playerclips::Equipment::Bow?.95f:.70f),"Carrying arm remained in a tense guard at rest");
+      Check(std::abs(pose.upperPitch)<.04f&&std::abs(pose.bodyForward)<.005f,"Relaxed spine leaned out of its support");
+    }
+  }
+}
 void LateralClearanceChecks(){
   float minimum=10,maximumStep=0;
   for(float speed:{1.4f,3.f,6.f})for(float right:{-1.f,1.f}){
@@ -437,7 +458,13 @@ void LateralClearanceChecks(){
       walker.Update(.001f,speed,0,right);
       const auto pose=BuildCharacterPose(0,0,false,walker.state.pose);
       if(tick>1000){
-        minimum=std::min(minimum,pose.legs[1].end.x-pose.legs[0].end.x);
+        // The tracks turn into a lateral run while the chest keeps aiming.
+        // Chest-X ordering alone wrongly rejects a leg passing in front of
+        // the other along two distinct, non-intersecting running tracks.
+        const float heading=animation::TravelHeading(walker.state.pose.gaitWeights,walker.state.pose.runBlend);
+        const auto& l=pose.legs[0].end;const auto& r=pose.legs[1].end;
+        minimum=std::min(minimum,(r.x-l.x)*std::cos(heading)-(r.z-l.z)*std::sin(heading));
+        Check(Distance(pose.legs[0].joint,pose.legs[1].joint)>.10f,"Lateral knees collided");
         for(int side=0;side<2;++side)maximumStep=std::max(maximumStep,Distance(previous.legs[side].end,pose.legs[side].end));
       }
       previous=pose;
@@ -838,7 +865,7 @@ int main(int argc,char** argv){try{
   if(argc==2&&std::string_view(argv[1])=="--capture-only") {Captures();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
-  LibraryChecks();GroundedMotionChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
+  LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
   if(!(argc==2&&std::string_view(argv[1])=="--motion-only"))Captures();
   std::cout<<"PASS: imported gait loops, directional weapon carry, equipped jumps, combat guards, contacts, transition continuity, gameplay isolation and native comparison\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

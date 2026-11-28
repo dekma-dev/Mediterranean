@@ -5,6 +5,8 @@
 304 RCDATA "player-body.skin"
 305 RCDATA "oldstyle-classes.kit"
 306 RCDATA "class-garments.weights"
+307 RCDATA "female-body.skin"
+308 RCDATA "female-garments.kit"
 320 RCDATA "../materials/stone-color.png"
 321 RCDATA "../materials/stone-normal.png"
 322 RCDATA "../materials/wood-color.png"

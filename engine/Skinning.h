@@ -39,7 +39,7 @@ SkinInfluence ArticulateTorso(DirectX::XMFLOAT3 position,const SkinInfluence& so
 // Validate externally supplied preview geometry before immutable GPU upload.
 void ValidateBodyGeometry(const BodyGeometry& body);
 const std::array<BoneSegment,bodyBones>& BodyBindPose();
-const BodyGeometry& CharacterBody(unsigned level=0);
+const BodyGeometry& CharacterBody(unsigned level=0,BodyModel model=BodyModel::Male);
 DirectX::XMMATRIX BoneFrame(DirectX::XMFLOAT3 from,DirectX::XMFLOAT3 to,DirectX::XMFLOAT3 forward={0,0,1});
 // CPU reference for bounds/regressions; rendering uses the same four-weight GPU rule.
 Vertex SkinVertex(const Vertex& vertex,const SkinInfluence& influence,const BodyPalette& palette);

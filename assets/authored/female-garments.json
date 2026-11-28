@@ -1,0 +1,177 @@
+{
+  "format": "FGK1",
+  "license": "New torso tailoring derived from Blender Studio realistic female base v1.4.1 (CC0-1.0); skirts and belts derived from the existing project wardrobe",
+  "bytes": 32043856,
+  "sha256": "904ec0ed22590957a73bac71d051ab97867ea4073deb03035b2c41fa080a01b1",
+  "meshes": [
+    {
+      "part": 0,
+      "name": "Warrior gambeson",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 0,
+      "name": "Warrior gambeson",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 1,
+      "name": "Warrior brigandine",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 1,
+      "name": "Warrior brigandine",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 7,
+      "name": "Ranger jerkin",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 7,
+      "name": "Ranger jerkin",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 8,
+      "name": "Ranger leather coat",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 8,
+      "name": "Ranger leather coat",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 14,
+      "name": "Mage robes",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 14,
+      "name": "Mage robes",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 15,
+      "name": "Mage reinforced robes",
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999
+    },
+    {
+      "part": 15,
+      "name": "Mage reinforced robes",
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999
+    },
+    {
+      "part": 21,
+      "name": "Warrior skirts",
+      "lod": 0,
+      "vertices": 45691,
+      "triangles": 80827
+    },
+    {
+      "part": 21,
+      "name": "Warrior skirts",
+      "lod": 1,
+      "vertices": 14475,
+      "triangles": 19683
+    },
+    {
+      "part": 22,
+      "name": "Ranger skirts",
+      "lod": 0,
+      "vertices": 14192,
+      "triangles": 20384
+    },
+    {
+      "part": 22,
+      "name": "Ranger skirts",
+      "lod": 1,
+      "vertices": 3653,
+      "triangles": 4653
+    },
+    {
+      "part": 23,
+      "name": "Mage skirts",
+      "lod": 0,
+      "vertices": 14976,
+      "triangles": 20808
+    },
+    {
+      "part": 23,
+      "name": "Mage skirts",
+      "lod": 1,
+      "vertices": 4169,
+      "triangles": 4830
+    },
+    {
+      "part": 24,
+      "name": "Warrior belt",
+      "lod": 0,
+      "vertices": 17734,
+      "triangles": 33716
+    },
+    {
+      "part": 24,
+      "name": "Warrior belt",
+      "lod": 1,
+      "vertices": 4413,
+      "triangles": 8067
+    },
+    {
+      "part": 25,
+      "name": "Ranger belt",
+      "lod": 0,
+      "vertices": 2588,
+      "triangles": 4484
+    },
+    {
+      "part": 25,
+      "name": "Ranger belt",
+      "lod": 1,
+      "vertices": 1073,
+      "triangles": 1170
+    },
+    {
+      "part": 26,
+      "name": "Mage belt",
+      "lod": 0,
+      "vertices": 2512,
+      "triangles": 4346
+    },
+    {
+      "part": 26,
+      "name": "Mage belt",
+      "lod": 1,
+      "vertices": 1056,
+      "triangles": 1128
+    }
+  ],
+  "attachments": "Scout quiver and arrow cluster fitted together on the back and weighted to the chest"
+}

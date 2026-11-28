@@ -1,6 +1,7 @@
 #include "game/Localization.h"
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
+#include "engine/FemaleArt.h"
 #include "engine/ClassArt.h"
 #include "game/WorldMap.h"
 #include "SceneBytecode.generated.h"
@@ -222,7 +223,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   for (const auto& v : mesh.vertices) range.radius=std::max(range.radius,std::sqrt(v.position.x*v.position.x+v.position.y*v.position.y+v.position.z*v.position.z));
   vertices.insert(vertices.end(),mesh.vertices.begin(),mesh.vertices.end());
   if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
-    const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(i-unsigned(visual::Mesh::Body)).influences;
+    const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(visual::BodyMeshLevel(kind),visual::MeshBodyModel(kind)).influences;
     influences.insert(influences.end(),weights.begin(),weights.end());
   }
   else if(visual::IsGarmentMesh(static_cast<visual::Mesh>(i))) {
@@ -552,7 +553,7 @@ void Renderer::Queue(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4&
  // Private callers construct scaled orthonormal bases, never sheared matrices.
  Item item{};
  item.body=attachmentBody_; item.maxDetail=std::uint8_t(std::min(maxDetail,2u));
- const auto elevated=transform*XMMatrixTranslation(0,elevation_,0);
+ const auto elevated=transform*XMLoadFloat4x4(&modelTransform_)*XMMatrixTranslation(0,elevation_,0);
  XMStoreFloat4x4(&item.instance.world,elevated);
  const auto prepared=visual::PrepareInstanceTransform(elevated);
  XMStoreFloat4x4(&item.instance.normal,prepared.normal);
@@ -560,7 +561,7 @@ void Renderer::Queue(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4&
  // A face is smaller than the PCF footprint: extrapolating each tiny triangle's
  // receiver plane across the curved nose produces triangular self-shadow marks.
  if(visual::IsHeadMesh(mesh)) item.instance.surface.w=-1;
- if(visual::IsHairMesh(mesh)) item.instance.surface.w=-7;
+ if(visual::IsHairMesh(mesh)) item.instance.surface.w=(mesh==visual::Mesh::Hair||mesh==visual::Mesh::HairLow||visual::IsFemaleHairMesh(mesh))?-14.f:-7.f;
  if(visual::IsGarmentMesh(mesh)) item.instance.surface.w=-9; // unbound asset-review draw
  const auto& m=item.instance.world; item.center={m._41,m._42,m._43};
  item.radius=meshes_[static_cast<unsigned>(mesh)].radius*prepared.radiusScale;
@@ -610,7 +611,8 @@ void Renderer::DrawBow(visual::Mesh mesh,const XMMATRIX& transform,float draw,fl
 }
 void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLOAT3 knee,float width,float depth,XMFLOAT3 facing,const XMFLOAT4& paint) {
  DrawMeshBetween(mesh,hem,waist,width,depth,paint,visual::Material::Count,facing);
- auto& item=world_[unsigned(mesh)].back();knee.y+=elevation_;
+ auto& item=world_[unsigned(mesh)].back();
+ XMStoreFloat3(&knee,XMVector3TransformCoord(XMLoadFloat3(&knee),XMLoadFloat4x4(&modelTransform_)));knee.y+=elevation_;
  XMFLOAT3 local;XMStoreFloat3(&local,XMVector3TransformCoord(XMLoadFloat3(&knee),XMMatrixInverse(nullptr,XMLoadFloat4x4(&item.instance.world))));
  item.instance.surface.z=std::clamp(local.y+.5f,.15f,.85f);item.instance.surface.w=-6;
  // Cloth hangs outside the leg already (the authored panel lies at z=.75).
@@ -628,14 +630,15 @@ void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float bl
  auto& item=world_[unsigned(mesh)].back();
  item.instance.surface.z=std::isfinite(blink)?std::clamp(blink,0.f,1.f):0;
  // [-5,-3] identifies facial deformation, separate from cloth and receiver bias.
- item.instance.surface.w=-4-(std::isfinite(expression)?std::clamp(expression,-1.f,1.f):0);
+ const bool player=visual::IsFemaleHeadMesh(mesh)||mesh==visual::Mesh::Head||mesh==visual::Mesh::HeadMedium||mesh==visual::Mesh::HeadFar;
+ item.instance.surface.w=(player?-12.f:-4.f)-(std::isfinite(expression)?std::clamp(expression,-1.f,1.f):0);
  item.radius+=.012f;
 }
-unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor) {
+unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor,visual::BodyModel model) {
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
  auto& gpu=bodyPalettes_[bodyCount_]; gpu.colors=palette.colors;
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
- bodyActors_[bodyCount_]=actor;
+ bodyActors_[bodyCount_]=actor;bodyModels_[bodyCount_]=model;
  for(unsigned bone=0;bone<visual::bodyBones;++bone) {
   auto matrix=XMLoadFloat4x4(&palette.joints[bone]),normal=XMLoadFloat4x4(&palette.normals[bone]);
   if(palette.deformation.x>0){
@@ -647,8 +650,9 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
   XMStoreFloat4x4(&gpu.joints[bone],XMMatrixTranspose(matrix));
   XMStoreFloat4x4(&gpu.normals[bone],XMMatrixTranspose(normal));
  }
- DrawMesh(visual::Mesh::Body,position,{1,1,1},{1,1,1,1},visual::Material::Cloth,yaw);
- auto& item=world_[unsigned(visual::Mesh::Body)].back(); item.instance.surface.z=float(bodyCount_++);
+ const auto bodyMesh=model==visual::BodyModel::Female?visual::Mesh::FemaleBody:visual::Mesh::Body;
+ DrawMesh(bodyMesh,position,{1,1,1},{1,1,1,1},visual::Material::Cloth,yaw);
+ auto& item=world_[unsigned(bodyMesh)].back(); item.instance.surface.z=float(bodyCount_++);
  // Shader-only marker: fitted player garments use metric seams. Imported
  // preview bodies retain their own vertex material regions and coordinates.
  if(previewBodyRadius_==0) item.instance.surface.x=14;
@@ -669,6 +673,7 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
 }
 void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint,float side,float back,float hem) {
  if(body>=bodyCount_ || !visual::IsGarmentMesh(mesh)) {error_=L"Invalid skinned garment owner.";frameFailed_=true;return;}
+ if(bodyModels_[body]==visual::BodyModel::Female)mesh=femaleart::GarmentMesh(mesh);
  Queue(mesh,transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
  item.instance.surface.z=float(body);item.instance.surface.w=-8;
@@ -736,24 +741,26 @@ bool Renderer::FlushWorld() {
  }
  // Choose only once the final camera is known: captures can override it after
  // queueing. A body's color and both shadow passes share the selected mesh.
- auto& bodies=world_[unsigned(visual::Mesh::Body)]; std::size_t kept=0;
  std::array<unsigned,visual::maxBodies> bodyLevels{};
  const auto& camera=viewProjection_;
  const float projectionScale=std::sqrt(camera._12*camera._12+camera._22*camera._22+camera._32*camera._32);
+ for(const auto baseMesh:{visual::Mesh::Body,visual::Mesh::FemaleBody}) {
+ auto& bodies=world_[unsigned(baseMesh)];std::size_t kept=0;
  for(const auto& item : bodies) {
   const auto p=item.center;
   const float depth=p.x*camera._14+(p.y+.9f)*camera._24+p.z*camera._34+camera._44;
   // Behind-eye casters still affect the shadow maps. Use radial distance there
   // instead of promoting every distant, offscreen body to maximum detail.
   const float distance=depth>.1f?depth:std::sqrt((p.x-eye_.x)*(p.x-eye_.x)+(p.y+.9f-eye_.y)*(p.y+.9f-eye_.y)+(p.z-eye_.z)*(p.z-eye_.z));
-  const float pixels=1.8f*projectionScale*height_*.5f/std::max(.1f,distance);
+  const float pixels=1.8f*visual::ModelScale(bodyModels_[unsigned(item.instance.surface.z)])*projectionScale*height_*.5f/std::max(.1f,distance);
   const auto level=portrait_ || !bodyLodEnabled_?0:bodyLodHistory_.Select(bodyActors_[unsigned(item.instance.surface.z)],pixels);
   bodyLevels[unsigned(item.instance.surface.z)]=level;
   if(!portrait_) ++bodyLodCounts_[level];
-  if(level) world_[unsigned(visual::Mesh::Body)+level].push_back(item);
+  if(level) world_[unsigned(baseMesh)+level].push_back(item);
   else bodies[kept++]=item;
  }
  bodies.resize(kept);
+ }
  // Resolve attachments from the same owner decision, before any color/shadow
  // culling. Scenery has no owner, even when it reuses a character mesh shape.
  if(!portrait_ && attachmentLodEnabled_) for(unsigned mesh=0;mesh<meshCount;++mesh) {

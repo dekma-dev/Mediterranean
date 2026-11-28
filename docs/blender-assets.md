@@ -1,5 +1,25 @@
 # Blender collection in the native renderer
 
+## Separate petite female player (2026-11-28, v1)
+
+`CharacterOutfit.model = visual::BodyModel::Female` selects the new independent
+female body, portrait, hair and fitted class wardrobe. The default male and
+character-creation UI are unchanged. The model reuses the native rig and current
+clips with a 0.88 presentation scale and narrower shoulders. See
+[the female model record](player-female-v1.md) for editable sources, resource
+formats, selection API and validation.
+
+## Male player anatomy and relaxed motion (2026-11-28, v28)
+
+The current player sources are `player-anatomy-v28.blend`,
+`player-portrait-v28.blend`, and `player-motion-v28.blend`. The body and three
+class wardrobes have a narrower pelvis and refitted torso; the player face has
+adult facial planes, folds and skin variation. Relaxed standing and directional
+foot tracks replace the crouched idle and colliding lateral steps. NPC faces
+and all thirteen collection assets remain preserved. See [the v28 record](player-anatomy-v28.md).
+The assembled resting inspection is `assets/authored/player-hero-v28.blend`;
+animation editing stays in the separate motion source.
+
 ## Connected neck and head attachment (2026-11-28, v27)
 
 The player body retains the original continuous anatomical neck instead of the

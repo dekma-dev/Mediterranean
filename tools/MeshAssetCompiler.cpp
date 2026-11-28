@@ -34,7 +34,14 @@ int wmain(int argc,wchar_t** argv) {
     limits.triangles=4096; limits.vertices=8192;
     // The anatomical near head has a separate budget from reusable props.
     if(name==L"PlayerHead" || name==L"FaceBroadHead" || name==L"FaceLeanHead" || name==L"FaceYoungHead" || name==L"FaceMatureHead" || name==L"FaceElderHead")limits.triangles=16000;
+    // Player sculpt retains eyelid folds and facial planes in the near LOD.
+    // Keep the larger import allowance specific to these two authored meshes.
+    if(name==L"PlayerHead") {limits.triangles=32000;limits.vertices=20000;limits.bytes=4*1024*1024;}
+    if(name==L"PlayerHeadMedium")limits.triangles=7000;
     if(name==L"PlayerHair" || name==L"FaceBroadHair" || name==L"FaceLeanHair" || name==L"FaceYoungHair" || name==L"FaceMatureHair" || name==L"FaceElderHair")limits.triangles=5000;
+    if(name==L"FemaleHead") {limits.triangles=32000;limits.vertices=20000;limits.bytes=4*1024*1024;}
+    if(name==L"FemaleHeadMedium")limits.triangles=7000;
+    if(name==L"FemaleHair") {limits.triangles=10000;limits.vertices=10000;limits.bytes=2*1024*1024;}
     if(name==L"PlayerBoot")limits.triangles=8000;
     const auto size=std::filesystem::file_size(source);
     if(size>limits.bytes) throw std::runtime_error("OBJ exceeds the source byte budget");

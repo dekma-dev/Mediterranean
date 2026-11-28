@@ -178,7 +178,9 @@ struct AuthoredWeaponController {
       // Load the guarded source action from the incoming carry throughout
       // preparation, arriving at full action weight on the contact clock.
       const float entrance=staff||bow?std::min(.22f,contact):contact;
-      const float guardedLoad=staff||bow?combat::Smooth(clock/entrance):LoadEnvelope(clock/entrance);
+      // Spread the lift from a lowered carry across preparation. A peaked
+      // smoothstep made the string hand catch up in a short late burst.
+      const float guardedLoad=LoadEnvelope(clock/entrance);
       // Low-entry source poses already depart from carry. Applying another
       // contact-length fade squeezed their authored arc into the last frames.
       const bool lowEntry=!staff&&!bow&&(style<0||style==0)&&

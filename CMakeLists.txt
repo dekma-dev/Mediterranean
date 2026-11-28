@@ -124,6 +124,19 @@ foreach(identity IN ITEMS Broad Lean Young Mature Elder)
     list(APPEND head_headers "${face_header}")
   endforeach()
 endforeach()
+# Female portrait is independent of the existing male/NPC face identities.
+foreach(part IN ITEMS Head HeadMedium HeadFar Hair HairLow)
+  string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" female_name "${part}")
+  string(TOLOWER "${female_name}" female_name)
+  set(female_source "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/female-${female_name}.obj")
+  set(female_header "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/Female${part}.generated.h")
+  add_custom_command(OUTPUT "${female_header}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
+    COMMAND $<TARGET_FILE:MeshAssetCompiler> "${female_source}" "${female_header}" Female${part}
+    DEPENDS MeshAssetCompiler "${female_source}"
+    COMMENT "Embedding female player portrait" VERBATIM)
+  list(APPEND head_headers "${female_header}")
+endforeach()
 add_custom_target(EmbeddedMeshes DEPENDS "${blade_header}" ${armor_headers} ${head_headers})
 
 add_library(MediterraneanClient STATIC
@@ -154,6 +167,7 @@ add_library(MediterraneanClient STATIC
   engine/WolfAnimation.cpp
   engine/PlayerClips.cpp
   engine/ClassArt.cpp
+  engine/FemaleArt.cpp
   engine/GpuTimer.cpp
   engine/Geometry.cpp
   engine/Skinning.cpp
@@ -193,7 +207,7 @@ target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets
 file(GLOB SURFACE_MATERIAL_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-normal.png")
 set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS ${SURFACE_MATERIAL_MAPS})
-set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/class-garments.weights")
+set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/class-garments.weights" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-body.skin" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-garments.kit")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui")
 
@@ -390,6 +404,9 @@ if (BUILD_TESTING)
   target_link_libraries(SkinningTests PRIVATE MediterraneanClient)
   add_test(NAME SkinningTests COMMAND SkinningTests)
   add_executable(PlayerBodyTests tests/PlayerBodyTests.cpp)
+  add_executable(FemaleCharacterTests tests/FemaleCharacterTests.cpp)
+  target_link_libraries(FemaleCharacterTests PRIVATE MediterraneanClient)
+  add_test(NAME FemaleCharacterTests COMMAND FemaleCharacterTests)
   add_executable(OldStyleArtTests tests/OldStyleArtTests.cpp)
   target_link_libraries(OldStyleArtTests PRIVATE MediterraneanClient)
   add_test(NAME OldStyleArtTests COMMAND OldStyleArtTests)
@@ -515,7 +532,7 @@ if (BUILD_TESTING)
   add_test(NAME CombatHudTests COMMAND CombatHudTests combat-hud-review --controls)
   add_test(NAME CombatHudWorldTests COMMAND CombatHudTests combat-hud-world-review --world)
   set_tests_properties(CombatHudTests CombatHudWorldTests PROPERTIES TIMEOUT 60)
-  add_executable(GeometryTests tests/GeometryTests.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp engine/PlayerClips.cpp assets/authored/Collection.rc)
+  add_executable(GeometryTests tests/GeometryTests.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp engine/PlayerClips.cpp assets/authored/Collection.rc)
   target_include_directories(GeometryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_include_directories(GeometryTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
   add_dependencies(GeometryTests EmbeddedMeshes)

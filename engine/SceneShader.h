@@ -141,8 +141,8 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
    n.y+=draw*.16*p.y/(halfSpan*halfSpan)*n.z;
   }
  }
- [branch] if(surface.w<=-3 && surface.w>=-5) {
-  float blink=saturate(surface.z),expression=clamp(-surface.w-4,-1,1);
+ [branch] if((surface.w<=-3 && surface.w>=-5)||(surface.w<=-11 && surface.w>=-13)) {
+  float blink=saturate(surface.z),expression=clamp(-surface.w-(surface.w<-10?12:4),-1,1);
   float e=.001;
   float3 dx=float3(1,0,0)+(FaceDisplacement(p+float3(e,0,0),blink,expression)-FaceDisplacement(p-float3(e,0,0),blink,expression))/(2*e);
   float3 dy=float3(0,1,0)+(FaceDisplacement(p+float3(0,e,0),blink,expression)-FaceDisplacement(p-float3(0,e,0),blink,expression))/(2*e);
@@ -166,7 +166,8 @@ float4 VSShadow(InstanceIn i) : SV_POSITION {
 }
 VOut VSWorld(InstanceIn i) {
  VOut o;
- o.bodyStyle=i.surface.w<=-3 && i.surface.w>=-5?0xffffffff:i.surface.w==-7?0xfffffffe:0;
+ o.bodyStyle=i.surface.w<=-3 && i.surface.w>=-5?0xffffffff:i.surface.w==-7?0xfffffffe:
+   i.surface.w<=-11 && i.surface.w>=-13?0xfffffffd:i.surface.w==-14?0xfffffffc:0;
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
  float4x4 normals=float4x4(i.n0,i.n1,i.n2,i.n3);
  float3 undeformed=i.p,undeformedNormal=i.n;
@@ -180,7 +181,7 @@ VOut VSWorld(InstanceIn i) {
  // The detailed cascade covers 20 m: a face is only a few shadow texels wide.
  // A local normal offset prevents curved skin/scalp self-shadow striping while
  // leaving the caster silhouette and every other world receiver unchanged.
- if (i.surface.w<0) receiver.xyz+=o.n*((i.surface.w<=-3 && i.surface.w>=-5) || i.surface.w==-7?.0200:i.surface.w<-1?.0007:.0025);
+ if (i.surface.w<0) receiver.xyz+=o.n*((i.surface.w<=-3 && i.surface.w>=-5) || (i.surface.w<=-11 && i.surface.w>=-14) || i.surface.w==-7?.0200:i.surface.w<-1?.0007:.0025);
  else if(authoredSkin) {receiver.xyz+=o.n*.0200;o.receiverPlane=0;}
  // Millimetre cloth folds are smaller than the cascade filter footprint.
  // Keep their caster geometry, but receive shadows on the smooth outer shell
@@ -548,7 +549,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
  }
- [branch] if(i.bodyStyle && i.bodyStyle<0xfffffffe) {
+ [branch] if(i.bodyStyle && i.bodyStyle<0xfffffffc) {
   float4 style=bodyRows[(i.bodyStyle-1)*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW+BodyRegion(i.tp)];
   i.tint=float4(style.rgb,1);i.material=style.w;
  }
@@ -604,6 +605,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   else albedo=tex.rgb; // Preserve photographed color instead of the old mesh palette.
   roughness=max(.66,tex.a);
  }
+)" R"(
  [branch] if(i.bodyStyle==0xffffffff) {
   // Local metric masks follow the head, retaining the selected complexion.
   // Identity-specific skin coloration (including stubble) comes from the mesh.
@@ -612,6 +614,22 @@ float4 PSMain(VOut i) : SV_TARGET {
   float grain=Noise(q.xy*850);
   float mottling=Noise(q.xy*73+q.z*17);
   albedo*=.96+.08*mottling;roughness=max(roughness,.70+.06*grain);
+ }
+ [branch] if(i.bodyStyle==0xfffffffd) {
+  // The player's adult sculpt has its own skin treatment. NPC identities keep
+  // their existing complexion, microdetail and expression shading unchanged.
+  float3 q=i.tp+float3(0,1.71,.012);
+  float front=smoothstep(.025,.090,q.z);
+  float resolved=1-smoothstep(.001,.003,length(fwidth(q)));
+  float3 projection=pow(abs(i.tn),4);projection/=max(dot(projection,1),.0001);
+  float pore=dot(projection,float3(Noise(q.yz*1450),Noise(q.xz*1450+13),Noise(q.xy*1450+31)));
+  float creaseGrain=Noise(q.yz*780+q.x*510);
+  float relief=(pore-.5)*.000035*resolved;
+  heightDerivative+=float2(ddx(relief),ddy(relief));
+  float patch=Noise(q.xy*81+q.z*39);
+  albedo*=.955+.085*patch;
+  float nose=exp(-pow(q.x/.023,2)-pow((q.y-1.758)/.041,2))*front;
+  roughness=clamp(.69+.09*creaseGrain-.13*nose,.52,.82);
  }
  [branch] if(i.bodyStyle==0xfffffffe) {
   // Fine fibers follow the fitted scalp instead of projecting cloth/noise onto
@@ -625,6 +643,19 @@ float4 PSMain(VOut i) : SV_TARGET {
   float relief=.00012*fiber;
   heightDerivative+=float2(ddx(relief),ddy(relief));
   roughness=.66+.10*(.5-.5*fiber);
+ }
+ [branch] if(i.bodyStyle==0xfffffffc) {
+  // Player-only uneven short fibers. NPC scalp materials remain frozen.
+  float3 q=i.tp-float3(0,.173,-.010);
+  float theta=atan2(q.x,q.z),latitude=atan2(q.y,max(length(q.xz),.001));
+  float clump=Noise(float2(theta*5,latitude*7));
+  float phase=theta*340+latitude*110+18*clump;
+  float resolved=1-smoothstep(.7,3,fwidth(phase));
+  float fiber=(sin(phase)+.45*sin(phase*1.71+latitude*23))*resolved;
+  albedo*=.80+.10*clump+.035*fiber;
+  float relief=.000045*fiber;
+  heightDerivative+=float2(ddx(relief),ddy(relief));
+  roughness=.72+.08*clump;
  }
  float cavity=1;
  if (i.material==1) {
@@ -780,7 +811,7 @@ float4 PSMain(VOut i) : SV_TARGET {
  // Bounded local spell light, before atmospheric extinction and tone mapping.
  // Face/head, skin, eyes and hair keep the frozen appearance. Portraits are
  // explicitly isolated; effects do not change UI or the sun/shadow solution.
- [branch] if(eyeAndHud.w==0 && i.bodyStyle<0xfffffffe && i.material!=0 && i.material!=9 && i.material!=12 && i.material!=10) {
+ [branch] if(eyeAndHud.w==0 && i.bodyStyle<0xfffffffc && i.material!=0 && i.material!=9 && i.material!=12 && i.material!=10) {
   [loop] for(uint j=0;j<(uint)combatLightCount.x;j++) {
    float3 delta=combatLights[j].positionRadius.xyz-i.wp;
    float d2=dot(delta,delta),radius=combatLights[j].positionRadius.w;

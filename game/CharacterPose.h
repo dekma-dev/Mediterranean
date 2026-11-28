@@ -2,6 +2,7 @@
 #include <DirectXMath.h>
 #include <array>
 #include "game/Animation.h"
+#include "engine/CharacterModel.h"
 #include "game/ClassEquipment.h"
 
 // Local visual joints, independent of combat resolution. CharacterRig converts
@@ -34,9 +35,8 @@ struct CharacterPose {
   // Match BodyBindPose: knee (.17,.53,0), ankle (.18,.17,0).
   // The former .40 m shin stretched the 36 cm bind bone and forced a crouch.
   static constexpr float upperArm=.28f,forearm=.27f,thigh=.40f,shin=.36013886f;
-  // Narrow the presentation hip span to 25 cm. The former 34 cm placement
-  // kept the upper legs spread even after narrowing the foot tracks.
-  static constexpr float hipHalfWidth=.125f,standingHalfWidth=.125f;
+  // Hip centres sit beneath the rib cage; feet rest just outside that span.
+  static constexpr float hipHalfWidth=.110f,standingHalfWidth=.115f;
   // Anatomical glenohumeral span, matched by the body and garment bind meshes.
   // The former 61 cm joint span inflated the chest and trapezius silhouette.
   static constexpr float shoulderHalfWidth=.225f;
@@ -55,4 +55,4 @@ struct CharacterPose {
   DirectX::XMFLOAT3 WeaponPoint(float distance) const;
   DirectX::XMFLOAT3 FootPoint(unsigned side,DirectX::XMFLOAT3 local) const;
 };
-CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics = {},rpg::WeaponForm weapon=rpg::WeaponForm::Blade);
+CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics = {},rpg::WeaponForm weapon=rpg::WeaponForm::Blade,visual::BodyModel model=visual::BodyModel::Male);

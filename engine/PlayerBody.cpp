@@ -48,15 +48,21 @@ Library Decode(std::string_view bytes) {
  }
  Check(r.offset==bytes.size(),"Trailing player body data");return result;
 }
-std::string_view EmbeddedBytes() {
+std::string_view EmbeddedBytes(visual::BodyModel model) {
  const auto module=GetModuleHandleW(nullptr);
- const auto resource=FindResourceW(module,MAKEINTRESOURCEW(304),MAKEINTRESOURCEW(10));
+ const auto resource=FindResourceW(module,MAKEINTRESOURCEW(model==visual::BodyModel::Female?307:304),MAKEINTRESOURCEW(10));
  Check(resource!=nullptr,"Missing anatomical player body");
  const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
  Check(data!=nullptr,"Cannot load anatomical player body");
  return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
-const Library& Collection() {
+const Library& Collection(visual::BodyModel model) {
+ if(model==visual::BodyModel::Female) {
+  static const auto female=[] {auto result=Decode(EmbeddedBytes(visual::BodyModel::Female));
+   for(auto& lod:result)for(std::size_t i=0;i<lod.influences.size();++i)
+    lod.influences[i]=visual::ArticulateTorso(lod.mesh.vertices[i].position,lod.influences[i],false,true);
+   return result;}();return female;
+ }
  static const auto bodies=[] {auto result=Decode(EmbeddedBytes());
   for(auto& lod:result)for(std::size_t i=0;i<lod.influences.size();++i)
     lod.influences[i]=visual::ArticulateTorso(lod.mesh.vertices[i].position,lod.influences[i],false,true);

@@ -38,6 +38,13 @@
 #include "ShoulderLeft.generated.h"
 #include "engine/Geometry.h"
 #include "engine/ClassArt.h"
+#include "engine/FemaleArt.h"
+#include "FemaleHead.generated.h"
+#include "FemaleHeadMedium.generated.h"
+#include "FemaleHeadFar.generated.h"
+#include "FemaleHair.generated.h"
+#include "FemaleHairLow.generated.h"
+
 #include "engine/Landscape.h"
 #include "game/WorldMap.h"
 #include "engine/Skinning.h"
@@ -344,6 +351,13 @@ float Hash(int x,int y) {
 }
 
 Geometry BuildMesh(Mesh mesh) {
+  if(IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).mesh;
+  if(mesh==Mesh::FemaleHead)return compiled_mesh::FemaleHead();
+  if(mesh==Mesh::FemaleHeadMedium)return compiled_mesh::FemaleHeadMedium();
+  if(mesh==Mesh::FemaleHeadFar)return compiled_mesh::FemaleHeadFar();
+  if(mesh==Mesh::FemaleHair)return compiled_mesh::FemaleHair();
+  if(mesh==Mesh::FemaleHairLow)return compiled_mesh::FemaleHairLow();
+
   if(IsClassArt(mesh)){const unsigned index=unsigned(mesh)-unsigned(Mesh::OldWarriorChest);return classart::Collection()[index/2][index%2];}
   if(mesh==Mesh::GuardShoulderLeft) return compiled_mesh::ShoulderLeft();
   if(mesh==Mesh::GuardShoulderLeftLow) return compiled_mesh::ShoulderLeftLow();
@@ -355,7 +369,7 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::GuardCuirassLow) return compiled_mesh::CuirassLow();
   if(mesh==Mesh::GuardPlate || mesh==Mesh::GuardPlateLow) return GuardArmor(false,mesh==Mesh::GuardPlateLow);
   if(mesh>=Mesh::WeaponMace && mesh<=Mesh::WeaponCleaver) return Equipment(mesh);
-  if (IsBodyMesh(mesh)) return CharacterBody(unsigned(mesh)-unsigned(Mesh::Body)).mesh;
+  if (IsBodyMesh(mesh)) return CharacterBody(BodyMeshLevel(mesh),MeshBodyModel(mesh)).mesh;
   if (IsHandMesh(mesh)) return CharacterHand((unsigned(mesh)-unsigned(Mesh::Hand))/2,(unsigned(mesh)-unsigned(Mesh::Hand))%2!=0).mesh;
   if (mesh==Mesh::CoatPanel) {
     Geometry g;

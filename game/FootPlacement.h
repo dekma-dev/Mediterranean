@@ -80,13 +80,15 @@ public:
       // The lateral recovery path must pass beside the supporting leg. At
       // full strafe speed, independent endpoint interpolation sent the legs
       // through each other. Move only recovering feet; support stays anchored.
-      const float gap=c*(visible[1].x-visible[0].x)-s*(visible[1].z-visible[0].z);
+      const float track=yaw+TravelHeading(sample.gaitWeights,sample.runBlend);
+      const float tc=std::cos(track),ts=std::sin(track);
+      const float gap=tc*(visible[1].x-visible[0].x)-ts*(visible[1].z-visible[0].z);
       const float overlap=std::max(0.f,.14f-gap);
       const float correction=overlap*overlap/(overlap+.025f);
       const float free=mobility[0]+mobility[1];
       if(free>.000001f)for(int i=0;i<2;++i)if(mobility[i]>0){
         const float shift=(i?1.f:-1.f)*correction*mobility[i]/free;
-        visible[i].x+=c*shift;visible[i].z-=s*shift;
+        visible[i].x+=tc*shift;visible[i].z-=ts*shift;
         const float pitch=visible[i].pitch;
         visible[i].y=std::max(visible[i].y,rpg::WorldMap::Height({visible[i].x,visible[i].z})+
           SoleHeight(pitch));
@@ -213,7 +215,8 @@ private:
   void AdvanceSwing(Step& foot,int i,float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample) {
     foot.age=std::min(foot.duration,foot.age+dt);
     const float width=TravelWidth(sample);
-    auto desired=Neutral(position,yaw,i,width);
+    const float trackYaw=yaw+(sample.authoredGait?TravelHeading(sample.gaitWeights,sample.runBlend):0);
+    auto desired=Neutral(position,trackYaw,i,width);
     // Carry the landing prediction through abrupt input changes. A raw zero
     // velocity removed the entire lead inside one render extrapolation and
     // could move a recovering ankle several centimetres in a millisecond.
@@ -230,7 +233,7 @@ private:
     const float supportWeight=other.stepping?1-SmoothStep(other.age/.12f):1;
     if(sample.authoredGait&&supportWeight>0){
       const auto& support=other.stepping?other.from:other.point;
-      const float c=std::cos(yaw),s=std::sin(yaw),side=i?1.f:-1.f;
+      const float c=std::cos(trackYaw),s=std::sin(trackYaw),side=i?1.f:-1.f;
       const float separation=side*(c*(desired.x-support.x)-s*(desired.z-support.z));
       if(separation<.14f){
         const float shift=side*(.14f-separation)*supportWeight;
@@ -246,7 +249,7 @@ private:
     foot.goal.x=motion::Ease(foot.goal.x+goalVelocity.x*dt,desired.x,24,dt);
     foot.goal.z=motion::Ease(foot.goal.z+goalVelocity.z*dt,desired.z,24,dt);
     foot.goal.y=rpg::WorldMap::Height({foot.goal.x,foot.goal.z})+.17f;
-    foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,yaw,24,dt);
+    foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,trackYaw,24,dt);
     foot.goal.pitch=motion::Ease(foot.goal.pitch,HeelLanding(sample),16,dt);
     const float t=foot.age/foot.duration;
     // Recover relative to the moving pelvis. World-space interpolation between
@@ -309,7 +312,7 @@ private:
       auto& foot=feet_[i];
       if (foot.stepping) continue;
       const float width=TravelWidth(sample);
-      const auto neutral=Neutral(position,yaw,i,width);
+      const auto neutral=Neutral(position,yaw+(sample.authoredGait?TravelHeading(sample.gaitWeights,sample.runBlend):0),i,width);
       const float error=std::hypot(foot.goal.x-neutral.x,foot.goal.z-neutral.z);
       const float angle=std::abs(motion::AngleDelta(foot.point.yaw,yaw));
       const auto timing=TravelGait(speed);
@@ -380,7 +383,7 @@ private:
           foot.stepping=false;
       }
       const float width=TravelWidth(sample);
-      const auto neutral=Neutral(position,yaw,i,width);
+      const auto neutral=Neutral(position,yaw+TravelHeading(sample.gaitWeights,sample.runBlend),i,width);
       const float supportReach=std::hypot(foot.goal.x-neutral.x,foot.goal.z-neutral.z);
       // An abrupt start or reversal can exhaust the support leg before the
       // blended walk/run duty catches up. Release that foot into the current

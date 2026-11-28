@@ -1,8 +1,8 @@
 {
   "format": "PCL6",
-  "source": "Authored ranged palm orientation, loaded arms and release follow-through; body/head/contact data preserved",
-  "source_sha256": "b6934f255209dc94302a607e6a4893cde507cacee3feca7478bb5c6eb17aa72f",
-  "editable_source": "player-motion-v24.blend",
+  "source": "v28 relaxed male stance and anatomical support compression; original combat timeline retained",
+  "source_sha256": "a91e9094b2a7fecf7dc0b78c74b9c4460564e5d98e4b1ab8706324bacc130306",
+  "editable_source": "player-motion-v28.blend",
   "clips": [
     {
       "clip": "Sword_Attack_Diagonal",
@@ -118,8 +118,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v22 low-carry entry and forward gait",
-      "sha256": "3b97cf62a8f26149a4114c17dfb799304141e304ac4e73915f83826d4bd3173f"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "f1e8a7c9f80b0097f3b36dba03cc7e29328d89744efcf6bcc730fdf139358819"
     },
     {
       "clip": "Run_Backward",
@@ -131,8 +131,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v22 low-carry entry and forward gait",
-      "sha256": "09d5e178ffe2be87f208517ac4ab45da9245c1692e107305a528c54bf3f99588"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "b288959ad597af0f873c67c0f2e406cdcc8592e913b0258eb3fb91d9aad4e513"
     },
     {
       "clip": "Run_Left",
@@ -144,8 +144,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v22 low-carry entry and forward gait",
-      "sha256": "0ec00027dae89fa4b0a5fb1722b74902c3ebe1c1b585b4fa677918430123c1f8"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "815ef1ceda6cfbb5d5faf82f1cb68f434d7261b93d04f74e99b9cd44ec59ef4f"
     },
     {
       "clip": "Run_Right",
@@ -157,8 +157,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v22 low-carry entry and forward gait",
-      "sha256": "d9ec324fe6c5b9c432edcde87249eb2e4b7dba1e065819d38a45c450495b6b85"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "b2009ca4882d696e4b342190d0c2cbdb1a159e80e85c4405b69c57ebb1136020"
     },
     {
       "clip": "Start_Walk",
@@ -235,8 +235,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v23 authored complete sword frame",
-      "sha256": "04ea8562c261d77d616593c4f91c85e687191eac3c8e07310594043d5c64e887"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "774794a14ce061d70a235620b80524a5db32867b3644f9ffdfe30ffe617f70c2"
     },
     {
       "clip": "Staff_Walk",
@@ -261,8 +261,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "efee8fea1e281153c3c9606e6e60034fb7465be07b2e82b8883c46667657c19d"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "b35b3877953cf1a76d44278c2ccf5249c811d5ed9810f8fe56bd96cd68e224e1"
     },
     {
       "clip": "Sword_Guard",
@@ -300,8 +300,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v15 spine/clavicle export",
-      "sha256": "472593a53acaab7797cdc7bc72459fd5ec8e05e1c56b01d29a706a16afc88130"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "b70b34a3cd01131044f71c763897fb59d83d9f61f459d80c91946acb82c22da6"
     },
     {
       "clip": "Fall_Airborne",
@@ -430,8 +430,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "ef4b31c746af6815805915f8ceecd57285e6da52ec44bf1f911a88e268cc31b8"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "d0e78f6bb29e128db349c9e476c6d36d458d7b065456afd2fc3cb00daabce43a"
     },
     {
       "clip": "Sword_Carry",
@@ -443,8 +443,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "d69f0e78b7e3d1f93e2559fdd2b266cb7071af78ce36f5a0a7a4b9b55213ad9f"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "9d53565c69cdd99b7c5e2efb1f348748befa1cabb2ab28298485aa42cca7a0f6"
     },
     {
       "clip": "Staff_Carry",
@@ -456,8 +456,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "f8d3972bc2516c75ea851916720ee6199886b2dbf02dbef01c9e341fe636df1c"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "6f4e9de49bc21abd5f1966c42050417c341b6057b6cb4b2d715d20fa9a60ea43"
     },
     {
       "clip": "Bow_Carry",
@@ -469,8 +469,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "ffbd5217fef3f83b171dfe5788bb6cc8cc8e6dccfa0d6f2eeda5d175ee75ea69"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "cb93a673dddd24f07f785269954db5a9927efb833f4e0bbf8da801a9970522ec"
     },
     {
       "clip": "Sword_Walk_Backward",
@@ -521,8 +521,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v23 authored complete sword frame",
-      "sha256": "0dfc86e80a610fd4f57b932a8088a15be72202a4f64fc694013d08fc88e571b8"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "a50be4c7b54a69d167cb1c8a7de5f4bcd0aac720bde4c65c8fcca9ddbb4afeef"
     },
     {
       "clip": "Sword_Run_Left",
@@ -534,8 +534,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v23 authored complete sword frame",
-      "sha256": "d6940861596571aff54308d596feaf5b9cd22bd25d02147d67c1890c533e691d"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "2ffc85d95ed355bc1ddfba3622ab8a58e516a2bbe2ce27bf2c808c304a4b979a"
     },
     {
       "clip": "Sword_Run_Right",
@@ -547,8 +547,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v23 authored complete sword frame",
-      "sha256": "10650f86bf46ea5131f8c64bcd1bf47acbacb01524024c48863f039c7e9907f9"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "db24248f088e5b3e4990a09c04ff99b838216cad7fb28a18d2666a9399e92fbd"
     },
     {
       "clip": "Staff_Walk_Backward",
@@ -599,8 +599,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "d1ad156c1424aaf5ecad190903eac38af9134b9433d712fa4ab325121e01b7f1"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "60e8eb1c2f3a3e7c8ca9f58b7f194665157dca7237d2ccf7955780df5a952a95"
     },
     {
       "clip": "Staff_Run_Left",
@@ -612,8 +612,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "6287640eb8d45730067fc54e9285bcd203a1b8feb3bde0a430dfc86e8218086b"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "808b09c4fc77026fb971d17329bd728014f0b76904047789cf9e6b377a387257"
     },
     {
       "clip": "Staff_Run_Right",
@@ -625,8 +625,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "fbd37851a6e828e340540aca20d88f3566edd72563ca582779eb4cc5d91b5407"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "8833c2f4bff28cbbe87ce7e95bae939dc63f32ac9ba30b1d618ec14bf2b59d92"
     },
     {
       "clip": "Bow_Walk_Backward",
@@ -677,8 +677,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "959ab070d8930ab237017ef8ee9fde5d67835681d90dda04f4f7f7206a242187"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "720908516fad1005de289c2b248a2a4bb5292afdad1360126fad29facb8825d7"
     },
     {
       "clip": "Bow_Run_Left",
@@ -690,8 +690,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "bc1dc7c8e759e7449a85e54342830165d145594ddad095571aa084a9f7c70bd4"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "37a66791c3f53d7fc0004296b27bac46cf14ccebf43357780f1dcc5eea9679b3"
     },
     {
       "clip": "Bow_Run_Right",
@@ -703,8 +703,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "3cb8dd44e7d6959ddcabf8d64801cbf8919023a93dfc32362f023d8da78205b3"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "eea99be6eb42cd3f3629c4c222cf38732cc3f7fe265aba124b83c92e65b01136"
     },
     {
       "clip": "Sword_Jump",
@@ -755,8 +755,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "75b0dcb80640474297ad53db0a5fdd663d333ad1f24e71fadbda7f08f0933bce"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "36699959572213f3a68947e9f05e65859738e1acde3205e6c6f075d81f733ead"
     },
     {
       "clip": "Sword_Attack_Carry_Sweep",
@@ -768,69 +768,61 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "7ff1093a0f61360e84ab2c3f851fac27b1cb158b504eb19e7e6d2ae04f425411"
+      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
+      "sha256": "db1de7f8324ab9460b94fb5ddae1f92e3846c81affb0c0f2aaa0ceb03ea011da"
     }
   ],
-  "sha256": "73831507bd48576318b33619bbe825367751f974961ccab7e2a7a297ffa26921",
+  "sha256": "5f1d586b56ea0d9bba39abc996867e2d4a65d2e12f33f75b5a304e968d3e0616",
   "retarget": "Blender +X-left/-Y-forward/Z-up to native +X-right/+Z-forward/Y-up; shoulders/arm lengths fitted to native IK; world jump displacement removed; native contacts retained.",
   "frame_channels": 56,
   "revised_actions": [
-    "Staff_Attack_Sweep",
-    "Staff_Attack_Thrust",
-    "Staff_Walk",
+    "Run_Forward",
+    "Run_Backward",
+    "Run_Left",
+    "Run_Right",
+    "Sword_Run",
     "Staff_Run",
-    "Staff_Guard",
-    "Bow_Guard",
-    "Bow_Draw_Release",
-    "Bow_Power_Release",
-    "Bow_Walk",
+    "Idle_Relaxed",
     "Bow_Run",
+    "Sword_Carry",
     "Staff_Carry",
     "Bow_Carry",
-    "Staff_Walk_Backward",
-    "Staff_Walk_Left",
-    "Staff_Walk_Right",
+    "Sword_Run_Backward",
+    "Sword_Run_Left",
+    "Sword_Run_Right",
     "Staff_Run_Backward",
     "Staff_Run_Left",
     "Staff_Run_Right",
-    "Bow_Walk_Backward",
-    "Bow_Walk_Left",
-    "Bow_Walk_Right",
     "Bow_Run_Backward",
     "Bow_Run_Left",
     "Bow_Run_Right",
-    "Staff_Jump",
-    "Bow_Jump"
+    "Sword_Attack_Carry_Rising",
+    "Sword_Attack_Carry_Sweep"
   ],
   "revised_track_indices": [
-    14,
-    15,
-    18,
+    8,
+    9,
+    10,
+    11,
+    17,
     19,
-    21,
-    28,
-    29,
-    30,
-    31,
+    22,
     32,
+    33,
     34,
     35,
-    42,
-    43,
-    44,
+    39,
+    40,
+    41,
     45,
     46,
     47,
-    48,
-    49,
-    50,
     51,
     52,
     53,
-    55,
-    56
+    57,
+    58
   ],
-  "preserved_track_count": 33,
-  "rebaked_action_count": 26
+  "preserved_track_count": 37,
+  "rebaked_action_count": 22
 }

@@ -45,7 +45,8 @@ int main() {
       const auto kind=visual::AttachmentMesh(mesh,lod);const auto g=visual::BuildMesh(kind);
       Check(visual::IsHeadMesh(kind),"Identity LOD lost facial deformation");
       Check(g.indices.size()<previous,"Each facial LOD must reduce topology");previous=g.indices.size();
-      Check(g.indices.size()/3<=(lod==0?16000u:lod==1?3000u:480u),"Per-identity face budget exceeded");
+      const bool player=id==unsigned(HumanFace::Player);
+      Check(g.indices.size()/3<=(player?(lod==0?32000u:lod==1?7000u:1200u):(lod==0?16000u:lod==1?3000u:480u)),"Per-identity face budget exceeded");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
       for(const auto& v:g.vertices) {
         const auto p=v.position,n=v.normal;
@@ -83,10 +84,11 @@ int main() {
     for(unsigned lod=0;lod<2;++lod) {
       const auto kind=visual::AttachmentMesh(hair,lod);const auto g=visual::BuildMesh(kind);
       Check(visual::IsHairMesh(kind),"Identity hair remapped into another part");
-      Check(g.indices.size()/3<=(lod?400u:5000u),"Hair exceeded its shared budget");
+      Check(g.indices.size()/3<=(lod?(id==unsigned(HumanFace::Player)?2400u:400u):5000u),"Hair exceeded its identity budget");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
     }
-    Check(bytes<1024*1024 && triangles<26000,"Individual identity exceeded 1 MiB / 26000 triangles");
+    const bool player=id==unsigned(HumanFace::Player);
+    Check(bytes<(player?2u:1u)*1024*1024 && triangles<(player?48000u:26000u),"Individual identity exceeded its bounded LOD budget");
   }
   Check(shapes.size()==unsigned(HumanFace::Count),"NPC faces must contain distinct geometry, not just different tint");
   Check(residentAppearances[1].face==HumanFace::Young && residentAppearances[9].face==HumanFace::Mature &&

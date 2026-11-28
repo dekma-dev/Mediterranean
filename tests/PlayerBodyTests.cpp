@@ -82,6 +82,20 @@ void AnatomicalShoulders() {
     Check(arm<.01f,"Medial neck/trapezius was bound to the arm");++clavicle;
   }
   Check(width>.23f && width<.31f && clavicle>20,"Missing anatomical shoulder surface");
+  // Check the visible male silhouette after skinning, not only the skeleton.
+  // The old wide pelvis survived a shoulder refit despite valid bone spans.
+  animation::Sample standing;standing.authoredGait=true;standing.authoredBlend=1;
+  standing.authoredEquipment=playerclips::Equipment::None;
+  const auto pose=BuildCharacterPose(0,0,false,standing);
+  const auto palette=BuildCharacterRig(pose,CharacterOutfit{}, {.5f,.5f,.5f,1});
+  float shoulders=0,hips=0;
+  for(std::size_t i=0;i<mesh.mesh.vertices.size();++i){
+    const auto source=mesh.mesh.vertices[i].position;
+    const auto p=visual::SkinVertex(mesh.mesh.vertices[i],mesh.influences[i],palette).position;
+    if(source.y>1.40f&&source.y<1.48f)shoulders=std::max(shoulders,std::abs(p.x));
+    if(source.y>.83f&&source.y<.98f&&std::abs(source.x)<.30f)hips=std::max(hips,std::abs(p.x));
+  }
+  Check(hips>.15f&&shoulders>hips*1.18f,"Player pelvis again dominates the male shoulder silhouette");
 }
 std::vector<unsigned char> Pixels(const std::filesystem::path& path) {
   using Microsoft::WRL::ComPtr;

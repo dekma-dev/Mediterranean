@@ -5,6 +5,6 @@
 namespace playerbody {
 using Library=std::array<visual::BodyGeometry,visual::bodyLodCount>;
 Library Decode(std::string_view bytes);
-std::string_view EmbeddedBytes();
-const Library& Collection();
+std::string_view EmbeddedBytes(visual::BodyModel model=visual::BodyModel::Male);
+const Library& Collection(visual::BodyModel model=visual::BodyModel::Male);
 }

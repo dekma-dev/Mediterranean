@@ -76,7 +76,7 @@ public:
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
   }
-  unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0);
+  unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0,visual::BodyModel model=visual::BodyModel::Male);
   void DrawGarment(visual::Mesh mesh,unsigned body,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& paint,float side,float back,float hem);
   void DrawHand(const DirectX::XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,
@@ -93,6 +93,20 @@ public:
     ~AttachmentScope() { renderer_.attachmentBody_=previous_; }
   };
   [[nodiscard]] AttachmentScope AttachToBody(unsigned body) { return {*this,body}; }
+  // Uniform visual stature about the actor root. RAII also covers all nested
+  // equipment/eyes/hands; UI and subsequent actors cannot inherit this scale.
+  class ModelScaleScope {
+    Renderer& renderer_;DirectX::XMFLOAT4X4 previous_;
+  public:
+    ModelScaleScope(Renderer& r,DirectX::XMFLOAT3 root,float scale):renderer_(r),previous_(r.modelTransform_) {
+      using namespace DirectX;
+      if(scale!=1.f)XMStoreFloat4x4(&r.modelTransform_,XMMatrixTranslation(-root.x,-root.y,-root.z)*
+        XMMatrixScaling(scale,scale,scale)*XMMatrixTranslation(root.x,root.y,root.z)*XMLoadFloat4x4(&previous_));
+    }
+    ModelScaleScope(const ModelScaleScope&)=delete;
+    ~ModelScaleScope(){renderer_.modelTransform_=previous_;}
+  };
+  [[nodiscard]] ModelScaleScope ScaleModel(DirectX::XMFLOAT3 root,float scale){return {*this,root,scale};}
   class ElevationScope {
     Renderer& renderer_;float previous_;
   public:
@@ -293,6 +307,8 @@ private:
   // consumed over 100 KiB of each caller's stack before nested UI/pose work.
   std::vector<visual::BodyPalette> bodyPalettes_=std::vector<visual::BodyPalette>(visual::maxBodies);
   unsigned bodyCount_=0;
+  std::array<visual::BodyModel,visual::maxBodies> bodyModels_{};
+  DirectX::XMFLOAT4X4 modelTransform_{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
   float previewBodyRadius_=0,elevation_=0;
   std::vector<visual::HandPalette> handPalettes_=std::vector<visual::HandPalette>(visual::maxHands);
   unsigned handCount_=0;

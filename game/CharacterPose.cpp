@@ -2,6 +2,7 @@
 #include "engine/PlayerClips.h"
 #include "game/CombatWeight.h"
 #include "game/WeaponGrip.h"
+#include "game/GaitTiming.h"
 #include <algorithm>
 #include <cmath>
 
@@ -141,8 +142,18 @@ DirectX::XMFLOAT3 CharacterPose::HeadPoint(DirectX::XMFLOAT3 point) const {
   DirectX::XMStoreFloat3(&result,DirectX::XMVector3TransformCoord(DirectX::XMLoadFloat3(&point),HeadTransform()));
   return result;
 }
-CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics,rpg::WeaponForm form) {
+CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics,rpg::WeaponForm form,visual::BodyModel model) {
   using namespace DirectX;
+  // Contacts arrive in world metres; keep terrain offsets and travelled stride
+  // after the petite model's uniform presentation scale. Rest stance stays slim.
+  const float modelScale=visual::ModelScale(model);
+  if(modelScale!=1.f) {
+    for(auto* feet:{&dynamics.feet,&dynamics.departureFeet})for(unsigned i=0;i<2;++i) {
+      auto& f=(*feet)[i];const float rest=(i?1.f:-1.f)*CharacterPose::standingHalfWidth;
+      f.x=rest+(f.x-rest)/modelScale;f.y=.17f+(f.y-.17f)/modelScale;f.z/=modelScale;
+    }
+    dynamics.pelvisLimit/=modelScale;dynamics.departurePelvisLimit/=modelScale;
+  }
   swing=std::isfinite(swing)?std::clamp(swing,0.f,1.f):0;
   gait=std::isfinite(gait)?std::clamp(gait,-1.f,1.f):0;
   const float air=animation::Unit(dynamics.air),rise=animation::Signed(dynamics.rise);
@@ -211,7 +222,9 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   pose.freeHandCurl=.32f+.28f*animation::Unit(dynamics.runBlend)*travel+.10f*air;
   pose.headYaw=animation::Signed(dynamics.face.yaw/.62f)*.62f;
   pose.headPitch=animation::Signed(dynamics.face.pitch/.245f)*.245f;
-  pose.bodyLift=gait*gait*.015f*(1-air)+breath*.006f*(1-air)-landing*.14f;
+  // Quiet breathing belongs in the thorax. Driving the pelvis by six
+  // millimetres flexed both otherwise straight support knees on every breath.
+  pose.bodyLift=gait*gait*.015f*(1-air)+breath*.0006f*(1-air)-landing*.14f;
   pose.bodyLift+=jumpClip.hip*authoredAir;
   if(authoredLanding)pose.bodyLift+=(landClip.hip+.14f)*landing;
   pose.bodyLift-=dash*.09f+brake*.055f+dashImpact*.04f+animation::Unit(dynamics.dashLoad)*.035f;
@@ -237,11 +250,15 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   const auto carryClip=playerclips::Sample(dynamics.authoredEquipment==playerclips::Equipment::Staff?playerclips::Clip::StaffCarry:
     dynamics.authoredEquipment==playerclips::Equipment::Sword?playerclips::Clip::SwordCarry:bow?playerclips::Clip::BowCarry:playerclips::Clip::Idle,dynamics.authoredClock/4);
   float ready=animation::Unit(dynamics.authoredReady);
-  if(newStrike&&dynamics.authoredEquipment==playerclips::Equipment::Sword&&dynamics.authoredEntryReady>=0) {
+  if(newStrike&&dynamics.authoredEntryReady>=0) {
     // The wind-up departs from the actual incoming carry. Raising its base
     // toward guard at the same time doubled the first attack's acceleration.
     // Bring that base to combat guard only through the recovery after contact.
-    const float contact=playerclips::Collection()[unsigned(heavy?playerclips::Clip::Overhead:playerclips::Clip::Slash)].contact;
+    const auto entryClip=dynamics.authoredEquipment==playerclips::Equipment::Staff?
+      (heavy?playerclips::Clip::StaffSweep:playerclips::Clip::StaffThrust):bow?
+      (heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease):
+      (heavy?playerclips::Clip::Overhead:playerclips::Clip::Slash);
+    const float contact=playerclips::Collection()[unsigned(entryClip)].contact;
     const float recovery=animation::SmoothStep((dynamics.authoredStrikePhase-contact)/(1-contact));
     const float entry=animation::Unit(dynamics.authoredEntryReady);
     ready=entry+(ready-entry)*recovery;
@@ -357,6 +374,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     }
   };
   addBody(gaitClip,authoredWeight);addBody(idleClip,idleWeight);
+  pose.pelvisRotation.y+=animation::TravelHeading(dynamics.gaitWeights,dynamics.runBlend)*.75f*authoredWeight;
   addBody(jumpClip,authoredAir*(1-swing));
   if(authoredLanding)addBody(landClip,landing*(1-swing));
   if(newStrike)addBody(attackClip,stroke.weight*(1-air)*(1-burst));
@@ -468,6 +486,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const float carried=std::min(pose.bodyLift,std::clamp(dynamics.departurePelvisLimit,-.45f,.30f));
     pose.bodyLift+=(carried-pose.bodyLift)*departure;
   }
+  XMFLOAT3 supportingCarryHand{};
   for (int i=0;i<2;++i) {
     const float side=i==0?-1.f:1.f;
     XMFLOAT3 knee{std::sin(pose.pelvisRotation.y)*.35f,0,std::cos(pose.pelvisRotation.y)};
@@ -480,6 +499,13 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       }
     };
     addKnee(gaitClip,authoredWeight);addKnee(jumpClip,authoredAir);
+    // A narrower pelvis needs a small outward knee swivel during side travel.
+    // The source poles were fitted to the old wide hips and pulled the knees
+    // together even with separate ankle tracks. Keep the swivel in the travel
+    // frame; fixed-length IK still owns both bones and the planted ankle.
+    const float lateralTravel=std::abs(dynamics.gaitWeights[3]-dynamics.gaitWeights[2])*authoredWeight;
+    const float trackHeading=animation::TravelHeading(dynamics.gaitWeights,dynamics.runBlend);
+    bend+=XMVectorSet(side*std::cos(trackHeading),0,-side*std::sin(trackHeading),0)*(.12f*lateralTravel);
     XMStoreFloat3(&knee,XMVector3Normalize(bend));
     pose.legs[i]=Solve(pose.PelvisPoint({side*CharacterPose::hipHalfWidth,.93f,0}),targets[i],knee,CharacterPose::thigh,CharacterPose::shin,.00005f);
     const float armStride=strides[i]+(std::clamp(contacts[i].z/.30f,-1.f,1.f)-strides[i])*contactWeight;
@@ -510,13 +536,12 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       hand.y+=gaitClip.hands[i].y*authoredWeight*.25f;
       hand.z+=gaitClip.hands[i].z*authoredWeight*.25f;
     }
+    if(i==0)supportingCarryHand=hand;
     if (timed) {
       const float cut=stroke.cut;
       float weight=stroke.weight*(1-burst);
-      if(i==0&&newStrike&&(bow||rpg::StaffWeapon(form))) {
-        const auto clip=bow?(heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease):heavy?playerclips::Clip::StaffSweep:playerclips::Clip::StaffThrust;
-        weight*=animation::SmoothStep(dynamics.authoredStrikePhase/playerclips::Collection()[unsigned(clip)].contact);
-      }
+      // The action envelope already loads the supporting hand. Multiplying
+      // another preparation ramp delayed it, then snapped it onto the shaft.
       // Coil beside the shoulder, cut across the body, then return to guard.
       XMFLOAT3 attackHand=i==1?
         XMFLOAT3{.46f-cut*.34f,(heavy?1.66f:1.48f)-cut*.38f,-.13f+cut*.59f}:
@@ -546,6 +571,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       hand.y+=.20f*animation::Unit(action.aim);hand.z+=.20f*animation::Unit(action.aim);
       if(form==rpg::WeaponForm::Handbow) hand.x-=.12f*animation::Unit(action.aim);
     }
+    pose.shoulderOffset[i].x-=side*visual::ShoulderInset(model);
     const auto offsetShoulder=pose.shoulderOffset[i];
     // Translate each authored hand path with its shoulder. Keeping the old
     // absolute targets would abduct both arms after correcting the bind span.
@@ -703,10 +729,11 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
   }
   if(rpg::StaffWeapon(form)&&!shield&&dynamics.authoredGait&&dynamics.authoredEquipment==playerclips::Equipment::Staff) {
-    const auto& strike=playerclips::Collection()[unsigned(heavy?playerclips::Clip::StaffSweep:playerclips::Clip::StaffThrust)];
-    const float loaded=newStrike?animation::SmoothStep(dynamics.authoredStrikePhase/strike.contact):1.f;
+    // The free hand leads the shaft during preparation, then reduces its
+    // closing speed as the weapon accelerates. Endpoints remain exact.
+    const float gripLoad=stroke.weight*(1+.65f*(1-stroke.weight));
     pose.staffGripWeight=authoredBlend*(1-burst)*(1-hit)*(1-cast)*
-      std::max(ready,stroke.weight*loaded)*(1-animation::SmoothStep(action.open/.70f));
+      std::max(ready,gripLoad)*(1-animation::SmoothStep(action.open/.70f));
     // A spell's open-hand gesture releases the supporting grip throughout
     // preparation as well as recovery. Full stroke weight must not repin the
     // casting palm to the shaft and erase its ability-specific choreography.
@@ -721,7 +748,18 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       if(len>reach)grip=centre+d*(reach/len);
     }
     XMFLOAT3 r,l;XMStoreFloat3(&r,XMVectorLerp(XMLoadFloat3(&pose.arms[1].end),grip+wristOffset,pose.staffGripWeight));
-    XMStoreFloat3(&l,XMVectorLerp(XMLoadFloat3(&pose.arms[0].end),grip+axis*.26f+supportingOffset,pose.staffGripWeight));
+    auto incoming=XMLoadFloat3(&pose.arms[0].end);
+    if(newStrike&&action.open<.01f){
+      // Blend the final shaft constraint from the actual carrying wrist.
+      // The source attack has already been blended above; starting there
+      // applied the same lift twice (2*w-w*w) and accelerated the free hand.
+      supportingCarryHand.x+=.305f-CharacterPose::shoulderHalfWidth+pose.shoulderOffset[0].x;
+      supportingCarryHand.y+=pose.shoulderOffset[0].y;supportingCarryHand.z+=pose.shoulderOffset[0].z;
+      const auto carry=pose.UpperPoint(supportingCarryHand);
+      const auto settled=SolveArm(pose.arms[0].root,carry,elbowPoles[0]);
+      incoming=XMLoadFloat3(&settled.end);
+    }
+    XMStoreFloat3(&l,XMVectorLerp(incoming,grip+axis*.26f+supportingOffset,pose.staffGripWeight));
     pose.arms[1]=authoredGripFrame?Solve(pose.arms[1].root,r,elbowPoles[1],CharacterPose::upperArm,CharacterPose::forearm,.006f):
       SolveArm(pose.arms[1].root,r,elbowPoles[1]);
     pose.arms[0]=SolveArm(pose.arms[0].root,l,elbowPoles[0]);
