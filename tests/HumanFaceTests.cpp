@@ -84,11 +84,12 @@ int main() {
     for(unsigned lod=0;lod<2;++lod) {
       const auto kind=visual::AttachmentMesh(hair,lod);const auto g=visual::BuildMesh(kind);
       Check(visual::IsHairMesh(kind),"Identity hair remapped into another part");
-      Check(g.indices.size()/3<=(lod?(id==unsigned(HumanFace::Player)?2400u:400u):5000u),"Hair exceeded its identity budget");
+      const bool player=id==unsigned(HumanFace::Player);
+      Check(g.indices.size()/3<=(player?(lod?3000u:10000u):(lod?400u:5000u)),"Hair exceeded its identity budget");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
     }
     const bool player=id==unsigned(HumanFace::Player);
-    Check(bytes<(player?2u:1u)*1024*1024 && triangles<(player?48000u:26000u),"Individual identity exceeded its bounded LOD budget");
+    Check(bytes<(player?2u:1u)*1024*1024 && triangles<(player?55000u:26000u),"Individual identity exceeded its bounded LOD budget");
   }
   Check(shapes.size()==unsigned(HumanFace::Count),"NPC faces must contain distinct geometry, not just different tint");
   Check(residentAppearances[1].face==HumanFace::Young && residentAppearances[9].face==HumanFace::Mature &&

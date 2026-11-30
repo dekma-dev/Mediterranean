@@ -31,6 +31,9 @@ Wrist skin follows exactly the palm frame used by `BuildHandPose`, including
 sword, bow, staff and casting grips. Ankle skin follows `FootPoint` rotation and
 position. The extra primitive wrist bridge and floating calf rings are removed.
 Near hand tessellation increases from 7.5 mm to 5.5 mm; lower LODs remain shared.
+The forearm keeps its radial/ulnar cross-section up to the palm overlap; its
+closed terminal cap remains inside the hand. Sleeves retain their own clearance
+instead of being projected onto the anatomical wrist surface.
 
 ## Rendering and motion
 
@@ -61,3 +64,26 @@ videos, test logs and executable resource checks are under
 DirectX 11 frames at the same camera and lighting. Review videos retain the
 native playback rate. The Blender sources remain editable; scripts are not
 added to Git.
+
+The review contains 60 stills, including exposed sword/bow/staff grips, and
+24 motion clips covering both body models in two views. Full Release checks
+include facial expression isolation: the refined player's blink has compact
+support around the lids/brow, while the NPC expression field is retained.
+
+Validation on 2026-11-30:
+
+- All 17 Release suites passed. After the final wrist/cuff fit, the seven
+  affected anatomy, skinning, geometry and equipment suites passed again.
+- Seven Debug suites passed, including authored locomotion, hand skinning,
+  both body models and all human face identities.
+- All six existing game configurations passed executable startup/render/resize
+  smoke checks. Embedded motion/body/wardrobe archives and compiled portrait,
+  foot and scene-shader headers match the final source hashes. A stale Visual
+  Studio Release portrait export was regenerated before this verification.
+- The final Release game also restored a version-25 save with female appearance
+  and rendered the female player in the world and HUD portrait successfully.
+- All 59 clip timing records are unchanged; 22 animation records are revised.
+  The 29 protected collection/NPC files match their before-work hashes.
+
+These checks establish integration and geometric/animation invariants; they do
+not certify photorealism. The local comparison page exposes the actual result.

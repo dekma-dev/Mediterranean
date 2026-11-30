@@ -92,7 +92,7 @@ float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
  p.z=lerp(p.z,outside,smoothstep(0,.20,t)*(1-smoothstep(.18,.34,abs(p.x))));
  return p;
 }
-float3 FaceDisplacement(float3 p,float blink,float expression) {
+float3 FaceDisplacement(float3 p,float blink,float expression,float player) {
  // Express the fitted facial regions in metres, independent of the taller
  // normalized neck envelope used by the exported mesh.
  float3 q=p*float3(.265,.42,.26)+float3(0,1.71,.012);
@@ -102,6 +102,10 @@ float3 FaceDisplacement(float3 p,float blink,float expression) {
  float eye=exp(-(ex*ex)*(ex*ex))*smoothstep(.0744,.1004,q.z);
  float upper=smoothstep(1.7786,1.78356,q.y);
  float lid=lerp(.0031,-.01333,upper)*exp(-ey*ey);
+ // Keep the player's blink local to the eyelids and adjacent brow. Infinite
+ // Gaussian tails became visible on the refined forehead through skin bump
+ // derivatives. Preserve the established NPC expression field exactly.
+ lid*=lerp(1,1-smoothstep(.032,.050,abs(q.y-1.78325)),player);
  float mouth=exp(-mx*mx-my*my)*smoothstep(.0744,.0952,q.z);
  float dy=blink*eye*lid+expression*.00372*mouth;
  // Follow the eyeball surface as the upper lid closes. A purely vertical
@@ -143,12 +147,12 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  }
  [branch] if((surface.w<=-3 && surface.w>=-5)||(surface.w<=-11 && surface.w>=-13)) {
   float blink=saturate(surface.z),expression=clamp(-surface.w-(surface.w<-10?12:4),-1,1);
-  float e=.001;
-  float3 dx=float3(1,0,0)+(FaceDisplacement(p+float3(e,0,0),blink,expression)-FaceDisplacement(p-float3(e,0,0),blink,expression))/(2*e);
-  float3 dy=float3(0,1,0)+(FaceDisplacement(p+float3(0,e,0),blink,expression)-FaceDisplacement(p-float3(0,e,0),blink,expression))/(2*e);
-  float3 dz=float3(0,0,1)+(FaceDisplacement(p+float3(0,0,e),blink,expression)-FaceDisplacement(p-float3(0,0,e),blink,expression))/(2*e);
+  float e=.001,player=surface.w<-10?1:0;
+  float3 dx=float3(1,0,0)+(FaceDisplacement(p+float3(e,0,0),blink,expression,player)-FaceDisplacement(p-float3(e,0,0),blink,expression,player))/(2*e);
+  float3 dy=float3(0,1,0)+(FaceDisplacement(p+float3(0,e,0),blink,expression,player)-FaceDisplacement(p-float3(0,e,0),blink,expression,player))/(2*e);
+  float3 dz=float3(0,0,1)+(FaceDisplacement(p+float3(0,0,e),blink,expression,player)-FaceDisplacement(p-float3(0,0,e),blink,expression,player))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p+=FaceDisplacement(p,blink,expression);
+  p+=FaceDisplacement(p,blink,expression,player);
  }
  [branch] if (surface.w>0) {
   float e=.0005;

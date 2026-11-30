@@ -265,9 +265,9 @@
     }
   ],
   "bytes": 1714240,
-  "sha256": "b46a017a7e5246ec5d8c050bce2fb3022783d99893009cdadab3027f5ba2af25",
+  "sha256": "f38f42deaae349af120027d7d4437fffebbea71480901f9e4a71ef37fc12e5f4",
   "editable_source": "assets/authored/player-anatomy-v29.blend",
-  "editable_sha256": "fc50ce4b965888fb553634c01831c83dfbaf9d7a24a5bc282dc36e7bc5632f40",
+  "editable_sha256": "0628e3f285bbd0785c755da84ae7dd2221a908c4838328992ca9732835ccb7b2",
   "native_articulation_joints": 19,
   "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader"
 }
