@@ -14,7 +14,8 @@ CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::Class
   inventory.Worn(rpg::GearSlot::Legs)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Feet)!=rpg::Item::None,
   inventory.Worn(rpg::GearSlot::Head)==rpg::Item::Helm,inventory.Worn(rpg::GearSlot::Offhand)==rpg::Item::Shield,
   inventory.Worn(rpg::GearSlot::Shoulders)==rpg::Item::Shoulders,inventory.Worn(rpg::GearSlot::Hands)==rpg::Item::Gloves,
-  inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look};
+  inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look,HumanFace::Player,
+  look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male};
 }
 void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::XMFLOAT4 color,float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics,std::uint64_t actor) {
  using namespace DirectX; using M=visual::Mesh; using S=visual::Material;
@@ -46,7 +47,7 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
     };
     // Skin, eyes, hair and helmet remain one frozen assembly on the corrected
     // neck attachment; lowering only the skin would detach facial features.
-    const auto headTransform=pose.HeadAttachmentTransform(guard || petite)*XMMatrixRotationY(yaw)*XMMatrixTranslation(p.x,base,p.z);
+    const auto headTransform=pose.HeadAttachmentTransform(guard || petite || outfit.face==HumanFace::Player)*XMMatrixRotationY(yaw)*XMMatrixTranslation(p.x,base,p.z);
     const auto actorTransform=XMMatrixRotationY(yaw)*XMMatrixTranslation(p.x,base,p.z);
     const auto head=[&](M mesh,float x,float h,float z,XMFLOAT3 scale,XMFLOAT4 tint,S material,float roll=0.f,unsigned maxDetail=3) {
       const unsigned detail=maxDetail==3?(mesh==M::Feature?1u:2u):maxDetail;
@@ -195,24 +196,15 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
         }
       }
       const float bootYaw=yaw+pose.footYaw[i];
-      const auto foot=world(pose.FootPoint(i,{0,-.055f,.035f}));
-      renderer.DrawMesh(outfit.boots?M::PlayerBoot:M::Boot,foot,outfit.boots?XMFLOAT3{.145f*fittingWidth,.23f,petite?.276f:.30f}:XMFLOAT3{.15f*fittingWidth,.16f,.28f},outfit.boots?leather:skin,outfit.boots?S::WornLeather:S::Skin,bootYaw,pose.footPitch[i]);
+      const auto foot=world(pose.FootPoint(i,outfit.boots?XMFLOAT3{0,-.055f,.035f}:XMFLOAT3{0,-.07f,.07f}));
+      renderer.DrawMesh(outfit.boots?M::PlayerBoot:i?M::FootRight:M::FootLeft,foot,outfit.boots?XMFLOAT3{.145f*fittingWidth,.23f,petite?.276f:.30f}:XMFLOAT3{.16f*fittingWidth,.25f,.36f},outfit.boots?leather:skin,outfit.boots?S::WornLeather:S::Skin,bootYaw,pose.footPitch[i]);
       if (outfit.boots) {
         if(!oldStyle)renderer.DrawSegment({knee.x,knee.y-.025f,knee.z},{knee.x,knee.y+.025f,knee.z},.245f,.26f,{.39f,.29f,.15f,1},S::Cloth);
       }
-      if(outfit.boots) {
-        const float sine=std::sin(bootYaw),cosine=std::cos(bootYaw);
-        // Two narrow welts and a brass clasp break up the plain boot shaft.
-        for(int strap=0;strap<2;++strap) {
-          const float t=.25f+strap*.22f;
-          XMFLOAT3 band{ankle.x+(knee.x-ankle.x)*t,ankle.y+(knee.y-ankle.y)*t,ankle.z+(knee.z-ankle.z)*t};
-          renderer.DrawMesh(M::Limb,band,{.155f*fittingWidth,.018f,.165f*fittingWidth},{.16f,.105f,.065f,1},S::Cloth,bootYaw);
-          band.x+=sine*.085f*fittingWidth;band.z+=cosine*.085f*fittingWidth;
-          renderer.DrawMesh(M::Box,band,{.035f,.032f,.016f},{.50f,.37f,.18f,1},S::Metal,bootYaw);
-        }
-      }
+      // The authored boot already has its own shaft and stitched rim. Extra
+      // primitive rings floated around the calf and broke ankle continuity.
       const auto elbow=world(arm.joint),hand=world(arm.end);
-      if(guard && (!petite || outfit.armor)) {
+      if(guard && outfit.armor) {
         const XMFLOAT3 forward{std::sin(yaw),0,std::cos(yaw)};
         const auto offset=[&](XMFLOAT3 a,float depth) {return XMFLOAT3{a.x+forward.x*depth,a.y,a.z+forward.z*depth};};
         const auto along=[](XMFLOAT3 a,XMFLOAT3 b,float t) {return XMFLOAT3{a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};};
@@ -252,11 +244,7 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
             along(.06f),along(guard?.83f:scout?.76f:.52f),.145f*fittingWidth,.145f*fittingWidth,{1,1,1,1},S::Count,{std::sin(yaw),0,std::cos(yaw)});
         } else renderer.DrawSegment(cuff,hand,.205f,.22f,leather,S::Leather);
       }
-      // Wrist bridge overlaps both the solved forearm and shaped palm.
-      const XMFLOAT3 wristStart{hand.x+(elbow.x-hand.x)*.12f,hand.y+(elbow.y-hand.y)*.12f,hand.z+(elbow.z-hand.z)*.12f};
-      const auto lateral=XMVector3TransformNormal(XMVectorSet(1,0,0,0),handFrame);
-      XMFLOAT3 facing; XMStoreFloat3(&facing,lateral);
-      renderer.DrawMeshBetween(M::Finger,wristStart,handPoint({0,-.03f,-.043f}),.072f,.067f,handColor,handMaterial,facing);
+      // Anatomical skin now continues into the palm on the wrist skin joint.
       renderer.DrawHand(handFrame,BuildHandRig(fingers),fingers.mirrored,handColor,handMaterial);
       if(outfit.armor && !guard && !oldStyle) {
         renderer.DrawMesh(M::Torso,{knee.x+std::sin(yaw)*.105f,knee.y,knee.z+std::cos(yaw)*.105f},

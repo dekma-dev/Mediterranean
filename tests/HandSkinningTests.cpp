@@ -64,7 +64,9 @@ void Topology(unsigned level,bool mirrored) {
   }
   const auto bytes=mesh.vertices.size()*(sizeof(visual::Vertex)+sizeof(visual::SkinInfluence))+mesh.indices.size()*4;
   std::cout<<"Hand "<<level<<" mirror "<<mirrored<<": "<<mesh.vertices.size()<<" vertices, "<<mesh.indices.size()/3<<" triangles, "<<bytes<<" bytes\n";
-  Check(bytes<400*1024 && mesh.indices.size()/3<8500,"Hand exceeded its immutable geometry budget");
+  // Near hands now resolve phalange cross-sections at 5.5 mm; shared LODs
+  // keep the extra ~0.3 MiB per handed mesh out of distant actor draws.
+  Check(bytes<640*1024 && mesh.indices.size()/3<13500,"Hand exceeded its immutable geometry budget");
   if(level) Check(mesh.indices.size()<visual::CharacterHand(level-1,mirrored).mesh.indices.size()*.65,"Hand LOD must remove substantial geometry");
 }
 void GripClearance() {
@@ -83,7 +85,7 @@ void GripClearance() {
     const float t=(p.x-lower->first)/(upper->first-lower->first);
     return std::hypot(p.y,p.z)-(lower->second+(upper->second-lower->second)*t);
   };
-  float minimum=1;
+  float minimum=1;XMFLOAT3 nearest{};unsigned nearestLevel=0;
   const auto pose=BuildCharacterPose(0,0,false);
   for(unsigned side=0;side<2;++side) for(unsigned level=0;level<3;++level) {
     const auto hand=BuildHandPose(pose,side,true,true,0);
@@ -99,11 +101,12 @@ void GripClearance() {
       const auto c=XMLoadFloat3(&positions[geometry.mesh.indices[t+2]]);
       for(unsigned i=0;i<=8;++i) for(unsigned j=0;j<=8-i;++j) {
         XMFLOAT3 sample; XMStoreFloat3(&sample,(a*float(8-i-j)+b*float(i)+c*float(j))/8);
-        minimum=std::min(minimum,clearance(sample));
+        const float separation=clearance(sample);
+        if(separation<minimum){minimum=separation;nearest=sample;nearestLevel=level;}
       }
     }
   }
-  std::cout<<"Minimum sampled skin/handle clearance: "<<minimum<<" m\n";
+  std::cout<<"Minimum sampled skin/handle clearance: "<<minimum<<" m, LOD "<<nearestLevel<<", point "<<nearest.x<<','<<nearest.y<<','<<nearest.z<<'\n';
   Check(minimum>=.0002f,"The gripping hand surface intersects the sword handle");
 }
 void Deformation() {

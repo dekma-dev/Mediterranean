@@ -15,6 +15,12 @@ struct Mesh { visual::Geometry geometry; Bounds bounds; };
 using Library=std::array<Mesh,meshCount>;
 Library Decode(std::string_view bytes);
 const Library& Collection();
+// Runtime metadata does not retain decoded vertices after GPU upload.
+struct MeshInfo {Bounds bounds;std::uint32_t vertices=0,indices=0;std::size_t offset=0,bytes=0;};
+using Catalog=std::array<MeshInfo,meshCount>;
+Catalog Inspect(std::string_view bytes);
+const Catalog& Metadata();
+Mesh DecodeMesh(Asset asset,unsigned lod=0);
 std::string_view EmbeddedBytes();
 const char* Name(Asset asset);
 constexpr unsigned Slot(Asset asset,unsigned lod=0) {return firstMesh+unsigned(asset)*lodCount+lod;}

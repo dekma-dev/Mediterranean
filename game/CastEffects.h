@@ -16,7 +16,7 @@ struct Attachments {
  DirectX::XMFLOAT3 edgeBase{},edgeTip{}; // Exact equipped blade sockets.
  bool blade=false;
 };
-Attachments FromPose(const CharacterPose&,DirectX::XMFLOAT3 root,float facing,rpg::WeaponForm,bool shield,bool weapon=true,bool alive=true);
+Attachments FromPose(const CharacterPose&,DirectX::XMFLOAT3 root,float facing,rpg::WeaponForm,bool shield,bool weapon=true,bool alive=true,visual::BodyModel model=visual::BodyModel::Male);
 Attachments Preview(DirectX::XMFLOAT3 root,DirectX::XMFLOAT3 focus,float facing);
 Attachments FromEnemy(const presentation::ActorFrame&,const presentation::Actor&);
 void PrepareEnemy(Renderer&,const presentation::ActorFrame&,const Attachments&);

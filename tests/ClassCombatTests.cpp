@@ -1,3 +1,4 @@
+#include "tests/AppearanceFixture.h"
 #include "game/Simulation.h"
 #include <cmath>
 #include <cstdlib>
@@ -293,7 +294,7 @@ void Techniques() {
     Check(cancelled.Enemies()[0].health==80,"Cancelled technique must not hit");
   }
   Simulation baseline;
-  auto legacy=baseline.Save();legacy.erase(legacy.find("TECHNIQUE "));legacy.replace(14,legacy.find('\n')-14,"14");
+  auto legacy=baseline.Save();legacy.erase(legacy.find("TECHNIQUE "));legacy.replace(14,legacy.find('\n')-14,"14");LegacyAppearance(legacy);
   Check(baseline.Load(legacy) && baseline.Cooldown(5)==0,"Version 14 must acquire a ready technique");
   const auto stable=baseline.Save();
   for(const char* value:{"-1","13","nan","inf"}) {
@@ -347,7 +348,7 @@ void Signatures() {
     if(ClassId(id)==ClassId::Demonologist) Check(s.Barrier()==25,"Infernal bargain ward");
   }
   Check(names.size()==unsigned(ClassId::Count),"Signatures lack distinct class names");
-  Simulation s;const auto stable=s.Save();auto legacy=stable;legacy.erase(legacy.find("SIGNATURE "));legacy.replace(14,legacy.find('\n')-14,"15");
+  Simulation s;const auto stable=s.Save();auto legacy=stable;legacy.erase(legacy.find("SIGNATURE "));legacy.replace(14,legacy.find('\n')-14,"15");LegacyAppearance(legacy);
   Check(s.Load(legacy) && s.Cooldown(6)==0,"Version 15 signature migration");
   for(const char* value:{"-1","19","nan","inf",""}) {
     auto bad=stable;const auto at=bad.find("SIGNATURE ");bad.replace(at,bad.find('\n',at)-at,std::string("SIGNATURE ")+value);
@@ -385,7 +386,7 @@ void Openings() {
     c.ability=-1;s.Update(.01f,c);Check(s.OpeningAttack(),"Moving cancelled mobile setup");
   }
   Check(names.size()==unsigned(ClassId::Count),"Setup names must differ by class");
-  Simulation s;const auto stable=s.Save();auto legacy=stable;legacy.erase(legacy.find("OPENING "));legacy.replace(14,legacy.find('\n')-14,"16");
+  Simulation s;const auto stable=s.Save();auto legacy=stable;legacy.erase(legacy.find("OPENING "));legacy.replace(14,legacy.find('\n')-14,"16");LegacyAppearance(legacy);
   Check(s.Load(legacy) && s.Cooldown(7)==0,"Version 16 setup migration");
   for(const char* v:{"-1","9","nan","inf",""}) {
     auto bad=stable;const auto at=bad.find("OPENING ");bad.replace(at,bad.find('\n',at)-at,std::string("OPENING ")+v);

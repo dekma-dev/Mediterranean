@@ -92,7 +92,7 @@ void DrawScenery(Renderer& r,const rpg::WorldMap& map) {
     }
     if (o.kind==rpg::PropKind::Ruin) {
       if(z>20 || z<-65) {
-        const auto& b=authored::Collection()[unsigned(authored::Asset::Tower)*authored::lodCount].bounds;
+        const auto& b=authored::Metadata()[unsigned(authored::Asset::Tower)*authored::lodCount].bounds;
         const float scale=std::min({(o.CameraHeight()-.1f)/b.maximum.y,o.halfX/std::max(std::abs(b.minimum.x),std::abs(b.maximum.x)),o.halfZ/std::max(std::abs(b.minimum.z),std::abs(b.maximum.z))});
         r.DrawAuthoredAsset(authored::Asset::Tower,{x,0,z},{scale,scale,scale});
         if(z<-65) for(int stone=0;stone<7;++stone) {

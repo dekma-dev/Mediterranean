@@ -94,7 +94,7 @@ foreach(detail IN ITEMS Cuirass CuirassLow ShoulderLeft ShoulderLeftLow Shoulder
   list(APPEND armor_headers "${armor_header}")
 endforeach()
 set(head_headers "")
-foreach(detail IN ITEMS Head HeadMedium HeadFar Hair HairLow Boot BootLow)
+foreach(detail IN ITEMS Head HeadMedium HeadFar Hair HairLow Boot BootLow Foot FootLow)
   string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" head_name "${detail}")
   string(TOLOWER "${head_name}" head_name)
   set(head_source "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/player-${head_name}.obj")

@@ -6,6 +6,7 @@
 
 #include <Windows.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -547,6 +548,7 @@ int Engine::Run() {
     resetFrameClock_=false;
     LARGE_INTEGER now{};QueryPerformanceCounter(&now);
     if (!active) {
+      if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,false);pacing.Reset();
       if(!suspended){
         if(audio_) audio_->Suspend(true);
@@ -560,6 +562,7 @@ int Engine::Run() {
     const bool resumed=suspended;suspended=false;
     const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:execution::FramePacing::gameplayHz;
     if(interrupted || resumed){
+      if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,true,true);pacing.Reset();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
       window_->ConsumeWheel();window_->ConsumeKeys();window_->ConsumeText();window_->ConsumeMouseMotion();
@@ -575,6 +578,7 @@ int Engine::Run() {
     }
     const auto step=frameClock_.Sample(now.QuadPart,true);
     if(step.resynchronized){
+      if(profile_)profile_->Interrupt();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
       window_->ConsumeWheel();window_->ConsumeKeys();window_->ConsumeText();window_->ConsumeMouseMotion();
       input_.Update(window_->GetHandle()); // Baseline held state; no synthetic presses.
@@ -584,6 +588,7 @@ int Engine::Run() {
     if(step.seconds<=0)continue; // Do not consume an edge on a zero-time update.
     const auto mouse=window_->ConsumeMouseMotion();
     input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
+    if(profile_)profile_->Begin(step.wallSeconds*1000);
     Tick(step.seconds);
     pacing.Admit(now.QuadPart);++pacedFrames_;
   }
@@ -591,6 +596,15 @@ int Engine::Run() {
   LARGE_INTEGER stopped{};QueryPerformanceCounter(&stopped);frameClock_.Sample(stopped.QuadPart,false);
   window_->SetMouseLook(false);
   OutputDebugStringA(ExecutionDiagnostics().c_str());
+  if(profile_){
+    std::ofstream report{std::filesystem::path(profilePath_)};
+    if(report){
+      report<<renderer_->AdapterDiagnostics()<<ExecutionDiagnostics()<<'\n';profile_->Write(report);
+      PROCESS_MEMORY_COUNTERS_EX memory{};memory.cb=sizeof(memory);
+      if(GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),sizeof(memory)))
+        report<<"\nFinal private / resident MiB: "<<memory.PrivateUsage/1048576.0<<" / "<<memory.WorkingSetSize/1048576.0<<'\n';
+    }else OutputDebugStringW(L"Could not write the requested session performance report.\n");
+  }
   return exitCode_;
 }
 
@@ -640,6 +654,10 @@ void Engine::HandleGraphicsFailure() {
 }
 void Engine::Tick(double deltaSeconds) {
   if (!renderer_) return;
+  using Clock=std::chrono::steady_clock;
+  auto stamp=profile_?Clock::now():Clock::time_point{};
+  diagnostics::SessionPerformance::Phases phases{};
+  const auto mark=[&](unsigned index){if(profile_){const auto now=Clock::now();phases[index]=std::chrono::duration<double,std::milli>(now-stamp).count();stamp=now;}};
 
   RECT client{};
   GetClientRect(window_->GetHandle(), &client);
@@ -651,10 +669,12 @@ void Engine::Tick(double deltaSeconds) {
   const bool wasChoosing=game_->ChoosingCharacter();
   game_->Update(deltaSeconds, input_, window_->ConsumeWheel());
   const auto& audioFrame=game_->TakeAudioFrame(float(deltaSeconds));
+  mark(0);
   if(audio_) {
     audio_->Suspend(false);
     audio_->Update(audioFrame);
   }
+  mark(1);
   const bool fullscreenRequest=game_->TakeFullscreenRequest();
   if (input_.Pressed(VK_F11) || fullscreenRequest) {
     game_->CancelUiGesture();
@@ -669,13 +689,18 @@ void Engine::Tick(double deltaSeconds) {
   if (!window_->SetMouseLook(game_->MouseLookButtons())) game_->CancelUiGesture();
 
   if(!renderer_->BeginFrame()) {HandleGraphicsFailure();return;}
+  mark(2);
   if(wasChoosing && !game_->ChoosingCharacter()) {
     ui::RenderLoading(*renderer_,ui::LoadingStage::Entering);
     if(!renderer_->EndFrame(false)) HandleGraphicsFailure();
     return;
   }
   game_->Render(*renderer_);
+  mark(3);
   if (!renderer_->EndFrame()) {
     HandleGraphicsFailure();
+    return;
   }
+  mark(4);
+  if(profile_)profile_->Finish(phases,game_->ChoosingCharacter());
 }

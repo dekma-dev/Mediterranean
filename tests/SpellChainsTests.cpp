@@ -1,3 +1,4 @@
+#include "tests/AppearanceFixture.h"
 #include "game/Game.h"
 #include "game/BuildLayout.h"
 #include "game/SpellArtwork.h"
@@ -62,7 +63,7 @@ void Gameplay() {
    if(id==ClassId::Warrior)Check(s.Barrier()>=36,"Three-step steel finisher ward");
    if(id==ClassId::Mage)Check(s.TargetActor()->snared==0 && s.TargetActor()->rooted==0,"Thermal rupture must consume frost");
    const auto current=s.Save();Check(restored.Load(current) && restored.Save()==current,"Version 23 cooldown round trip");
-   auto old=current;old.replace(0,16,"MEDITERRANEAN 22");const auto record=old.find("CHAINS ");old.erase(record,old.find('\n',record)-record+1);
+   auto old=current;old.replace(0,16,"MEDITERRANEAN 22");LegacyAppearance(old);const auto record=old.find("CHAINS ");old.erase(record,old.find('\n',record)-record+1);
    Check(restored.Load(old) && restored.Cooldown(12)==0 && restored.Cooldown(13)==0 && restored.Cooldown(14)==0,"Version 22 migration");
    auto invalid=current;const auto key=invalid.find("CHAINS ");invalid.replace(key,invalid.find('\n',key)-key,"CHAINS nan 1 1");const auto unchanged=restored.Save();
    Check(!restored.Load(invalid) && restored.Save()==unchanged,"Malformed new cooldown record must reject atomically");

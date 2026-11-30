@@ -1,3 +1,4 @@
+#include "tests/AppearanceFixture.h"
 #include "game/Game.h"
 #include "game/BuildLayout.h"
 #include "game/ClassEffects.h"
@@ -166,7 +167,7 @@ void Campaign() {
  for(int hz:{30,144}) {
   auto s=Veteran(ClassId::Warrior);const int xp=s.Experience();
   // Version 19 migrates without manufacturing new quest progress or cooldowns.
-  auto legacy=s.Save();legacy.erase(legacy.find("SOUTHERN "));legacy.replace(14,2,"19");Simulation migrated;
+  auto legacy=s.Save();legacy.erase(legacy.find("SOUTHERN "));legacy.replace(14,2,"19");LegacyAppearance(legacy);Simulation migrated;
   Check(migrated.Load(legacy) && migrated.CurrentQuest()==QuestId::Watch14 && migrated.Cooldown(11)==0,"v19 migration");
   Talk(s,QuestAction::AcceptFrontier);Check(s.ExpeditionActive() && s.DefeatedCount()==0,"Supply encounter");
   for(int i=0;i<3;++i) {
@@ -318,12 +319,12 @@ void Siege() {
  auto s=Veteran(ClassId::Mage,15);Talk(s,QuestAction::AcceptFrontier);
  const auto before=s.Save();Check(!s.Load(Record(before,"COURT ","COURT 1")) && s.Save()==before,"Seal progress bypasses living sentries or mutates failed load");
  DefeatSentry(s,0);DefeatSentry(s,1);
- auto old=s.Save();old.erase(old.find("COURT "));old.replace(14,2,"20");
+ auto old=s.Save();old.erase(old.find("COURT "));old.replace(14,2,"20");LegacyAppearance(old);
  Simulation migrated;Check(migrated.Load(old) && migrated.CourtSeals()==1,"v20 cleared patrol migration");
- DefeatSentry(s,5);old=s.Save();old.erase(old.find("COURT "));old.replace(14,2,"20");
+ DefeatSentry(s,5);old=s.Save();old.erase(old.find("COURT "));old.replace(14,2,"20");LegacyAppearance(old);
  Check(migrated.Load(old) && migrated.CourtSeals()==7 && migrated.Enemies()[2].health>0,"Legacy captain victory migration");Roundtrip(migrated);
  // A former walkable location occupied by a new foundation must load nearby.
- auto legacy=Veteran(ClassId::Mage).Save();legacy.erase(legacy.find("COURT "));legacy.replace(14,2,"20");
+ auto legacy=Veteran(ClassId::Mage).Save();legacy.erase(legacy.find("COURT "));legacy.replace(14,2,"20");LegacyAppearance(legacy);
  const auto at=legacy.find('\n',legacy.find("PROFILE "))+1;
  legacy.replace(at,legacy.find('\n',at)-at,"-47 -77 100 0 3 90");
  Check(migrated.Load(legacy) && migrated.CanStand(migrated.Player()),"v20 new foundation migration");

@@ -500,3 +500,23 @@ Run `scripts/build-native.ps1 -Backend Ninja -Configuration Release -BenchmarkSu
 
 
 Class techniques (2026-10-25): fresh action bars bind the fifth class action to **6**. Existing layouts are preserved; open **N** and drag the rightmost spell card onto any action slot. **5** remains the potion. See [class techniques](docs/class-techniques.md) for contact effects, casting rules and save-version compatibility.
+
+
+## Gameplay performance report (2026-11-30)
+
+Use the Release executable for ordinary play/performance comparisons; Debug is for
+breakpoints and diagnostics. From a PowerShell terminal in the repository root:
+
+```powershell
+.\build-ninja-release\RPGNative.exe --profile-session D:\Mediterranean\session-performance.txt
+```
+
+Play normally, then exit through the game to write the report. It includes active
+frame intervals, update/audio/render/GPU-wait phases, stall counts, adapter data
+and final memory. Alt-Tab/minimize gaps are excluded. No frame-by-frame disk I/O
+is performed. The directory containing the report must already exist.
+See `docs/performance-review-2026-11-30.md` for measured improvements and limits.
+
+Character creation: continue to the appearance page and select Male / Female
+(Russian labels are localized). Save version 25 persists the choice. Earlier
+saves load as male; changing class or randomizing colors preserves the selection.

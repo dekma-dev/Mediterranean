@@ -120,7 +120,7 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
     // Index is next to the thumb; the little finger has a lower knuckle.
     chain.joints[0]={mirror*(.033f-finger*.022f),finger==3?.014f:.024f,-.045f};
     const float splay=(1-result.curl)*mirror*(float(finger)-1.2f)*.10f*(ranged&&!side&&pose.fittedBowGrip?1-bowGrip:1);
-    constexpr float closedAngles[3]={.70f,1.66f,2.79f};
+    constexpr float closedAngles[3]={.70f,1.66f,2.75f};
     for(unsigned bone=0;bone<3;++bone) {
       constexpr float littleAngles[3]={.70f,1.30f,1.90f};
       const float closed=fitted?weapongrip::swordCurl[finger][bone]:rangedHolding?

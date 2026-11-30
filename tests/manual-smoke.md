@@ -1083,3 +1083,26 @@ Known prototype limits: procedural stylized art and fixed-length joint poses; no
 - Use Hushed bell against a visible vulnerable cast: actual interruption grants the 24-point ward. Try an uninterruptible captain cast and an idle target: both may receive damage/Faith, neither grants the interrupt ward. Walk while using bell, spark, litany or verdict; Consecration, Judgment and Ascension must stop before release when moving.
 - Compare crossing steel, crossfire, thermal rupture and final verdict in motion, including quick attack-to-attack transitions and cancellation. Watch the returning sword arm, bow-arm follow-through, opposed fire/frost forms and descending holy lances. Contacts must remain single damage events. Check from the side and normal distant combat camera; effects must not flatten into a camera-facing disc or hide hostile warnings.
 - Use the native movies and baseline/accepted stills listed in `docs/four-class-actions-review-2026-11-15.md`. Judge playability in a real pull as well as the controlled recordings; the offline 60 Hz capture is not an FPS benchmark or proof of reference parity.
+
+
+## Performance and male/female selection (2026-11-30)
+
+- Build and run Release. Walk and orbit through the village, fight, open C/I and
+  resize the window. Far static-shadow cache hits should continue during camera
+  changes; moving actors and near shadows must remain live, with no stale or
+  missing building/tree silhouettes. Compare against the uncached native test.
+- Run with `--profile-session D:\Mediterranean\session-performance.txt`. Play,
+  Alt-Tab/minimize, return and exit normally. Check the generated report; idle
+  gaps must not inflate gameplay stall counts. Capture an actual reported freeze
+  before attributing it to GPU, simulation, audio or a resource wait.
+- Create male and female Warrior/Mage/Scout/Priest characters. Change class,
+  randomize colors, undo, go back and return. Sex is independent of colors and
+  class; undo restores the preceding appearance. Check buttons at 960x540,
+  1280x720 and 1920x1080.
+- Enter the world, open C/I, cast and swing, save, return to selection and reload.
+  Body, portrait framing, wardrobe, cast origin and weapon trail must follow the
+  chosen model. NPC portraits must retain their own models. Check an old save
+  still loads as male and a malformed version-25 sex field is rejected atomically.
+- This uses the existing model and retargeted clips; manually inspect feet,
+  equipment fit and action silhouettes rather than assuming a dedicated female
+  animation library was created.

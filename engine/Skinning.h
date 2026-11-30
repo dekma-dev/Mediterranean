@@ -6,11 +6,12 @@
 #include <type_traits>
 
 namespace visual {
-inline constexpr unsigned sourceBodyBones=10,bodyBones=15,bodyRegions=7,maxBodies=32;
+inline constexpr unsigned sourceBodyBones=10,bodyBones=19,bodyRegions=7,maxBodies=32;
 inline constexpr unsigned neckBone=14;
+inline constexpr unsigned ankleBone=15,wristBone=17;
 inline constexpr unsigned paletteBones=32; // Authored quadrupeds have independent anatomical joints.
 // Original indices: pelvis, chest, left/right thigh+shin and upper arm+forearm.
-// Native extension: spine (10/11), clavicles (12/13), continuous neck (14).
+// Native extension: spine, clavicles, neck, ankles and palm-following wrists.
 struct BoneSegment { DirectX::XMFLOAT3 from,to; float radiusFrom,radiusTo; };
 struct SkinInfluence { std::array<std::uint32_t,4> bones{}; DirectX::XMFLOAT4 weights{}; };
 struct BodyGeometry { Geometry mesh; std::vector<SkinInfluence> influences; };

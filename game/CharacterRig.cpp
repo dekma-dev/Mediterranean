@@ -1,5 +1,6 @@
 #include "game/CharacterRig.h"
 #include "game/OldStyle.h"
+#include "game/HandPose.h"
 
 namespace {
 struct BindTransform { DirectX::XMFLOAT4X4 inverse,normal; };
@@ -62,6 +63,30 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
       const XMMATRIX posedNormal(right,delta/XMVector3LengthSq(delta),forward,XMVectorSet(0,0,0,1));
       store(first+segment,XMLoadFloat4x4(&rest.inverse)*posedFrame,XMLoadFloat4x4(&rest.normal)*posedNormal);
     }
+  }
+  // The skin ends follow the same palm/foot frames as their attachments.
+  // Blend through the forearm/calf, rather than adding a rigid wrist cylinder.
+  static const auto wristBind=[] {
+    std::array<XMFLOAT4X4,2> result{};CharacterPose rest;
+    for(unsigned side=0;side<2;++side) {
+      const auto& upper=visual::BodyBindPose()[6+side*2];
+      const auto& lower=visual::BodyBindPose()[7+side*2];
+      rest.arms[side]={upper.from,upper.to,lower.to};
+      const auto hand=BuildHandPose(rest,side,false,false,0);
+      XMStoreFloat4x4(&result[side],XMMatrixInverse(nullptr,XMLoadFloat4x4(&hand.frame)));
+    }
+    return result;
+  }();
+  const bool bow=outfit.classId==rpg::ClassId::Scout&&outfit.weapon;
+  for(unsigned side=0;side<2;++side) {
+    const auto hand=BuildHandPose(pose,side,outfit.weapon,outfit.shield&&!bow,pose.handCast);
+    const auto wrist=XMLoadFloat4x4(&wristBind[side])*XMLoadFloat4x4(&hand.frame);
+    store(visual::wristBone+side,wrist,XMMatrixTranspose(XMMatrixInverse(nullptr,wrist)));
+    const auto& ankle=visual::BodyBindPose()[3+side*2].to;
+    const auto foot=XMMatrixTranslation(-ankle.x,-ankle.y,-ankle.z)*
+      XMMatrixRotationX(pose.footPitch[side])*XMMatrixRotationY(pose.footYaw[side])*
+      XMMatrixTranslation(pose.legs[side].end.x,pose.legs[side].end.y,pose.legs[side].end.z);
+    store(visual::ankleBone+side,foot,XMMatrixTranspose(XMMatrixInverse(nullptr,foot)));
   }
   visual::PreserveBodyVolume(result);
   const auto& tone=rpg::skinTones[outfit.appearance.skin];

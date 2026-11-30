@@ -20,7 +20,7 @@
   "identities": [
     {
       "key": "player",
-      "label": "Player | adult male, v28 anatomical sculpt",
+      "label": "Player | adult male, v29 neck and surface refinement",
       "female": false,
       "jaw": 0.0055,
       "chin": 0.0045,
@@ -95,33 +95,33 @@
   "outputs": [
     {
       "file": "player-head.obj",
-      "vertices": 16002,
-      "triangles": 31998,
-      "sha256": "1a43cb725cbcb75c748b838b8460f67949c60f587a30c27a9117340e7d492690"
+      "vertices": 16053,
+      "triangles": 32000,
+      "sha256": "24d53b8888086336f02890f8fdb995950a19d40aecd97d56d57bf256cbeccf3e"
     },
     {
       "file": "player-head-medium.obj",
-      "vertices": 3502,
-      "triangles": 6999,
-      "sha256": "fbc17cb86483893653703e30dbdc4e8641e91597d539007071794afaf48745f2"
+      "vertices": 3522,
+      "triangles": 6998,
+      "sha256": "306a19c50fa1deb0b7317bdba89d523cc09db4b216051292ebc7d4887563cd68"
     },
     {
       "file": "player-head-far.obj",
-      "vertices": 602,
-      "triangles": 1199,
-      "sha256": "caa6bff1753d505f8c550ff5464b3f44325652a6bdc0366d88f694dc22aaa1fb"
+      "vertices": 609,
+      "triangles": 1200,
+      "sha256": "411b7aafc8dd1a96041ca3b974ce41bd2663ec3ed301fbd5eb3b2fa68f1ce736"
     },
     {
       "file": "player-hair.obj",
-      "vertices": 2613,
-      "triangles": 5000,
-      "sha256": "ced4764c5418500f3d3da40821bf3b875724eb4765c02081c9b778aaa7f2fcc0"
+      "vertices": 5134,
+      "triangles": 9999,
+      "sha256": "7bcf9547040d167a3d9a08a11a56e7f5609ba5f970bd9f42cb619da607fc6787"
     },
     {
       "file": "player-hair-low.obj",
-      "vertices": 1281,
-      "triangles": 2400,
-      "sha256": "9d256be4d03723b7fb5bb5bfa17d0cde5dadad376726d79bbb97142f32e42ce8"
+      "vertices": 1565,
+      "triangles": 2999,
+      "sha256": "d2c7a8b1b8fd912de655d82ea1237db6bfb4c9b8306cc25d65cafe1a1fd21601"
     },
     {
       "file": "face-broad-head.obj",
@@ -312,5 +312,44 @@
     "editable_source": "assets/authored/player-portrait-v28.blend",
     "editable_sha256": "61979f6da6a90b3c76d3799b47aec86b0d74be390d5e4e64f456b327103de5f4",
     "npc_faces_unchanged": true
+  },
+  "player_v29": {
+    "outputs": [
+      {
+        "file": "player-head.obj",
+        "vertices": 16053,
+        "triangles": 32000,
+        "sha256": "24d53b8888086336f02890f8fdb995950a19d40aecd97d56d57bf256cbeccf3e"
+      },
+      {
+        "file": "player-head-medium.obj",
+        "vertices": 3522,
+        "triangles": 6998,
+        "sha256": "306a19c50fa1deb0b7317bdba89d523cc09db4b216051292ebc7d4887563cd68"
+      },
+      {
+        "file": "player-head-far.obj",
+        "vertices": 609,
+        "triangles": 1200,
+        "sha256": "411b7aafc8dd1a96041ca3b974ce41bd2663ec3ed301fbd5eb3b2fa68f1ce736"
+      },
+      {
+        "file": "player-hair.obj",
+        "vertices": 5134,
+        "triangles": 9999,
+        "sha256": "7bcf9547040d167a3d9a08a11a56e7f5609ba5f970bd9f42cb619da607fc6787"
+      },
+      {
+        "file": "player-hair-low.obj",
+        "vertices": 1565,
+        "triangles": 2999,
+        "sha256": "d2c7a8b1b8fd912de655d82ea1237db6bfb4c9b8306cc25d65cafe1a1fd21601"
+      }
+    ],
+    "npc_faces_unchanged": true,
+    "source": "D:\\Mediterranean\\.blender-local\\player-refinement-v29-20261130\\before\\assets\\authored\\player-portrait-v28.blend",
+    "revision": "v29 continuous neck, restrained facial asymmetry, layered hair and metric skin variation",
+    "editable_source": "assets/authored/player-portrait-v29.blend",
+    "editable_sha256": "d84435cd225e4fc63e89c06f15e3f1f5c38a6c304767651d764389b075b3e5fc"
   }
 }

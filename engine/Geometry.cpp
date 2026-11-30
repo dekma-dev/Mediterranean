@@ -30,6 +30,8 @@
 #include "PlayerHairLow.generated.h"
 #include "PlayerBoot.generated.h"
 #include "PlayerBootLow.generated.h"
+#include "PlayerFoot.generated.h"
+#include "PlayerFootLow.generated.h"
 #include "FauldLow.generated.h"
 #include "Fauld.generated.h"
 #include "ShoulderRightLow.generated.h"
@@ -620,6 +622,14 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::HairLow) return compiled_mesh::PlayerHairLow();
   if(mesh==Mesh::PlayerBoot) return compiled_mesh::PlayerBoot();
   if(mesh==Mesh::PlayerBootLow) return compiled_mesh::PlayerBootLow();
+  if(IsAnatomicalFoot(mesh)) {
+    auto g=(mesh==Mesh::FootLeftLow || mesh==Mesh::FootRightLow)?compiled_mesh::PlayerFootLow():compiled_mesh::PlayerFoot();
+    if(mesh==Mesh::FootRight || mesh==Mesh::FootRightLow) {
+      for(auto& v:g.vertices){v.position.x=-v.position.x;v.normal.x=-v.normal.x;}
+      for(std::size_t i=0;i<g.indices.size();i+=3)std::swap(g.indices[i+1],g.indices[i+2]);
+    }
+    return g;
+  }
   if (mesh==Mesh::Boot || mesh==Mesh::BootLow) {
     auto g=Lathe({{-.5f,.37f,.44f},{-.38f,.44f,.49f},{-.18f,.43f,.47f},{.02f,.36f,.37f},
       {.19f,.28f,.24f},{.5f,.27f,.24f}},mesh==Mesh::Boot?24:12);

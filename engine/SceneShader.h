@@ -554,6 +554,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   i.tint=float4(style.rgb,1);i.material=style.w;
  }
  float3 geometric=normalize(i.n),n=geometric;
+ float3 hairTangent=0;
  float3 weights=pow(abs(normalize(i.tn)),4); weights/=max(dot(weights,1),.00001);
  float scale=i.material==1?1.4:i.material==3?.8:i.material==5?1.1:(i.material==15 || i.material==20)?12:i.material==18?3:i.material==19?7:i.material==21?5:i.material==6 || i.material==12?3:(i.material==11 || i.material==14)?2: .6;
  float4 mx=materials.Sample(surfaceSampler,float3(i.tp.zy*scale,i.material));
@@ -615,21 +616,23 @@ float4 PSMain(VOut i) : SV_TARGET {
   float mottling=Noise(q.xy*73+q.z*17);
   albedo*=.96+.08*mottling;roughness=max(roughness,.70+.06*grain);
  }
- [branch] if(i.bodyStyle==0xfffffffd) {
+ [branch] if(i.material==9 && i.bodyStyle!=0xffffffff) {
   // The player's adult sculpt has its own skin treatment. NPC identities keep
   // their existing complexion, microdetail and expression shading unchanged.
-  float3 q=i.tp+float3(0,1.71,.012);
+  bool portraitSkin=i.bodyStyle==0xfffffffd;
+  float3 q=i.tp+(portraitSkin?float3(0,1.71,.012):float3(0,0,0));
   float front=smoothstep(.025,.090,q.z);
   float resolved=1-smoothstep(.001,.003,length(fwidth(q)));
   float3 projection=pow(abs(i.tn),4);projection/=max(dot(projection,1),.0001);
   float pore=dot(projection,float3(Noise(q.yz*1450),Noise(q.xz*1450+13),Noise(q.xy*1450+31)));
   float creaseGrain=Noise(q.yz*780+q.x*510);
-  float relief=(pore-.5)*.000035*resolved;
+  float relief=((pore-.5)*.00011+(creaseGrain-.5)*.00004)*resolved;
   heightDerivative+=float2(ddx(relief),ddy(relief));
   float patch=Noise(q.xy*81+q.z*39);
-  albedo*=.955+.085*patch;
-  float nose=exp(-pow(q.x/.023,2)-pow((q.y-1.758)/.041,2))*front;
-  roughness=clamp(.69+.09*creaseGrain-.13*nose,.52,.82);
+  float flush=Noise(q.yz*39+q.x*57);
+  albedo*=float3(.94+.075*patch,.925+.07*patch-.018*flush,.92+.07*patch-.025*flush);
+  float nose=portraitSkin?exp(-pow(q.x/.023,2)-pow((q.y-1.758)/.041,2))*front:0;
+  roughness=clamp(.67+.12*creaseGrain-.12*nose,.53,.84);
  }
  [branch] if(i.bodyStyle==0xfffffffe) {
   // Fine fibers follow the fitted scalp instead of projecting cloth/noise onto
@@ -645,17 +648,27 @@ float4 PSMain(VOut i) : SV_TARGET {
   roughness=.66+.10*(.5-.5*fiber);
  }
  [branch] if(i.bodyStyle==0xfffffffc) {
-  // Player-only uneven short fibers. NPC scalp materials remain frozen.
-  float3 q=i.tp-float3(0,.173,-.010);
+  // Player-only directional fibers on the layered locks; NPC scalps unchanged.
+  float3 q=i.tp-float3(0,.082,-.010);
   float theta=atan2(q.x,q.z),latitude=atan2(q.y,max(length(q.xz),.001));
   float clump=Noise(float2(theta*5,latitude*7));
-  float phase=theta*340+latitude*110+18*clump;
+  // Resolve small strand groups at portrait distance and filter the finer
+  // fibers independently; one high-frequency filter erased both before.
+  float phase=theta*150+latitude*66+4*sin(theta*3+latitude*2);
+  float finePhase=phase*2.71+latitude*23;
   float resolved=1-smoothstep(.7,3,fwidth(phase));
-  float fiber=(sin(phase)+.45*sin(phase*1.71+latitude*23))*resolved;
-  albedo*=.80+.10*clump+.035*fiber;
-  float relief=.000045*fiber;
-  heightDerivative+=float2(ddx(relief),ddy(relief));
-  roughness=.72+.08*clump;
+  float fineResolved=1-smoothstep(.7,3,fwidth(finePhase));
+  float fiber=sin(phase)*resolved,fineFiber=sin(finePhase)*fineResolved;
+  albedo*=.82+.11*clump+.13*fiber+.04*fineFiber;
+  // Differentiate the resolved strand field, not its screen-space filter:
+  // differentiating fwidth itself creates triangular highlight speckles.
+  heightDerivative+=.000025*cos(phase)*resolved*float2(ddx(phase),ddy(phase));
+  roughness=.73+.08*clump;
+  float3 dx=ddx(i.wp),dy=ddy(i.wp),crossY=cross(dy,geometric),crossX=cross(geometric,dx);
+  float determinant=dot(dx,crossY);
+  float3 gradient=(ddx(phase)*crossY+ddy(phase)*crossX)/(abs(determinant)>.00000001?determinant:1);
+  hairTangent=cross(geometric,gradient);
+  hairTangent=dot(hairTangent,hairTangent)>.000001?normalize(hairTangent):normalize(cross(geometric,float3(1,.001,0)));
  }
  float cavity=1;
  if (i.material==1) {
@@ -788,6 +801,15 @@ float4 PSMain(VOut i) : SV_TARGET {
  float3 ambient=lerp(float3(.29,.23,.16),skyFill,n.y*.5+.5)*hemisphere;
  float3 sunlight=eyeAndHud.w<0?float3(1,.88,.70)*2.15:Daylight();
  float3 specular=fresnel*distribution*masking/max(.004,4*nv*max(diffuse,.001));
+ if(i.bodyStyle==0xfffffffc) {
+  // Bounded longitudinal lobes follow strand direction rather than producing
+  // the circular highlight of a polished plastic scalp. This is an opaque
+  // fiber approximation, not a full multiple-scattering hair model.
+  float th=dot(hairTangent,halfVector);
+  float longitudinal=pow(saturate(1-(th+.12)*(th+.12)),44);
+  float secondary=pow(saturate(1-(th-.18)*(th-.18)),14);
+  specular=specular*.08+fresnel*(longitudinal*.24+secondary*.10)*sqrt(saturate(nv));
+ }
  float3 diffuseWeight=(1-fresnel)*(1-metal);
  float3 diffuseLight=diffuse;
  if (i.material==9) {

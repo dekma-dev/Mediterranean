@@ -194,12 +194,11 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  elements=shader::InputElements(shader::VertexStream::Skinned);
  if (!Check(device_->CreateInputLayout(elements.data(),UINT(elements.size()),body->data,body->size,bodyLayout_.GetAddressOf()),L"Create skinned layout"))return false;
  static_assert(sizeof(Instance)==160,"Instance layout must match the shader.");
- static_assert(sizeof(visual::SkinInfluence)==32 && sizeof(visual::BodyPalette)==4704,"Keep skinning layouts synchronized with HLSL.");
+ static_assert(sizeof(visual::SkinInfluence)==32 && sizeof(visual::BodyPalette)==visual::bodyPaletteRows*sizeof(XMFLOAT4),"Keep skinning layouts synchronized with HLSL.");
  static_assert(sizeof(visual::HandPalette)==1024 && sizeof(visual::HandPalette)*visual::maxHands==65536,"Hand palettes must match HLSL and the D3D11 constant limit.");
  std::vector<Vertex> vertices; std::vector<std::uint32_t> indices;
  std::vector<visual::SkinInfluence> influences;
- const authored::Library* authoredMeshes=nullptr;
- try { authoredMeshes=&authored::Collection(); }
+ try { (void)authored::Metadata(); }
  catch(const std::exception& exception) {
   const std::string message=exception.what();error_=L"Blender collection: "+std::wstring(message.begin(),message.end());return false;
  }
@@ -214,7 +213,11 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   if(skinned!=(group==0))continue;
   visual::Geometry generated;
   const visual::Geometry* source=nullptr;
-  if(i>=authored::firstMesh)source=&(*authoredMeshes)[i-authored::firstMesh].geometry;
+  if(i>=authored::firstMesh){
+   try {generated=authored::DecodeMesh(authored::Asset((i-authored::firstMesh)/authored::lodCount),(i-authored::firstMesh)%authored::lodCount).geometry;}
+   catch(const std::exception& exception){const std::string message=exception.what();error_=L"Blender mesh: "+std::wstring(message.begin(),message.end());return false;}
+   source=&generated;
+  }
   else if(previewBody&&visual::IsBodyMesh(kind))source=&previewBody->mesh;
   else {generated=visual::BuildMesh(kind);source=&generated;}
   const auto& mesh=*source;
@@ -739,6 +742,29 @@ bool Renderer::FlushWorld() {
  if (std::all_of(world_.begin(),world_.end(),[](const auto& batch) { return batch.empty(); })) {
   DrawSky(); return true;
  }
+ // The far light uses immutable source geometry at full authored detail.
+ // Camera LOD still controls color and near shadows, but cannot change this
+ // depth cache. Compare source order BEFORE redistributing camera LOD batches.
+ bool cacheFar=!portrait_ && staticShadowCacheEnabled_;
+ std::size_t shadowKeyCount=0;
+ if(cacheFar) {
+  if(std::memcmp(&staticShadowProjection_,&shadowProjection_[0],sizeof(staticShadowProjection_))!=0)staticShadowValid_=false;
+  const visual::Frustum light(shadowProjection_[0]);
+  for(unsigned mesh=0;mesh<meshCount;++mesh)for(const auto& item:world_[mesh])
+   if((item.reserved&2) && item.instance.surface.y!=0 && light.VisibleSphere(item.center,item.radius)) {
+    if(shadowKeyCount==staticShadowKeys_.size()) {
+     staticShadowValid_=false;staticShadowKeys_.push_back({mesh,item.instance.world});++shadowCacheStats_.keyUpdates;
+    }else{
+     auto& key=staticShadowKeys_[shadowKeyCount];
+     if(key.mesh!=mesh || std::memcmp(&key.world,&item.instance.world,sizeof(key.world))!=0) {
+      staticShadowValid_=false;key={mesh,item.instance.world};++shadowCacheStats_.keyUpdates;
+     }
+    }
+    ++shadowKeyCount;
+   }
+  if(shadowKeyCount!=staticShadowKeys_.size()){staticShadowValid_=false;staticShadowKeys_.resize(shadowKeyCount);}
+  cacheFar=shadowKeyCount!=0;
+ }
  // Choose only once the final camera is known: captures can override it after
  // queueing. A body's color and both shadow passes share the selected mesh.
  std::array<unsigned,visual::maxBodies> bodyLevels{};
@@ -808,10 +834,6 @@ bool Renderer::FlushWorld() {
  std::array<unsigned,passCount> batchCounts{};
  const std::array<visual::Frustum,passCount> frusta={visual::Frustum(shadowProjection_[0]),
    visual::Frustum(shadowProjection_[1]),visual::Frustum(viewProjection_)};
- bool cacheFar=!portrait_ && staticShadowCacheEnabled_;
- std::size_t shadowKeyCount=0;
- if(cacheFar && std::memcmp(&staticShadowProjection_,&shadowProjection_[0],sizeof(staticShadowProjection_))!=0)
-   staticShadowValid_=false;
  instanceScratch_.clear();
  staticShadowFlags_.clear();
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
@@ -839,52 +861,34 @@ bool Renderer::FlushWorld() {
    }
   }
   instanceScratch_.resize(end);
-  if(cacheFar)staticShadowFlags_.resize(end);
+  if(!portrait_)staticShadowFlags_.resize(end);
   // Stable counting scatter preserves the old mask/mesh draw order in one scan.
   for (const auto& item : world_[mesh]) if (item.visibility){
     const auto index=offsets[item.visibility]++;instanceScratch_[index]=item.instance;
     // Only immutable unskinned scenery enters this cache. Character palettes
     // and deforming attachments remain dynamic even inside a StaticScene.
-    if(!cacheFar)continue;
-    const bool fixed=(item.reserved&2)!=0;staticShadowFlags_[index]=fixed;
-    // Canonical mesh/source order, independent of color-frustum mask sorting.
-    // Turning the camera must not invalidate unchanged far-light geometry.
-    if((item.visibility&1) && fixed){
-     if(shadowKeyCount==staticShadowKeys_.size()){
-      staticShadowValid_=false;staticShadowKeys_.push_back({mesh,item.instance.world});++shadowCacheStats_.keyUpdates;
-     }else{
-      auto& key=staticShadowKeys_[shadowKeyCount];
-      if(key.mesh!=mesh || std::memcmp(&key.world,&item.instance.world,sizeof(key.world))!=0){
-       // Invalidate before changing the key, including frames discarded later.
-       staticShadowValid_=false;key={mesh,item.instance.world};++shadowCacheStats_.keyUpdates;
-      }
-     }
-     ++shadowKeyCount;
-    }
+    if(!portrait_)staticShadowFlags_[index]=(item.reserved&2)?
+      (mesh>=authored::firstMesh && !(item.reserved&1)?2:1):0;
   }
  }
- if(cacheFar && shadowKeyCount!=staticShadowKeys_.size()){
-  staticShadowValid_=false;staticShadowKeys_.resize(shadowKeyCount);
- }
  // A dynamic-only scene has nothing to reuse; retain the cheap original clear.
- cacheFar=cacheFar && shadowKeyCount!=0;
+
  const bool reuseFar=cacheFar && staticShadowValid_;std::uint64_t staticTriangles=0;
- if(cacheFar){
+ if(!portrait_){
   staticShadowBatches_.clear();dynamicShadowBatches_.clear();
   for(unsigned b=0;b<batchCounts[0];++b){
    const auto& batch=passes[0][b];
    for(UINT first=batch.first;first<batch.first+batch.count;){
-    const bool fixed=staticShadowFlags_[first]!=0;UINT end=first+1;
-    while(end<batch.first+batch.count && (staticShadowFlags_[end]!=0)==fixed)++end;
-    (fixed?staticShadowBatches_:dynamicShadowBatches_).push_back({batch.mesh,first,end-first});
-    if(fixed){
-     staticTriangles+=std::uint64_t(meshes_[batch.mesh].count/3)*(end-first);
-    }
+    const auto kind=staticShadowFlags_[first];UINT end=first+1;
+    while(end<batch.first+batch.count && staticShadowFlags_[end]==kind)++end;
+    const unsigned mesh=kind==2?authored::firstMesh+(batch.mesh-authored::firstMesh)/authored::lodCount*authored::lodCount:batch.mesh;
+    (kind?staticShadowBatches_:dynamicShadowBatches_).push_back({mesh,first,end-first});
+    if(kind)staticTriangles+=std::uint64_t(meshes_[mesh].count/3)*(end-first);
     first=end;
    }
   }
-  // The exact canonical key was compared in place during scatter. Stable
-  // frames neither allocate nor rewrite it; LOD/transform/removal still miss.
+  // Source keys were compared before camera LOD selection. Stable frames do
+  // not rewrite them; source geometry/transform/removal still invalidate.
  }
  // Shadow-only/fully culled scenes do not consume surface cloud lighting.
  const auto combatLightBlock=portrait_ || !combatLightingEnabled_?visual::TransientLightBlock{}:combatLights_.Block();
@@ -980,6 +984,10 @@ bool Renderer::FlushWorld() {
    if(!BindTargets(0,nullptr,nullptr))return false;
    context_->CopySubresourceRegion(shadowTexture_.Get(),0,0,0,0,staticShadowTexture_.Get(),0,nullptr);
    if(!BindTargets(0,nullptr,shadowDepth_[0].Get()))return false;
+   draw(dynamicShadowBatches_,unsigned(dynamicShadowBatches_.size()));
+  }else if(pass==0 && staticTriangles) {
+   // Diagnostic no-cache mode uses the identical high-detail light geometry.
+   draw(staticShadowBatches_,unsigned(staticShadowBatches_.size()));
    draw(dynamicShadowBatches_,unsigned(dynamicShadowBatches_.size()));
   }else draw(passes[pass],batchCounts[pass]);
  }
@@ -1261,17 +1269,17 @@ bool Renderer::FlushHud() {
  }
  hud_.clear(); return true;
 }
-bool Renderer::BeginPortrait(float x,float y,float width,float height,float closeup,bool effects) {
+bool Renderer::BeginPortrait(float x,float y,float width,float height,float closeup,bool effects,float subjectScale) {
  if(!FrameActive() || portrait_)return Check(E_UNEXPECTED,L"Begin portrait outside active frame");
- if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || width<=0 || height<=0)
+ if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || !std::isfinite(subjectScale) || subjectScale<=0 || width<=0 || height<=0)
   return Check(E_INVALIDARG,L"Invalid portrait viewport");
  if (!FlushHud()) { frameFailed_=true; return false; }
  savedCamera_=viewProjection_; savedEye_=eye_; portrait_=true;portraitEffects_=effects;
  portraitViewport_={x*width_,y*height_,width*width_,height*height_,0,1};
  context_->RSSetViewports(1,&portraitViewport_);
  closeup=std::clamp(closeup,0.f,1.f);
- eye_={0,1.1f+.58f*closeup,4.5f-3.15f*closeup};
- const auto view=XMMatrixLookAtLH(XMLoadFloat3(&eye_),XMVectorSet(0,1.05f+.63f*closeup,0,1),XMVectorSet(0,1,0,0));
+ eye_={0,(1.1f+.58f*closeup)*subjectScale,(4.5f-3.15f*closeup)*subjectScale};
+ const auto view=XMMatrixLookAtLH(XMLoadFloat3(&eye_),XMVectorSet(0,(1.05f+.63f*closeup)*subjectScale,0,1),XMVectorSet(0,1,0,0));
  XMStoreFloat4x4(&viewProjection_,view*XMMatrixPerspectiveFovLH(.57f,portraitViewport_.Width/portraitViewport_.Height,.1f,20.f));
  context_->ClearDepthStencilView(depth_.Get(),D3D11_CLEAR_DEPTH,1,0);
  return true;

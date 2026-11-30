@@ -38,9 +38,11 @@ float Field(unsigned bone,XMFLOAT3 p) {
   if(!bone) {
     // The old 44 mm palm thickness intersected the shaft despite clear
     // finger joints. Keep the inner surface behind the grip's handle envelope.
-    const float x=p.x/.049f,y=(p.y+.022f)/.065f,z=(p.z+.043f)/.014f;
+    const float wrist=std::clamp((-p.y-.028f)/.04f,0.f,1.f);
+    const float depth=.0136f+.0074f*wrist*wrist*(3-2*wrist);
+    const float x=p.x/.049f,y=(p.y+.022f)/.065f,z=(p.z+.043f)/depth;
     const float radial=std::sqrt(x*x+y*y+z*z);
-    const float gradient=std::sqrt(x*x/(.049f*.049f)+y*y/(.065f*.065f)+z*z/(.014f*.014f));
+    const float gradient=std::sqrt(x*x/(.049f*.049f)+y*y/(.065f*.065f)+z*z/(depth*depth));
     // Match capsule distance units; scaling by the smallest radius left
     // inappropriate palm influence far along the fingers.
     return gradient>0?radial*(radial-1)/gradient:-.014f;
@@ -60,7 +62,7 @@ float Surface(XMFLOAT3 p) {
 }
 BodyGeometry BuildHand(unsigned level) {
   BodyGeometry result;
-  const float spacing=level==0?.0075f:level==1?.011f:.014f;
+  const float spacing=level==0?.0055f:level==1?.011f:.014f;
   const std::array<int,3> size={int(std::ceil(.20f/spacing))+1,int(std::ceil(.25f/spacing))+1,int(std::ceil(.10f/spacing))+1};
   result.mesh=SurfaceMesh({-.085f,-.10f,-.085f},size,spacing,Surface);
   for(auto& vertex : result.mesh.vertices) {

@@ -37,7 +37,9 @@ const std::array<BoneSegment,bodyBones>& BodyBindPose() {
     {{.225f,1.43f,0},{.348f,1.1795f,-.025f},.078f,.061f}, {{.348f,1.1795f,-.025f},{.420f,.9232f,.02f},.061f,.046f},
     {{0,.95f,0},{0,1.10f,0},.22f,.23f},{{0,1.10f,0},{0,1.27f,0},.23f,.25f},
     {{-.10f,1.45f,0},{-.225f,1.43f,0},.07f,.07f},{{.10f,1.45f,0},{.225f,1.43f,0},.07f,.07f},
-    {{0,1.49f,0},{0,1.55f,0},.068f,.05f}
+    {{0,1.49f,0},{0,1.55f,0},.068f,.05f},
+    {{-.18f,.17f,0},{-.18f,.17f,.10f},.045f,.04f},{{.18f,.17f,0},{.18f,.17f,.10f},.045f,.04f},
+    {{-.420f,.9232f,.02f},{-.420f,.8732f,.02f},.025f,.025f},{{.420f,.9232f,.02f},{.420f,.8732f,.02f},.025f,.025f}
   }};
   return bones;
 }
@@ -55,6 +57,15 @@ SkinInfluence ArticulateTorso(XMFLOAT3 p,const SkinInfluence& source,bool rigidC
       weight[p.x<0?12:13]+=w*(1-neck)*shoulder;
       const float trunk=w*(1-neck)*(1-shoulder);
       weight[10]+=trunk*(1-lower);weight[11]+=trunk*lower*(1-upper);weight[1]+=trunk*lower*upper;
+    } else if(articulateNeck && (bone==3 || bone==5)) {
+      const float end=smooth((.265f-p.y)/.085f);
+      weight[ankleBone+(bone==5)]+=w*end;weight[bone]+=w*(1-end);
+    } else if(articulateNeck && (bone==7 || bone==9)) {
+      const auto& rest=BodyBindPose()[bone];
+      const auto axis=XMVector3Normalize(XMLoadFloat3(&rest.to)-XMLoadFloat3(&rest.from));
+      const float distance=XMVectorGetX(XMVector3Dot(XMLoadFloat3(&p)-XMLoadFloat3(&rest.to),axis));
+      const float end=smooth((distance+.08f)/.065f);
+      weight[wristBone+(bone==9)]+=w*end;weight[bone]+=w*(1-end);
     } else weight[bone]+=w;
   }
   SkinInfluence result;float retained[4]{};

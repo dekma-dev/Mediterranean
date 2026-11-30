@@ -1,3 +1,4 @@
+#include "tests/AppearanceFixture.h"
 #include "game/Game.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
@@ -83,7 +84,7 @@ int main() {
   auto save=Record(s.Save(),"PROFILE ","PROFILE 0 \"Frontier Veteran\" 7 0 3");
   Check(s.Load(save),"Original completed campaign fixture");
   // Version 12 has no survey record and remains loadable after the expansion.
-  auto old=Record(save,"MEDITERRANEAN ","MEDITERRANEAN 12");old.erase(old.find("SURVEY "));
+  auto old=Record(save,"MEDITERRANEAN ","MEDITERRANEAN 12");LegacyAppearance(old);old.erase(old.find("SURVEY "));
   Check(s.Load(old) && s.FrontierCompleted()==7 && s.SurveyMask()==0,"Version twelve progress migration");
   const auto migrated=s.Save();
   Check(!s.Load(Record(migrated,"SURVEY ","SURVEY 1")) && s.Save()==migrated,"Premature survey notes accepted");

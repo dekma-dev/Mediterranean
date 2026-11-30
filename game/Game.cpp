@@ -434,12 +434,13 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
         combat::StrokeStart(event.heavy));
       const bool shield=scene_.Player().outfit.shield;
       const auto form=rpg::WeaponFor(event.school).form;
-      const auto releasePose=BuildCharacterPose(0,playerPose_.gait,shield,launch,form);
+      const auto releasePose=BuildCharacterPose(0,playerPose_.gait,shield,launch,form,scene_.Player().outfit.model);
       const auto local=rpg::PhysicalLauncher(form)?WeaponReleasePoint(releasePose,form):SpellReleasePoint(releasePose,shield);
       auto actor=playerPose_;
       actor.Update(event.facing,0,scene_.Player().grounded,true,0,std::max(0.f,dt-event.elapsed),false,42.f);
-      const float sx=std::sin(actor.facing),cx=std::cos(actor.facing);
-      const DirectX::XMFLOAT3 origin{event.position.x+cx*local.x+sx*local.z,event.height+local.y,
+      const float scale=visual::ModelScale(scene_.Player().outfit.model);
+      const float sx=std::sin(actor.facing)*scale,cx=std::cos(actor.facing)*scale;
+      const DirectX::XMFLOAT3 origin{event.position.x+cx*local.x+sx*local.z,event.height+local.y*scale,
         event.position.z-sx*local.x+cx*local.z};
       effects_.Emit(event,&origin);
     } else effects_.Emit(event);
@@ -614,9 +615,10 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
     if (!armed) { effects_.CancelTrail(id); return; }
     if (!effects_.Tracking(id)) return;
     const auto form=id==0?rpg::WeaponFor(scene_.Player().classId).form:rpg::WeaponForm::Blade;
-    const auto pose=BuildCharacterPose(motion.attack,motion.gait,shield,animation,form);
+    const auto model=id==0?scene_.Player().outfit.model:visual::BodyModel::Male;
+    const auto pose=BuildCharacterPose(motion.attack,motion.gait,shield,animation,form,model);
     const auto point=[&](float distance) -> DirectX::XMFLOAT3 {
-      const auto p=pose.WeaponPoint(distance);
+      auto p=pose.WeaponPoint(distance);const float scale=visual::ModelScale(model);p={p.x*scale,p.y*scale,p.z*scale};
       return {position.x+std::cos(motion.facing)*p.x+std::sin(motion.facing)*p.z,height+p.y,
         position.z-std::sin(motion.facing)*p.x+std::cos(motion.facing)*p.z};
     };
@@ -837,9 +839,9 @@ void Game::Render(Renderer& renderer,bool showInterface) {
   if(preparing || effects_.NeedsPose() || scene_.Player().disciplineSeconds>0 || scene_.Player().guardWindow>0 || scene_.Player().elementMask!=0) {
     const bool shield=playerOutfit.shield;
     const auto form=rpg::WeaponFor(scene_.Player().classId).form;
-    const auto pose=BuildCharacterPose(rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,playerPose_.gait,shield,playerAnimation_.pose,form);
+    const auto pose=BuildCharacterPose(rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,playerPose_.gait,shield,playerAnimation_.pose,form,playerOutfit.model);
     sockets=castfx::FromPose(pose,{player.x,y,player.z},playerPose_.facing,form,
-      shield && !(scene_.Player().classId==rpg::ClassId::Scout && playerOutfit.weapon),playerOutfit.weapon,sockets.alive);
+      shield && !(scene_.Player().classId==rpg::ClassId::Scout && playerOutfit.weapon),playerOutfit.weapon,sockets.alive,playerOutfit.model);
   }
   if(preparing)castfx::Prepare(renderer,scene_.Player(),sockets);
   effects_.Illuminate(renderer,scene_.Player(),sockets);

@@ -9,7 +9,7 @@ namespace execution {
 class FrameClock {
 public:
   static constexpr double maximumStep=.05;
-  struct Step { double seconds=0; bool resynchronized=false; };
+  struct Step { double seconds=0; bool resynchronized=false; double wallSeconds=0; };
   struct Statistics {
     std::uint64_t frames=0,resynchronizations=0,clampedFrames=0,invalidSamples=0;
     double wallSeconds=0,gameSeconds=0,excludedSeconds=0,clampedSeconds=0;
@@ -31,7 +31,7 @@ public:
     const double admitted=std::min(elapsed,maximumStep);
     ++statistics_.frames;statistics_.gameSeconds+=admitted;
     if(elapsed>maximumStep){++statistics_.clampedFrames;statistics_.clampedSeconds+=elapsed-admitted;}
-    return {admitted,false};
+    return {admitted,false,elapsed};
   }
   const Statistics& Stats()const{return statistics_;}
 private:

@@ -1,4 +1,5 @@
 #include "game/CharacterRig.h"
+#include "game/HandPose.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
 #include <algorithm>
@@ -153,6 +154,30 @@ void NeckAttachmentChecks() {
   const auto collar=visual::ArticulateTorso({.05f,1.53f,.04f},chest);
   for(auto bone:collar.bones)Check(bone!=visual::neckBone,"Garment collar must remain attached to the torso");
 }
+void TerminalAttachmentChecks() {
+  CharacterPose rest;
+  for(unsigned side=0;side<2;++side) {
+    const auto& a=visual::BodyBindPose()[6+side*2];
+    const auto& b=visual::BodyBindPose()[7+side*2];rest.arms[side]={a.from,a.to,b.to};
+  }
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})for(unsigned frame=0;frame<50;++frame) {
+    animation::Sample sample;sample.air=frame<20?.8f:0;sample.rise=.6f;sample.attackSeconds=frame>=20?(frame-20)*.025f:-1;
+    CharacterOutfit outfit;outfit.model=model;
+    const auto pose=BuildCharacterPose(0,std::sin(frame*.17f),false,sample,rpg::WeaponForm::Blade,model);
+    const auto palette=BuildCharacterRig(pose,outfit,{.3f,.3f,.3f,1});
+    for(unsigned side=0;side<2;++side) {
+      const auto a=BuildHandPose(rest,side,false,false,0),b=BuildHandPose(pose,side,true,false,pose.handCast);
+      for(auto p:{XMFLOAT3{0,-.055f,-.043f},XMFLOAT3{.03f,-.055f,-.043f},XMFLOAT3{0,-.055f,-.032f}}) {
+        auto q=a.Point(p);XMFLOAT3 transformed;
+        XMStoreFloat3(&transformed,XMVector3TransformCoord(XMLoadFloat3(&q),XMLoadFloat4x4(&palette.joints[visual::wristBone+side])));
+        Check(Distance(transformed,b.Point(p))<.000002f,"Anatomical wrist does not follow the actual gripping palm");
+      }
+      auto q=visual::BodyBindPose()[3+side*2].to;XMFLOAT3 transformed;
+      XMStoreFloat3(&transformed,XMVector3TransformCoord(XMLoadFloat3(&q),XMLoadFloat4x4(&palette.joints[visual::ankleBone+side])));
+      Check(Distance(transformed,pose.FootPoint(side,{0,0,0}))<.000002f,"Anatomical ankle detached from boot pivot");
+    }
+  }
+}
 void ArticulatedTorsoChecks() {
   animation::Sample sample;sample.authoredGait=true;sample.authoredBlend=1;sample.gaitWeights={1,0,0,0};sample.runBlend=1;
   float shoulderTravel=0,spineDifference=0;
@@ -277,6 +302,7 @@ void RigContinuity() {
 }
 }
 int main() {
+  TerminalAttachmentChecks();
   VolumePreservation(); RigContinuity(); LodSelection(); ArticulatedTorsoChecks(); NeckAttachmentChecks();
   for(unsigned level=0;level<visual::bodyLodCount;++level) { Topology(level); Poses(level); }
   Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"COM initialization");

@@ -34,7 +34,7 @@ void World(Renderer& r,const std::filesystem::path& out){
     Check(r.BeginFrame(),"World reference begin");game->Render(r);auto reference=Capture(r,out/(std::to_string(pose)+"-reference.png"));
     Check(hit==reference && hitTriangles<r.Triangles(),"Cached shadows differ from the original complete pass or save no triangles");
   }
-  Check(rebuilt>1,"Camera LOD changes did not refresh static depth");
+  Check(rebuilt==1,"Camera LOD changes unnecessarily rebuilt the fixed high-detail far shadow");
 }
 void Invalidation(Renderer& r,const std::filesystem::path& out){
   visual::StaticScene scene;float wall=1,dynamic=0,red=.6f;bool include=true;

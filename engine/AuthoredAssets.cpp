@@ -51,7 +51,7 @@ visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float tr
  const float collapse=beast?0.f:std::clamp(finite(gesture.collapse),0.f,1.f);
  const auto fallRotation=XMMatrixRotationX(collapse*DirectX::XM_PIDIV2);
  // At rest the model's forward-most point becomes its lowest point.
- const float floorHeight=collapse>0?Collection()[unsigned(asset)*lodCount].bounds.maximum.z:0.f;
+ const float floorHeight=collapse>0?Metadata()[unsigned(asset)*lodCount].bounds.maximum.z:0.f;
  const auto fall=fallRotation*XMMatrixTranslation(0,std::max(0.f,floorHeight)*collapse*collapse+.025f*collapse,0);
  const auto bounded=[&](float v,float limit) {return std::clamp(finite(v),-limit,limit);};
  const auto torsoRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.pitch,.3f),bounded(gesture.yaw,.4f),bounded(gesture.roll,.25f));
@@ -110,19 +110,22 @@ public:
     T value;std::memcpy(&value,bytes.data()+offset,sizeof(T));offset+=sizeof(T);return value;
   }
   std::size_t Remaining() const {return bytes.size()-offset;}
+  std::size_t Position() const {return offset;}
+  void Skip(std::size_t count) {Require(count<=Remaining(),"Truncated authored mesh data");offset+=count;}
 private:
   std::string_view bytes;std::size_t offset=0;
 };
 bool Finite(DirectX::XMFLOAT3 v) {return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);}
 }
-Library Decode(std::string_view bytes) {
+Catalog Inspect(std::string_view bytes) {
   Require(bytes.size()<=archiveBudget,"Authored asset archive exceeds 80 MiB");Reader read(bytes);
   Require(read.Read<std::uint32_t>()==0x3141444d,"Invalid authored asset signature");
   Require(read.Read<std::uint32_t>()==1,"Unsupported authored asset version");
   Require(read.Read<std::uint32_t>()==assetCount && read.Read<std::uint32_t>()==lodCount,"Unexpected authored asset/LOD count");
-  Library result;
+  Catalog result;
   for(unsigned i=0;i<result.size();++i) {
     auto& entry=result[i];
+    entry.offset=read.Position();
     const auto vertices=read.Read<std::uint32_t>(),indices=read.Read<std::uint32_t>();
     const bool highDetail=(i%lodCount)==0;
     const auto indexBudget=i==unsigned(Asset::Oak)*lodCount?300000u:
@@ -132,6 +135,19 @@ Library Decode(std::string_view bytes) {
     const auto low=entry.bounds.minimum,high=entry.bounds.maximum;
     Require(Finite(low)&&Finite(high)&&low.x<=high.x&&low.y<=high.y&&low.z<=high.z,"Invalid authored mesh bounds");
     Require(std::size_t(vertices)*sizeof(visual::Vertex)+std::size_t(indices)*4<=read.Remaining(),"Truncated authored mesh data");
+    entry.vertices=vertices;entry.indices=indices;
+    read.Skip(std::size_t(vertices)*sizeof(visual::Vertex)+std::size_t(indices)*4);
+    entry.bytes=read.Position()-entry.offset;
+    if(i%lodCount)Require(indices<result[i-1].indices,"Authored LOD does not reduce geometry");
+  }
+  Require(read.Remaining()==0,"Trailing authored asset data");return result;
+}
+namespace {
+Mesh ReadMesh(std::string_view bytes) {
+    Reader read(bytes);Mesh entry;
+    const auto vertices=read.Read<std::uint32_t>(),indices=read.Read<std::uint32_t>();
+    entry.bounds.minimum=read.Read<DirectX::XMFLOAT3>();entry.bounds.maximum=read.Read<DirectX::XMFLOAT3>();
+    const auto low=entry.bounds.minimum,high=entry.bounds.maximum;
     auto& g=entry.geometry;g.vertices.reserve(vertices);g.indices.reserve(indices);
     for(unsigned i=0;i<vertices;++i) {
       auto v=read.Read<visual::Vertex>();Require(Finite(v.position)&&Finite(v.normal),"Non-finite authored vertex");
@@ -151,10 +167,12 @@ Library Decode(std::string_view bytes) {
       Require(XMVectorGetX(XMVector3LengthSq(cross))>1e-18f,"Degenerate authored triangle");
       Require(XMVectorGetX(XMVector3Dot(cross,XMLoadFloat3(&a.normal)+XMLoadFloat3(&b.normal)+XMLoadFloat3(&c.normal)))>0,"Authored normals oppose winding");
     }
-  }
-  Require(read.Remaining()==0,"Trailing authored asset data");
-  for(unsigned a=0;a<assetCount;++a) for(unsigned lod=1;lod<lodCount;++lod)
-    Require(result[a*lodCount+lod].geometry.indices.size()<result[a*lodCount+lod-1].geometry.indices.size(),"Authored LOD does not reduce geometry");
+    Require(read.Remaining()==0,"Trailing authored mesh data");return entry;
+}
+}
+Library Decode(std::string_view bytes) {
+  const auto catalog=Inspect(bytes);Library result;
+  for(unsigned i=0;i<result.size();++i)result[i]=ReadMesh(bytes.substr(catalog[i].offset,catalog[i].bytes));
   return result;
 }
 std::string_view EmbeddedBytes() {
@@ -165,6 +183,12 @@ std::string_view EmbeddedBytes() {
   return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
 const Library& Collection() {static const auto data=Decode(EmbeddedBytes());return data;}
+const Catalog& Metadata() {static const auto catalog=Inspect(EmbeddedBytes());return catalog;}
+Mesh DecodeMesh(Asset asset,unsigned lod) {
+  Require(unsigned(asset)<assetCount && lod<lodCount,"Invalid authored mesh selection");
+  const auto& entry=Metadata()[unsigned(asset)*lodCount+lod];
+  return ReadMesh(EmbeddedBytes().substr(entry.offset,entry.bytes));
+}
 const char* Name(Asset asset) {
   static constexpr const char* names[]={"Dawnwarden","Moonweaver","Ironjaw","Oathless","Ash sentry","Frostfang","Thornback","Elder oak","Highland pine","Blighted elder","Hearth cottage","Moon inn","Border watch",
     "Coopered supply barrel","Braced merchant crate","Ironbound travel chest","Oak handcart","Masoned village well","Carpenter bench","Forged amber lantern","Charcoal iron brazier","Smith anvil and stump","Split seasoned firewood","Tied grain sacks","Carved waypost","Split-rail fence","Straw practice dummy","Woodland fern","Hazel undergrowth","Hollow storm stump","Memorial stone","Provision stall","Iron-strapped storehouse","Veteran training hall"};

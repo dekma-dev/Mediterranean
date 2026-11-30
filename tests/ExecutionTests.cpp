@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <thread>
 #include <sstream>
+#include <filesystem>
+#include <fstream>
 
 struct ExecutionTestAccess {
   static HWND Window(Engine& engine){return engine.window_->GetHandle();}
@@ -70,7 +72,10 @@ void NativePump(){
   HWND window=CreateWindowW(type.lpszClassName,L"Execution fixture",0,0,0,0,0,HWND_MESSAGE,nullptr,type.hInstance,nullptr);
   Check(window!=nullptr,"Hidden message fixture");platform::PumpMessages(1024,1);
   for(int n=0;n<300;++n)Check(PostMessageW(window,WM_APP+1,0,0)!=FALSE,"Post bounded workload");
-  auto result=platform::PumpMessages(32,1);Check(result.messages==32 && result.budgetReached && dispatched==32,"Message burst starved frame boundary");
+  auto result=platform::PumpMessages(32,1);
+  // Windows may enqueue an unrelated native message after fixture creation.
+  // The pump budget includes it; only WM_APP+1 increments our delivery count.
+  Check(result.messages==32 && result.budgetReached && dispatched>0 && dispatched<=32,"Message burst starved frame boundary");
   unsigned frames=1;while(dispatched<300){platform::PumpMessages(32,1);++frames;}Check(frames==10,"Message burst dropped or duplicated work");
   repost=100;PostMessageW(window,WM_APP+1,0,0);const auto before=dispatched;
   result=platform::PumpMessages(16,1);Check(dispatched-before==16 && result.budgetReached,"Self-reposting work monopolized the loop");
@@ -117,12 +122,17 @@ void InactiveEngineLoop(){
   // input, foreground changes, player saves or audio endpoint are involved.
   platform::PumpMessages(1024,1); // Drain the preceding fixture's WM_QUIT.
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Hidden execution engine");
+  const auto profilePath=std::filesystem::current_path()/"inactive-session-profile.txt";
+  engine.ProfileSession(profilePath.wstring());
   const auto revision=ExecutionTestAccess::HudRevision(engine),frames=ExecutionTestAccess::GpuFrames(engine);
   const DWORD threadId=GetCurrentThreadId();
   for(int n=0;n<600;++n)Check(PostThreadMessageW(threadId,WM_APP+3,0,0)!=FALSE,"Queue engine work");
   std::thread wake([threadId]{Sleep(60);PostThreadMessageW(threadId,WM_QUIT,19,0);});
   const int result=engine.Run();wake.join();
   Check(result==19,"Native inactive engine failed to wake and preserve quit code");
+  std::ifstream profileFile(profilePath);std::ostringstream profile;profile<<profileFile.rdbuf();
+  Check(profileFile.good() && profile.str().find("Frame interval: 0 /")!=std::string::npos &&
+    profile.str().find("Final private / resident MiB:")!=std::string::npos,"Session report missing or counted an inactive wait as a gameplay stall");
   Check(ExecutionTestAccess::GpuFrames(engine)==frames,"Background messages caused GPU rendering");
   Check(ExecutionTestAccess::HudRevision(engine)==revision+1,"Background messages repeatedly rebuilt cancelled HUD state");
   const auto report=engine.ExecutionDiagnostics();

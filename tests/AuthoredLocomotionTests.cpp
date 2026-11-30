@@ -302,7 +302,12 @@ void CuttingGripChecks(){
       const auto frame=WeaponFrame(pose);
       const auto forearm=XMVector3Normalize(XMLoadFloat3(&pose.arms[1].end)-XMLoadFloat3(&pose.arms[1].joint));
       if(tick>500) {
-        worstAlignment=std::min(worstAlignment,XMVectorGetX(XMVector3Dot(frame.r[0],forearm)));
+        const float alignment=XMVectorGetX(XMVector3Dot(frame.r[0],forearm));
+        worstAlignment=std::min(worstAlignment,alignment);
+        // Downward carry permits wrist flexion along the cutting plane.
+        // Requiring >.98 here forced the old almost-horizontal sword carry.
+        Check(alignment>.80f && std::abs(XMVectorGetX(XMVector3Dot(frame.r[2],forearm)))<.22f,
+          "Carried sword exceeds its wrist flexion or lateral deviation envelope");
         worstRollStep=std::max(worstRollStep,Distance(previous,pose.weaponRight));
         // A connected carrying arm shallows the trailing blade during its
         // backswing. Check its downward/backward direction and real clearance
@@ -316,7 +321,7 @@ void CuttingGripChecks(){
       previous=pose.weaponRight;
     }
   }
-  Check(worstAlignment>.98f,"Carried sword forces the knuckles sideways across the forearm");
+  Check(worstAlignment>.80f,"Carried sword overflexes the wrist");
   Check(worstRollStep<.003f,"Carried sword rolls abruptly at a grip-frame pole");
   std::cout<<"Cutting grip: forearm alignment "<<worstAlignment<<", maximum roll-vector change per ms "<<worstRollStep<<'\n';
 }

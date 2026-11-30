@@ -139,9 +139,11 @@ void Lifecycle() {
     // Private commit can vary by >100 MiB as the CRT/driver retains or returns
     // transient initialization heaps. Exact device/texture lifetimes and live
     // CRT blocks, not working-set trimming, decide ownership here. The local
-    // hardware swap chain retains two handles per creation even in a minimal
-    // DXGI-only reproduction (--isolate-platform); WARP does not.
-    if(cycle>1)Bounded(baseline,sample,0,2*(cycle-1)+2);
+    // hardware swap chain retains up to four handles per creation even in a
+    // minimal DXGI-only reproduction (--isolate-platform, 2026-11-30); WARP
+    // does not. This bound does not apply to ordinary frames or class loads.
+    // Exact resource/device probes above must still all reach zero.
+    if(cycle>1)Bounded(baseline,sample,0,4*(cycle-1)+2);
   }
 }
 void SteadySession(unsigned batches=16) {

@@ -1581,7 +1581,7 @@ std::string Simulation::Save() const {
     Simulation campaign=*this;campaign.RestoreCampaignEncounter();return campaign.Save();
   }
   std::ostringstream out;
-  out << std::setprecision(9) << "MEDITERRANEAN 24\n" << "PROFILE " << int(class_) << ' ' << std::quoted(nickname_) << ' ' << frontierCompleted_ << ' ' << frontierActive_ << ' ' << legacyLoot_ << '\n' << player_.x << ' ' << player_.z << ' '
+  out << std::setprecision(9) << "MEDITERRANEAN " << saveVersion << "\n" << "PROFILE " << int(class_) << ' ' << std::quoted(nickname_) << ' ' << frontierCompleted_ << ' ' << frontierActive_ << ' ' << legacyLoot_ << '\n' << player_.x << ' ' << player_.z << ' '
     << health_ << ' ' << facing_ << ' ' << static_cast<int>(quest_) << ' ' << gold_ << '\n';
   out << Potions() << ' ' << HasRewardWeapon() << ' ' << RewardWeaponEquipped() << ' ' << potionCooldown_ << '\n';
   out << static_cast<int>(anchorQuest_) << '\n';
@@ -1596,7 +1596,7 @@ std::string Simulation::Save() const {
   inventory_.Write(out);
   out<<"BUILD "<<build_<<'\n';
   out<<"LOADOUTS "<<loadouts_[0]<<' '<<loadouts_[1]<<' '<<loadouts_[2]<<'\n';
-  out<<"APPEARANCE "<<appearance_.skin<<' '<<appearance_.hair<<' '<<appearance_.dye<<'\n';
+  out<<"APPEARANCE "<<appearance_.skin<<' '<<appearance_.hair<<' '<<appearance_.dye<<' '<<int(appearance_.sex)<<'\n';
   out<<"SURVEY "<<surveyMask_<<'\n';
   out<<"TECHNIQUE "<<cooldowns_[5]<<'\n';
   out<<"SIGNATURE "<<cooldowns_[6]<<'\n';
@@ -1615,7 +1615,7 @@ bool Simulation::Load(const std::string& data) {
   std::istringstream input(data);
   std::string magic; int version=0, quest=0,potions=2,owned=0,equipped=0;
   Simulation candidate;
-  if (!(input >> magic >> version) || magic!="MEDITERRANEAN" || version<1 || version>WorldMap::sceneryVersion) return false;
+  if (!(input >> magic >> version) || magic!="MEDITERRANEAN" || version<1 || version>saveVersion) return false;
   if(version>=11) {
     std::string tag,name;int id=0,completed=0,active=0,looted=0;
     if(!(input>>tag>>id>>std::quoted(name)>>completed>>active>>looted) || tag!="PROFILE" ||
@@ -1719,7 +1719,9 @@ bool Simulation::Load(const std::string& data) {
   }
   if(version>=12) {
     std::string tag;auto& look=candidate.appearance_;
-    if(!(input>>tag>>look.skin>>look.hair>>look.dye) || tag!="APPEARANCE" || !look.Valid()) return false;
+    if(!(input>>tag>>look.skin>>look.hair>>look.dye) || tag!="APPEARANCE") return false;
+    if(version>=25){int sex=-1;if(!(input>>sex) || sex<0 || sex>1)return false;look.sex=Sex(sex);}
+    if(!look.Valid())return false;
   }
   if(version>=13) {
     std::string tag;

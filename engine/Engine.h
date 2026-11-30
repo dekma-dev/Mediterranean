@@ -5,6 +5,7 @@
 #include "engine/Input.h"
 #include "engine/GraphicsRecovery.h"
 #include "engine/FrameClock.h"
+#include "engine/SessionPerformance.h"
 #include <string>
 
 class Win32Window;
@@ -27,11 +28,14 @@ public:
   bool LoadingCancelled()const{return loadingCancelled_;}
   int ExitCode()const{return exitCode_;}
   std::string ExecutionDiagnostics()const;
+  void ProfileSession(const std::wstring& path){profilePath_=path;profile_=std::make_unique<diagnostics::SessionPerformance>();}
 
 private:
   friend struct GraphicsLifecycleTestAccess;
   friend struct ExecutionTestAccess;
   void Tick(double deltaSeconds);
+  std::wstring profilePath_;
+  std::unique_ptr<diagnostics::SessionPerformance> profile_;
   bool PumpLoadingMessages();
   bool loadingCancelled_=false;
   bool TryRecoverGraphics();

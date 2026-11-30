@@ -60,7 +60,7 @@ inline void ApplyBeastCollapse(visual::BodyPalette& palette,Asset asset,Gesture 
  const float collapse=std::clamp(bound(gesture.collapse,1),0.f,1.f);if(collapse<=0)return;
  const float roll=collapse*XM_PIDIV2;
  const auto rotation=XMMatrixRotationZ(roll);
- const auto& bounds=Collection()[unsigned(asset)*lodCount].bounds;
+ const auto& bounds=Metadata()[unsigned(asset)*lodCount].bounds;
  const auto fall=rotation*XMMatrixTranslation(0,-bounds.minimum.x*std::sin(roll)+.015f*collapse,0);
  const auto groundRotation=XMMatrixRotationRollPitchYaw(bound(gesture.supportPitch,.38f),0,bound(gesture.supportRoll,.30f));
  const auto ground=groundRotation*XMMatrixTranslation(0,bound(gesture.supportLift,.18f),0);

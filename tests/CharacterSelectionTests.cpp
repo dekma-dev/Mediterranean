@@ -3,6 +3,8 @@
 #include "engine/Renderer.h"
 #include "game/CharacterRig.h"
 #include "game/ProfileStorage.h"
+#include "game/CastEffects.h"
+#include "tests/AppearanceFixture.h"
 #include <atomic>
 #include <thread>
 #include "platform/Win32Window.h"
@@ -626,6 +628,18 @@ void Render(const std::filesystem::path& root,const std::string& veteran) {
     }
   }
   Check(renderer.Resize(1280,720),"Appearance palette resize");
+  d.Click(game,Control::Female);
+  Check(game.Selection().Hero().Look().sex==rpg::Sex::Female,"Native creation capture did not select the female model");
+  for(const auto size:{std::pair<int,int>{960,600},{1280,720},{1920,1080}}){
+    d.frame.width=size.first;d.frame.height=size.second;d.Step(game);
+    Check(renderer.Resize(size.first,size.second),"Female creation resize");renderer.BeginFrame();game.Render(renderer);
+    Check(renderer.Capture((root/("creation-female-"+std::to_string(size.first)+".png")).wstring()) && renderer.EndFrame(false),"Female creation capture");
+  }
+  d.frame.width=1280;d.frame.height=720;d.Step(game);Check(renderer.Resize(1280,720),"Female close-up resize");
+  d.Click(game,Control::Closeup);for(int f=0;f<60;++f)d.Step(game);
+  renderer.BeginFrame();game.Render(renderer);
+  Check(renderer.Capture((root/"creation-female-closeup.png").wstring()) && renderer.EndFrame(false),"Female close-up capture");
+  d.Click(game,Control::ResetView);d.Click(game,Control::Male);
   for(int look=0;look<rpg::Appearance::count;++look) {
     renderer.BeginFrame();game.Render(renderer);
     Check(renderer.Capture((root/("creation-palette-"+std::to_string(look)+".png")).wstring()) && renderer.EndFrame(false),"Appearance palette capture");
@@ -832,6 +846,48 @@ void AppearancePersistence() {
     if(index) Check(palette.colors[0].x==rpg::tunicDyes[index].r,"Tunic dye did not reach the continuous mesh");
   }
 }
+void SexSelection(const std::filesystem::path& root) {
+  using Sex=rpg::Sex;using Model=visual::BodyModel;
+  const auto folder=root/("sex-"+std::to_string(GetTickCount64()));
+  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();game.ChooseCharacter(folder/"patrol.save");
+  Driver d;d.Step(game);Check(!game.Selection().Enabled(Control::Female),"Roster edits saved sex");
+  d.Click(game,Control::Create);d.Click(game,Control::Next);d.Key(game,'A');d.Key(game,VK_RETURN);
+  d.Click(game,Control::SkinRight);d.Click(game,Control::Female);
+  Check(game.Selection().Hero().Look().sex==Sex::Female && game.Selection().PreviewOutfit().model==Model::Female,"Female selection did not reach the stage");
+  Check(game.Selection().Hero().Look().skin==1 && game.Selection().DraftName()=="a","Sex choice erased customization");
+  d.Click(game,Control::RandomAppearance);Check(game.Selection().Hero().Look().sex==Sex::Female,"Random colors reset sex");
+  d.Click(game,Control::UndoAppearance);d.Click(game,Control::UndoAppearance);
+  Check(game.Selection().Hero().Look().sex==Sex::Male,"Undo did not restore model choice");
+  d.Click(game,Control::Female);d.Click(game,Control::Back);d.Click(game,Control::Class2);d.Click(game,Control::Next);
+  Check(game.Selection().Hero().Look().sex==Sex::Female,"Class/back navigation lost sex");
+  d.Click(game,Control::Confirm);Check(game.Selection().State()==Selection::Status::Saved,"Female profile creation failed");
+  const auto path=game.Selection().SaveFile();const auto stored=Read(path);rpg::Simulation copy;
+  Check(copy.Load(stored) && copy.Look().sex==Sex::Female,"Female profile did not persist");
+  d.Click(game,Control::Enter);Check(!game.ChoosingCharacter() && game.State().Look().sex==Sex::Female,"Entering world reset model");
+  game.ChooseCharacter(folder/"patrol.save");d.Step(game);d.SelectSaved(game,copy.Class());
+  Check(game.Selection().PreviewOutfit().model==Model::Female,"Reopening roster lost female model");
+  for(auto sex:{Sex::Male,Sex::Female})for(int id=0;id<int(rpg::ClassId::Count);++id){
+    rpg::Simulation s;Check(s.CreateCharacter(rpg::ClassId(id),"Hero",{1,2,3,sex}),"Class/sex combination rejected");
+    const auto saved=s.Save();Check(copy.Load(saved) && copy.Save()==saved,"Sex save round-trip failed");
+    rpg::Command reset;reset.restart=true;copy.Update(.01f,reset);Check(copy.Look().sex==sex,"Restart reset sex");
+    auto legacy=saved;legacy.replace(14,legacy.find('\n')-14,"24");LegacyAppearance(legacy);
+    Check(copy.Load(legacy) && copy.Look().sex==Sex::Male && copy.Look().skin==1,"v24 appearance migration failed");
+    for(const char* field:{"-1","2","2147483647","0 1",""}){
+      auto bad=saved;const auto at=bad.find("APPEARANCE "),end=bad.find('\n',at),last=bad.rfind(' ',end);
+      bad.replace(last+1,end-last-1,field);const auto before=copy.Save();
+      Check(!copy.Load(bad) && copy.Save()==before,"Malformed sex changed live state");
+    }
+    const auto before=copy.Save();Check(!copy.CreateCharacter(rpg::ClassId(id),"Invalid",{0,0,0,Sex(9)}) && copy.Save()==before,"Invalid sex accepted at creation");
+    const auto outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
+    const auto form=rpg::WeaponFor(s.Class()).form;
+    const auto pose=BuildCharacterPose(0,0,outfit.shield,animation::Idle(0),form,outfit.model);
+    const auto full=castfx::FromPose(pose,{2,3,4},.7f,form,outfit.shield,outfit.weapon);
+    const auto scaled=castfx::FromPose(pose,{2,3,4},.7f,form,outfit.shield,outfit.weapon,true,outfit.model);
+    const float scale=visual::ModelScale(outfit.model);
+    Check(std::abs(scaled.focus.x-(2+(full.focus.x-2)*scale))<1e-5f && std::abs(scaled.focus.y-(3+(full.focus.y-3)*scale))<1e-5f &&
+      std::abs(scaled.left.z-(4+(full.left.z-4)*scale))<1e-5f,"Effects sockets do not follow model scale");
+  }
+}
 void NameEditing(const std::filesystem::path& root) {
   ui::NameEditor edit;std::string value="Алёна";edit.Place(value,2);
   edit.Insert(value,"ь");Check(value=="Альёна" && edit.caret==3,"Unicode insertion split a letter");
@@ -1007,6 +1063,6 @@ void WardrobeAndShowcase(const std::filesystem::path& root) {
 int main() {
   const auto root=std::filesystem::current_path()/"character-selection-check";std::filesystem::create_directories(root);
   const auto veteran=Read(std::filesystem::path(RPG_TEST_FIXTURES)/"veteran-preview.save");
-  ReportedRegressions(root);StorageTransactions(root);Flow(root,veteran);ClassSlots(root);CreationSafety(root);AppearancePersistence();NameEditing(root);RussianNames(root);StageInteraction(root);CompactDock(root);WardrobeAndShowcase(root);Render(root,veteran);
+  ReportedRegressions(root);StorageTransactions(root);Flow(root,veteran);ClassSlots(root);CreationSafety(root);AppearancePersistence();SexSelection(root);NameEditing(root);RussianNames(root);StageInteraction(root);CompactDock(root);WardrobeAndShowcase(root);Render(root,veteran);
   std::cout<<"PASS: character metadata, frozen world, input isolation, saved/new/error/repaired states, changed saves, resize/focus, hidden DX11 captures\n";
 }

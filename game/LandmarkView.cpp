@@ -21,7 +21,7 @@ void DrawBuilding(Renderer& r,const rpg::Obstacle& o) {
   const auto asset=o.role==rpg::BuildingRole::Storehouse?authored::Asset::Storehouse:
     o.role==rpg::BuildingRole::TrainingHall?authored::Asset::TrainingHall:
     wide?authored::Asset::Inn:authored::Asset::Cottage;
-  const auto& bounds=authored::Collection()[unsigned(asset)*authored::lodCount].bounds;
+  const auto& bounds=authored::Metadata()[unsigned(asset)*authored::lodCount].bounds;
   const float width=std::min(o.halfX/(wide?1.4f:1.1f),(o.CameraHalfX()-.03f)/std::max(std::abs(bounds.minimum.x),std::abs(bounds.maximum.x)));
   const float height=std::min(o.height/(wide?2.55f:1.8f),(o.CameraHeight()-.05f)/bounds.maximum.y);
   const float depth=std::min(o.halfZ/.95f,(o.CameraHalfZ()-.03f)/std::max(std::abs(bounds.minimum.z),std::abs(bounds.maximum.z)));
@@ -30,7 +30,7 @@ void DrawBuilding(Renderer& r,const rpg::Obstacle& o) {
 }
 
 void DrawSupplyStall(Renderer& r,const rpg::Obstacle& o) {
-  const auto& b=authored::Collection()[unsigned(authored::Asset::SupplyStall)*authored::lodCount].bounds;
+  const auto& b=authored::Metadata()[unsigned(authored::Asset::SupplyStall)*authored::lodCount].bounds;
   const float width=std::min(o.halfX/1.15f,(o.CameraHalfX()-.03f)/std::max(std::abs(b.minimum.x),std::abs(b.maximum.x)));
   const float depth=std::min(o.halfZ/.47f,(o.CameraHalfZ()-.03f)/std::max(std::abs(b.minimum.z),std::abs(b.maximum.z)));
   r.DrawAuthoredAsset(authored::Asset::SupplyStall,{o.center.x,0,o.center.z},{width,1,depth},DirectX::XM_PI);

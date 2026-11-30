@@ -72,7 +72,10 @@ LimbPose SolveArm(XMFLOAT3 root,XMFLOAT3 target,XMFLOAT3 authoredBend) {
     bend=XMVector3Normalize(XMVectorLerp(base,desired,agreement*.85f));
   }
   XMFLOAT3 pole;XMStoreFloat3(&pole,bend);
-  return Solve(root,target,pole,CharacterPose::upperArm,CharacterPose::forearm,.006f);
+  // A hanging arm can approach extension; reaching/striking needs a small
+  // elbow reserve to avoid the IK singularity and sudden elbow acceleration.
+  const float hanging=animation::SmoothStep((-XMVectorGetY(axis)-.96f)/.03f);
+  return Solve(root,target,pole,CharacterPose::upperArm,CharacterPose::forearm,.006f-.0054f*hanging);
 }
 }
 DirectX::XMFLOAT3 CharacterPose::UpperDirection(DirectX::XMFLOAT3 p) const {
@@ -250,7 +253,9 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   const auto carryClip=playerclips::Sample(dynamics.authoredEquipment==playerclips::Equipment::Staff?playerclips::Clip::StaffCarry:
     dynamics.authoredEquipment==playerclips::Equipment::Sword?playerclips::Clip::SwordCarry:bow?playerclips::Clip::BowCarry:playerclips::Clip::Idle,dynamics.authoredClock/4);
   float ready=animation::Unit(dynamics.authoredReady);
-  if(newStrike&&dynamics.authoredEntryReady>=0) {
+  const bool enteringStrike=newStrike || (dynamics.authoredGait && dynamics.authoredEntryReady>=0 &&
+    dynamics.authoredStrikePhase==0 && dynamics.authoredReady>dynamics.authoredEntryReady);
+  if(enteringStrike&&dynamics.authoredEntryReady>=0) {
     // The wind-up departs from the actual incoming carry. Raising its base
     // toward guard at the same time doubled the first attack's acceleration.
     // Bring that base to combat guard only through the recovery after contact.

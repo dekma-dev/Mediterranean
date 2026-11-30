@@ -6,12 +6,12 @@
       "name": "WarriorChest",
       "lods": [
         {
-          "vertices": 46592,
+          "vertices": 46649,
           "triangles": 90125
         },
         {
-          "vertices": 11381,
-          "triangles": 20682
+          "vertices": 11339,
+          "triangles": 20684
         }
       ]
     },
@@ -19,12 +19,12 @@
       "name": "WarriorVeteranChest",
       "lods": [
         {
-          "vertices": 40991,
+          "vertices": 41054,
           "triangles": 79336
         },
         {
-          "vertices": 10252,
-          "triangles": 18198
+          "vertices": 10201,
+          "triangles": 18199
         }
       ]
     },
@@ -97,12 +97,12 @@
       "name": "ScoutChest",
       "lods": [
         {
-          "vertices": 26005,
-          "triangles": 45966
+          "vertices": 26017,
+          "triangles": 45975
         },
         {
-          "vertices": 8833,
-          "triangles": 12576
+          "vertices": 8884,
+          "triangles": 12633
         }
       ]
     },
@@ -110,12 +110,12 @@
       "name": "ScoutVeteranChest",
       "lods": [
         {
-          "vertices": 26005,
-          "triangles": 45966
+          "vertices": 26017,
+          "triangles": 45975
         },
         {
-          "vertices": 8833,
-          "triangles": 12576
+          "vertices": 8884,
+          "triangles": 12633
         }
       ]
     },
@@ -188,12 +188,12 @@
       "name": "MageChest",
       "lods": [
         {
-          "vertices": 18436,
-          "triangles": 32503
+          "vertices": 18422,
+          "triangles": 32492
         },
         {
-          "vertices": 6254,
-          "triangles": 8872
+          "vertices": 6205,
+          "triangles": 8885
         }
       ]
     },
@@ -201,12 +201,12 @@
       "name": "MageVeteranChest",
       "lods": [
         {
-          "vertices": 20472,
-          "triangles": 34319
+          "vertices": 20458,
+          "triangles": 34308
         },
         {
-          "vertices": 7153,
-          "triangles": 9288
+          "vertices": 7089,
+          "triangles": 9301
         }
       ]
     },
@@ -279,12 +279,12 @@
       "name": "WarriorSkirt",
       "lods": [
         {
-          "vertices": 45688,
-          "triangles": 80917
+          "vertices": 45931,
+          "triangles": 81011
         },
         {
-          "vertices": 14472,
-          "triangles": 19683
+          "vertices": 14332,
+          "triangles": 19689
         }
       ]
     },
@@ -292,12 +292,12 @@
       "name": "ScoutSkirt",
       "lods": [
         {
-          "vertices": 14192,
-          "triangles": 20466
+          "vertices": 14714,
+          "triangles": 20668
         },
         {
-          "vertices": 3653,
-          "triangles": 4655
+          "vertices": 3618,
+          "triangles": 4688
         }
       ]
     },
@@ -305,12 +305,12 @@
       "name": "MageSkirt",
       "lods": [
         {
-          "vertices": 14970,
-          "triangles": 20885
+          "vertices": 15237,
+          "triangles": 20975
         },
         {
-          "vertices": 4169,
-          "triangles": 4836
+          "vertices": 4109,
+          "triangles": 4849
         }
       ]
     },
@@ -322,7 +322,7 @@
           "triangles": 33987
         },
         {
-          "vertices": 4410,
+          "vertices": 4415,
           "triangles": 8070
         }
       ]
@@ -335,7 +335,7 @@
           "triangles": 4484
         },
         {
-          "vertices": 1073,
+          "vertices": 1064,
           "triangles": 1170
         }
       ]
@@ -348,7 +348,7 @@
           "triangles": 4346
         },
         {
-          "vertices": 1056,
+          "vertices": 1050,
           "triangles": 1128
         }
       ]
@@ -432,11 +432,11 @@
       ]
     }
   ],
-  "bytes": 36258792,
-  "sha256": "9df9726590cfe1b4d5d46a0df64efb97e31a462996e5dc5ed77491b1dcdb12aa",
-  "blend_sha256": "dba1eeae5c7c99e90511af30586cf0e9de5c248509034e1221fa39e3a55c55fe",
+  "bytes": 36297676,
+  "sha256": "0ac303fa6a2f4a4a1616f163a77bea99e95cd2625def12c1680d9bb87983b46e",
+  "blend_sha256": "54a3802e1017427b9bd7f89bba2a70343b0a2a1f5781338c8f78858f261a52b6",
   "cloth_revision": "Reference 3: tailored starter/veteran clothing and waist-bound weighted hems",
-  "garment_weights_sha256": "e5c3f06f008968dcc1373717927aa473c6b29758847136548d31e07e66ddd29e",
+  "garment_weights_sha256": "9df9162e1fd37d802fc04402a847e2e31267042f4c16bae626720acb1e2426fc",
   "preserved_parts": [
     "WarriorShoulder",
     "WarriorHelm",
@@ -460,7 +460,7 @@
     "ScoutBracer",
     "MageCuff"
   ],
-  "revision": "2026-11-28 v28: male rib cage and narrower pelvic tailoring, consistent cross-sections in all three classes",
+  "revision": "2026-11-30 v29: reduced posterior and pectoral volume, wrist cross-section continuity, all class torso layers refitted",
   "garment_weights": {
     "format": "GWT2",
     "parts": [
@@ -477,8 +477,8 @@
       25,
       26
     ],
-    "bytes": 11447328,
-    "sha256": "e5c3f06f008968dcc1373717927aa473c6b29758847136548d31e07e66ddd29e"
+    "bytes": 11472896,
+    "sha256": "9df9162e1fd37d802fc04402a847e2e31267042f4c16bae626720acb1e2426fc"
   },
   "weapon_revision": "v24: laminated bow limbs, attached nocks/string, fitted grips, carved ash shafts and constructed crown settings; other 29 records and garment weights preserved"
 }

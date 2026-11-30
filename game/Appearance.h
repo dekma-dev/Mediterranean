@@ -4,11 +4,13 @@
 #include "engine/Utf8.h"
 
 namespace rpg {
+enum class Sex { Male, Female };
 // Small, versioned cosmetic choices; independent of combat stats and equipment.
 struct Appearance {
   int skin=0, hair=0, dye=0;
+  Sex sex=Sex::Male;
   static constexpr int count=5;
-  bool Valid() const { return skin>=0 && skin<count && hair>=0 && hair<count && dye>=0 && dye<count; }
+  bool Valid() const { return skin>=0 && skin<count && hair>=0 && hair<count && dye>=0 && dye<count && (sex==Sex::Male || sex==Sex::Female); }
 };
 struct Swatch { const char* name; float r,g,b; };
 inline constexpr std::array<Swatch,5> skinTones{{

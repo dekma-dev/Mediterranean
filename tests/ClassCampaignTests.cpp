@@ -1,3 +1,4 @@
+#include "tests/AppearanceFixture.h"
 #include "game/Game.h"
 #include "game/Campaign.h"
 #include "engine/Renderer.h"
@@ -71,7 +72,12 @@ void ClassCombat(const std::string& veteran) {
    const auto target=s.TargetActor()->id;const auto maximum=s.TargetActor()->health;
    const float damage=s.HeavyDamage();int cast=0,hit=0,castSound=0;
    const auto observe=[&] {
-    const auto releaseCue=ClassId(id)==ClassId::Warrior?sound::Cue::Heavy:sound::ClassReleaseCue(ClassId(id));
+    // Heavy ranged actions have distinct release recordings; the generic class
+    // cue is the light attack and must not be counted as their release.
+    const auto releaseCue=ClassId(id)==ClassId::Warrior?sound::Cue::Heavy:
+      ClassId(id)==ClassId::Scout?sound::Cue::BowHeavy:
+      ClassId(id)==ClassId::Mage?sound::Cue::FireHeavy:
+      ClassId(id)==ClassId::Priest?sound::Cue::HolyJudgment:sound::ClassReleaseCue(ClassId(id));
     sound::Events audio;audio.Update(s);for(unsigned n=0;n<audio.count;++n) castSound+=audio.cues[n]==releaseCue;
     for(std::size_t n=0;n<s.VisualEventCount();++n) {
      const auto& event=s.VisualEvents()[n];
@@ -89,6 +95,7 @@ void ClassCombat(const std::string& veteran) {
    Check(std::abs(enemy.health-(maximum-damage-extra))<.001f,"Class heavy damage/passive differs across rates");
    const float healing=ClassId(id)==ClassId::Necromancer?(damage+extra)*.15f:ClassId(id)==ClassId::Bard?3.f:ClassId(id)==ClassId::Priest?8.f:ClassId(id)==ClassId::Demonologist?-5.f:0.f;
    Check(std::abs(s.Health()-(50+healing))<.001f,"Class sustain/sacrifice passive");
+   if(hit!=1 || cast!=int(ranged) || castSound!=1)std::cerr<<"Class="<<id<<" Hz="<<hz<<" hit="<<hit<<" cast="<<cast<<" sound="<<castSound<<'\n';
    Check(hit==1 && cast==int(ranged) && castSound==1,"Release sound and contact must each occur once");
    if(ClassId(id)==ClassId::Psionic) Check(enemy.windup==0 && enemy.attackCooldown>1.4f,"Psionic interruption duration");
    for(auto& e:const_cast<std::vector<Enemy>&>(s.Enemies())) {e.windup=std::min(e.windup,e.WindupDuration());e.attackCooldown=e.windup>0?0:std::min(e.attackCooldown,e.AttackInterval());}
@@ -130,6 +137,7 @@ std::string Campaign(const std::string& veteran) {
    boss.state=EnemyState::Pursuing;boss.windup=1.f;boss.attackCooldown=0;
    Roundtrip(snapshot);
    auto legacy=Record(snapshot.Save(),"MEDITERRANEAN ","MEDITERRANEAN 17");
+   LegacyAppearance(legacy);
    legacy.erase(legacy.find("ENCOUNTERS"));
    Simulation migrated;Check(migrated.Load(legacy),"Version seventeen enemy cast migration");
    Check(migrated.Enemies()[2].bossAttack==0 && migrated.Enemies()[2].nextBossAttack==1 &&
@@ -219,7 +227,7 @@ void Mastery(const std::string& levelTen) {
     for(float t=0;t<duration+.05f;t+=.01f)s.Update(.01f,{});
     Check(!s.CastingRecovery() && s.Cooldown(3)>0,"Advanced recovery failed to finish");
   }
-  auto old=s.Save();old.erase(old.find("TECHNIQUE "));old.replace(14,old.find('\n')-14,"13");Simulation restored;const auto stable=restored.Save();
+  auto old=s.Save();old.erase(old.find("TECHNIQUE "));old.replace(14,old.find('\n')-14,"13");LegacyAppearance(old);Simulation restored;const auto stable=restored.Save();
   Check(!restored.Load(old) && restored.Save()==stable,"Legacy save accepted mastery bits");
   unsigned missing=s.BuildMask()&~(1u<<branch);Check(!ValidBuild(missing,10),"Mastery without foundation was accepted");
   Check(!ValidBuild(s.BuildMask(),4),"Advanced build accepted before level gate");

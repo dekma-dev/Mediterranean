@@ -296,7 +296,8 @@ struct Canvas {
   Skin({x-29,y-29,58,59},17);
   Gradient({x-24,y-24,48,47},{.16f,.20f,.22f,1},{.025f,.035f,.045f,1});
   const auto p=P(x-24,y-24);
-  if(r.BeginPortrait(p.x,p.y,48*layout.scale/r.Width(),47*layout.scale/r.Height(),enemy && enemy->Beast()?.65f:1.f)) {
+  const float modelScale=!enemy && friendly<0?visual::ModelScale(CharacterOutfit::From(s.Items(),s.Class(),s.Look()).model):1.f;
+  if(r.BeginPortrait(p.x,p.y,48*layout.scale/r.Width(),47*layout.scale/r.Height(),enemy && enemy->Beast()?.65f:1.f,false,modelScale)) {
    if(enemy && enemy->kind==rpg::EnemyKind::Dummy) {
     r.DrawMesh(visual::Mesh::Sphere,{0,1.9f,0},{.4f,.45f,.35f},{.61f,.49f,.28f,1},visual::Material::Cloth);
     r.DrawMesh(visual::Mesh::Torso,{0,1.3f,0},{.85f,.75f,.4f},{.6f,.49f,.29f,1},visual::Material::Cloth);
@@ -667,7 +668,7 @@ void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selec
    const auto stage=CharacterSelection::StageBounds();const auto p=c.P(stage.x,stage.y);
    if(view.zoom<.5f)for(int ring=5;ring>0;--ring)
      c.Oval(651,590,ring*17.f,ring*3.f,{.015f,.012f,.01f,.07f*(1-view.zoom*2)*view.opacity});
-   if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true)) {
+   if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true,visual::ModelScale(view.outfit.model))) {
      DrawCharacter(renderer,{0,0},0,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},0,0,view.outfit,view.body);
      if(view.effects)selection.RenderEffects(renderer);
      renderer.EndPortrait();
@@ -858,6 +859,16 @@ void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selec
      c.Text(34,368,name.empty()?"Enter a name":nameReady?"Name is ready":"At least one letter; no spaces at the ends.",12,nameReady?Color{.60f,.79f,.66f,1}:gold);
      if(editing)c.Wrap(34,402,280,"Ctrl+A selects / Ctrl+V pastes. Arrows move the cursor; Shift selects.",12,muted,4);
      const auto& look=hero.Look();
+     c.Gradient({1004,108,248,76},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
+     c.Text(1012,116,"Sex",13,ink);
+     for(const auto control:{C::Male,C::Female}) {
+       const auto r=CharacterSelection::Bounds(control);
+       const bool chosen=(look.sex==rpg::Sex::Female)==(control==C::Female);
+       c.Button(r,true,selection.Hover()==control || selection.Focus()==control,chosen);
+       c.Gradient({r.x+5,r.y+4,r.w-10,r.h-8},{.96f,.72f,.36f,.16f*selection.Highlight(control)},{.6f,.36f,.12f,.025f*selection.Highlight(control)});
+       c.Center(r.x+5,r.y+10+(selection.Pressed(control)?1.f:0),r.w-10,control==C::Female?"Female":"Male",14,chosen?ink:muted);
+       if(chosen)c.Line(r.x+8,r.y+r.h-4,r.x+r.w-8,r.y+r.h-4,2,gold);
+     }
      const auto choice=[&](float y,const char* title,const auto& palette,int chosen,C first,C left,C right) {
        const Rect band{1004,y-46,248,82};
        c.Gradient({band.x,band.y,band.w,76},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
@@ -999,7 +1010,7 @@ void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selec
  else if(hint==C::Replay){title="Replay art";description="Repeat the selected art without learning it or changing your character.";}
  else if(hint==C::Stop){title="Stop preview";description="Stop the demonstration and return smoothly to the ready stance.";}
  else if(hint==C::RandomAppearance){title="Random appearance";description="Try another combination of the existing colors. Your name and class stay the same.";}
- else if(hint==C::UndoAppearance){title="Undo appearance change";description="Restore the previous colors, including changes made with the arrows or swatches.";}
+ else if(hint==C::UndoAppearance){title="Undo appearance change";description="Restore the previous appearance, including sex and color choices.";}
  if(title) {
    const auto a=CharacterSelection::Bounds(hint);const float x=std::clamp(a.x+a.w*.5f-160,332.f,648.f);
    c.Frame({x,504,320,74});c.Text(x+12,515,title,16,gold);c.Wrap(x+12,539,296,description,12,ink,2);
@@ -1653,7 +1664,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   c.Center(65,151,188,"Level "+std::to_string(s.Level())+"  /  "+s.ClassName(),12);
   c.Alcove({65,176,188,329});
   const auto p=c.P(70,181);
-  if (renderer.BeginPortrait(p.x,p.y,178*c.layout.scale/renderer.Width(),316*c.layout.scale/renderer.Height())) {
+  if (renderer.BeginPortrait(p.x,p.y,178*c.layout.scale/renderer.Width(),316*c.layout.scale/renderer.Height(),0,false,visual::ModelScale(CharacterOutfit::From(s.Items(),s.Class(),s.Look()).model))) {
    DrawCharacter(renderer,{0,0},0,previewYaw+std::sin(time*.35f)*.05f,
      {s.ClassInfo().color[0],s.ClassInfo().color[1],s.ClassInfo().color[2],1},0,0,CharacterOutfit::From(s.Items(),s.Class(),s.Look()),animation::Idle(time));
    renderer.EndPortrait();

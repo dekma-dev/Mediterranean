@@ -1,5 +1,6 @@
 #include "engine/FramePacing.h"
 #include "engine/FrameClock.h"
+#include "engine/SessionPerformance.h"
 #include "platform/FrameWait.h"
 #include "platform/MessagePump.h"
 #include <iostream>
@@ -9,6 +10,16 @@
 namespace {
 void Check(bool v,const char* why){if(!v)throw std::runtime_error(why);}
 void Policy(){
+  diagnostics::SessionPerformance metrics;
+  for(unsigned i=0;i<100;++i)metrics.Record(i==99?123.5:16.667,{1,2,3,4,5},false);
+  metrics.Record(33.334,{1,2,3,4,5},true);metrics.Record(-1,{1,2,3,4,5},false);
+  Check(metrics.Frames()==101 && metrics.Intervals(false).over50==1 && metrics.Intervals(true).count==1 && metrics.Intervals(false).Quantile(.95)==16.75,"Session distributions lost a stall or mixed menu/world samples");
+  diagnostics::SessionPerformance paired;
+  paired.Begin(2000);paired.Finish({90,1,2,3,4},false);paired.Begin(101);
+  paired.Finish({1,2,3,4,5},true);paired.Interrupt();paired.Begin(5000);
+  Check(paired.Frames()==1 && paired.Intervals(false).maximum==101 && paired.Intervals(true).count==0,"Profiling misattributed a stall or retained a focus gap");
+  execution::FrameClock raw(1000);raw.Sample(0,true);const auto stalled=raw.Sample(150,true);
+  Check(stalled.seconds==.05 && stalled.wallSeconds==.15,"Frame clamp concealed actual stall duration from diagnostics");
   for(unsigned hz:{30u,60u}){
     execution::FramePacing pacer(1000000);execution::FrameClock clock(1000000);
     clock.Sample(0,true);unsigned frames=0;

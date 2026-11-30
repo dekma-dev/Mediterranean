@@ -41,8 +41,9 @@ int wmain(int argc,wchar_t** argv) {
     if(name==L"PlayerHair" || name==L"FaceBroadHair" || name==L"FaceLeanHair" || name==L"FaceYoungHair" || name==L"FaceMatureHair" || name==L"FaceElderHair")limits.triangles=5000;
     if(name==L"FemaleHead") {limits.triangles=32000;limits.vertices=20000;limits.bytes=4*1024*1024;}
     if(name==L"FemaleHeadMedium")limits.triangles=7000;
-    if(name==L"FemaleHair") {limits.triangles=10000;limits.vertices=10000;limits.bytes=2*1024*1024;}
+    if(name==L"FemaleHair" || name==L"PlayerHair") {limits.triangles=14000;limits.vertices=12000;limits.bytes=3*1024*1024;}
     if(name==L"PlayerBoot")limits.triangles=8000;
+    if(name==L"PlayerFoot")limits.triangles=5000;
     const auto size=std::filesystem::file_size(source);
     if(size>limits.bytes) throw std::runtime_error("OBJ exceeds the source byte budget");
     std::ifstream file(source,std::ios::binary);

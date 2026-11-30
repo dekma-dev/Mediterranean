@@ -1,8 +1,8 @@
 {
   "format": "PCL6",
-  "source": "v28 relaxed male stance and anatomical support compression; original combat timeline retained",
-  "source_sha256": "a91e9094b2a7fecf7dc0b78c74b9c4460564e5d98e4b1ab8706324bacc130306",
-  "editable_source": "player-motion-v28.blend",
+  "source": "v29 relaxed standing arms and continuous running arm recovery with preserved contact timeline",
+  "source_sha256": "6f4eb74cfea7a0bd3dd3cdb300f5653bf54a42501c90480a989b9a5dbe67a6d5",
+  "editable_source": "player-motion-v29.blend",
   "clips": [
     {
       "clip": "Sword_Attack_Diagonal",
@@ -118,8 +118,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "f1e8a7c9f80b0097f3b36dba03cc7e29328d89744efcf6bcc730fdf139358819"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "bd2979bdb5244255b0ef7bd8ef925b5f005c34dd47cf641ca98e8098796fe5cc"
     },
     {
       "clip": "Run_Backward",
@@ -131,8 +131,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "b288959ad597af0f873c67c0f2e406cdcc8592e913b0258eb3fb91d9aad4e513"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "cdb01c68e5f8cd57ed0e231aa6813748bbb276ea03317f6b036e2e3e51231e53"
     },
     {
       "clip": "Run_Left",
@@ -144,8 +144,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "815ef1ceda6cfbb5d5faf82f1cb68f434d7261b93d04f74e99b9cd44ec59ef4f"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "de76312db98bb58bad61db9a9d8219b2bbd4dd5614c892b1d48a9cb1657beab1"
     },
     {
       "clip": "Run_Right",
@@ -157,8 +157,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "b2009ca4882d696e4b342190d0c2cbdb1a159e80e85c4405b69c57ebb1136020"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "3a30891268a0316da1edf9bbbd32391250be7bef783efa4cc2468f6cfe7a1f1a"
     },
     {
       "clip": "Start_Walk",
@@ -235,8 +235,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "774794a14ce061d70a235620b80524a5db32867b3644f9ffdfe30ffe617f70c2"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "439aebdc6a6d491eb20723c04ff94848f286bcb99f5a77c6f26fd320cb15442f"
     },
     {
       "clip": "Staff_Walk",
@@ -261,8 +261,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "b35b3877953cf1a76d44278c2ccf5249c811d5ed9810f8fe56bd96cd68e224e1"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "59a05ad65799e2b755d3ac8309f83c4f779e26e02467d9eb4083fefcff5727d6"
     },
     {
       "clip": "Sword_Guard",
@@ -300,8 +300,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "b70b34a3cd01131044f71c763897fb59d83d9f61f459d80c91946acb82c22da6"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "cffa24f2ccbef4f87de62658543d819a71402e692a039a9e84ab54136fc227ad"
     },
     {
       "clip": "Fall_Airborne",
@@ -430,8 +430,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "d0e78f6bb29e128db349c9e476c6d36d458d7b065456afd2fc3cb00daabce43a"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "6feea50c18e18ec82f7e220242956707fd5c3b2551185580c3ac3780f266a623"
     },
     {
       "clip": "Sword_Carry",
@@ -443,8 +443,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "9d53565c69cdd99b7c5e2efb1f348748befa1cabb2ab28298485aa42cca7a0f6"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "0268a880951d0c94571c693a1dd5ee1df0ea907206c697f841d596bb78687062"
     },
     {
       "clip": "Staff_Carry",
@@ -456,8 +456,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "6f4e9de49bc21abd5f1966c42050417c341b6057b6cb4b2d715d20fa9a60ea43"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "e03862d76c689d0547a0e0234bfa52076b8bf3bec030fdc850301247593529ea"
     },
     {
       "clip": "Bow_Carry",
@@ -469,8 +469,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "cb93a673dddd24f07f785269954db5a9927efb833f4e0bbf8da801a9970522ec"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "8fd8fe20b438d9eaffff43e17877bb2553561c9b09d562ae9a1636ccae1ba7d2"
     },
     {
       "clip": "Sword_Walk_Backward",
@@ -521,8 +521,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "a50be4c7b54a69d167cb1c8a7de5f4bcd0aac720bde4c65c8fcca9ddbb4afeef"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "51082b1073d70a3528bb12b30d528bd7bd8bd82d6f13baa0e64ee96273a255c3"
     },
     {
       "clip": "Sword_Run_Left",
@@ -534,8 +534,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "2ffc85d95ed355bc1ddfba3622ab8a58e516a2bbe2ce27bf2c808c304a4b979a"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "a3511777c3d09b424d5943fdd32aa57fc7b37422d8830f61b67f97606bb53f31"
     },
     {
       "clip": "Sword_Run_Right",
@@ -547,8 +547,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "db24248f088e5b3e4990a09c04ff99b838216cad7fb28a18d2666a9399e92fbd"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "2adaf166df65fb85b73c03540c628c5e0b735da6053cad6270d400f7a200af61"
     },
     {
       "clip": "Staff_Walk_Backward",
@@ -599,8 +599,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "60e8eb1c2f3a3e7c8ca9f58b7f194665157dca7237d2ccf7955780df5a952a95"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "2735426f1f667d9381a5329d1b5a840b530a4b16a1b650def39f048cfb921a58"
     },
     {
       "clip": "Staff_Run_Left",
@@ -612,8 +612,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "808b09c4fc77026fb971d17329bd728014f0b76904047789cf9e6b377a387257"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "308d4e8ce0871b525c727571eae7e07f8905265c02086e653c468b9bbcf2be9c"
     },
     {
       "clip": "Staff_Run_Right",
@@ -625,8 +625,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "8833c2f4bff28cbbe87ce7e95bae939dc63f32ac9ba30b1d618ec14bf2b59d92"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "16fcad83c5d59b66fed94e926392b45985d0962e7a97100f285c7b9ff9351088"
     },
     {
       "clip": "Bow_Walk_Backward",
@@ -677,8 +677,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "720908516fad1005de289c2b248a2a4bb5292afdad1360126fad29facb8825d7"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "8167190aa7d35abdc3485405b288ebcb9e070ebbd84c5c05e74b98d37f206ed8"
     },
     {
       "clip": "Bow_Run_Left",
@@ -690,8 +690,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "37a66791c3f53d7fc0004296b27bac46cf14ccebf43357780f1dcc5eea9679b3"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "f0d7992a0611f43c8d9a0765bea7003f7baf91326e5568d81a95354a66e8da03"
     },
     {
       "clip": "Bow_Run_Right",
@@ -703,8 +703,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "eea99be6eb42cd3f3629c4c222cf38732cc3f7fe265aba124b83c92e65b01136"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "90b87e7564d12a9d205f5abe30174dd26ec45ae4f0e851db428426b0b958a51d"
     },
     {
       "clip": "Sword_Jump",
@@ -755,8 +755,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "36699959572213f3a68947e9f05e65859738e1acde3205e6c6f075d81f733ead"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "dfe36f1ffb2e40cf2cf4ae8fa3bffa64f632c21f8e460b5d57e1c622ad921241"
     },
     {
       "clip": "Sword_Attack_Carry_Sweep",
@@ -768,11 +768,11 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v28 upright relaxed carry and reduced support compression; original attack timing preserved",
-      "sha256": "db1de7f8324ab9460b94fb5ddae1f92e3846c81affb0c0f2aaa0ceb03ea011da"
+      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
+      "sha256": "5fef899437d2936bd5b9b5ab86d60d7f7d47697079cf96c108dedde703897d87"
     }
   ],
-  "sha256": "5f1d586b56ea0d9bba39abc996867e2d4a65d2e12f33f75b5a304e968d3e0616",
+  "sha256": "7f9689f47f08244693b7fd413073f9640285390e196bb63f7b1b32ea28463b19",
   "retarget": "Blender +X-left/-Y-forward/Z-up to native +X-right/+Z-forward/Y-up; shoulders/arm lengths fitted to native IK; world jump displacement removed; native contacts retained.",
   "frame_channels": 56,
   "revised_actions": [

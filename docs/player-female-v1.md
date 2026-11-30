@@ -16,10 +16,19 @@ DrawCharacter(renderer, position, base, yaw, color, swing, gait,
               outfit, dynamics, actorId);
 ```
 
-`CharacterOutfit::From` still defaults to `Male`. No character-creation controls,
-save fields, class rules, collision sizes or roadmap entries were changed.
-The selection/save binding is left to the user. Skin tone, hair color, dye and
-interchangeable class equipment retain their existing inputs.
+Character creation now exposes **Male / Female** (Russian: **Мужской / Женский**)
+on the appearance page. `Appearance::sex` selects the outfit model through
+`CharacterOutfit::From`; callers no longer need to override the model manually.
+Randomizing colors preserves sex, appearance undo restores it, and changing
+class or returning to the preceding page preserves the choice.
+
+Save version 25 stores sex as the fourth `APPEARANCE` field. Versions 1--24
+continue to load as male. Unknown or missing version-25 values reject the save
+transactionally. New-character creation, roster reload, restart and entering
+the world preserve the selected body. Class rules and collision sizes are
+unchanged. Skin tone, hair color, dye and interchangeable equipment retain
+their existing inputs. Portrait framing, cast sockets and weapon trails use
+the selected model's scale.
 
 The model uses the current locomotion and weapon clips. Its presentation scale
 is 0.88; the shoulder inset is 3.5 cm per side in canonical bind space. The

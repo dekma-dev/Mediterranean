@@ -1,4 +1,7 @@
 // Player-facing Russian catalog. English strings remain stable simulation/save identifiers.
+{"Sex", "Пол"},
+{"Male", "Мужской"},
+{"Female", "Женский"},
 {"Ready to turn in", "Готово к сдаче"},
 {"Campaign in progress", "Задание кампании выполняется"},
 {"Speak to the quest giver", "Поговорите с поручителем"},
@@ -2010,7 +2013,7 @@
 {"Random appearance", "Случайная внешность"},
 {"Undo appearance change", "Отменить изменение"},
 {"Try another combination of the existing colors. Your name and class stay the same.", "Подобрать другое сочетание доступных цветов. Имя и класс останутся прежними."},
-{"Restore the previous colors, including changes made with the arrows or swatches.", "Вернуть предыдущие цвета, в том числе выбранные стрелками или образцами."},
+{"Restore the previous appearance, including sex and color choices.", "Вернуть предыдущую внешность, включая выбор пола и цветов."},
 {"The character roster is full. Your draft is kept.", "Список персонажей заполнен. Ваш черновик сохранён в этом окне."},
 {"Another character was created. Your draft is kept; press Create again.", "Другой персонаж уже занял место. Черновик сохранён в этом окне; нажмите «Создать» ещё раз."},
 {"Consecration", "Освящение"},

@@ -144,9 +144,10 @@ void PrepareEnemy(Renderer& r,const presentation::ActorFrame& enemy,const Attach
    r.DrawEffectStreak(focus,point(1,0,0),.018f,{.91f,.81f,1,weight*.65f});
  }
 }
-Attachments FromPose(const CharacterPose& pose,XMFLOAT3 root,float facing,rpg::WeaponForm form,bool shield,bool weapon,bool alive){
+Attachments FromPose(const CharacterPose& pose,XMFLOAT3 root,float facing,rpg::WeaponForm form,bool shield,bool weapon,bool alive,visual::BodyModel model){
  Attachments a;a.root=root;a.facing=facing;a.alive=alive;
- const auto world=[&](XMFLOAT3 p){return Local(a,root,p.x,p.y,p.z);};
+ const float scale=visual::ModelScale(model);
+ const auto world=[&](XMFLOAT3 p){return Local(a,root,p.x*scale,p.y*scale,p.z*scale);};
  a.left=world(BuildHandPose(pose,0,weapon,shield,pose.handCast).Point({0,.045f,.025f}));
  a.right=world(BuildHandPose(pose,1,weapon,shield,pose.handCast).Point({0,.045f,.025f}));
  a.focus=world(rpg::PhysicalLauncher(form)?WeaponReleasePoint(pose,form):SpellReleasePoint(pose,shield));

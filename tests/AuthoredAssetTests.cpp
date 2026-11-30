@@ -20,6 +20,17 @@ int main() {
   CoInitializeEx(nullptr,COINIT_MULTITHREADED);
   const auto source=std::string(authored::EmbeddedBytes());
   const auto& library=authored::Collection();std::size_t triangles=0,bytes=0;
+  const auto catalog=authored::Inspect(source);
+  for(unsigned i=0;i<authored::meshCount;++i){
+    const auto single=authored::DecodeMesh(authored::Asset(i/authored::lodCount),i%authored::lodCount);
+    const auto& original=library[i];
+    Check(catalog[i].vertices==original.geometry.vertices.size() && catalog[i].indices==original.geometry.indices.size(),"Runtime metadata counts differ from decoded archive");
+    Check(std::memcmp(&catalog[i].bounds,&original.bounds,sizeof(authored::Bounds))==0,"Runtime metadata bounds changed");
+    Check(single.geometry.indices==original.geometry.indices && single.geometry.vertices.size()==original.geometry.vertices.size() &&
+      std::memcmp(single.geometry.vertices.data(),original.geometry.vertices.data(),single.geometry.vertices.size()*sizeof(visual::Vertex))==0,"Single-mesh upload changed authored geometry");
+  }
+  for(const auto invalid:{authored::Asset::Count,authored::Asset(999)}){bool rejected=false;
+    try{authored::DecodeMesh(invalid);}catch(const std::runtime_error&){rejected=true;}Check(rejected,"Invalid mesh selection accepted");}
   const auto wolfBytes=std::string(authored::wolf::EmbeddedBytes());
   const auto& wolf=authored::wolf::Collection();Check(wolf.bones==30,"Wolf anatomical skeleton lost joints");
   const auto rejectWolf=[](const std::string& b){bool rejected=false;try{authored::wolf::Decode(b);}catch(const std::runtime_error&){rejected=true;}Check(rejected,"Malformed wolf animation accepted");};
@@ -169,6 +180,9 @@ int main() {
     rpg::Command loot;loot.interact=true;game.ExecuteCommand(loot,1.f/120);
     Check(game.State().Enemies()[0].looted,"Corpse blocked existing loot interaction");
   }
+  // Compare like-for-like geometry work, without a cold far-cache miss only
+  // on the first frame. Cache correctness is exercised by ShadowCacheTests.
+  renderer.SetStaticShadowCacheEnabled(false);
   for(unsigned frame=0;frame<3;++frame) {
     renderer.BeginFrame();renderer.SetCamera(frame==1?DirectX::XMFLOAT3{0,4,-100}:DirectX::XMFLOAT3{3,3,-6},{0,1.5f,0});
     renderer.DrawStaticScene(cached,[&] {renderer.DrawAuthoredAsset(authored::Asset::Cottage,{0,0,0},{1,1,1},DirectX::XM_PI);});

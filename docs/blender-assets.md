@@ -1,10 +1,28 @@
 # Blender collection in the native renderer
 
+## Both player models: anatomy, attachment continuity and motion (2026-11-30, v29)
+
+Current male sources are `player-anatomy-v29.blend`, `player-portrait-v29.blend`
+and `player-motion-v29.blend`; the female anatomy/portrait is
+`player-female-anatomy-v2.blend`. The male posterior and pectoral projection is
+reduced and the existing class clothing refitted. Both bodies now use native
+wrist and ankle skin joints, replacing the separate primitive wrist bridge.
+The player head's lower shoulder patch is trimmed within the continuous neck
+overlap. Skin variation, directional hair, relaxed standing and running arm
+recovery are revised. Anatomical bare feet replace the former boot-shaped
+primitive; their source is `player-feet-v29.blend`.
+
+The PSK1 archives retain ten source influences; the native loader expands them
+to 19 joints. PCL6 retains its timing markers and all 59 tracks, with 22 actions
+rebaked in Blender. NPC facial assets and both copies of the thirteen-model
+collection remain protected. See [the v29 record](player-refinement-v29.md).
+
 ## Separate petite female player (2026-11-28, v1)
 
 `CharacterOutfit.model = visual::BodyModel::Female` selects the new independent
-female body, portrait, hair and fitted class wardrobe. The default male and
-character-creation UI are unchanged. The model reuses the native rig and current
+female body, portrait, hair and fitted class wardrobe. Since 2026-11-30 the
+creation appearance page exposes Male / Female; save version 25 retains this
+choice, and older saves default to male. The model reuses the native rig and current
 clips with a 0.88 presentation scale and narrower shoulders. See
 [the female model record](player-female-v1.md) for editable sources, resource
 formats, selection API and validation.

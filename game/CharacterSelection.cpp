@@ -50,7 +50,8 @@ void CharacterSelection::SelectProfile(int index) {
   if(hadFigure && status_==Status::Saved){previousStage_=outgoing;previousStage_.effects=false;stageAge_=0;}
 }
 void CharacterSelection::ApplyLook(rpg::Appearance look) {
-  if(look.skin==look_.skin && look.hair==look_.hair && look.dye==look_.dye)return;
+  if(!look.Valid() || (look.skin==look_.skin && look.hair==look_.hair && look.dye==look_.dye && look.sex==look_.sex))return;
+  if(look.sex!=look_.sex){ResetPreview();stageAge_=1;}
   if(lookHistorySize_==lookHistory_.size()) {
     std::move(lookHistory_.begin()+1,lookHistory_.end(),lookHistory_.begin());--lookHistorySize_;
   }
@@ -159,6 +160,7 @@ Rect CharacterSelection::Bounds(Control control) {
   }
   if(control>=Control::Class0 && control<=Control::Class10) return {1004,112+44.f*(int(control)-int(Control::Class0)),244,42};
   switch(control) {
+  case Control::Male:return {1008,140,116,38};case Control::Female:return {1132,140,116,38};
   case Control::PreviousProfiles:return {1004,578,38,32};case Control::NextProfiles:return {1210,578,38,32};
   case Control::RandomAppearance:return {332,650,44,44};case Control::UndoAppearance:return {384,650,44,44};
   case Control::Name:return {34,316,280,40};
@@ -182,6 +184,7 @@ Rect CharacterSelection::Bounds(Control control) {
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control==Control::Male || control==Control::Female)return page_==Page::Customize;
   if(control==Control::None) return false;
   if(control>=Control::Profile0 && control<=Control::Profile7)return page_==Page::Roster && profileOffset_+int(control)-int(Control::Profile0)<ProfileCount();
   if(control==Control::PreviousProfiles || control==Control::NextProfiles)return page_==Page::Roster &&
@@ -270,9 +273,12 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     constexpr int n=rpg::Appearance::count,combinations=n*n*n;
     const int current=look_.skin*n*n+look_.hair*n+look_.dye;
     const int next=(current+1+int(appearanceSeed_%(combinations-1)))%combinations;
-    ApplyLook({next/(n*n),(next/n)%n,next%n});break;
+    ApplyLook({next/(n*n),(next/n)%n,next%n,look_.sex});break;
   }
-  case Control::UndoAppearance:look_=lookHistory_[--lookHistorySize_];PreviewDraft();audition_.Add(sound::Cue::UiClick);break;
+  case Control::Male:case Control::Female:{auto next=look_;next.sex=control==Control::Female?rpg::Sex::Female:rpg::Sex::Male;ApplyLook(next);break;}
+  case Control::UndoAppearance:
+    if(look_.sex!=lookHistory_[lookHistorySize_-1].sex){ResetPreview();stageAge_=1;}
+    look_=lookHistory_[--lookHistorySize_];PreviewDraft();audition_.Add(sound::Cue::UiClick);break;
   case Control::Replay:showcase_=false;StartPreview(rpg::ValidSpell(previewAbility_)?previewAbility_:0);break;
   case Control::Stop:
     // Cancel sound/effects immediately, but let both body controllers settle
@@ -437,8 +443,8 @@ animation::Sample CharacterSelection::PreviewBody() const {
 void CharacterSelection::RenderEffects(Renderer& renderer) const {
   const auto outfit=PreviewOutfit();
   const auto form=rpg::WeaponFor(class_).form;
-  const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form);
-  auto sockets=castfx::FromPose(pose,{0,0,0},yaw_,form,outfit.shield,outfit.weapon);sockets.terrain=false;
+  const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form,outfit.model);
+  auto sockets=castfx::FromPose(pose,{0,0,0},yaw_,form,outfit.shield,outfit.weapon,true,outfit.model);sockets.terrain=false;
   if(actionTime_>=0 && (hero_.ClassInfo().range>3 || previewAbility_==3) && previewAbility_!=2)
     castfx::PrepareAction(renderer,class_,previewAbility_,PreviewHeavy(),
       actionTime_,PreviewRate(),previewAbility_==3,actionTime_/std::max(.001f,hero_.RecoveryCastDuration()),sockets);
@@ -500,8 +506,8 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
     previewAbility_,class_==rpg::ClassId::Warrior?0:class_==rpg::ClassId::Scout?1:class_==rpg::ClassId::Mage?2:class_==rpg::ClassId::Priest?3:-1);
   if(emitRelease || emitSwing) {
       const auto outfit=PreviewOutfit();
-      const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form);
-      const auto sockets=castfx::FromPose(pose,{0,0,0},yaw_,form,outfit.shield,outfit.weapon);
+      const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form,outfit.model);
+      const auto sockets=castfx::FromPose(pose,{0,0,0},yaw_,form,outfit.shield,outfit.weapon,true,outfit.model);
       rpg::CombatVisualEvent e;e.school=class_;e.ability=previewAbility_;e.facing=yaw_;e.heavy=PreviewHeavy();
       e.technique=previewAbility_==5;e.signature=previewAbility_==6;e.opening=previewAbility_==7;
       e.kind=previewAbility_==3?rpg::CombatVisualKind::Mend:hero_.ClassInfo().range>3?rpg::CombatVisualKind::SpellCast:
@@ -521,8 +527,8 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
     }
   if(effects_.value && effects_->Tracking(0)) {
     const auto outfit=PreviewOutfit();
-    const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form);
-    const auto world=[&](DirectX::XMFLOAT3 p) {return DirectX::XMFLOAT3{std::cos(yaw_)*p.x+std::sin(yaw_)*p.z,p.y,-std::sin(yaw_)*p.x+std::cos(yaw_)*p.z};};
+    const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form,outfit.model);
+    const auto world=[&](DirectX::XMFLOAT3 p) {const float scale=visual::ModelScale(outfit.model);p={p.x*scale,p.y*scale,p.z*scale};return DirectX::XMFLOAT3{std::cos(yaw_)*p.x+std::sin(yaw_)*p.z,p.y,-std::sin(yaw_)*p.x+std::cos(yaw_)*p.z};};
     effects_->TrackWeapon(0,world(pose.WeaponPoint(rpg::weaponTraceRoot)),world(pose.WeaponPoint(rpg::WeaponTraceTip(form))));
   }
   const bool resized=width_!=input.Width() || height_!=input.Height();width_=input.Width();height_=input.Height();

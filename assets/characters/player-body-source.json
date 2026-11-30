@@ -1,8 +1,8 @@
 {
-  "source": "assets/authored/player-anatomy-v27.blend",
-  "source_sha256": "5d357f21c2d06d90074a9e01cf8896925e2ee340584e41f80bc463cd450a6feb",
+  "source": "assets\\authored\\player-anatomy-v28.blend",
+  "source_sha256": "c7bc4bb9fd9263ced46709dd71a4a16d1a295bbdbe6cab35ab675d832ebb1e9e",
   "upstream": "Blender Studio Human Base Meshes v1.4.1, realistic male (CC0-1.0)",
-  "rig": "v28 male cross-sections fitted about retained anatomical bones; relaxed runtime hip span 22 cm",
+  "rig": "19 native joints including ankles and wrists; original ten-bone archive compatible",
   "source_bind": [
     [
       [
@@ -256,18 +256,18 @@
     {
       "vertices": 3502,
       "triangles": 7000,
-      "normal_constraints": 1
+      "normal_constraints": 0
     },
     {
       "vertices": 902,
       "triangles": 1800,
-      "normal_constraints": 0
+      "normal_constraints": 3
     }
   ],
   "bytes": 1714240,
-  "sha256": "dcc909e22c9193f7e86d66aeb33b58e928b940e66e4ec52897ef945bee61f23e",
-  "editable_source": "assets/authored/player-anatomy-v28.blend",
-  "editable_sha256": "c7bc4bb9fd9263ced46709dd71a4a16d1a295bbdbe6cab35ab675d832ebb1e9e",
-  "native_articulation_joints": 15,
-  "editable_rig": "pelvis, two spine joints, chest, clavicles, limbs and continuous neck; upright Blender object transforms"
+  "sha256": "b46a017a7e5246ec5d8c050bce2fb3022783d99893009cdadab3027f5ba2af25",
+  "editable_source": "assets/authored/player-anatomy-v29.blend",
+  "editable_sha256": "fc50ce4b965888fb553634c01831c83dfbaf9d7a24a5bc282dc36e7bc5632f40",
+  "native_articulation_joints": 19,
+  "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader"
 }

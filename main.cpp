@@ -25,11 +25,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   const std::wstring report=(benchmark || suite) && count==3?args[2]:L"";
   const std::wstring capture=smoke && (count==3 || count==4)?args[2]:L"";
   const std::wstring snapshotPath=smoke && count==4?args[3]:L"";
+  const bool profile=args && count>=2 && std::wstring(args[1])==L"--profile-session";
+  const std::wstring sessionReport=profile && count>=3?args[2]:L"";
   std::vector<std::wstring> playArguments;
-  if(args) for(int i=1;i<count;++i) playArguments.emplace_back(args[i]);
+  if(args) for(int i=profile?3:1;i<count;++i) playArguments.emplace_back(args[i]);
   if (args) LocalFree(args);
   if (smoke && capture.empty()) return 2;
   if ((benchmark || suite) && report.empty()) return 2;
+  if(profile && sessionReport.empty())return 2;
   launch::Options options;std::wstring optionError;
   const bool diagnostic=smoke || benchmark || suite;
   if(!diagnostic && !launch::Parse(playArguments,options,optionError)) {
@@ -70,5 +73,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     log << (passed?L"PASS: hidden fullscreen restoration, device, shaders, resize, world/UI rendering, PNG capture.":engine.Error());
     return passed?0:1;
   }
+  if(profile)engine.ProfileSession(sessionReport);
   return engine.Run();
 }
