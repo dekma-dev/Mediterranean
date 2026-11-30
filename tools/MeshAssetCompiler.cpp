@@ -34,6 +34,8 @@ int wmain(int argc,wchar_t** argv) {
     limits.triangles=4096; limits.vertices=8192;
     // The anatomical near head has a separate budget from reusable props.
     if(name==L"PlayerHead" || name==L"FaceBroadHead" || name==L"FaceLeanHead" || name==L"FaceYoungHead" || name==L"FaceMatureHead" || name==L"FaceElderHead")limits.triangles=16000;
+    if(name==L"PlayerBootMaleFitted" || name==L"PlayerBootFemaleFitted" ||
+       name==L"PlayerBootMaleFittedRight" || name==L"PlayerBootFemaleFittedRight")limits.triangles=12000;
     // Player sculpt retains eyelid folds and facial planes in the near LOD.
     // Keep the larger import allowance specific to these two authored meshes.
     if(name==L"PlayerHead") {limits.triangles=32000;limits.vertices=20000;limits.bytes=4*1024*1024;}

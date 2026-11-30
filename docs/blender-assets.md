@@ -1,5 +1,15 @@
 # Blender collection in the native renderer
 
+## Fitted footwear and weapon handling (2026-11-30, v30)
+
+Current weapon animation source: `player-motion-v30.blend`. The new
+`player-boots-v30.blend` fits each shoe independently to its actual calf and
+binds it to the body's shared calf/ankle joints. Sword guard/cuts and bow
+stance/draw/anchor are revised; the rendered nock follows the drawing fingers.
+PCL6 timing headers and 41 unaffected tracks are retained. Anatomy, faces,
+wardrobe sources and the thirteen-model collection are unchanged.
+See [the v30 record](player-equipment-v30.md) for sources and verification.
+
 ## Both player models: anatomy, attachment continuity and motion (2026-11-30, v29)
 
 Current male sources are `player-anatomy-v29.blend`, `player-portrait-v29.blend`

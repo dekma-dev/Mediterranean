@@ -32,6 +32,9 @@ static_assert(offsetof(BodyPalette,colors)==RPG_SKIN_COLOR_ROW*sizeof(DirectX::X
 static_assert(offsetof(BodyPalette,volume)==RPG_SKIN_VOLUME_ROW*sizeof(DirectX::XMFLOAT4));
 static_assert(sizeof(DualQuaternion)==RPG_SKIN_VOLUME_ROWS*sizeof(DirectX::XMFLOAT4));
 static_assert(offsetof(BodyPalette,deformation)==RPG_SKIN_DEFORMATION_ROW*sizeof(DirectX::XMFLOAT4));
+// Identical calf/ankle blend for the body and fitted footwear.
+float AnkleWeight(float height);
+SkinInfluence BootInfluence(Mesh mesh,DirectX::XMFLOAT3 position);
 // Optional human-body deformation. Matrix residuals retain the small bind-length
 // corrections; imported/scaled creatures keep their existing matrix skinning.
 void PreserveBodyVolume(BodyPalette& palette);

@@ -22,6 +22,8 @@ struct CharacterPose {
   float staffGripWeight=0;
   float bowDraw=0,bowArrow=1;
   float bowStringGrip=0;
+  float bowPull=0; // Measured nock travel, shared by hand IK and rendered string.
+  DirectX::XMFLOAT2 bowNockShift{}; // The nock follows the drawing hand while the bow is raised.
   std::array<LimbPose,2> arms,legs; // Left, right in character space.
   std::array<float,2> footYaw{};
   std::array<float,2> footPitch{};
@@ -53,6 +55,7 @@ struct CharacterPose {
   DirectX::XMMATRIX HeadAttachmentTransform(bool warrior) const;
   DirectX::XMFLOAT3 HeadPoint(DirectX::XMFLOAT3 point) const;
   DirectX::XMFLOAT3 WeaponPoint(float distance) const;
+  DirectX::XMFLOAT3 BowNockPoint() const;
   DirectX::XMFLOAT3 FootPoint(unsigned side,DirectX::XMFLOAT3 local) const;
 };
 CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics = {},rpg::WeaponForm weapon=rpg::WeaponForm::Blade,visual::BodyModel model=visual::BodyModel::Male);

@@ -1,8 +1,8 @@
 {
   "format": "PCL6",
-  "source": "v29 relaxed standing arms and continuous running arm recovery with preserved contact timeline",
-  "source_sha256": "6f4eb74cfea7a0bd3dd3cdb300f5653bf54a42501c90480a989b9a5dbe67a6d5",
-  "editable_source": "player-motion-v29.blend",
+  "source": "v30 retained actions, anatomical sword wrist frame and side-on left-handed archery",
+  "source_sha256": "9a0903702e2602efd3783046ad90b6235e5e5b636879651d5341c4b349ace80f",
+  "editable_source": "player-motion-v30.blend",
   "clips": [
     {
       "clip": "Sword_Attack_Diagonal",
@@ -14,8 +14,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "786cdbc522d437879d9383b02280536e7d8e296c18abb019f0d64756ea1e4d2d"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "529d476ebbab21b5149577ffb5541cb144e5372281bb5e20b5e7edeead69018f"
     },
     {
       "clip": "Sword_Attack_Overhead",
@@ -27,8 +27,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "a7db9b2098c240ccc409494957af1672e2568aa6c879da58e7ca599b2a0148ae"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "24e5c9b9625d3a9e257b06838d6a6e9a9502974bfbc22a05a95bc36e21f3c92e"
     },
     {
       "clip": "Jump_Full",
@@ -274,8 +274,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v23 authored complete sword frame",
-      "sha256": "49e0efef9ce8e0b028cbbeefa6ba97a0db77c444be82bf546a9817f232ac9e59"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "81185cc9f667a4cc537bb55fe1cda621bacc9ca58dac0ffe5fdcbe9399e6c6da"
     },
     {
       "clip": "Staff_Guard",
@@ -378,8 +378,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "d562093a02b4a3410e308ee5d2102154ac465c888de97d8d45e83d76ef41266b"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "d8646737b785faf69cce94088b0926408f12e66a537668ec39942f02c0b54e7b"
     },
     {
       "clip": "Bow_Draw_Release",
@@ -391,8 +391,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "4473ef990737a8884003f895d96b3643ca901b6ee14c2820d852b961628dad64"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "d5c300e292e56ad2d4aff7ecef7ee2bebd19ba2ae48983538f383ee1db7f2e84"
     },
     {
       "clip": "Bow_Power_Release",
@@ -404,8 +404,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "d5e02f417af3d1df48d1def93bdc3c4d9b1b74edb8e1fbaa0b697af5c58e1a3b"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "036a774361b4324c7620c7402b94b69257d63267a37e801e82a8bd91dd90ccc7"
     },
     {
       "clip": "Bow_Walk",
@@ -417,8 +417,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.62,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "f0c4cdba02b629fc46e57fab58eabdae1677bf7dc9912b0d4fcfe78802071911"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "7a350ebf064930f5d3dff7463817bae2a642f3337e6619f5afd89a22b9881303"
     },
     {
       "clip": "Bow_Run",
@@ -430,8 +430,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.2,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "6feea50c18e18ec82f7e220242956707fd5c3b2551185580c3ac3780f266a623"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "4c730bbdc7fb4d3190107d3da9c09df676632f5512f63947133ed852d741eaa9"
     },
     {
       "clip": "Sword_Carry",
@@ -469,8 +469,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "8fd8fe20b438d9eaffff43e17877bb2553561c9b09d562ae9a1636ccae1ba7d2"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "3b9208e2e46099ab8ad09de44f16a31238adbf99a0e7101dfc8c1fecbc5acaed"
     },
     {
       "clip": "Sword_Walk_Backward",
@@ -638,8 +638,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.62,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "b44c6ed4c27d2fe1e5a6c2df273b3749c30edea061c752810f9787bafb424547"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "aa51a95c16d2aeb729ce83c2b73f5cab218965013f4c4e140be49c81c17d3c00"
     },
     {
       "clip": "Bow_Walk_Left",
@@ -651,8 +651,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.62,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "96b503c7e6656f9f0e73b501c265f3b40c6ada2a5c297b2eff4109587ceb5a0a"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "80fc8d7aae0b7b11b768b4123f13e7c30f5a266b2b6d845f0bd8469d9d1ee054"
     },
     {
       "clip": "Bow_Walk_Right",
@@ -664,8 +664,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.62,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "0ea95a817494bdb7d5fb3d7763bde692649e5915af2f573f032438964c33f6a4"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "f03652aec7230904d2d2aea4543ff421a572e0ff0f3b70ce1a091d483d2ce436"
     },
     {
       "clip": "Bow_Run_Backward",
@@ -677,8 +677,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "8167190aa7d35abdc3485405b288ebcb9e070ebbd84c5c05e74b98d37f206ed8"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "a960d25911d9e203e7a12bdf9cbe7c1c6324b8241bcff7e182550cc3ac2a2f50"
     },
     {
       "clip": "Bow_Run_Left",
@@ -690,8 +690,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "f0d7992a0611f43c8d9a0765bea7003f7baf91326e5568d81a95354a66e8da03"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "6910c40a9430eeeb0b15205887e3b6a962842525e8151e8d3c3805956f6c13c2"
     },
     {
       "clip": "Bow_Run_Right",
@@ -703,8 +703,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.18,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "90b87e7564d12a9d205f5abe30174dd26ec45ae4f0e851db428426b0b958a51d"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "9bd84d36e45ff14888d85ae308dcf0e13177ed5f39831f0a541ce618666f5365"
     },
     {
       "clip": "Sword_Jump",
@@ -742,8 +742,8 @@
       "takeoff": 0.3103448275862069,
       "landing": 0.5057471264367815,
       "stance": 0.0,
-      "source": "v24 authored ranged grip frame and arm-chain retarget",
-      "sha256": "dcf88764b6b3bb64b0066e1651d84400e4fb66517262f56f86b4fd45980faba2"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "fa5b0e91a63194921184fc40a5a320087583c6944770ec82b358910cc7dda1b6"
     },
     {
       "clip": "Sword_Attack_Carry_Rising",
@@ -755,8 +755,8 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "dfe36f1ffb2e40cf2cf4ae8fa3bffa64f632c21f8e460b5d57e1c622ad921241"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "3e5291a6b778df5897b59bbe2c5fd788079a43b9d22cc57d6560dd34fe1e88a7"
     },
     {
       "clip": "Sword_Attack_Carry_Sweep",
@@ -768,61 +768,53 @@
       "takeoff": 0.0,
       "landing": 0.0,
       "stance": 0.0,
-      "source": "v29 lowered relaxed hands, opposed running shoulder/pelvis rhythm and delayed weapon arm; original event timings preserved",
-      "sha256": "5fef899437d2936bd5b9b5ab86d60d7f7d47697079cf96c108dedde703897d87"
+      "source": "v30 fitted sword palm/cutting plane and side-on archery shoulder-elbow-face alignment",
+      "sha256": "ce0c430120c4604974376e805807cc5702866d532d16e94de0cfb1c061f47fac"
     }
   ],
-  "sha256": "7f9689f47f08244693b7fd413073f9640285390e196bb63f7b1b32ea28463b19",
+  "sha256": "fd5f29507ebdae8953e42c7528d0989109fb5ab1b7db2bff6d92a7ce80628976",
   "retarget": "Blender +X-left/-Y-forward/Z-up to native +X-right/+Z-forward/Y-up; shoulders/arm lengths fitted to native IK; world jump displacement removed; native contacts retained.",
   "frame_channels": 56,
   "revised_actions": [
-    "Run_Forward",
-    "Run_Backward",
-    "Run_Left",
-    "Run_Right",
-    "Sword_Run",
-    "Staff_Run",
-    "Idle_Relaxed",
+    "Sword_Attack_Diagonal",
+    "Sword_Attack_Overhead",
+    "Sword_Guard",
+    "Bow_Guard",
+    "Bow_Draw_Release",
+    "Bow_Power_Release",
+    "Bow_Walk",
     "Bow_Run",
-    "Sword_Carry",
-    "Staff_Carry",
     "Bow_Carry",
-    "Sword_Run_Backward",
-    "Sword_Run_Left",
-    "Sword_Run_Right",
-    "Staff_Run_Backward",
-    "Staff_Run_Left",
-    "Staff_Run_Right",
+    "Bow_Walk_Backward",
+    "Bow_Walk_Left",
+    "Bow_Walk_Right",
     "Bow_Run_Backward",
     "Bow_Run_Left",
     "Bow_Run_Right",
+    "Bow_Jump",
     "Sword_Attack_Carry_Rising",
     "Sword_Attack_Carry_Sweep"
   ],
   "revised_track_indices": [
-    8,
-    9,
-    10,
-    11,
-    17,
-    19,
-    22,
+    0,
+    1,
+    20,
+    28,
+    29,
+    30,
+    31,
     32,
-    33,
-    34,
     35,
-    39,
-    40,
-    41,
-    45,
-    46,
-    47,
+    48,
+    49,
+    50,
     51,
     52,
     53,
+    56,
     57,
     58
   ],
-  "preserved_track_count": 37,
-  "rebaked_action_count": 22
+  "preserved_track_count": 41,
+  "rebaked_action_count": 18
 }

@@ -29,6 +29,14 @@
 #include "PlayerHair.generated.h"
 #include "PlayerHairLow.generated.h"
 #include "PlayerBoot.generated.h"
+#include "PlayerBootMaleFitted.generated.h"
+#include "PlayerBootMaleFittedLow.generated.h"
+#include "PlayerBootFemaleFitted.generated.h"
+#include "PlayerBootFemaleFittedLow.generated.h"
+#include "PlayerBootMaleFittedRight.generated.h"
+#include "PlayerBootMaleFittedRightLow.generated.h"
+#include "PlayerBootFemaleFittedRight.generated.h"
+#include "PlayerBootFemaleFittedRightLow.generated.h"
 #include "PlayerBootLow.generated.h"
 #include "PlayerFoot.generated.h"
 #include "PlayerFootLow.generated.h"
@@ -620,6 +628,24 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::HeadFar) return compiled_mesh::PlayerHeadFar();
   if(mesh==Mesh::Hair) return compiled_mesh::PlayerHair();
   if(mesh==Mesh::HairLow) return compiled_mesh::PlayerHairLow();
+  if(IsSkinnedBoot(mesh)) {
+    const unsigned index=unsigned(mesh)-unsigned(Mesh::BootMaleLeft);
+    // Each calf is fitted independently; mirroring the left shell opens gaps
+    // or intersects the retained asymmetric body, especially on the female rig.
+    Geometry g;
+    switch(index) {
+      case 0:g=compiled_mesh::PlayerBootMaleFitted();break;
+      case 1:g=compiled_mesh::PlayerBootMaleFittedLow();break;
+      case 2:g=compiled_mesh::PlayerBootMaleFittedRight();break;
+      case 3:g=compiled_mesh::PlayerBootMaleFittedRightLow();break;
+      case 4:g=compiled_mesh::PlayerBootFemaleFitted();break;
+      case 5:g=compiled_mesh::PlayerBootFemaleFittedLow();break;
+      case 6:g=compiled_mesh::PlayerBootFemaleFittedRight();break;
+      default:g=compiled_mesh::PlayerBootFemaleFittedRightLow();break;
+    }
+    for(auto& v:g.vertices)v.color.w=float(Material::WornLeather);
+    return g;
+  }
   if(mesh==Mesh::PlayerBoot) return compiled_mesh::PlayerBoot();
   if(mesh==Mesh::PlayerBootLow) return compiled_mesh::PlayerBootLow();
   if(IsAnatomicalFoot(mesh)) {

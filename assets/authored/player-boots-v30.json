@@ -1,0 +1,74 @@
+{
+  "source": "assets\\authored\\player-boots.blend",
+  "source_sha256": "c91e9a422d600e94f6268c1528aa4dc232895e3ae93e5bd8d846f532f602c158",
+  "binding": "Shared native calf and ankle joints; same ankle blend as body. Sole entirely rigid to foot; shaft follows calf.",
+  "outputs": [
+    {
+      "file": "player-boot-male-fitted.obj",
+      "vertices": 5939,
+      "triangles": 11697,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 2162,
+      "sha256": "ba2b7bbf52075290a52241b69440e66ce3125c420305266aa1a1deba792bfbdb"
+    },
+    {
+      "file": "player-boot-male-fitted-low.obj",
+      "vertices": 891,
+      "triangles": 1704,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 243,
+      "sha256": "ccc2f6a4af25d89cf2e02ac628b2e24d9e6c82411a4130501ece8ffe4d4c0c03"
+    },
+    {
+      "file": "player-boot-male-fitted-right.obj",
+      "vertices": 5939,
+      "triangles": 11697,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 2162,
+      "sha256": "38cbd194a91d5644b68c137f964621493e4dbea61f45d280a8a49b1a7e73e7d3"
+    },
+    {
+      "file": "player-boot-male-fitted-right-low.obj",
+      "vertices": 891,
+      "triangles": 1704,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 243,
+      "sha256": "b3c9b3063f910d9be8df40879168b17901b6fa17cfa4462b9953a7fd88860bca"
+    },
+    {
+      "file": "player-boot-female-fitted.obj",
+      "vertices": 5939,
+      "triangles": 11695,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 2162,
+      "sha256": "2c6da7eae4f6318caeef8ebe65625c687ae3cc0cea294bd7401e8aa05f39725c"
+    },
+    {
+      "file": "player-boot-female-fitted-low.obj",
+      "vertices": 891,
+      "triangles": 1704,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 243,
+      "sha256": "4b90f9b1ecc18c3677d8e29eaeb8bf91c563366b3390798603da076575ad9b2a"
+    },
+    {
+      "file": "player-boot-female-fitted-right.obj",
+      "vertices": 5939,
+      "triangles": 11695,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 2162,
+      "sha256": "0a3d4ffa3d68f29ebe3465c4f6ee4a5b9cbeb91d0f59078179f4a1353b27415d"
+    },
+    {
+      "file": "player-boot-female-fitted-right-low.obj",
+      "vertices": 891,
+      "triangles": 1704,
+      "shaft_top": 0.2849999964237213,
+      "removed_cap_faces": 243,
+      "sha256": "40e8aa7bb7533b79c4242aed836109846a92d985a30ab8200a53fd9820877427"
+    }
+  ],
+  "editable_source": "assets/authored/player-boots-v30.blend",
+  "editable_sha256": "d7b0eed1b251c91f92a4af209e3de0bb8966f6db4a653d542af0326a40e51bcb",
+  "editable_rig": "Independently fitted left/right shoes, calf/ankle armature, male/female scenes, 61-frame flexion review"
+}

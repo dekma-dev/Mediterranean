@@ -200,6 +200,56 @@ void ArticulatedTorsoChecks() {
   Check(spineVertices>100&&shoulderVertices>20,"New skeleton was not bound to the runtime body");
   std::cout<<"Articulated torso: spine direction separation "<<spineDifference<<", clavicle motion "<<shoulderTravel<<", spine/shoulder bindings "<<spineVertices<<'/'<<shoulderVertices<<'\n';
 }
+void FootwearSkinningChecks() {
+  // Test the fitted surface, not just coincidence of two ankle pivots. The
+  // old rigid boot passed the pivot check while its cuff visibly left the calf.
+  unsigned enclosed=0;float largestOffset=0;
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})for(unsigned side=0;side<2;++side) {
+    const auto kind=visual::Mesh(unsigned(model==visual::BodyModel::Female?visual::Mesh::BootFemaleLeft:visual::Mesh::BootMaleLeft)+side*2);
+    const auto boot=visual::BuildMesh(kind);
+    const auto& body=visual::CharacterBody(0,model).mesh;
+    for(std::size_t v=0;v<body.vertices.size();v+=7) {
+      const auto p=body.vertices[v].position;
+      if((p.x>0)!=(side!=0)||p.y<.16f||p.y>.265f)continue;
+      const auto origin=XMLoadFloat3(&p),direction=XMVector3Normalize(XMVectorSet(p.x-(side?.18f:-.18f),0,p.z+.012f,0));
+      float distance=1;
+      for(std::size_t f=0;f<boot.indices.size();f+=3) {
+        const auto a=XMLoadFloat3(&boot.vertices[boot.indices[f]].position);
+        const auto e=XMLoadFloat3(&boot.vertices[boot.indices[f+1]].position)-a;
+        const auto g=XMLoadFloat3(&boot.vertices[boot.indices[f+2]].position)-a;
+        const auto h=XMVector3Cross(direction,g);const float det=XMVectorGetX(XMVector3Dot(e,h));
+        if(std::abs(det)<1e-9f)continue;
+        const auto d=origin-a;const float u=XMVectorGetX(XMVector3Dot(d,h))/det;
+        if(u<0||u>1)continue;
+        const auto q=XMVector3Cross(d,e);const float w=XMVectorGetX(XMVector3Dot(direction,q))/det;
+        if(w<0||u+w>1)continue;
+        const float t=XMVectorGetX(XMVector3Dot(g,q))/det;if(t>0)distance=std::min(distance,t);
+      }
+      if(!(distance>.003f&&distance<.04f))std::cout<<"Boot fit: model="<<unsigned(model)<<", side="<<side<<", point="<<p.x<<','<<p.y<<','<<p.z<<", clearance="<<distance<<'\n';
+      Check(distance>.003f&&distance<.04f,"Fitted boot shaft leaves a hole or intersects the anatomical calf");
+      largestOffset=std::max(largestOffset,distance);++enclosed;
+    }
+    for(float pitch:{-.2f,.5f,1.f}) {
+      auto pose=BuildCharacterPose(0,.6f,false,{},rpg::WeaponForm::Blade,model);pose.footPitch[side]=pitch;
+      CharacterOutfit outfit;outfit.model=model;
+      const auto rig=BuildCharacterRig(pose,outfit,{.3f,.3f,.3f,1});
+      unsigned calf=0,sole=0;
+      for(const auto& vertex:boot.vertices) {
+        const auto influence=visual::BootInfluence(kind,vertex.position);
+        const auto posed=visual::SkinVertex(vertex,influence,rig);
+        const bool top=vertex.position.y>.266f,bottom=vertex.position.y<.12f;
+        if(!top&&!bottom)continue;
+        const unsigned bone=top?3+side*2:visual::ankleBone+side;XMFLOAT3 expected;
+        XMStoreFloat3(&expected,XMVector3TransformCoord(XMLoadFloat3(&vertex.position),XMLoadFloat4x4(&rig.joints[bone])));
+        Check(Distance(posed.position,expected)<.00001f,"Boot cuff/sole does not follow the shared calf/ankle skin joint");
+        calf+=top;sole+=bottom;
+      }
+      Check(calf>100&&sole>100,"Boot lost its articulated shaft or rigid sole");
+    }
+  }
+  Check(enclosed>40,"Footwear fit test did not sample both anatomical calves");
+  std::cout<<"Fitted boots: "<<enclosed<<" enclosed calf samples, maximum shell clearance "<<largestOffset<<" m\n";
+}
 void LodSelection() {
   Check(visual::SelectBodyLod(500)==0 && visual::SelectBodyLod(100)==1 && visual::SelectBodyLod(30)==2,"Projected-size detail selection");
   for(float invalid : {-1.f,std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()})
@@ -302,6 +352,7 @@ void RigContinuity() {
 }
 }
 int main() {
+  FootwearSkinningChecks();
   TerminalAttachmentChecks();
   VolumePreservation(); RigContinuity(); LodSelection(); ArticulatedTorsoChecks(); NeckAttachmentChecks();
   for(unsigned level=0;level<visual::bodyLodCount;++level) { Topology(level); Poses(level); }

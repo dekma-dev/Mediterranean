@@ -118,28 +118,38 @@ float3 FaceDisplacement(float3 p,float blink,float expression,float player) {
  float dz=blink*orbitMask*exp(-closure*closure*closure*closure)*smoothstep(.075,.085,q.z)*max(0,cover-q.z);
  return float3(0,dy/.42,dz/.26);
 }
-void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float3 bend,float3 ripple) {
+void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float3 ripple) {
  [branch] if(surface.w==-6) {
   float t=saturate(p.y+.5),k=surface.z;
   float u=t<k?t/k:(1-t)/(1-k),direction=t<k?1/k:-1/(1-k);
   float weight=u*u*(3-2*u),derivative=6*u*(1-u)*direction;
-  n.y-=dot(n,bend)*derivative;p+=bend*weight;
+  n.y-=dot(n,bend.xyz)*derivative;p+=bend.xyz*weight;
  }
  [branch] if(surface.w<-2 && surface.w>-3) {
   float halfSpan=bend.x>.1?bend.x:.64;
   float draw=saturate(surface.z),height=saturate(abs(p.y)/halfSpan);
+  float pull=clamp(bend.y,-.07,.85);
+  float3 nockOffset=float3(bend.z,bend.w,-pull);
   if(partMaterial==6) {
    // Arrow parts have their own material tag in the authored bow mesh.
    float visible=saturate((-surface.w-2.1)/.8);
-   p=(p-float3(0,.035,0))*visible+float3(0,.035,-.40*draw);
+   float3 nock=float3(0,.035,-.07)+nockOffset;
+   float3 axis=float3(0,.035,0)-nock;
+   axis=dot(axis,axis)>.000001?normalize(axis):float3(0,0,1);
+   float3 across=cross(float3(0,1,0),axis);
+   across=dot(across,across)>.00001?normalize(across):float3(1,0,0);
+   float3 rise=cross(axis,across),local=p-float3(0,.035,-.07);
+   p=nock+(across*local.x+rise*local.y+axis*local.z)*visible;
+   n=across*n.x+rise*n.y+axis*n.z;
   } else if(partMaterial==15) {
    // Each straight string half joins the real nock and the deformed tip.
    // A shared .64 m normalization detached the shorter bow's string and
    // treated the off-centre arrow nock as the middle of the bow.
    float side=p.y>=.035?1:-1,span=max(.1,halfSpan-side*.035);
    float along=saturate(abs(p.y-.035)/span);
-   p.z-=draw*lerp(.40,.08,along);
-   n.y-=draw*.32*side/span*n.z;
+   float3 tipOffset=float3(0,0,-.08*draw),difference=nockOffset-tipOffset;
+   p+=lerp(nockOffset,tipOffset,along);
+   n.y=(n.y+side/span*(difference.x*n.x+difference.z*n.z))/max(.05,1-side/span*difference.y);
   } else {
    p.z-=draw*.08*height*height;
    n.y+=draw*.16*p.y/(halfSpan*halfSpan)*n.z;
@@ -156,16 +166,16 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  }
  [branch] if (surface.w>0) {
   float e=.0005;
-  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple)-CloakPoint(p-float3(e,0,0),surface,bend,ripple))/(2*e);
-  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple)-CloakPoint(p-float3(0,e,0),surface,bend,ripple))/(2*e);
+  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend.xyz,ripple)-CloakPoint(p-float3(e,0,0),surface,bend.xyz,ripple))/(2*e);
+  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend.xyz,ripple)-CloakPoint(p-float3(0,e,0),surface,bend.xyz,ripple))/(2*e);
   float3 dz=float3(0,0,1);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p=CloakPoint(p,surface,bend,ripple);
+  p=CloakPoint(p,surface,bend.xyz,ripple);
  }
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3.xyz,float3(i.n0.w,i.n1.w,i.n2.w));
+ DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
  return mul(mul(float4(i.p,1),object),wvp);
 }
 VOut VSWorld(InstanceIn i) {
@@ -175,7 +185,7 @@ VOut VSWorld(InstanceIn i) {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
  float4x4 normals=float4x4(i.n0,i.n1,i.n2,i.n3);
  float3 undeformed=i.p,undeformedNormal=i.n;
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3.xyz,float3(i.n0.w,i.n1.w,i.n2.w));
+ DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
  float4 position=mul(float4(i.p,1),object);
  o.wp=position.xyz; o.p=mul(position,wvp);
  o.n=normalize(mul(float4(i.n,0),normals).xyz);

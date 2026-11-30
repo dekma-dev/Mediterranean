@@ -2,6 +2,7 @@
 #include "engine/PlayerClips.h"
 #include "game/CombatWeight.h"
 #include "game/WeaponGrip.h"
+#include "game/HandPose.h"
 #include "game/GaitTiming.h"
 #include <algorithm>
 #include <cmath>
@@ -23,33 +24,16 @@ LimbPose Solve(XMFLOAT3 root,XMFLOAT3 target,XMFLOAT3 bend,float upper,float low
   XMStoreFloat3(&result.end,origin+axis*distance);
   return result;
 }
-playerclips::Frame BlendBladeGrip(const playerclips::Frame& a,const playerclips::Frame& b,float weight) {
-  auto result=playerclips::Blend(a,b,weight);
-  if(!playerclips::HasWeaponFrame(a)||!playerclips::HasWeaponFrame(b)||
-     !std::isfinite(weight)||weight<=0||weight>=1)return result;
-  const auto rotation=[](const playerclips::Frame& f){
-    const auto up=XMVector3Normalize(XMLoadFloat3(&f.weapon));
-    auto right=XMLoadFloat3(&f.weaponRight);right=XMVector3Normalize(right-up*XMVector3Dot(right,up));
-    return XMQuaternionRotationMatrix(XMMATRIX(right,up,XMVector3Cross(right,up),XMVectorSet(0,0,0,1)));
+LimbPose BlendArmRotations(const LimbPose& a,const LimbPose& b,float w) {
+  LimbPose result;result.root=a.root;
+  const auto direction=[](XMFLOAT3 from,XMFLOAT3 to) {
+    XMFLOAT3 v;XMStoreFloat3(&v,XMVector3Normalize(XMLoadFloat3(&to)-XMLoadFloat3(&from)));return v;
   };
-  // Use one outboard grip hemisphere throughout a returning cut. Choosing
-  // the shortest quaternion arc anew each frame flips the interpolation path
-  // when a source stroke crosses 180 degrees from its partially loaded guard.
-  // Source key interpolation stays untouched; only the outer guard/action
-  // blend needs this common reference, with exact authored endpoints.
-  const auto up=XMVectorSet(.90630779f,0,.42261826f,0),right=XMVectorSet(0,1,0,0);
-  const auto reference=XMQuaternionRotationMatrix(XMMATRIX(right,up,XMVector3Cross(right,up),XMVectorSet(0,0,0,1)));
-  auto qa=rotation(a),qb=rotation(b);
-  if(XMVectorGetX(XMVector4Dot(qa,reference))<0)qa=-qa;
-  if(XMVectorGetX(XMVector4Dot(qb,reference))<0)qb=-qb;
-  const float dot=std::clamp(XMVectorGetX(XMVector4Dot(qa,qb)),-1.f,1.f);
-  XMVECTOR q;
-  if(dot>.9995f)q=XMQuaternionNormalize(XMVectorLerp(qa,qb,weight));
-  else if(dot<-.9995f)q=weight<.5f?XMQuaternionSlerp(qa,reference,weight*2):XMQuaternionSlerp(reference,qb,weight*2-1);
-  else {const float angle=std::acos(dot);
-    q=XMQuaternionNormalize((qa*std::sin((1-weight)*angle)+qb*std::sin(weight*angle))/std::sin(angle));}
-  const auto matrix=XMMatrixRotationQuaternion(q);
-  XMStoreFloat3(&result.weaponRight,matrix.r[0]);XMStoreFloat3(&result.weapon,matrix.r[1]);return result;
+  const auto upper=animation::BlendWeaponAim(direction(a.root,a.joint),direction(b.root,b.joint),w);
+  const auto lower=animation::BlendWeaponAim(direction(a.joint,a.end),direction(b.joint,b.end),w);
+  XMStoreFloat3(&result.joint,XMLoadFloat3(&a.root)+XMLoadFloat3(&upper)*CharacterPose::upperArm);
+  XMStoreFloat3(&result.end,XMLoadFloat3(&result.joint)+XMLoadFloat3(&lower)*CharacterPose::forearm);
+  return result;
 }
 LimbPose SolveArm(XMFLOAT3 root,XMFLOAT3 target,XMFLOAT3 authoredBend) {
   const auto delta=XMLoadFloat3(&target)-XMLoadFloat3(&root);
@@ -125,6 +109,12 @@ DirectX::XMFLOAT3 CharacterPose::FootPoint(unsigned side,DirectX::XMFLOAT3 local
   const auto& ankle=legs[side].end;
   XMStoreFloat3(&local,XMVector3TransformCoord(XMLoadFloat3(&local),XMMatrixRotationX(footPitch[side])*
     XMMatrixRotationY(footYaw[side])*XMMatrixTranslation(ankle.x,ankle.y,ankle.z)));return local;
+}
+DirectX::XMFLOAT3 CharacterPose::BowNockPoint() const {
+  using namespace DirectX;
+  const auto up=XMLoadFloat3(&weaponDirection),forward=XMVector3Cross(XMLoadFloat3(&weaponRight),up);
+  XMFLOAT3 result;XMStoreFloat3(&result,XMLoadFloat3(&weaponGrip)+up*(.035f+bowNockShift.y)+
+    XMLoadFloat3(&weaponRight)*bowNockShift.x-forward*(.07f+bowPull));return result;
 }
 DirectX::XMMATRIX CharacterPose::HeadTransform() const {
   using namespace DirectX;
@@ -215,8 +205,8 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   if(bow&&newStrike) {
     const auto& track=playerclips::Collection()[unsigned(heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease)];
     const float p=dynamics.authoredStrikePhase;
-    pose.bowDraw=stroke.weight*animation::SmoothStep(p/track.contact)*(1-animation::SmoothStep((p-track.contact)/.18f));
-    pose.bowStringGrip=stroke.weight*animation::SmoothStep(p/track.contact)*(1-animation::SmoothStep((p-track.contact)/.055f));
+    pose.bowDraw=std::min(stroke.weight,animation::SmoothStep(p/track.contact))*(1-animation::SmoothStep((p-track.contact)/.18f));
+    pose.bowStringGrip=stroke.weight*stroke.weight*stroke.weight*animation::SmoothStep(p/(track.contact*.45f))*(1-animation::SmoothStep((p-track.contact)/.055f));
     pose.bowArrow=p<=track.contact?stroke.weight*animation::SmoothStep(p/.035f):0;
   }
   pose.handCast=cast;
@@ -401,6 +391,9 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.pelvisRotation.x+=motion.pelvisPitch;pose.pelvisRotation.y+=motion.pelvisYaw;pose.pelvisRotation.z+=motion.pelvisRoll;
   }
   pose.spineWeight=animation::Unit(pose.spineWeight);
+  // Archery turns the torso side-on while the eyes continue toward the shot.
+  // This moves the complete head attachment; it never changes facial geometry.
+  if(bow)pose.headYaw-=pose.upperYaw*authoredBlend*(1-cast);
   const auto finalChest=XMVectorSet(pose.upperPitch,pose.upperYaw,pose.upperRoll,0);
   const auto residual=finalChest*pose.spineWeight-XMLoadFloat3(&sourceChest);
   for(unsigned i=0;i<2;++i)XMStoreFloat3(&pose.spineRotation[i],XMLoadFloat3(&pose.spineRotation[i])+
@@ -491,7 +484,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const float carried=std::min(pose.bodyLift,std::clamp(dynamics.departurePelvisLimit,-.45f,.30f));
     pose.bodyLift+=(carried-pose.bodyLift)*departure;
   }
-  XMFLOAT3 supportingCarryHand{};
+  XMFLOAT3 supportingCarryHand{},primaryCarryHand{};
   for (int i=0;i<2;++i) {
     const float side=i==0?-1.f:1.f;
     XMFLOAT3 knee{std::sin(pose.pelvisRotation.y)*.35f,0,std::cos(pose.pelvisRotation.y)};
@@ -541,7 +534,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       hand.y+=gaitClip.hands[i].y*authoredWeight*.25f;
       hand.z+=gaitClip.hands[i].z*authoredWeight*.25f;
     }
-    if(i==0)supportingCarryHand=hand;
+    if(i==0)supportingCarryHand=hand;else primaryCarryHand=hand;
     if (timed) {
       const float cut=stroke.cut;
       float weight=stroke.weight*(1-burst);
@@ -582,17 +575,16 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // absolute targets would abduct both arms after correcting the bind span.
     // Grip orientation and weapon-relative supporting-hand constraints below
     // remain unchanged, including cross-body cuts and bow/string contact.
-    // During a bow draw the hands share one weapon frame about the torso.
-    // Fade out the independent shoulder translation as string contact takes
-    // over; applying it throughout the draw overextends the supporting elbow.
-    hand.x-=side*(.305f-CharacterPose::shoulderHalfWidth)*(bow?1-pose.bowStringGrip:1);
+    // Both carrying and drawing paths were authored in the same shoulder
+    // coordinates. The string constraint below owns the final bow-hand fit.
+    hand.x-=side*(.305f-CharacterPose::shoulderHalfWidth);
     hand.x+=offsetShoulder.x;hand.y+=offsetShoulder.y;hand.z+=offsetShoulder.z;
     const auto shoulder=pose.UpperPoint({side*CharacterPose::shoulderHalfWidth+offsetShoulder.x,1.43f+offsetShoulder.y,offsetShoulder.z}),wrist=pose.UpperPoint(hand);
     // Legacy procedural gestures have no authored elbow channel. Retain their
     // established bend plane; the transported solver belongs to authored clips.
     const bool sourceGrip=i==1&&(form==rpg::WeaponForm::Blade||rpg::StaffWeapon(form)||bow)&&
       dynamics.authoredGait&&playerclips::HasWeaponFrame(idleClip);
-    pose.arms[i]=sourceGrip?Solve(shoulder,wrist,elbowPoles[i],CharacterPose::upperArm,CharacterPose::forearm,.006f):
+    pose.arms[i]=(sourceGrip||bow&&i==0)?Solve(shoulder,wrist,elbowPoles[i],CharacterPose::upperArm,CharacterPose::forearm,.006f):
       dynamics.authoredGait || newStrike?SolveArm(shoulder,wrist,elbowPoles[i]):
       Solve(shoulder,wrist,elbowPoles[i],CharacterPose::upperArm,CharacterPose::forearm);
     // PCL6 targets the handle. It may lie beyond the wrist's reach sphere;
@@ -657,9 +649,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   auto gripFrame=playerclips::Blend(idleClip,gaitClip,gaitAmount);
   if(equippedFlight&&armAir>0&&!armLanding)gripFrame=playerclips::Blend(gripFrame,flightArms,armAir*(1-burst)*(1-hit));
   if(equippedFlight&&armLanding)gripFrame=playerclips::Blend(gripFrame,landingArms,armLandingWeight*(1-burst)*(1-hit));
-  if(timed&&authoredAttack)gripFrame=form==rpg::WeaponForm::Blade?
-    BlendBladeGrip(gripFrame,attackClip,stroke.weight*(1-burst)):
-    playerclips::Blend(gripFrame,attackClip,stroke.weight*(1-burst));
+  if(timed&&authoredAttack)gripFrame=playerclips::Blend(gripFrame,attackClip,stroke.weight*(1-burst));
   const bool authoredGripFrame=dynamics.authoredGait&&playerclips::HasWeaponFrame(gripFrame)&&
     ((form==rpg::WeaponForm::Blade&&dynamics.authoredEquipment==playerclips::Equipment::Sword)||
      (rpg::StaffWeapon(form)&&dynamics.authoredEquipment==playerclips::Equipment::Staff)||bow);
@@ -771,28 +761,103 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
   }
   if(bow && pose.bowDraw>0) {
-    // Native arm lengths differ from the Blender actor. Keep the string hand
-    // attached to the rendered nock through the draw, then release it smoothly.
-    const auto up=XMLoadFloat3(&pose.weaponDirection);
-    const auto right=shaftRight,forward=shaftForward;
-    const auto stringOffset=weapongrip::WristOffset(weapongrip::RangedPalm(up,right,true,0),true);
-    const auto nockOffset=up*.035f-forward*(.07f+.40f*pose.bowDraw);
-    auto sharedGrip=XMLoadFloat3(&pose.weaponGrip);
-    const auto leftRoot=XMLoadFloat3(&pose.arms[0].root),rightRoot=XMLoadFloat3(&pose.arms[1].root);
-    constexpr float reach=CharacterPose::upperArm+CharacterPose::forearm-.007f;
-    for(int iteration=0;iteration<12;++iteration)for(auto centre:{leftRoot-stringOffset-nockOffset,rightRoot-wristOffset}) {
-      const auto d=sharedGrip-centre;const float length=XMVectorGetX(XMVector3Length(d));
-      if(length>reach)sharedGrip=centre+d*(reach/length);
+    // The existing character is a left-handed archer: right hand carries
+    // the riser, left fingers draw. Fit the entire shooting triangle to the
+    // actual shoulder span and facial anchor, rather than dragging a short
+    // fixed string across the chest to satisfy two intersecting reach balls.
+    const auto up=XMLoadFloat3(&pose.weaponDirection),forward=shaftForward;
+    const auto palm=weapongrip::RangedPalm(up,shaftRight,true,0);
+    const auto stringOffset=weapongrip::WristOffset(palm,true);
+    const auto anchorPoint=pose.HeadPoint({-.066f,1.585f,.025f});
+    const auto anchor=XMLoadFloat3(&anchorPoint),root=XMLoadFloat3(&pose.arms[1].root);
+    // The shooting axis belongs to the authored action, not to the partially
+    // turned chest. Applying the chest's loading angle again sweeps the nock
+    // across the torso before bringing it back to the cheek.
+    const float unloaded=1-stroke.weight;
+    const auto actionRotation=XMMatrixRotationX(pose.upperPitch+(attackClip.torso.x-idleClip.torso.x)*unloaded)*
+      XMMatrixRotationZ(pose.upperRoll+(attackClip.torso.z-idleClip.torso.z)*unloaded)*
+      XMMatrixRotationY(pose.upperYaw+(attackClip.torso.y-idleClip.torso.y)*unloaded);
+    const auto actionUp=XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&attackClip.weapon),actionRotation));
+    const auto actionRight=XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&attackClip.weaponRight),actionRotation));
+    const auto actionForward=XMVector3Cross(actionRight,actionUp);
+    const auto actionWristOffset=weapongrip::WristOffset(weapongrip::RangedPalm(actionUp,actionRight,true,1));
+    const auto base=anchor-actionUp*.035f+actionWristOffset;
+    const auto delta=base-root;const float along=XMVectorGetX(XMVector3Dot(delta,actionForward));
+    const float transverse=XMVectorGetX(XMVector3LengthSq(delta))-along*along;
+    constexpr float reach=CharacterPose::upperArm+CharacterPose::forearm-.004f;
+    const float span=std::clamp(-along+std::sqrt(std::max(0.f,reach*reach-transverse)),.48f,.76f);
+    pose.bowPull=(span-.07f)*pose.bowDraw;
+    const float align=pose.bowDraw;
+    // Fit the authored action before its carry/guard loading envelope. Fitting
+    // the already blended hand to the full-draw point applied that lift twice
+    // and made the first shot snap upward much faster than a prepared shot.
+    const auto sourceHand=attackClip.hands[1],shoulderOffset=pose.shoulderOffset[1];
+    const auto sourceSocket=pose.UpperPoint({.40f+sourceHand.x-(.305f-CharacterPose::shoulderHalfWidth)+shoulderOffset.x,
+      1.02f+sourceHand.y+shoulderOffset.y,.10f+sourceHand.z+shoulderOffset.z});
+    XMFLOAT3 sourceWrist;XMStoreFloat3(&sourceWrist,XMLoadFloat3(&sourceSocket)+actionWristOffset);
+    const auto sourceArm=Solve(pose.arms[1].root,sourceWrist,elbowPoles[1],CharacterPose::upperArm,CharacterPose::forearm,.006f);
+    const auto sourceGrip=XMLoadFloat3(&sourceArm.end)-actionWristOffset;
+    const auto grip=XMLoadFloat3(&pose.weaponGrip)+(anchor-actionUp*.035f+actionForward*span-sourceGrip)*align;
+    XMFLOAT3 holdingWrist,bowPole;
+    XMStoreFloat3(&holdingWrist,grip+wristOffset);
+    XMStoreFloat3(&bowPole,XMVectorLerp(XMLoadFloat3(&elbowPoles[1]),shaftRight*.35f-up,align));
+    pose.arms[1]=Solve(pose.arms[1].root,holdingWrist,bowPole,CharacterPose::upperArm,CharacterPose::forearm,.004f);
+    const auto& bowTrack=playerclips::Collection()[unsigned(heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease)];
+    if(dynamics.authoredEntryReady>=0&&dynamics.authoredStrikePhase<=bowTrack.contact) {
+      auto carriedHand=primaryCarryHand;
+      carriedHand.x-=.305f-CharacterPose::shoulderHalfWidth;
+      carriedHand.x+=pose.shoulderOffset[1].x;carriedHand.y+=pose.shoulderOffset[1].y;carriedHand.z+=pose.shoulderOffset[1].z;
+      const auto carryUpPoint=pose.UpperDirection(idleClip.weapon),carryRightPoint=pose.UpperDirection(idleClip.weaponRight);
+      const auto carryOffset=weapongrip::WristOffset(weapongrip::RangedPalm(XMLoadFloat3(&carryUpPoint),XMLoadFloat3(&carryRightPoint),true,1));
+      const auto carryPoint=pose.UpperPoint(carriedHand);XMFLOAT3 carryWrist,fullWrist,fullBend;
+      XMStoreFloat3(&carryWrist,XMLoadFloat3(&carryPoint)+carryOffset);
+      const auto carryBend=pose.UpperDirection(idleClip.elbows[1]);
+      const auto carryArm=Solve(pose.arms[1].root,carryWrist,carryBend,CharacterPose::upperArm,CharacterPose::forearm,.006f);
+      XMStoreFloat3(&fullWrist,anchor-actionUp*.035f+actionForward*span+actionWristOffset);
+      XMStoreFloat3(&fullBend,actionRight*.35f-actionUp);
+      const auto fullArm=Solve(pose.arms[1].root,fullWrist,fullBend,CharacterPose::upperArm,CharacterPose::forearm,.004f);
+      pose.arms[1]=BlendArmRotations(carryArm,fullArm,stroke.weight);
     }
-    sharedGrip=XMVectorLerp(XMLoadFloat3(&pose.weaponGrip),sharedGrip,animation::SmoothStep(pose.bowDraw/.6f));
-    XMFLOAT3 holdingWrist;XMStoreFloat3(&holdingWrist,sharedGrip+wristOffset);
-    pose.arms[1]=authoredGripFrame?Solve(pose.arms[1].root,holdingWrist,elbowPoles[1],CharacterPose::upperArm,CharacterPose::forearm,.006f):
-      SolveArm(pose.arms[1].root,holdingWrist,elbowPoles[1]);
     XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
-    const auto nock=XMLoadFloat3(&pose.weaponGrip)+nockOffset;
-    const float grip=pose.bowStringGrip;
-    XMFLOAT3 target;XMStoreFloat3(&target,XMVectorLerp(XMLoadFloat3(&pose.arms[0].end),nock+stringOffset,grip));
-    pose.arms[0]=SolveArm(pose.arms[0].root,target,elbowPoles[0]);
+    const auto nockPoint=pose.BowNockPoint();
+    XMFLOAT3 target,drawPole;
+    XMStoreFloat3(&target,XMVectorLerp(XMLoadFloat3(&pose.arms[0].end),XMLoadFloat3(&nockPoint)+stringOffset,pose.bowStringGrip));
+    // Keep the draw elbow behind the arrow throughout the stroke. A pole
+    // aimed at a moving elbow-line point crossed the wrist axis on release
+    // and inverted the entire upper arm. Both endpoints now share one bend
+    // hemisphere, including the return to the authored guard.
+    XMStoreFloat3(&drawPole,XMVectorLerp(XMLoadFloat3(&elbowPoles[0]),actionUp*.25f-actionForward,align));
+    const auto contactArm=Solve(pose.arms[0].root,target,drawPole,CharacterPose::upperArm,CharacterPose::forearm,.006f);
+    if(dynamics.authoredStrikePhase<=bowTrack.contact) {
+      auto carriedHand=supportingCarryHand;
+      carriedHand.x+=.305f-CharacterPose::shoulderHalfWidth+pose.shoulderOffset[0].x;
+      carriedHand.y+=pose.shoulderOffset[0].y;carriedHand.z+=pose.shoulderOffset[0].z;
+      const auto carryBend=pose.UpperDirection(idleClip.elbows[0]);
+      const auto carryArm=Solve(pose.arms[0].root,pose.UpperPoint(carriedHand),carryBend,CharacterPose::upperArm,CharacterPose::forearm,.006f);
+      XMFLOAT3 fullWrist,fullBend;
+      XMStoreFloat3(&fullWrist,anchor+weapongrip::WristOffset(weapongrip::RangedPalm(actionUp,actionRight,true,0),true));
+      XMStoreFloat3(&fullBend,actionUp*.25f-actionForward);
+      const auto fullArm=Solve(pose.arms[0].root,fullWrist,fullBend,CharacterPose::upperArm,CharacterPose::forearm,.006f);
+      // Load joint rotations, not a wrist line passing through the shoulder.
+      // The latter has an almost zero IK radius and whips the elbow around.
+      // The string constraint then settles onto this finite-length arm.
+      pose.arms[0]=BlendArmRotations(carryArm,fullArm,stroke.weight);
+      if(dynamics.authoredEntryReady<0)pose.arms[0]=contactArm;
+      else {
+        // During the lift the nock is not confined to the bow's centre plane.
+        // Let the string follow the hooked fingers instead of visibly drawing
+        // itself in mid-air while a smooth skeletal arm catches up.
+        const float catchWeight=animation::SmoothStep(stroke.weight/.40f);
+        pose.bowStringGrip=catchWeight;
+        const auto fingerPoint=BuildHandPose(pose,0,true,false,0).Point(weapongrip::bowStringContact);
+        const auto nock=XMVectorLerp(XMLoadFloat3(&nockPoint),XMLoadFloat3(&fingerPoint),animation::SmoothStep(stroke.weight/.35f));
+        const auto local=nock-XMLoadFloat3(&pose.weaponGrip);
+        pose.bowNockShift={XMVectorGetX(XMVector3Dot(local,shaftRight)),XMVectorGetX(XMVector3Dot(local,up))-.035f};
+        pose.bowPull=-XMVectorGetX(XMVector3Dot(local,forward))-.07f;
+        pose.bowDraw=animation::Unit(pose.bowPull/std::max(.1f,span-.07f));
+        pose.bowArrow*=catchWeight;
+      }
+    } else pose.arms[0]=contactArm;
   }
   return pose;
 }

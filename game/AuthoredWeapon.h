@@ -47,12 +47,12 @@ inline DirectX::XMFLOAT3 BlendWeaponAim(DirectX::XMFLOAT3 from,DirectX::XMFLOAT3
 // Recovery may finish after the attack timer; interruption freezes the outgoing
 // pose instead of advancing through a hit which the simulation cancelled.
 struct AuthoredWeaponController {
-  static float LoadEnvelope(float t) {
+  static float LoadEnvelope(float t,float ramp=.15f) {
     t=std::clamp(t,0.f,1.f);
     // Smooth acceleration/deceleration with a longer constant-speed middle.
     // A single smoothstep concentrated the carry-to-guard turn into a short
     // peak even when all source keys were continuous.
-    constexpr float ramp=.15f,pi=3.14159265f;
+    constexpr float pi=3.14159265f;
     const auto edge=[=](float u){return (u-ramp/pi*std::sin(pi*u/ramp))*.5f/(1-ramp);};
     return t<ramp?edge(t):t>1-ramp?1-edge(1-t):(t-ramp*.5f)/(1-ramp);
   }
@@ -180,12 +180,12 @@ struct AuthoredWeaponController {
       const float entrance=staff||bow?std::min(.22f,contact):contact;
       // Spread the lift from a lowered carry across preparation. A peaked
       // smoothstep made the string hand catch up in a short late burst.
-      const float guardedLoad=LoadEnvelope(clock/entrance);
+      const float guardedLoad=LoadEnvelope(clock/entrance,bow?.075f:.15f);
       // Low-entry source poses already depart from carry. Applying another
       // contact-length fade squeezed their authored arc into the last frames.
       const bool lowEntry=!staff&&!bow&&(style<0||style==0)&&
         ability!=8&&ability!=11&&ability!=12&&ability!=14;
-      const float load=lowEntry?combat::Smooth(clock/.035f):guardedLoad;
+      const float load=lowEntry?combat::Smooth(clock/.010f):guardedLoad;
       // Complete the authored follow-through before blending to guard. An
       // early second fade folded the blade toward the forearm in mid-cut.
       const float release=contact+(staff||bow?.10f:heavy?.50f:.40f);

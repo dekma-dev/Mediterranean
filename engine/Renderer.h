@@ -67,7 +67,7 @@ public:
     visual::ShadowMode shadow = visual::ShadowMode::Cast,float roll = 0,unsigned maxDetail=2);
   void DrawCloak(const DirectX::XMFLOAT3& shoulder,float yaw,float pitch,float roll,float side,float back,bool guard=false,
                  const DirectX::XMFLOAT4& tint={1,1,1,1},const DirectX::XMFLOAT4& profile={},const DirectX::XMFLOAT3& ripple={});
-  void DrawBow(visual::Mesh mesh,const DirectX::XMMATRIX& transform,float draw,float arrow);
+  void DrawBow(visual::Mesh mesh,const DirectX::XMMATRIX& transform,float draw,float arrow,float pull=-1,DirectX::XMFLOAT2 nockShift={});
   void DrawCoatPanel(visual::Mesh mesh,DirectX::XMFLOAT3 hem,DirectX::XMFLOAT3 waist,DirectX::XMFLOAT3 knee,
     float width,float depth,DirectX::XMFLOAT3 facing,const DirectX::XMFLOAT4& paint={1,1,1,1});
   void DrawHead(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float blink,float expression,
@@ -79,6 +79,7 @@ public:
   unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0,visual::BodyModel model=visual::BodyModel::Male);
   void DrawGarment(visual::Mesh mesh,unsigned body,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& paint,float side,float back,float hem);
+  void DrawBoot(unsigned side,unsigned body,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color);
   void DrawHand(const DirectX::XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,
     const DirectX::XMFLOAT4& color,visual::Material material);
   // Only mesh draws belong inside this scope; flushes/portraits begin outside.

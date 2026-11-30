@@ -84,6 +84,48 @@ void FittedRangedGrips() {
     Check(std::abs(p.y-.053f)<.00001f&&std::abs(p.z+.008f)<.00001f,"Archery fingers do not hook one string line");
     Check(f==0?p.x>weapongrip::bowStringContact.x:p.x<weapongrip::bowStringContact.x,"Archery nock is not between index and middle fingers");}
 }
+void ArcheryAlignment() {
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})for(bool heavy:{false,true}) {
+    const auto clip=heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease;
+    const float contact=playerclips::Collection()[unsigned(clip)].contact;
+    for(float progress:{.45f,.75f,1.f}) {
+      animation::Sample sample;sample.authoredGait=true;sample.authoredBlend=1;sample.authoredReady=1;
+      sample.authoredEquipment=playerclips::Equipment::Bow;sample.authoredStrikeWeight=1;
+      sample.authoredStrikeHeavy=heavy;sample.authoredStrikePhase=contact*progress;
+      sample.authoredStrike=playerclips::Sample(clip,sample.authoredStrikePhase);
+      const auto pose=BuildCharacterPose(0,0,false,sample,rpg::WeaponForm::Handbow,model);
+      const auto hand=BuildHandPose(pose,0,true,false,0);
+      Check(Distance(pose.BowNockPoint(),hand.Point(weapongrip::bowStringContact))<.002f,"Drawing fingers leave the string during the draw");
+      if(progress==1) {
+        Check(Distance(pose.BowNockPoint(),pose.HeadPoint({-.066f,1.585f,.025f}))<.002f,"Full draw does not reach the facial anchor");
+        Check(pose.bowPull>.50f&&pose.bowPull<.70f,"Bow retained an unnaturally short fixed draw");
+        const auto& arm=pose.arms[1];
+        const auto upper=XMVector3Normalize(XMLoadFloat3(&arm.joint)-XMLoadFloat3(&arm.root));
+        const auto lower=XMVector3Normalize(XMLoadFloat3(&arm.end)-XMLoadFloat3(&arm.joint));
+        const float flex=std::acos(std::clamp(XMVectorGetX(XMVector3Dot(upper,lower)),-1.f,1.f));
+        Check(flex>.07f&&flex<.25f,"Bow arm is folded across the chest or locked straight");
+        Check(std::abs(pose.arms[0].joint.y-pose.arms[0].end.y)<.11f,"Drawing elbow is lifted above the shooting line");
+      }
+    }
+  }
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})for(bool heavy:{false,true})for(float ready:{0.f,1.f}) {
+    animation::AuthoredWeaponController controller;controller.ready=ready;controller.restAge=ready?0:4;
+    for(int tick=0;tick<650;++tick) {
+      const float t=tick*.002f;controller.Update(.002f,t<combat::Duration(heavy)?t:-1,heavy,false,true,1,true);
+      animation::Sample s;s.authoredGait=true;s.authoredEquipment=playerclips::Equipment::Bow;
+      s.authoredReady=controller.ready;s.authoredEntryReady=controller.entryReady;s.authoredStrike=controller.frame;
+      s.authoredStrikeWeight=controller.weight;s.authoredStrikePhase=controller.phase;s.authoredStrikeHeavy=heavy;
+      const auto pose=BuildCharacterPose(0,0,false,s,rpg::WeaponForm::Handbow,model);
+      Check(pose.bowPull>=-.07f&&pose.bowPull<=.85f&&std::abs(pose.bowNockShift.x)<.7f&&std::abs(pose.bowNockShift.y)<.45f,
+        "Animated nock exceeds the rendered bow deformation range");
+      if(pose.bowStringGrip>.99f&&pose.bowDraw>.01f) {
+        const float error=Distance(pose.BowNockPoint(),BuildHandPose(pose,0,true,false,0).Point(weapongrip::bowStringContact));
+        if(error>=.002f)std::cout<<"Nock contact: t="<<t<<", heavy="<<heavy<<", ready="<<ready<<", error="<<error<<'\n';
+        Check(error<.002f,"Rendered string draws itself before the hooked fingers reach it");
+      }
+    }
+  }
+}
 void Structure() {
   float largestTipStep=0,smallestLateral=1;
   for(bool heavy : {false,true}) for(bool shield : {false,true}) for(int layer=0;layer<4;++layer) {
@@ -151,6 +193,7 @@ int main() {
   Structure();
   FittedSwordGrip();
   FittedRangedGrips();
+  ArcheryAlignment();
   Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"Hand COM");
   Win32Window window; Check(window.Create(GetModuleHandle(nullptr),960,720,L"Hand and weapon checks",false),"Hidden hand window");
   Renderer renderer; Check(renderer.Initialize(window.GetHandle(),960,720),"Hand renderer");

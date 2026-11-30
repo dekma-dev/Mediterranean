@@ -196,8 +196,11 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
         }
       }
       const float bootYaw=yaw+pose.footYaw[i];
-      const auto foot=world(pose.FootPoint(i,outfit.boots?XMFLOAT3{0,-.055f,.035f}:XMFLOAT3{0,-.07f,.07f}));
-      renderer.DrawMesh(outfit.boots?M::PlayerBoot:i?M::FootRight:M::FootLeft,foot,outfit.boots?XMFLOAT3{.145f*fittingWidth,.23f,petite?.276f:.30f}:XMFLOAT3{.16f*fittingWidth,.25f,.36f},outfit.boots?leather:skin,outfit.boots?S::WornLeather:S::Skin,bootYaw,pose.footPitch[i]);
+      if(outfit.boots)renderer.DrawBoot(i,body,actorTransform,leather);
+      else {
+        const auto foot=world(pose.FootPoint(i,{0,-.07f,.07f}));
+        renderer.DrawMesh(i?M::FootRight:M::FootLeft,foot,{.16f*fittingWidth,.25f,.36f},skin,S::Skin,bootYaw,pose.footPitch[i]);
+      }
       if (outfit.boots) {
         if(!oldStyle)renderer.DrawSegment({knee.x,knee.y-.025f,knee.z},{knee.x,knee.y+.025f,knee.z},.245f,.26f,{.39f,.29f,.15f,1},S::Cloth);
       }
@@ -255,7 +258,7 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
         const auto weaponPart=[&](M mesh,float offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(0,offset,0)*weaponFrame,tint,material);
         };
-        if(bow)renderer.DrawBow(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,pose.bowDraw,pose.bowArrow);
+        if(bow)renderer.DrawBow(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,pose.bowDraw,pose.bowArrow,pose.bowPull,pose.bowNockShift);
         else if(oldStyle)renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,{1,1,1,1},S::Count);
         else if(form==rpg::WeaponForm::Blade) {
           weaponPart(M::Blade,.53f,{.12f,.86f,.07f},blade,S::Metal);

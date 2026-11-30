@@ -43,6 +43,13 @@ const std::array<BoneSegment,bodyBones>& BodyBindPose() {
   }};
   return bones;
 }
+float AnkleWeight(float height) {
+  const float t=std::clamp((.265f-height)/.085f,0.f,1.f);return t*t*(3-2*t);
+}
+SkinInfluence BootInfluence(Mesh mesh,XMFLOAT3 position) {
+  const unsigned side=BootSide(mesh);const float foot=AnkleWeight(position.y);
+  return {{3+side*2,ankleBone+side,0,0},{1-foot,foot,0,0}};
+}
 SkinInfluence ArticulateTorso(XMFLOAT3 p,const SkinInfluence& source,bool rigidChest,bool articulateNeck) {
   const auto smooth=[](float x){x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
   std::array<float,bodyBones> weight{};
@@ -58,7 +65,7 @@ SkinInfluence ArticulateTorso(XMFLOAT3 p,const SkinInfluence& source,bool rigidC
       const float trunk=w*(1-neck)*(1-shoulder);
       weight[10]+=trunk*(1-lower);weight[11]+=trunk*lower*(1-upper);weight[1]+=trunk*lower*upper;
     } else if(articulateNeck && (bone==3 || bone==5)) {
-      const float end=smooth((.265f-p.y)/.085f);
+      const float end=AnkleWeight(p.y);
       weight[ankleBone+(bone==5)]+=w*end;weight[bone]+=w*(1-end);
     } else if(articulateNeck && (bone==7 || bone==9)) {
       const auto& rest=BodyBindPose()[bone];

@@ -209,7 +209,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  for(unsigned group=0;group<2;++group) for (unsigned i=0;i<meshCount;++i) {
   if(!ContinueLoading(keepLoading))return false;
   const auto kind=static_cast<visual::Mesh>(i);
-  const bool skinned=visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||visual::IsHandMesh(kind)||authored::Animated(i);
+  const bool skinned=visual::IsBodyMesh(kind)||visual::IsSkinnedBoot(kind)||visual::IsGarmentMesh(kind)||visual::IsHandMesh(kind)||authored::Animated(i);
   if(skinned!=(group==0))continue;
   visual::Geometry generated;
   const visual::Geometry* source=nullptr;
@@ -228,6 +228,9 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
     const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(visual::BodyMeshLevel(kind),visual::MeshBodyModel(kind)).influences;
     influences.insert(influences.end(),weights.begin(),weights.end());
+  }
+  else if(visual::IsSkinnedBoot(kind)) {
+    for(const auto& vertex:mesh.vertices)influences.push_back(visual::BootInfluence(kind,vertex.position));
   }
   else if(visual::IsGarmentMesh(static_cast<visual::Mesh>(i))) {
     const auto& weights=classart::GarmentInfluences(static_cast<visual::Mesh>(i));
@@ -601,7 +604,7 @@ void Renderer::DrawCloak(const XMFLOAT3& shoulder,float yaw,float pitch,float ro
  }
  item.radius+=.54f; // Covers hem bend, side lag, twist and flutter together.
 }
-void Renderer::DrawBow(visual::Mesh mesh,const XMMATRIX& transform,float draw,float arrow) {
+void Renderer::DrawBow(visual::Mesh mesh,const XMMATRIX& transform,float draw,float arrow,float pull,XMFLOAT2 nockShift) {
  Queue(mesh,transform,{1,1,1,1},visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();
  item.instance.surface.z=std::isfinite(draw)?std::clamp(draw,0.f,1.f):0;
@@ -610,7 +613,10 @@ void Renderer::DrawBow(visual::Mesh mesh,const XMMATRIX& transform,float draw,fl
  // The two authored bows have different working lengths. Share the actual
  // tip span with string/limb deformation in color and both shadow passes.
  item.instance.normal._41=(mesh==visual::Mesh::OldScoutBow||mesh==visual::Mesh::OldScoutBowLow)?.57f:.64f;
- item.radius+=.45f;
+ item.instance.normal._42=std::isfinite(pull)&&pull>=-.07f?std::clamp(pull,-.07f,.85f):.40f*item.instance.surface.z;
+ item.instance.normal._43=std::isfinite(nockShift.x)?std::clamp(nockShift.x,-.7f,.7f):0;
+ item.instance.normal._44=std::isfinite(nockShift.y)?std::clamp(nockShift.y,-.45f,.45f):0;
+ item.radius+=1.2f; // Covers forward draw plus the lifting nock's lateral/vertical travel.
 }
 void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLOAT3 knee,float width,float depth,XMFLOAT3 facing,const XMFLOAT4& paint) {
  DrawMeshBetween(mesh,hem,waist,width,depth,paint,visual::Material::Count,facing);
@@ -684,6 +690,13 @@ void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& trans
  item.instance.normal._42=std::isfinite(back)?std::clamp(back,0.f,.08f):0;
  item.instance.normal._43=std::clamp(hem,.25f,.8f);item.radius=3.f;
 }
+void Renderer::DrawBoot(unsigned side,unsigned body,const XMMATRIX& transform,const XMFLOAT4& color) {
+ if(body>=bodyCount_ || side>1) {error_=L"Invalid skinned boot owner.";frameFailed_=true;return;}
+ const auto mesh=visual::Mesh(unsigned(bodyModels_[body]==visual::BodyModel::Female?visual::Mesh::BootFemaleLeft:visual::Mesh::BootMaleLeft)+side*2);
+ Queue(mesh,transform,color,visual::Material::Count,visual::ShadowMode::Cast,2);
+ auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
+ item.instance.surface.z=float(body);item.radius=3.f;
+}
 void Renderer::DrawHand(const XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,const XMFLOAT4& color,visual::Material material) {
  if(handCount_>=visual::maxHands) { error_=L"Scene exceeded the 64 skinned-hand budget."; frameFailed_=true; return; }
  auto& gpu=handPalettes_[handCount_];
@@ -723,7 +736,7 @@ void Renderer::DrawStaticScene(visual::StaticScene& scene,const std::function<vo
   for (unsigned mesh=0;mesh<meshCount;++mesh) starts[mesh]=world_[mesh].size();
   emit();
   for (unsigned mesh=0;mesh<meshCount;++mesh){
-   const bool fixed=!visual::IsBodyMesh(visual::Mesh(mesh)) && !visual::IsGarmentMesh(visual::Mesh(mesh)) &&
+   const bool fixed=!visual::IsBodyMesh(visual::Mesh(mesh)) && !visual::IsSkinnedBoot(visual::Mesh(mesh)) && !visual::IsGarmentMesh(visual::Mesh(mesh)) &&
      !visual::IsHandMesh(visual::Mesh(mesh)) && !authored::Animated(mesh);
    for(std::size_t i=starts[mesh];i<world_[mesh].size();++i)
     if(fixed && world_[mesh][i].instance.surface.w==0)world_[mesh][i].reserved|=2;
@@ -959,7 +972,7 @@ bool Renderer::FlushWorld() {
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
    const auto& mesh=meshes_[batch.mesh];
-   const unsigned skin=(visual::IsBodyMesh(static_cast<visual::Mesh>(batch.mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(batch.mesh))||authored::Animated(batch.mesh))?1:visual::IsHandMesh(static_cast<visual::Mesh>(batch.mesh))?2:0;
+   const unsigned skin=(visual::IsSkinnedBoot(static_cast<visual::Mesh>(batch.mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(batch.mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(batch.mesh))||authored::Animated(batch.mesh))?1:visual::IsHandMesh(static_cast<visual::Mesh>(batch.mesh))?2:0;
    if(skin!=skinActive) {
     context_->IASetInputLayout(skin?bodyLayout_.Get():worldLayout_.Get());
     context_->VSSetShader(skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):

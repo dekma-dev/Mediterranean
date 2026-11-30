@@ -707,7 +707,7 @@ void BowMotionChecks(){
       if(havePrevious)for(unsigned side=0;side<2;++side){const float step=Distance(previous.arms[side].end,pose.arms[side].end);worstStep=std::max(worstStep,step);
         if(step>.025f)std::cout<<"Bow jump heavy "<<heavy<<" t "<<t<<" side "<<side<<" phase "<<controller.phase<<" draw "<<previous.bowDraw<<" -> "<<pose.bowDraw<<" delta "<<step<<'\n';}
       if(pose.bowDraw>.95f) {
-        XMFLOAT3 nock;XMStoreFloat3(&nock,XMVector3TransformCoord(XMVectorSet(0,.035f,-.07f-.40f*pose.bowDraw,1),WeaponFrame(pose)));
+        const auto nock=pose.BowNockPoint();
         if(pose.bowStringGrip>.95f)
           worstNock=std::max(worstNock,Distance(nock,BuildHandPose(pose,0,true,false,0).Point(weapongrip::bowStringContact)));
         drawn=true;

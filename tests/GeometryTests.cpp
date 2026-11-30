@@ -74,6 +74,11 @@ int main() {
       else if(visual::IsAnatomicalFoot(static_cast<visual::Mesh>(mesh))) {
         Check(cost<200*1024 && g.indices.size()/3<=5000,"Anatomical foot exceeded its dedicated shared geometry budget");
       }
+      else if(visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))) {
+        const bool low=(mesh-unsigned(visual::Mesh::BootMaleLeft))%2!=0;
+        Check(cost<(low?128u:512u)*1024 && g.indices.size()/3<=(low?2000u:12000u),
+          "Calf-fitted footwear exceeded its per-LOD geometry budget");
+      }
       else if(mesh==unsigned(visual::Mesh::PlayerBoot) || mesh==unsigned(visual::Mesh::PlayerBootLow)) {
         Check(cost<320*1024 && g.indices.size()/3<=8000,"Fitted boot exceeds its dedicated geometry budget");
         if(mesh==unsigned(visual::Mesh::PlayerBootLow))Check(g.indices.size()/3<=1000,"Distant boot retained unnecessary close detail");
@@ -95,8 +100,10 @@ int main() {
     for (std::size_t i=0;i<g.indices.size();i+=3) {
       const auto& a=g.vertices[g.indices[i]]; const auto& b=g.vertices[g.indices[i+1]]; const auto& c=g.vertices[g.indices[i+2]];
       const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
-      // Hands are authored directly in metres (unlike normalized prop meshes).
-      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
+      // Skin, garments and fitted footwear use metre coordinates; normalized
+      // props retain their larger area threshold. Hands include fine creases.
+      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))||visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
+      if(XMVectorGetX(XMVector3LengthSq(normal))<=minimumArea)std::cerr<<"Mesh "<<mesh<<", triangle "<<i/3<<": ";
       Check(XMVectorGetX(XMVector3LengthSq(normal))>minimumArea,"Degenerate procedural triangle.");
       const auto average=XMLoadFloat3(&a.normal)+XMLoadFloat3(&b.normal)+XMLoadFloat3(&c.normal);
       if (XMVectorGetX(XMVector3Dot(normal,average))<=0) {
