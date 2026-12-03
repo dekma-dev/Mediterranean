@@ -5,6 +5,74 @@ DX11 player and inventory renderer. Scout is the archer; class IDs, item IDs,
 equipment slots, combat rules and saves retain their existing meaning. Starter
 and Watchguard select two different weapon meshes per class.
 
+## Player anatomy, complexion and tailoring (2026-12-03, v31)
+
+Both playable models now use the retained Blender Studio anatomy with a denser
+close mesh: 64,000 male / 63,998 female body triangles and approximately 60,000
+head triangles per model. Body distance LODs remain 7,000 / 1,800 triangles;
+head distance LODs remain approximately 7,000 / 1,200. The extra close geometry
+supports clavicular/scapular planes, forearm landmarks, cheek planes, under-eye
+folds and asymmetric nasolabial/forehead creases. The fitted wrist, ankle and
+neck connections, stature and equipment interfaces are retained.
+
+Current editable anatomy sources are `assets/authored/player-anatomy-v31.blend`,
+`player-portrait-v31.blend` and `player-female-body-v31.blend` (the latter includes
+the female head and groom). Preserve these sources for subsequent work rather
+than restarting from older generators. The corresponding manifests are
+`assets/characters/player-body-source.json`, `human-faces.json` and
+`assets/authored/female-body.json`; they record source and runtime hashes.
+
+Player eyes use one corneal globe with a radial iris, limbus and pupil. Gaze is
+expressed in canonical eye coordinates, so female stature does not enlarge the
+iris; eyelid deformation occludes the same surface. Player skin has regional
+roughness and two bounded specular lobes. NPC face/scalp geometry and their
+existing shading paths are preserved. Hair adds individually tapered ribbons
+over the retained scalp; the backing is reduced separately to avoid destroying
+thin strands during decimation. This remains opaque game hair, not a full
+strand/transmission renderer or scan-based photorealism.
+
+Six torso variants per sex now carry unequal waist-tension folds, underarm fans
+and elbow compression folds, with restrained fabric/leather wear. The male
+source remains `assets/authored/oldstyle-classes.blend`; the current female
+source is `assets/authored/player-female-wardrobe-v31.blend`. Their native KIT1,
+GWT2 and FGK1 resources are embedded normally. All 54 other male equipment LOD
+records and 12 other female equipment LOD records remain byte-identical. The
+collection's thirteen models, NPC portraits, v30 motion archive and fitted boots
+are unchanged. Fine arming-cloth underlayers replace the coarse body weave.
+
+Close-model budgets are explicit: each body archive is bounded to 4 MiB, with
+32,768 vertices / 65,536 triangles in its close mesh; older distance limits
+remain. Player head imports allow 60,000 triangles, groom imports 54,000, and
+each complete portrait LOD family is bounded to 5 MiB / 126,000 triangles.
+NPC and reusable-prop budgets are unchanged.
+
+The local ignored authoring, preserved before copies, native captures and
+comparison page are in `.blender-local/player-refinement-v31-20261203`.
+`review.html` compares the same cameras and lighting; the motion videos use
+native game frames at their recorded playback rate. Art scripts are not tracked.
+Reference study used the supplied `D:/assets/learning_material/1.jpg`, `3.jpg`
+and `character_creating.mp4`, plus Epic's primary documentation on
+[Digital Humans](https://dev.epicgames.com/documentation/en-us/unreal-engine/digital-humans?application_version=4.27)
+and [Creating Human Skin](https://dev.epicgames.com/documentation/unreal-engine/creating-human-skin-in-unreal-engine?lang=en-US).
+The relevant principles are separate facial folds and pore detail, regional
+roughness, and bounded skin reflection. No external assets were downloaded.
+
+Validation: all 17 targeted Release suites and nine Debug suites pass. The
+six current game/launcher builds (Ninja Release/Debug, Visual Studio
+Release/Debug, and frontier native/debug) were rebuilt; each game EXE passed
+fixture-save startup/render checks. Embedded anatomy, motion, wardrobe and
+weight archives match the current files exactly, and compiled portrait,
+footwear and shader headers agree across all six builds. A female fixture also
+restores and renders in the main Release game. The fitted-boot regression checks
+496 enclosed calf samples, with maximum shell clearance 0.01613 m.
+
+The same `FaceTests` geometry accounting increased from 188,843,128 to
+196,117,816 immutable mesh bytes (+6.94 MiB); this is geometry storage, not a
+measurement of total memory or frame rate. `delivery.json`,
+`embedded-resources.json`, `runtime-verification.json` and `preservation.json`
+in the local review folder retain the checks and hashes. The review contains
+60 before / 60 after views and twelve 54-frame native clips at 20 Hz.
+
 ## Fitted limb equipment and armed flight (2026-11-05)
 
 Six appended Blender parts replace repeated guard plates and generic cuffs:

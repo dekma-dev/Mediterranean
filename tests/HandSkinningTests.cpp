@@ -64,9 +64,10 @@ void Topology(unsigned level,bool mirrored) {
   }
   const auto bytes=mesh.vertices.size()*(sizeof(visual::Vertex)+sizeof(visual::SkinInfluence))+mesh.indices.size()*4;
   std::cout<<"Hand "<<level<<" mirror "<<mirrored<<": "<<mesh.vertices.size()<<" vertices, "<<mesh.indices.size()/3<<" triangles, "<<bytes<<" bytes\n";
-  // Near hands now resolve phalange cross-sections at 5.5 mm; shared LODs
-  // keep the extra ~0.3 MiB per handed mesh out of distant actor draws.
-  Check(bytes<640*1024 && mesh.indices.size()/3<13500,"Hand exceeded its immutable geometry budget");
+  // The close retained anatomical surface resolves joint folds and nail beds.
+  // The two distant LODs keep their independent, much smaller draw budgets.
+  Check(bytes<(level==0?2u*1024*1024:level==1?384u*1024:128u*1024) &&
+    mesh.indices.size()/3<=(level==0?34000u:level==1?6500u:2000u),"Hand exceeded its immutable geometry budget");
   if(level) Check(mesh.indices.size()<visual::CharacterHand(level-1,mirrored).mesh.indices.size()*.65,"Hand LOD must remove substantial geometry");
 }
 void GripClearance() {
@@ -86,6 +87,8 @@ void GripClearance() {
     return std::hypot(p.y,p.z)-(lower->second+(upper->second-lower->second)*t);
   };
   float minimum=1;XMFLOAT3 nearest{};unsigned nearestLevel=0;
+  std::array<XMFLOAT3,3> nearestBind{};
+  std::array<visual::SkinInfluence,3> nearestInfluences{};
   const auto pose=BuildCharacterPose(0,0,false);
   for(unsigned side=0;side<2;++side) for(unsigned level=0;level<3;++level) {
     const auto hand=BuildHandPose(pose,side,true,true,0);
@@ -102,11 +105,14 @@ void GripClearance() {
       for(unsigned i=0;i<=8;++i) for(unsigned j=0;j<=8-i;++j) {
         XMFLOAT3 sample; XMStoreFloat3(&sample,(a*float(8-i-j)+b*float(i)+c*float(j))/8);
         const float separation=clearance(sample);
-        if(separation<minimum){minimum=separation;nearest=sample;nearestLevel=level;}
+        if(separation<minimum){minimum=separation;nearest=sample;nearestLevel=level;
+          for(unsigned k=0;k<3;++k){const auto index=geometry.mesh.indices[t+k];nearestBind[k]=geometry.mesh.vertices[index].position;nearestInfluences[k]=geometry.influences[index];}}
       }
     }
   }
   std::cout<<"Minimum sampled skin/handle clearance: "<<minimum<<" m, LOD "<<nearestLevel<<", point "<<nearest.x<<','<<nearest.y<<','<<nearest.z<<'\n';
+  if(minimum<.0002f)for(unsigned k=0;k<3;++k){const auto p=nearestBind[k];const auto w=nearestInfluences[k].weights;const auto& b=nearestInfluences[k].bones;
+    std::cout<<"Offending bind corner "<<k<<": "<<p.x<<','<<p.y<<','<<p.z<<"; bones "<<b[0]<<','<<b[1]<<','<<b[2]<<','<<b[3]<<"; weights "<<w.x<<','<<w.y<<','<<w.z<<','<<w.w<<'\n';}
   Check(minimum>=.0002f,"The gripping hand surface intersects the sword handle");
 }
 void Deformation() {

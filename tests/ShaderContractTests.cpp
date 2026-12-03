@@ -33,7 +33,7 @@ void RejectSnippet(const char* source,const char* diagnostic){
 }
 int main()try {
   std::set<std::string> buffers;
-  for(const char* entry:{"VSMain","PSMain","VSWorld","VSShadow","VSBody","VSBodyShadow","VSHand","VSHandShadow","VSSky","PSSky","PSCloudLight","VSEffect","PSEffect","VSGlow","PSGlowSource","PSGlowHorizontal","PSGlowVertical","PSGlowComposite","PSPressure"})
+  for(const char* entry:{"VSMain","PSMain","VSWorld","VSShadow","VSHairShadow","PSHairShadow","VSBody","VSBodyShadow","VSHand","VSHandShadow","VSSky","PSSky","PSCloudLight","VSEffect","PSEffect","VSGlow","PSGlowSource","PSGlowHorizontal","PSGlowVertical","PSGlowComposite","PSPressure"})
     for(auto& name:Compile(sceneShader,entry))buffers.insert(name);
   Check(buffers.size()==shader_contract::Layouts().size(),"Some GPU upload layouts were never reflected");
   Check(resourceCoverage.size()==shader_contract::Resources().size(),"Some texture/sampler/structured resources were never reflected");
@@ -54,5 +54,5 @@ int main()try {
   RejectSnippet("Texture2D<float4> alien : register(t31); float4 PSMain() : SV_TARGET { return alien.Load(int3(0,0,0)); }","unregistered resource");
   RejectSnippet("Texture2DArray<float> shadowMap : register(t1); SamplerComparisonState fontSampler : register(s2); float4 PSMain() : SV_TARGET {return float4(shadowMap.SampleCmpLevelZero(fontSampler,float3(.5,.5,0),.5),0,0,1);}","sampler comparison mode");
   RejectSnippet("Texture2D<uint4> mapArtwork : register(t3); float4 PSMain() : SV_TARGET {return float4(mapArtwork.Load(int3(0,0,0)));}","texture return type");
-  std::cout<<"PASS: 19 shader stages, 8 constant buffers, 21 SRVs/3 samplers, vertex signatures, structured stride and negative ABI mutations\n";
+  std::cout<<"PASS: 21 shader stages, 8 constant buffers, 21 SRVs/3 samplers, vertex signatures, structured stride and negative ABI mutations\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

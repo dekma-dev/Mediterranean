@@ -94,7 +94,7 @@ foreach(detail IN ITEMS Cuirass CuirassLow ShoulderLeft ShoulderLeftLow Shoulder
   list(APPEND armor_headers "${armor_header}")
 endforeach()
 set(head_headers "")
-foreach(detail IN ITEMS Head HeadMedium HeadFar Hair HairLow Boot BootLow Foot FootLow BootMaleFitted BootMaleFittedLow BootMaleFittedRight BootMaleFittedRightLow BootFemaleFitted BootFemaleFittedLow BootFemaleFittedRight BootFemaleFittedRightLow)
+foreach(detail IN ITEMS Head HeadMedium HeadFar Hair HairLow Hand HandMedium HandFar Boot BootLow Foot FootLow BootMaleFitted BootMaleFittedLow BootMaleFittedRight BootMaleFittedRightLow BootFemaleFitted BootFemaleFittedLow BootFemaleFittedRight BootFemaleFittedRightLow)
   string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" head_name "${detail}")
   string(TOLOWER "${head_name}" head_name)
   set(head_source "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/player-${head_name}.obj")
@@ -175,10 +175,12 @@ add_library(MediterraneanClient STATIC
   engine/HandSkinning.cpp
   engine/FontAtlas.cpp
   platform/Win32Window.cpp
+  game/RenderFrame.cpp
   game/SceneSnapshot.cpp
   game/HudSnapshot.cpp
   game/Game.cpp
   game/CharacterSelection.cpp
+  game/SelectionFrame.cpp
   game/ProfileStorage.cpp
   game/WorldView.cpp
   game/LandmarkView.cpp
@@ -311,6 +313,14 @@ if (BUILD_TESTING)
   target_link_libraries(CommandExecutionTests PRIVATE MediterraneanClient)
   add_test(NAME CommandExecutionTests COMMAND CommandExecutionTests)
   set_tests_properties(CommandExecutionTests PROPERTIES TIMEOUT 90)
+  add_executable(RenderFrameTests tests/RenderFrameTests.cpp)
+  add_executable(SelectionFrameTests tests/SelectionFrameTests.cpp)
+  target_link_libraries(SelectionFrameTests PRIVATE MediterraneanClient)
+  add_test(NAME SelectionFrameTests COMMAND SelectionFrameTests)
+  set_tests_properties(SelectionFrameTests PROPERTIES TIMEOUT 180)
+  target_link_libraries(RenderFrameTests PRIVATE MediterraneanClient)
+  add_test(NAME RenderFrameTests COMMAND RenderFrameTests)
+  set_tests_properties(RenderFrameTests PROPERTIES TIMEOUT 120)
   add_executable(ScenePublicationTests tests/ScenePublicationTests.cpp)
   target_link_libraries(ScenePublicationTests PRIVATE MediterraneanClient)
   add_test(NAME ScenePublicationTests COMMAND ScenePublicationTests)

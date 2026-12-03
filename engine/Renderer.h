@@ -72,6 +72,8 @@ public:
     float width,float depth,DirectX::XMFLOAT3 facing,const DirectX::XMFLOAT4& paint={1,1,1,1});
   void DrawHead(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float blink,float expression,
     visual::Mesh mesh=visual::Mesh::Head);
+  // Player cornea/iris share one globe, so gaze and eyelid occlusion agree.
+  void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze);
   void DrawMeshTransformed(visual::Mesh mesh,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
@@ -373,6 +375,8 @@ private:
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> effectDepthResource_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
+  Microsoft::WRL::ComPtr<ID3D11PixelShader> hairShadowPixel_;
+  Microsoft::WRL::ComPtr<ID3D11VertexShader> hairShadowVertex_;
   Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, constants_, hudVertices_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> indices_,instances_;

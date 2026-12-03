@@ -1,6 +1,6 @@
 {
-  "source": "assets\\authored\\player-anatomy-v28.blend",
-  "source_sha256": "c7bc4bb9fd9263ced46709dd71a4a16d1a295bbdbe6cab35ab675d832ebb1e9e",
+  "source": "assets/authored/player-anatomy-v29.blend",
+  "source_sha256": "0628e3f285bbd0785c755da84ae7dd2221a908c4838328992ca9732835ccb7b2",
   "upstream": "Blender Studio Human Base Meshes v1.4.1, realistic male (CC0-1.0)",
   "rig": "19 native joints including ankles and wrists; original ten-bone archive compatible",
   "source_bind": [
@@ -249,25 +249,32 @@
   ],
   "lods": [
     {
-      "vertices": 16002,
-      "triangles": 32000,
-      "normal_constraints": 0
+      "vertices": 32002,
+      "triangles": 64000,
+      "wrist_vertices_changed": 1847
     },
     {
       "vertices": 3502,
       "triangles": 7000,
-      "normal_constraints": 0
+      "wrist_vertices_changed": 188
     },
     {
       "vertices": 902,
       "triangles": 1800,
-      "normal_constraints": 3
+      "wrist_vertices_changed": 53
     }
   ],
-  "bytes": 1714240,
-  "sha256": "f38f42deaae349af120027d7d4437fffebbea71480901f9e4a71ef37fc12e5f4",
-  "editable_source": "assets/authored/player-anatomy-v29.blend",
-  "editable_sha256": "0628e3f285bbd0785c755da84ae7dd2221a908c4838328992ca9732835ccb7b2",
+  "bytes": 3058240,
+  "sha256": "c53d02ac1e3990c28e99c032ef10a9ddbba115ce6fc5d0026f740f474a57acfc",
+  "editable_source": "assets/authored/player-anatomy-v32.blend",
+  "editable_sha256": "91d6c03b3254931d45a72ba46c6e02d460eb6e88a2ce0a403058df0e2c35fc7b",
   "native_articulation_joints": 19,
-  "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader"
+  "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader",
+  "revision": 32,
+  "protected_connections": [
+    "ankles",
+    "wrists",
+    "neck"
+  ],
+  "wrist_revision": "Shared anatomical hand socket; only wrist vertices and normals changed; topology and weights retained"
 }

@@ -1,5 +1,7 @@
 #include "engine/HandSkinning.h"
-#include "engine/SurfaceMesh.h"
+#include "PlayerHand.generated.h"
+#include "PlayerHandMedium.generated.h"
+#include "PlayerHandFar.generated.h"
 #include <algorithm>
 #include <cmath>
 
@@ -52,19 +54,11 @@ float Field(unsigned bone,XMFLOAT3 p) {
   const float t=std::clamp(XMVectorGetX(XMVector3Dot(v,d))/XMVectorGetX(XMVector3LengthSq(d)),0.f,1.f);
   return XMVectorGetX(XMVector3Length(v-d*t))-(b.radiusFrom+(b.radiusTo-b.radiusFrom)*t);
 }
-float Surface(XMFLOAT3 p) {
-  float distance=Field(0,p);
-  for(unsigned i=1;i<handBones;++i) {
-    const float other=Field(i,p),h=std::max(.003f-std::abs(distance-other),0.f)/.003f;
-    distance=std::min(distance,other)-h*h*.003f*.25f;
-  }
-  return distance;
-}
 BodyGeometry BuildHand(unsigned level) {
   BodyGeometry result;
-  const float spacing=level==0?.0055f:level==1?.011f:.014f;
-  const std::array<int,3> size={int(std::ceil(.20f/spacing))+1,int(std::ceil(.25f/spacing))+1,int(std::ceil(.10f/spacing))+1};
-  result.mesh=SurfaceMesh({-.085f,-.10f,-.085f},size,spacing,Surface);
+  // Retained CC0 anatomical topology, sculpted/fitted in Blender. Distance
+  // fields below assign the existing palette; they no longer build the mesh.
+  result.mesh=level==0?compiled_mesh::PlayerHand():level==1?compiled_mesh::PlayerHandMedium():compiled_mesh::PlayerHandFar();
   for(auto& vertex : result.mesh.vertices) {
     const auto p=vertex.position;
     // Never blend different fingers across their narrow gaps. Blend only the
@@ -80,7 +74,7 @@ BodyGeometry BuildHand(unsigned level) {
     influence.weights={weights[0]/sum,weights[1]/sum,weights[2]/sum,weights[3]/sum}; result.influences.push_back(influence);
     // Subtle warm knuckles and palm/back variation without extra textures.
     const float warm=.025f*std::exp(-std::pow((p.y-.025f)/.025f,2.f));
-    vertex.color={1,1-warm,1-warm*1.5f,1};
+    vertex.color.y*=1-warm;vertex.color.z*=1-warm*1.5f;
   }
   return result;
 }

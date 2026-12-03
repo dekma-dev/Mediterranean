@@ -49,7 +49,7 @@ void Archive() {
     Corrupt(bytes,indices+4,body.mesh.indices[0]); // Collapsed triangle.
     offset=indices+body.mesh.indices.size()*4;
   }
-  Reject(std::string(bytes)+"unexpected");Reject(std::string(2*1024*1024+1,'x'));
+  Reject(std::string(bytes)+"unexpected");Reject(std::string(4*1024*1024+1,'x'));
   Check(offset==bytes.size(),"Archive layout drifted");
   Check(&visual::CharacterBody(999)==&visual::CharacterBody(2),"Invalid detail must clamp to final LOD");
 }
@@ -60,7 +60,8 @@ void Clothing() {
     for(unsigned dye=0;dye<rpg::tunicDyes.size();++dye) {
       outfit.appearance.dye=int(dye);
       const auto rig=BuildCharacterRig(BuildCharacterPose(0,0,false),outfit,{.3f,.4f,.5f,1});
-      Check(rig.colors[6].w==float(visual::Material::Cloth)||rig.colors[6].w==float(visual::Material::WornCloth),"Removing trousers exposed bare pelvis");
+      Check(rig.colors[6].w==float(visual::Material::Cloth)||rig.colors[6].w==float(visual::Material::WornCloth)||
+        rig.colors[6].w==float(visual::Material::ArmingCloth),"Removing trousers exposed bare pelvis");
       if(trousers) Check(std::memcmp(&rig.colors[6],&rig.colors[3],sizeof(XMFLOAT4))==0,
         "Worn trousers have mismatched hip/thigh materials");
       for(const auto c:rig.colors) Check(std::isfinite(c.x+c.y+c.z+c.w),"Invalid body material after gear change");

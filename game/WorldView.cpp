@@ -176,7 +176,17 @@ void WorldView::UpdateResidents(float dt,rpg::Vec2 player,bool alive,bool talkin
     residents_[i].Update(dt,aim,0,0,speaking?.5f:alive && distance<3?.12f:0);
   }
 }
-void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparring,facial::Pose merchantFace,facial::Pose keeperFace,rpg::Vec2 observer,const std::array<TrainingPropPose,3>& training) {
+WorldPresentation WorldView::CapturePresentation() const {
+  WorldPresentation result;result.wildlife=wildlifePreview_;
+  for(std::size_t i=0;i<result.animals.size();++i) {
+    const auto& a=wildlife_.Animals()[i];result.animals[i]={a.position,a.yaw,a.gait,a.travel};
+  }
+  for(std::size_t i=0;i<result.residents.size();++i)result.residents[i]=residents_[i].pose;
+  return result;
+}
+void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparring,facial::Pose merchantFace,facial::Pose keeperFace,rpg::Vec2 observer,const std::array<TrainingPropPose,3>& training,const WorldPresentation* published) {
+  const auto local=published?WorldPresentation{}:CapturePresentation();
+  const auto& dynamic=published?*published:local;
   // Reactive training props stay outside the immutable cache. Sparring no
   // longer rebuilds the entire village just to hide its first training post.
   r.DrawStaticScene(scenery_,[&] { DrawScenery(r,map); });
@@ -188,8 +198,8 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
       {1,1,1},DirectX::XM_PI,3,training[i].pitch,training[i].roll);
   }
   // Ambient actors update outside rendering; repeated views cannot advance AI.
-  if(wildlifePreview_) for(unsigned i=0;i<wildlife_.Animals().size();++i) {
-    const auto& a=wildlife_.Animals()[i];
+  if(dynamic.wildlife) for(unsigned i=0;i<dynamic.animals.size();++i) {
+    const auto& a=dynamic.animals[i];
     r.DrawAnimatedAsset(i==0?authored::Asset::Wolf:authored::Asset::Boar,
       {a.position.x,map.Height(a.position),a.position.z},a.yaw,time+i*2,a.gait,0,a.travel);
   }
@@ -216,7 +226,7 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
     outfit.weapon=i==0 || i==12;outfit.armor=i==0 || i==12;outfit.cloak=i<9 || i==11 || i==12;outfit.helm=i==0 || i==14;
     outfit.classId=i==0?rpg::ClassId::Paladin:i==1 || i==12?rpg::ClassId::Scout:i==9 || i==10 || i==14?rpg::ClassId::Warrior:rpg::ClassId::Mage;
     const DirectX::XMFLOAT4 colors[]={{.47f,.30f,.17f,1},{.26f,.46f,.34f,1},{.38f,.30f,.55f,1}};
-    auto idle=animation::Idle(time,6.1f+i);idle.face=residents_[i].pose;
+    auto idle=animation::Idle(time,6.1f+i);idle.face=dynamic.residents[i];
     if(i==0 || i==2) {
       // These authored rigs have a chest joint, not independent facial bones.
       // A small upper-body acknowledgement preserves the planted lower body.

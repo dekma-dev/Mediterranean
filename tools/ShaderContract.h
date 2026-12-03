@@ -98,7 +98,7 @@ inline std::vector<Resource> Resources() {
 inline void ValidateInputs(ID3D11ShaderReflection* reflection,const D3D11_SHADER_DESC& desc,const std::string& entry) {
   if(D3D11_SHVER_GET_TYPE(desc.Version)!=D3D11_SHVER_VERTEX_SHADER)return;
   const auto stream=entry=="VSMain" || entry=="VSEffect"?shader::VertexStream::Basic:
-    entry=="VSWorld" || entry=="VSShadow"?shader::VertexStream::Instance:
+    entry=="VSWorld" || entry=="VSShadow" || entry=="VSHairShadow"?shader::VertexStream::Instance:
     entry=="VSBody" || entry=="VSBodyShadow" || entry=="VSHand" || entry=="VSHandShadow"?shader::VertexStream::Skinned:shader::VertexStream::Generated;
   const auto elements=shader::InputElements(stream);
   for(unsigned i=0;i<desc.InputParameters;++i) {

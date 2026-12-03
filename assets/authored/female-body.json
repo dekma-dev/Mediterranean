@@ -5,33 +5,37 @@
   "outputs": [
     {
       "file": "female-head.obj",
-      "vertices": 16046,
-      "triangles": 31982,
-      "sha256": "197ed21b104fc870e75e95b7250436322966ac37ad5b4fdd6e2ab459954b9485"
+      "vertices": 40065,
+      "triangles": 79780,
+      "sha256": "27f189fc6c7f57947aa9414216f5b80feb52d4f3a67e43824e30bd04aea256e3"
     },
     {
       "file": "female-head-medium.obj",
-      "vertices": 3521,
-      "triangles": 6999,
-      "sha256": "e695b968d4568b4128906c893003998f8571df10425bc05d9cb99add8a46bb24"
+      "vertices": 3519,
+      "triangles": 7000,
+      "sha256": "cd2765fc11d975071efab71b1c2e679532cfe8fd95f6b4eddd5066d4dd59e9b4"
     },
     {
       "file": "female-head-far.obj",
       "vertices": 608,
       "triangles": 1200,
-      "sha256": "d112865bb1521c41280c6814e1c3fa1fadc7ce80b2495d9d1cb53ff46596a3f4"
+      "sha256": "b9c03e5c542e6c5c7b276a45252bc4f6ac3288144d8a527f7bc8ea4297ba48f9"
     },
     {
       "file": "female-hair.obj",
-      "vertices": 7001,
-      "triangles": 13998,
-      "sha256": "0e27e522f3bc046d7ea9300da8479d29c5d3887a1c2f9fed878844a390810e0f"
+      "vertices": 39855,
+      "triangles": 51712,
+      "bytes": 6052684,
+      "sha256": "6f82723e4ba4fa8c28146aad8cad4360e6d256cf5b3f45c128dc8462aabab355",
+      "cards": 240
     },
     {
       "file": "female-hair-low.obj",
-      "vertices": 1502,
-      "triangles": 3000,
-      "sha256": "ab23514cc2e0d2afbe0dc19741420125242b3d2aacb3c2847af58e2c7deb4ebb"
+      "vertices": 1842,
+      "triangles": 2368,
+      "bytes": 259475,
+      "sha256": "f86c45eabdf4f1ad4b3edc6c449e9c6162bbf4701fc82456510a7e67e52a2731",
+      "cards": 28
     }
   ],
   "runtime_bind": [
@@ -280,32 +284,38 @@
   ],
   "lods": [
     {
-      "vertices": 16002,
-      "triangles": 32000,
-      "normal_constraints": 11
+      "vertices": 32001,
+      "triangles": 63998,
+      "wrist_vertices_changed": 1707
     },
     {
       "vertices": 3502,
       "triangles": 7000,
-      "normal_constraints": 1
+      "wrist_vertices_changed": 178
     },
     {
       "vertices": 902,
       "triangles": 1800,
-      "normal_constraints": 2
+      "wrist_vertices_changed": 51
     }
   ],
   "stature_scale": 0.88,
-  "bytes": 1714240,
-  "sha256": "502e245cc0c0e711f4a0abfbc18a5694a9755c72442e32ff604d8c34f445f804",
+  "bytes": 3058156,
+  "sha256": "bbf9d8f61e828736a1d027aced48b2f0eb586f6e918a94d58ba4daad1df1404f",
   "editable_vertices": 60477,
-  "head_vertices": 59272,
-  "hair_vertices": 23006,
-  "source": "assets\\authored\\player-female-anatomy-v1.blend",
-  "source_sha256": "decaf42005e46199ba44022a9689b5c39cc4f75001eb0be3164f84cc97b84bd9",
-  "editable_source": "assets/authored/player-female-anatomy-v2.blend",
-  "editable_sha256": "9abe365cfe371bdadec2bd660d18265aa78b6aa32b23c4ab6bde303c75bda31a",
+  "source": "assets/authored/player-female-anatomy-v2.blend",
+  "source_sha256": "9abe365cfe371bdadec2bd660d18265aa78b6aa32b23c4ab6bde303c75bda31a",
+  "editable_source": "assets/authored/player-female-body-v32.blend",
+  "editable_sha256": "cd88a73cba07f9140158851a58ae8f246959680c7bba185e21255d641daa8bb6",
   "rig": "19 native joints including ankles and wrists; original ten-bone archive compatible",
   "native_articulation_joints": 19,
-  "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader"
+  "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader",
+  "revision": 32,
+  "protected_connections": [
+    "ankles",
+    "wrists",
+    "neck"
+  ],
+  "portrait_revision": 32,
+  "wrist_revision": "Shared anatomical hand socket; only wrist vertices and normals changed; topology and weights retained"
 }

@@ -32,6 +32,7 @@ public:
   std::uint64_t Sequence()const{return sequence_;}
   std::uint64_t Revision()const{return revision_;}
   std::size_t Bytes()const;
+  bool Ready() const {return bool(map_); }
   std::uint64_t StorageGrowths()const{return growths_;}
 #define HUD_VALUE(Name) const std::decay_t<decltype(std::declval<const rpg::Simulation&>().Name())>& Name()const{return Name##_;}
 #define HUD_TEXT(Name) const char* Name()const{return Name##_.c_str();}

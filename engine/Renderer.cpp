@@ -184,6 +184,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
    !Check(device_->CreateVertexShader(handShadow->GetBufferPointer(),handShadow->GetBufferSize(),nullptr,handShadowShader_.GetAddressOf()),L"Create hand shadow shader") ||
    !Check(device_->CreateVertexShader(world->GetBufferPointer(),world->GetBufferSize(),nullptr,worldShader_.GetAddressOf()),L"Create instance shader") ||
    !Check(device_->CreateVertexShader(shadow->GetBufferPointer(),shadow->GetBufferSize(),nullptr,shadowShader_.GetAddressOf()),L"Create shadow shader") ||
+   !Check(device_->CreateVertexShader(compiled_scene::VSHairShadow.GetBufferPointer(),compiled_scene::VSHairShadow.GetBufferSize(),nullptr,hairShadowVertex_.GetAddressOf()),L"Create hair shadow vertex shader") ||
+   !Check(device_->CreatePixelShader(compiled_scene::PSHairShadow.GetBufferPointer(),compiled_scene::PSHairShadow.GetBufferSize(),nullptr,hairShadowPixel_.GetAddressOf()),L"Create hair coverage shader") ||
    !Check(device_->CreateVertexShader(sky->GetBufferPointer(),sky->GetBufferSize(),nullptr,skyShader_.GetAddressOf()),L"Create sky shader") ||
    !Check(device_->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,pixelShader_.GetAddressOf()),L"Create surface shader") ||
    !Check(device_->CreatePixelShader(skyPs->GetBufferPointer(),skyPs->GetBufferSize(),nullptr,skyPixel_.GetAddressOf()),L"Create sky pixel shader")) return false;
@@ -633,6 +635,13 @@ void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLO
  item.instance.normal._43=std::max(0.f,local.z-clearance);
  item.radius+=.4f;
 }
+void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze) {
+ Queue(visual::Mesh::Sphere,transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
+ auto& item=world_[unsigned(visual::Mesh::Sphere)].back();
+ item.instance.surface.w=-15;
+ item.instance.normal._41=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
+ item.instance.normal._42=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;
+}
 void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float blink,float expression,visual::Mesh mesh) {
  if(!visual::IsHeadMesh(mesh))mesh=visual::Mesh::Head;
  Queue(mesh,transform,color,visual::Material::Skin,visual::ShadowMode::Cast,2);
@@ -968,15 +977,18 @@ bool Renderer::FlushWorld() {
   }
   if(!FrameActive())return false;
   const auto draw=[&](const auto& batches,unsigned count){
-  unsigned skinActive=0;
+  unsigned skinActive=~0u;
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
    const auto& mesh=meshes_[batch.mesh];
-   const unsigned skin=(visual::IsSkinnedBoot(static_cast<visual::Mesh>(batch.mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(batch.mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(batch.mesh))||authored::Animated(batch.mesh))?1:visual::IsHandMesh(static_cast<visual::Mesh>(batch.mesh))?2:0;
+   const auto kind=static_cast<visual::Mesh>(batch.mesh);
+   const bool cardHair=kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
+   const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cardHair?3:0;
    if(skin!=skinActive) {
-    context_->IASetInputLayout(skin?bodyLayout_.Get():worldLayout_.Get());
-    context_->VSSetShader(skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):
+    context_->IASetInputLayout(skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get());
+    context_->VSSetShader(skin==3?hairShadowVertex_.Get():skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):
       skin==1?(shadowPass?bodyShadowShader_.Get():bodyShader_.Get()):(shadowPass?shadowShader_.Get():worldShader_.Get()),nullptr,0);
+    context_->PSSetShader(shadowPass?(skin==3?hairShadowPixel_.Get():nullptr):pixelShader_.Get(),nullptr,0);
     skinActive=skin;
    }
    context_->DrawIndexedInstanced(mesh.count,batch.count,mesh.start,0,batch.first);

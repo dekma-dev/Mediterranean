@@ -95,33 +95,37 @@
   "outputs": [
     {
       "file": "player-head.obj",
-      "vertices": 16053,
-      "triangles": 32000,
-      "sha256": "24d53b8888086336f02890f8fdb995950a19d40aecd97d56d57bf256cbeccf3e"
+      "vertices": 40078,
+      "triangles": 79905,
+      "sha256": "329625da1cc94957622973d8cdff01867c234bc0528cd8ca10fe558fe65fe0df"
     },
     {
       "file": "player-head-medium.obj",
       "vertices": 3522,
-      "triangles": 6998,
-      "sha256": "306a19c50fa1deb0b7317bdba89d523cc09db4b216051292ebc7d4887563cd68"
+      "triangles": 7000,
+      "sha256": "ffdade0f23f7b49d63354414f70275f20aabc1cdc2fcf87790279461dddf6883"
     },
     {
       "file": "player-head-far.obj",
       "vertices": 609,
       "triangles": 1200,
-      "sha256": "411b7aafc8dd1a96041ca3b974ce41bd2663ec3ed301fbd5eb3b2fa68f1ce736"
+      "sha256": "9aa79d8831257d9ed6e56489d25838c211ac8321555d26b03a5b5641b401e775"
     },
     {
       "file": "player-hair.obj",
-      "vertices": 5134,
-      "triangles": 9999,
-      "sha256": "7bcf9547040d167a3d9a08a11a56e7f5609ba5f970bd9f42cb619da607fc6787"
+      "vertices": 39855,
+      "triangles": 51712,
+      "bytes": 6046875,
+      "sha256": "b5969281efd46dec9966f333f933b221160c93284018eec5ceef47e854ae7bca",
+      "cards": 240
     },
     {
       "file": "player-hair-low.obj",
-      "vertices": 1565,
-      "triangles": 2999,
-      "sha256": "d2c7a8b1b8fd912de655d82ea1237db6bfb4c9b8306cc25d65cafe1a1fd21601"
+      "vertices": 1842,
+      "triangles": 2368,
+      "bytes": 259324,
+      "sha256": "f8cc02c0f2836e4c8976974fcb7e7307b57b47d6263b16fd1cdf40d0ae3c9a65",
+      "cards": 28
     },
     {
       "file": "face-broad-head.obj",
@@ -351,5 +355,193 @@
     "revision": "v29 continuous neck, restrained facial asymmetry, layered hair and metric skin variation",
     "editable_source": "assets/authored/player-portrait-v29.blend",
     "editable_sha256": "d84435cd225e4fc63e89c06f15e3f1f5c38a6c304767651d764389b075b3e5fc"
+  },
+  "player_v31": {
+    "revision": 31,
+    "source": "assets/authored/player-portrait-v29.blend",
+    "source_sha256": "d84435cd225e4fc63e89c06f15e3f1f5c38a6c304767651d764389b075b3e5fc",
+    "outputs": [
+      {
+        "file": "player-head.obj",
+        "vertices": 30068,
+        "triangles": 59959,
+        "sha256": "e7cc285a1b0549e3ec4d5d1adabf19720ec1cdd851624440f1deb1a27cd0b74b"
+      },
+      {
+        "file": "player-head-medium.obj",
+        "vertices": 3522,
+        "triangles": 6999,
+        "sha256": "5a864e2c8e2d377876a3130a2d330b1384236dd2a00a38baa924656aad93dff2"
+      },
+      {
+        "file": "player-head-far.obj",
+        "vertices": 609,
+        "triangles": 1200,
+        "sha256": "23779a5d033a1ede975c7cc267e2fcc569395f416c729088c08cf19a4bdbd32f"
+      },
+      {
+        "file": "player-hair.obj",
+        "vertices": 31374,
+        "triangles": 43600,
+        "sha256": "55e3065e9556b38bf70a61c8b7bb082d910945b8d529d15f5223b30c75c53070"
+      },
+      {
+        "file": "player-hair-low.obj",
+        "vertices": 1565,
+        "triangles": 2999,
+        "sha256": "f31c830df6156bf6f248b58ea9f9a2c25ec351e82704abcc433676b5c83fd20a"
+      }
+    ],
+    "npc_faces_unchanged": true,
+    "groom_strands": 350,
+    "editable_source": "assets/authored/player-portrait-v31.blend",
+    "editable_sha256": "f6c921aa4d80ad82ef552629c72c425849c9d530d81089e9db520d205b149dee"
+  },
+  "female_v31": {
+    "revision": 31,
+    "source": "assets/authored/player-female-anatomy-v2.blend",
+    "source_sha256": "9abe365cfe371bdadec2bd660d18265aa78b6aa32b23c4ab6bde303c75bda31a",
+    "outputs": [
+      {
+        "file": "female-head.obj",
+        "vertices": 30057,
+        "triangles": 59898,
+        "sha256": "edd35d4d1bc8904cd1bf00f297247cd03c1f6a18566d6a4b95eebd6d188f2590"
+      },
+      {
+        "file": "female-head-medium.obj",
+        "vertices": 3519,
+        "triangles": 7000,
+        "sha256": "cd729befb29c0b8bac840464a307d7daa29923f2b0335693d5759c8b0faf02de"
+      },
+      {
+        "file": "female-head-far.obj",
+        "vertices": 608,
+        "triangles": 1200,
+        "sha256": "cbbc939ceb99687aa61f6aea5ceb5f5cdc166a03b1310a7494a0ea834c2eb692"
+      },
+      {
+        "file": "female-hair.obj",
+        "vertices": 34114,
+        "triangles": 47250,
+        "sha256": "4394557c2c4bb5ed5eabaa561ff667a86acd27c5658790ec2c114e431e738694"
+      },
+      {
+        "file": "female-hair-low.obj",
+        "vertices": 1502,
+        "triangles": 3000,
+        "sha256": "6bb3cb95e4ff1122b354cb977130e43910ed82e1024f205ebdcf4d61a4e6f145"
+      }
+    ],
+    "npc_faces_unchanged": true,
+    "groom_strands": 390,
+    "editable_source": "assets/authored/player-female-body-v31.blend",
+    "editable_sha256": "78b5fd84a63acf1092c36c4ec40f3f908d76b2835655e392594b168a4244f96d"
+  },
+  "current_player_revision": "player_v32",
+  "current_female_revision": "female_v32",
+  "player_v32": {
+    "revision": 32,
+    "source": "assets/authored/player-portrait-v31.blend",
+    "source_sha256": "f6c921aa4d80ad82ef552629c72c425849c9d530d81089e9db520d205b149dee",
+    "outputs": [
+      {
+        "file": "player-head.obj",
+        "vertices": 40078,
+        "triangles": 79905,
+        "sha256": "329625da1cc94957622973d8cdff01867c234bc0528cd8ca10fe558fe65fe0df"
+      },
+      {
+        "file": "player-head-medium.obj",
+        "vertices": 3522,
+        "triangles": 7000,
+        "sha256": "ffdade0f23f7b49d63354414f70275f20aabc1cdc2fcf87790279461dddf6883"
+      },
+      {
+        "file": "player-head-far.obj",
+        "vertices": 609,
+        "triangles": 1200,
+        "sha256": "9aa79d8831257d9ed6e56489d25838c211ac8321555d26b03a5b5641b401e775"
+      },
+      {
+        "file": "player-hair.obj",
+        "vertices": 39855,
+        "triangles": 51712,
+        "bytes": 6046875,
+        "sha256": "b5969281efd46dec9966f333f933b221160c93284018eec5ceef47e854ae7bca",
+        "cards": 240
+      },
+      {
+        "file": "player-hair-low.obj",
+        "vertices": 1842,
+        "triangles": 2368,
+        "bytes": 259324,
+        "sha256": "f8cc02c0f2836e4c8976974fcb7e7307b57b47d6263b16fd1cdf40d0ae3c9a65",
+        "cards": 28
+      }
+    ],
+    "codec": "vertex RGB = card U, root-to-tip V, clump seed; seed 1 is scalp roots",
+    "npc_faces_unchanged": true,
+    "editable_source": "assets/authored/player-portrait-v32.blend",
+    "editable_sha256": "211fd39d26d66f9ce2f8b706055cfcd8a5894703def0e39485fc5fd87b8edfdf",
+    "protected": [
+      "eye aperture and blink envelope",
+      "neck attachment",
+      "customization",
+      "NPC faces"
+    ],
+    "upstream_revision": "player_v31"
+  },
+  "female_v32": {
+    "revision": 32,
+    "source": "assets/authored/player-female-body-v31.blend",
+    "source_sha256": "78b5fd84a63acf1092c36c4ec40f3f908d76b2835655e392594b168a4244f96d",
+    "outputs": [
+      {
+        "file": "female-head.obj",
+        "vertices": 40065,
+        "triangles": 79780,
+        "sha256": "27f189fc6c7f57947aa9414216f5b80feb52d4f3a67e43824e30bd04aea256e3"
+      },
+      {
+        "file": "female-head-medium.obj",
+        "vertices": 3519,
+        "triangles": 7000,
+        "sha256": "cd2765fc11d975071efab71b1c2e679532cfe8fd95f6b4eddd5066d4dd59e9b4"
+      },
+      {
+        "file": "female-head-far.obj",
+        "vertices": 608,
+        "triangles": 1200,
+        "sha256": "b9c03e5c542e6c5c7b276a45252bc4f6ac3288144d8a527f7bc8ea4297ba48f9"
+      },
+      {
+        "file": "female-hair.obj",
+        "vertices": 39855,
+        "triangles": 51712,
+        "bytes": 6052684,
+        "sha256": "6f82723e4ba4fa8c28146aad8cad4360e6d256cf5b3f45c128dc8462aabab355",
+        "cards": 240
+      },
+      {
+        "file": "female-hair-low.obj",
+        "vertices": 1842,
+        "triangles": 2368,
+        "bytes": 259475,
+        "sha256": "f86c45eabdf4f1ad4b3edc6c449e9c6162bbf4701fc82456510a7e67e52a2731",
+        "cards": 28
+      }
+    ],
+    "codec": "vertex RGB = card U, root-to-tip V, clump seed; seed 1 is scalp roots",
+    "npc_faces_unchanged": true,
+    "editable_source": "assets/authored/player-female-body-v32.blend",
+    "editable_sha256": "cd88a73cba07f9140158851a58ae8f246959680c7bba185e21255d641daa8bb6",
+    "protected": [
+      "eye aperture and blink envelope",
+      "neck attachment",
+      "customization",
+      "NPC faces"
+    ],
+    "upstream_revision": "female_v31"
   }
 }

@@ -2,7 +2,7 @@
   "format": "FGK1",
   "license": "New torso tailoring derived from Blender Studio realistic female base v1.4.1 (CC0-1.0); skirts and belts derived from the existing project wardrobe",
   "bytes": 32043856,
-  "sha256": "904ec0ed22590957a73bac71d051ab97867ea4073deb03035b2c41fa080a01b1",
+  "sha256": "ae9aee5c6756985840e65a551b20ff0238ec26794ceeb10ccef1dbe936408cc7",
   "meshes": [
     {
       "part": 0,
@@ -173,5 +173,94 @@
       "triangles": 1128
     }
   ],
-  "attachments": "Scout quiver and arrow cluster fitted together on the back and weighted to the chest"
+  "attachments": "Scout quiver and arrow cluster fitted together on the back and weighted to the chest",
+  "revision": "2026-12-03 v31: retained female fitted torso layers with cloth drape and wear",
+  "editable_source": "assets/authored/player-female-wardrobe-v31.blend",
+  "editable_sha256": "eebd1d860163cf2257e62a6eab5196423a9cf4f4e757da11d596a63062d1f633",
+  "changed_records": [
+    {
+      "part": 0,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 0,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    },
+    {
+      "part": 1,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 1,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    },
+    {
+      "part": 7,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 7,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    },
+    {
+      "part": 8,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 8,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    },
+    {
+      "part": 14,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 14,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    },
+    {
+      "part": 15,
+      "lod": 0,
+      "vertices": 28824,
+      "triangles": 54999,
+      "normal_repairs": 0
+    },
+    {
+      "part": 15,
+      "lod": 1,
+      "vertices": 7260,
+      "triangles": 12999,
+      "normal_repairs": 1
+    }
+  ]
 }

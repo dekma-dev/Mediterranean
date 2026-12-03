@@ -5,6 +5,7 @@
 #include "game/BuildLayout.h"
 #include "game/CharacterView.h"
 #include "game/CharacterSelection.h"
+#include "game/SelectionFrame.h"
 #include "game/MapArtwork.h"
 #include "game/UiSkin.h"
 #include "game/EncounterView.h"
@@ -656,7 +657,7 @@ void CreationCrest(Canvas& c,Rect rect,rpg::ClassId id,float glow) {
  c.Diamond(x,y-rect.h*.48f,2.8f,3.2f,{.47f,.76f,.79f,.6f+.4f*glow});
  c.Diamond(x,y+rect.h*.43f,2,2.5f,{.75f,.62f,.34f,1});
 }
-void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selection) {
+void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection,SelectionLayout& result) {
  Canvas c(renderer);using C=CharacterSelection::Control;using Page=CharacterSelection::Page;using Status=CharacterSelection::Status;
  const auto page=selection.Screen();const bool roster=page==Page::Roster,customize=page==Page::Customize;
  const bool valid=!roster || selection.State()!=Status::Unreadable,saved=selection.State()==Status::Saved;
@@ -669,7 +670,7 @@ void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selec
    if(view.zoom<.5f)for(int ring=5;ring>0;--ring)
      c.Oval(651,590,ring*17.f,ring*3.f,{.015f,.012f,.01f,.07f*(1-view.zoom*2)*view.opacity});
    if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true,visual::ModelScale(view.outfit.model))) {
-     DrawCharacter(renderer,{0,0},0,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},0,0,view.outfit,view.body);
+     DrawPreparedCharacter(renderer,{0,0},0,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},view.outfit,selection.Body());
      if(view.effects)selection.RenderEffects(renderer);
      renderer.EndPortrait();
    }
@@ -848,7 +849,7 @@ void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selec
      const float size=18*std::min(1.f,(a.w-20)/std::max(1.f,c.Width(name,18,true)));
      std::array<float,21> advances{};
      for(std::size_t n=0;n<=length;++n)advances[n]=c.Width(name.substr(0,NameEditor::Byte(name,n)),size,true);
-     selection.MeasureName(advances);
+     result.advances=advances;result.measured=true;
      const bool editing=selection.Focus()==C::Name;
      if(editing && edit.Selected())c.RectFill({a.x+10+advances[edit.Begin()],a.y+7,advances[edit.End()]-advances[edit.Begin()],26},{.20f,.39f,.46f,.8f});
      if(name.empty())c.Text(a.x+10,a.y+10,"Enter a name",18,muted);
@@ -1926,8 +1927,8 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    button({712,461,30,25},"-",Action::EffectsVolume,-10,effectsVolume>0);
    button({752,461,30,25},"+",Action::EffectsVolume,10,effectsVolume<100);
    c.Text(500,502,"Language",13,ink);
-   button({586,498,94,28},"Русский",Action::Language,0,localization::language!=localization::Language::Russian);
-   button({690,498,94,28},"English",Action::Language,1,localization::language!=localization::Language::English);
+   button({586,498,94,28},"Русский",Action::Language,0,localization::Current()!=localization::Language::Russian);
+   button({690,498,94,28},"English",Action::Language,1,localization::Current()!=localization::Language::English);
    c.Text(500,535,"Action bar size / "+std::to_string(ActionBarPercent())+"%",13,ink);
    button({712,531,30,25},"-",Action::ActionBarSize,-10,ActionBarPercent()>80);
    button({752,531,30,25},"+",Action::ActionBarSize,10,ActionBarPercent()<120);

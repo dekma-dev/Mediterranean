@@ -2,7 +2,6 @@
 #include "game/ProfileStorage.h"
 #include "game/CastEffects.h"
 #include "game/CharacterPose.h"
-#include "engine/Renderer.h"
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -440,17 +439,8 @@ animation::Sample CharacterSelection::PreviewBody() const {
     pose.cast=animation::Gesture(actionTime_,.18f,.72f);
   return pose;
 }
-void CharacterSelection::RenderEffects(Renderer& renderer) const {
-  const auto outfit=PreviewOutfit();
-  const auto form=rpg::WeaponFor(class_).form;
-  const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form,outfit.model);
-  auto sockets=castfx::FromPose(pose,{0,0,0},yaw_,form,outfit.shield,outfit.weapon,true,outfit.model);sockets.terrain=false;
-  if(actionTime_>=0 && (hero_.ClassInfo().range>3 || previewAbility_==3) && previewAbility_!=2)
-    castfx::PrepareAction(renderer,class_,previewAbility_,PreviewHeavy(),
-      actionTime_,PreviewRate(),previewAbility_==3,actionTime_/std::max(.001f,hero_.RecoveryCastDuration()),sockets);
-  if(effects_.value)effects_->Render(renderer,&sockets);
-}
 CharacterSelection::Action CharacterSelection::Update(float seconds,const Input& input,float wheel) {
+  ++revision_;
   audition_.ClearFrame();
   if(!input.Focused()) {CancelGesture();ResetPreview();stageAge_=1;hover_=Control::None;return Action::None;}
   if(!std::isfinite(seconds))seconds=0;
@@ -533,6 +523,7 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   }
   const bool resized=width_!=input.Width() || height_!=input.Height();width_=input.Width();height_=input.Height();
   if(resized || input.Pressed(VK_F11)) {
+    measuredName_.clear();nameAdvances_.fill(0);
     stageAge_=1;
     if(automaticPreview_)ResetPreview();else introduction_=-1;
     CancelGesture();hover_=Control::None;return Action::None;

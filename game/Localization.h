@@ -12,6 +12,19 @@
 namespace localization {
 enum class Language { Russian, English };
 inline Language language=Language::Russian;
+// A retained render frame resolves text in its captured language without
+// changing the player's current preference or writing language.ini.
+inline thread_local const Language* displayLanguage=nullptr;
+inline Language Current() {return displayLanguage?*displayLanguage:language;}
+class DisplayScope {
+public:
+  explicit DisplayScope(Language value):value_(value),previous_(displayLanguage){displayLanguage=&value_;}
+  ~DisplayScope(){displayLanguage=previous_;}
+  DisplayScope(const DisplayScope&)=delete;
+  DisplayScope& operator=(const DisplayScope&)=delete;
+private:
+  Language value_;const Language* previous_;
+};
 inline std::filesystem::path settings;
 inline void Initialize(const std::filesystem::path& directory) {
   settings=directory/"language.ini";language=Language::Russian;
@@ -39,7 +52,7 @@ inline const std::vector<Entry>& Dictionary() {
   }();return entries;
 }
 inline std::string Translate(std::string_view input) {
-  if(language==Language::English) return std::string(input);
+  if(Current()==Language::English) return std::string(input);
   // Bound dynamic HUD text cache.
   static std::unordered_map<std::string,std::string> cache;
   if(auto entry=cache.find(std::string(input));entry!=cache.end()) return entry->second;

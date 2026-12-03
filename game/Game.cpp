@@ -1,6 +1,8 @@
 #include "game/CastEffects.h"
 #include "game/Localization.h"
 #include "game/Game.h"
+#include "game/RenderFrame.h"
+#include "game/SelectionFrame.h"
 #include "game/CourtView.h"
 #include "game/ProfileStorage.h"
 
@@ -43,6 +45,9 @@ float EnemyAttackSeconds(const presentation::ActorFrame& enemy,bool active,float
   return age<combat::Duration(heavy)?age:-1.f;
 }
 }
+
+Game::Game()=default;
+Game::~Game()=default;
 
 void Game::Initialize() {
   saveFile_=std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save";
@@ -401,6 +406,8 @@ std::string Game::StepDiagnostics()const {
     <<"\nSound accepted / delivered / expired / dropped / peak: "<<sound.accepted<<" / "<<sound.delivered<<" / "<<sound.expired<<" / "<<sound.dropped<<" / "<<sound.peak<<'\n';
   out<<"Audio publication / emitters / owned bytes: "<<audioFrame_.sequence<<" / "<<audioFrame_.emitters.size()<<" / "<<audioFrame_.Bytes()<<'\n';
   out<<"HUD revision / sequence / actors / bytes / growths: "<<hud_.Revision()<<" / "<<hud_.Sequence()<<" / "<<hud_.Combatants().size()<<" / "<<hud_.Bytes()<<" / "<<hud_.StorageGrowths()<<'\n';
+  out<<"Render publications / actor storage growths / last / peak CPU us: "<<renderStats_.frames<<" / "<<renderStats_.actorGrowths
+    <<" / "<<renderStats_.lastMicroseconds<<" / "<<renderStats_.peakMicroseconds<<'\n';
   return out.str();
 }
 void Game::PresentStep(const rpg::StepReceipt& step) {
@@ -718,153 +725,91 @@ void Game::UpdateCamera(float dt,bool immediate) {
   else cameraBoom_.Update(distance_,clearance,dt);
 }
 
-void Game::Render(Renderer& renderer,bool showInterface) {
-  if(!renderer.FrameActive())return;
-  if(choosingCharacter_) {ui::RenderCharacterSelection(renderer,selection_);return;}
-  renderer.SetAtmosphereTime(atmosphereTime_);
-  if (!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(simulation_.Map()),terrainSurfaceSize)) return;
-  using DirectX::XMFLOAT3;
-  using DirectX::XMFLOAT4;
-  const auto player=scene_.Player().position;
-  const float y=scene_.Player().worldHeight;
+bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterface) const {
+  frame.ready_=false;
+  if(choosingCharacter_ || !hud_.Ready())return false;
+  const auto begin=std::chrono::steady_clock::now();
+  const auto count=scene_.Combatants().size()+1;
+  if(enemyActors_.size()!=count)return false;
+  // Identity checks prevent a roster replacement from attaching old bones to
+  // a new actor. ResetMotion must publish/rebind both halves together.
+  for(std::size_t i=0;i<count;++i) {
+    const auto id=i<scene_.Combatants().size()?scene_.Combatants()[i].id:scene_.Trainer().id;
+    if(enemyActors_[i].id!=id)return false;
+  }
+  static_assert(sizeof(presentation::RenderFrame::ActorVisual)<sizeof(presentation::Actor));
+  frame.scene_=scene_;frame.hud_=hud_;frame.interface_=interface_;frame.language_=localization::Current();
+  frame.time_=time_;frame.atmosphereTime_=atmosphereTime_;frame.facing_=playerPose_.facing;
+  frame.debug_=debugOverlay_;
+  frame.drawInterface_=showInterface && (hudVisible_ || interface_.HasPanels() || scene_.Player().health<=0);
+  const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
   const rpg::Vec2 direction{-std::sin(cameraYaw_)*std::cos(cameraPitch_),-std::cos(cameraYaw_)*std::cos(cameraPitch_)};
-  const float cameraDistance=cameraBoom_.distance;
-  renderer.SetCamera({player.x+direction.x*cameraDistance,cameraHeight_+std::sin(cameraPitch_)*cameraDistance,
-    player.z+direction.z*cameraDistance},{player.x,cameraHeight_,player.z});
-  SustainedEffects::Warnings(renderer,scene_.Warnings(),&enemyActors_);
-  std::array<TrainingPropPose,3> training;
-  for(std::size_t i=0;i<training.size();++i) {
-    const auto& reaction=dummyAnimations_[i].pose;
-    // Rock the intact prop around its planted base, without deforming its mesh.
-    training[i]=TrainingPropPose::FromRecoil(animation::ForwardRecoil(reaction),reaction.hitSide);
-  }
-  worldView_.Draw(renderer,simulation_.Map(),time_,scene_.Sparring(),merchantFace_.pose,keeperFace_.pose,scene_.Player().position,training);
-  populationview::Embers(renderer,scene_.Player().position,time_);
-  courtview::Draw(renderer,scene_,time_);
-  expeditionview::Draw(renderer,scene_,time_);
-  if(scene_.World().ritualActive) {
-    const auto center=rpg::WorldMap::ritualSite;
-    // The visible boundary is the same five-metre circle used by simulation.
-    // Sample the heightfield at every ribbon corner, including sloping edges.
-    const bool charging=scene_.World().ritualCharge>0;
-    const XMFLOAT4 color=scene_.World().ritualStage==4?XMFLOAT4{.35f,.8f,.55f,.45f}:
-      charging?XMFLOAT4{.55f,.76f,1,.5f}:XMFLOAT4{.65f,.58f,.36f,.32f};
-    const auto at=[&](float a,float radius) -> XMFLOAT3 {
-      const rpg::Vec2 p{center.x+std::cos(a)*radius,center.z+std::sin(a)*radius};
-      return {p.x,rpg::WorldMap::Height(p)+.065f,p.z};
-    };
-    for(int i=0;i<48;++i) {
-      const float a=i*6.2831853f/48,b=(i+1)*6.2831853f/48;
-      renderer.DrawEffectRibbon(at(a,4.97f),at(a,5.03f),at(b,5.03f),at(b,4.97f),color,1,1);
-    }
-  }
-  using M=visual::Mesh;
-  using S=visual::Material;
-  if(scene_.FriendlyTarget()>=0) {
-    const auto p=rpg::Simulation::FriendlyPosition(scene_.FriendlyTarget());
-    renderer.DrawEffectRing({p.x,rpg::WorldMap::Height(p)+.035f,p.z},.65f,{.35f,.85f,.4f,.65f});
-  }
-  for(std::size_t i=0;i<scene_.Dummies().size();++i) {
-    const auto& dummy=scene_.Dummies()[i];
-    if(!scene_.ShowsDummy(dummy))continue;
-    const float ground=rpg::WorldMap::Height(dummy.position);
-    if(scene_.Target() && scene_.Target()->id==dummy.id)
-      renderer.DrawEffectRing({dummy.position.x,ground+.035f,dummy.position.z},.65f,{.85f,.65f,.25f,.65f});
-  }
+  const float distance=cameraBoom_.distance;
+  frame.camera_={{player.x+direction.x*distance,cameraHeight_+std::sin(cameraPitch_)*distance,player.z+direction.z*distance},
+    {player.x,cameraHeight_,player.z},cameraYaw_};
   const auto playerOutfit=scene_.Player().outfit;
-  DrawCharacter(renderer,player,y,playerPose_.facing,scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:
-    XMFLOAT4{rpg::DescribeClass(scene_.Player().classId).color[0],rpg::DescribeClass(scene_.Player().classId).color[1],rpg::DescribeClass(scene_.Player().classId).color[2],1},rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,playerPose_.gait,playerOutfit,playerAnimation_.pose,1);
-  const auto anchor=rpg::WorldMap::astralAnchor;
-  const bool stable=scene_.World().anchorStable;
-  const XMFLOAT4 crystal=stable?XMFLOAT4{.3f,.95f,.65f,1}:XMFLOAT4{.72f,.4f,.95f,1};
-  renderer.DrawMesh(M::Rock,{anchor.x,.12f,anchor.z},{1.2f,.32f,1.2f},{.45f,.42f,.55f,1},S::Stone);
-  renderer.DrawMesh(M::Crystal,{anchor.x,1.1f+std::sin(time_*2)*.12f,anchor.z},{.65f,1.4f,.65f},crystal,S::Glow,time_*.5f,0,visual::ShadowMode::None);
-  if (scene_.World().channeling) {
-    for (int i=0;i<8;++i) {
-      const float angle=time_*2+i*.7854f;
-      renderer.DrawMarkerBox({anchor.x+std::sin(angle),.5f+scene_.World().channelProgress,anchor.z+std::cos(angle)},
-        {.15f,.15f,.15f},crystal,angle);
-    }
+  frame.player_=PrepareCharacter(rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,
+    playerPose_.gait,playerOutfit,playerAnimation_.pose);
+  if(frame.actors_.capacity()<count){frame.actors_.reserve(count);++renderStats_.actorGrowths;}
+  frame.actors_.resize(count);
+  for(std::size_t i=0;i<count;++i) {
+    const auto& source=enemyActors_[i];auto& target=frame.actors_[i];
+    target.id=source.id;target.facing=source.motion.facing;target.attack=source.motion.attack;
+    target.gait=source.motion.gait;target.phase=source.motion.phase;target.clock=source.clock;
+    target.travel=source.animation.pose.travel;target.gesture=source.Gesture();target.defeat=source.defeat;
   }
-  const auto& enemies=scene_.Combatants();
-  for (int i=0;i<static_cast<int>(enemies.size())+int(scene_.Sparring());++i) {
-    const auto& enemy=i<int(enemies.size())?enemies[i]:scene_.Trainer();
-    if(enemy.Beast() && std::hypot(enemy.position.x-player.x,enemy.position.z-player.z)>36)continue;
-    const float ground=rpg::WorldMap::Height(enemy.position);
-    if (enemy.health<=0) {
-      if (!enemy.looted) {
-        if(enemy.kind!=rpg::EnemyKind::Trainer) {
-          const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
-            (enemy.kind==rpg::EnemyKind::Captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
-          const auto& defeat=enemyActors_[i].defeat;const float keep=defeat.Remaining();
-          renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},enemy.facing,defeat.time,
-            defeat.gait,defeat.attack*keep,defeat.travel*keep,3,{.8f,.8f,.8f,1},defeat.Gesture());
-        } else renderer.DrawMesh(M::Rock,{enemy.position.x,ground+.22f,enemy.position.z},{.55f,.44f,.45f},{.51f,.34f,.15f,1},S::Cloth);
-        renderer.DrawMesh(M::Crystal,{enemy.position.x,ground+1.f+std::sin(time_*3)*.1f,enemy.position.z},{.18f,.3f,.18f},{1,.82f,.3f,1},S::Glow,0,0,visual::ShadowMode::None);
-      }
-      continue;
-    }
-    const bool captain=enemy.kind==rpg::EnemyKind::Captain;
-    CharacterOutfit enemyOutfit; enemyOutfit.armor=captain; enemyOutfit.helm=captain;
-    enemyOutfit.face=HumanFace::Broad;enemyOutfit.appearance={0,1,0};
-    if(enemy.kind==rpg::EnemyKind::Wraith) {enemyOutfit.weapon=false;enemyOutfit.cloak=true;}
-    if(enemy.Boss()) {enemyOutfit.shoulders=true;enemyOutfit.cloak=true;enemyOutfit.gloves=true;}
-    const auto& pose=enemyActors_[i].motion;
-    if(enemy.kind!=rpg::EnemyKind::Trainer) {
-      const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
-        (captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
-      const auto gesture=enemyActors_[i].Gesture();
-      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},pose.facing,float(enemyActors_[i].clock),pose.phase,pose.attack,enemyActors_[i].animation.pose.travel,3,
-        enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture);
-    } else DrawCharacter(renderer,enemy.position,ground,pose.facing,
-      enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:enemy.kind==rpg::EnemyKind::Trainer?XMFLOAT4{.55f,.46f,.22f,1}:enemy.kind==rpg::EnemyKind::Wraith?XMFLOAT4{.35f,.30f,.61f,1}:enemy.kind==rpg::EnemyKind::Reaver?XMFLOAT4{.53f,.34f,.19f,1}:captain?XMFLOAT4{.36f,.19f,.48f,1}:XMFLOAT4{.65f,.2f,.25f,1},
-      enemy.kind==rpg::EnemyKind::Wraith?0.f:pose.attack,pose.gait,enemyOutfit,enemyActors_[i].animation.pose,std::uint64_t(enemy.id)+16);
-    if (scene_.Target() && enemy.id==scene_.Target()->id) {
-      // An open ground outline leaves feet and shadows visible. Health belongs
-      // to the target HUD instead of a floating opaque block above the head.
-      const auto point=[&](float angle,float radius) -> XMFLOAT3 {
-        const rpg::Vec2 p{enemy.position.x+std::sin(angle)*radius,enemy.position.z+std::cos(angle)*radius};
-        return {p.x,rpg::WorldMap::Height(p)+.035f,p.z};
-      };
-      for(int segment=0;segment<40;++segment) {
-        const float a=segment*motion::tau/40,b=(segment+1)*motion::tau/40;
-        renderer.DrawEffectRibbon(point(a,.62f),point(a,.66f),point(b,.66f),point(b,.62f),{1,.68f,.18f,.7f});
-      }
-    }
+  if(scene_.Sparring()) {
+    CharacterOutfit outfit;outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};
+    const auto& trainer=enemyActors_.back();
+    frame.trainer_=PrepareCharacter(trainer.motion.attack,trainer.motion.gait,outfit,trainer.animation.pose);
   }
-  const bool preparing=scene_.Player().recovery || (scene_.Player().attacking && rpg::DescribeClass(scene_.Player().classId).range>3 &&
+  frame.effects_=effects_;frame.sustained_=sustained_;
+  frame.world_=worldView_.CapturePresentation();frame.merchant_=merchantFace_.pose;frame.keeper_=keeperFace_.pose;
+  for(std::size_t i=0;i<frame.training_.size();++i) {
+    const auto& reaction=dummyAnimations_[i].pose;
+    frame.training_[i]=TrainingPropPose::FromRecoil(animation::ForwardRecoil(reaction),reaction.hitSide);
+  }
+  frame.warnings_={};
+  for(unsigned i=0;i<scene_.Warnings().count;++i) {
+    const auto& e=scene_.Warnings().rows[i].actor;
+    if(e.kind!=rpg::EnemyKind::Wraith && !e.Boss())continue;
+    const auto actor=std::find_if(enemyActors_.begin(),enemyActors_.end(),[&](const presentation::Actor& a){return a.id==e.id;});
+    if(actor!=enemyActors_.end())frame.warnings_[i]=castfx::FromEnemy(e,*actor);
+  }
+  frame.preparing_=scene_.Player().recovery || (scene_.Player().attacking && rpg::DescribeClass(scene_.Player().classId).range>3 &&
     scene_.Player().attackSeconds<combat::StrokeStart(scene_.Player().heavy));
   auto sockets=castfx::Preview({player.x,y,player.z},{player.x,y+1.25f,player.z},playerPose_.facing);
   sockets.alive=scene_.Player().health>0;
-  if(preparing || effects_.NeedsPose() || scene_.Player().disciplineSeconds>0 || scene_.Player().guardWindow>0 || scene_.Player().elementMask!=0) {
+  if(frame.preparing_ || effects_.NeedsPose() || scene_.Player().disciplineSeconds>0 || scene_.Player().guardWindow>0 || scene_.Player().elementMask!=0) {
     const bool shield=playerOutfit.shield;
     const auto form=rpg::WeaponFor(scene_.Player().classId).form;
     const auto pose=BuildCharacterPose(rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,playerPose_.gait,shield,playerAnimation_.pose,form,playerOutfit.model);
     sockets=castfx::FromPose(pose,{player.x,y,player.z},playerPose_.facing,form,
       shield && !(scene_.Player().classId==rpg::ClassId::Scout && playerOutfit.weapon),playerOutfit.weapon,sockets.alive,playerOutfit.model);
   }
-  if(preparing)castfx::Prepare(renderer,scene_.Player(),sockets);
-  effects_.Illuminate(renderer,scene_.Player(),sockets);
-  castfx::Discipline(renderer,scene_.Player(),sockets,time_);
-  sustained_.Render(renderer,scene_.Player(),time_,playerPose_.facing);
-  effects_.Render(renderer,&sockets);
-  const bool drawInterface=showInterface && (hudVisible_ || interface_.HasPanels() || scene_.Player().health<=0);
-  const ui::Layout textLayout(float(renderer.Width()),float(renderer.Height()));
-  for (std::size_t i=0;drawInterface && i<scene_.Feedback().size();++i) {
-    const auto& feedback=scene_.Feedback()[i];
-    const auto view=ui::ReadCombatText(feedback);if(view.opacity<=0)continue;
-    DirectX::XMFLOAT2 screen;
-    if (!renderer.Project({feedback.position.x,rpg::WorldMap::Height(feedback.position)+2.25f,feedback.position.z},screen)) continue;
-    const float size=view.size*textLayout.scale;
-    const float width=renderer.TextWidth(view.text,size);
-    screen.x+=(view.x*textLayout.scale-width*.5f)/renderer.Width();screen.y+=view.y*textLayout.scale/renderer.Height();
-    if(screen.x<.015f || screen.x+width/renderer.Width()>.985f || screen.y<.045f || screen.y>.80f)continue;
-    const float edge=std::max(1.f,textLayout.scale);
-    for(const auto offset:{DirectX::XMFLOAT2{-edge,0},DirectX::XMFLOAT2{edge,0},DirectX::XMFLOAT2{0,-edge},DirectX::XMFLOAT2{0,edge}})
-      renderer.DrawText(screen.x+offset.x/renderer.Width(),screen.y+offset.y/renderer.Height(),view.text,{.025f,.018f,.012f,view.opacity*.9f},size);
-    renderer.DrawText(screen.x,screen.y,view.text,{view.color[0],view.color[1],view.color[2],view.opacity},size);
+  frame.sockets_=sockets;
+  frame.sequence_=++renderStats_.frames;frame.ready_=true;
+  renderStats_.lastMicroseconds=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
+  renderStats_.peakMicroseconds=std::max(renderStats_.peakMicroseconds,renderStats_.lastMicroseconds);
+  return true;
+}
+
+bool Game::CaptureSelectionFrame(ui::SelectionFrame& frame) const {
+  if(!choosingCharacter_)return false;
+  frame.Capture(selection_);return true;
+}
+void Game::Render(Renderer& renderer,bool showInterface) {
+  if(!renderer.FrameActive())return;
+  if(choosingCharacter_) {
+    if(!selectionFrame_)selectionFrame_=std::make_unique<ui::SelectionFrame>();
+    if(!selectionLayout_)selectionLayout_=std::make_unique<ui::SelectionLayout>();
+    if(CaptureSelectionFrame(*selectionFrame_)) {
+      if(selectionFrame_->Draw(renderer,*selectionLayout_))selection_.ApplyLayout(*selectionLayout_);
+    }
+    return;
   }
-  if (drawInterface) interface_.Render(renderer,hud_,time_,debugOverlay_,cameraYaw_);
+  if(!renderFrame_)renderFrame_=std::make_unique<presentation::RenderFrame>();
+  if(CaptureRenderFrame(*renderFrame_,showInterface))renderFrame_->Draw(renderer,worldView_,interface_);
 }
 
 std::wstring Game::WindowTitle() const {

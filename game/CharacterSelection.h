@@ -11,6 +11,8 @@
 #include <vector>
 
 namespace ui {
+class SelectionFrame;
+struct SelectionLayout;
 // A new profile is published only by Confirm, using an exclusive file move.
 // Roster entry uses the same validated snapshot displayed to the player.
 class CharacterSelection {
@@ -41,7 +43,7 @@ public:
   const std::filesystem::path& SaveFile() const { return file_; }
   rpg::ClassId SelectedClass() const { return class_; }
   Action Update(float seconds,const Input& input,float wheel=0);
-  void CancelGesture() { pressed_=Control::None; rotating_=nameDragging_=false; nameRepeatKey_=0; yawGoal_=yaw_; hintAge_=0; rotateHold_=0;rotateControl_=Control::None;rotateRepeated_=false; }
+  void CancelGesture() { ++revision_; pressed_=Control::None; rotating_=nameDragging_=false; nameRepeatKey_=0; yawGoal_=yaw_; hintAge_=0; rotateHold_=0;rotateControl_=Control::None;rotateRepeated_=false; }
   void SuspendPreview() { CancelGesture();ResetPreview();stageAge_=1; }
   static Rect Bounds(Control control);
   static Rect StageBounds() { return {326,70,650,550}; }
@@ -93,7 +95,6 @@ public:
   bool Showcasing() const { return showcase_; }
   bool Introducing() const { return automaticPreview_ && actionTime_>=0; }
   const sound::Audition& PreviewAudio() const { return audition_; }
-  void RenderEffects(Renderer& renderer) const;
   bool Rotating() const { return rotating_; }
   std::size_t PreviewEffectCount() const { return effects_.value?effects_->BurstCount()+effects_->TrailCount():0; }
   unsigned PreviewContactCount() const {return previewContacts_;}
@@ -101,9 +102,21 @@ public:
   const std::string& DraftName() const { return draftName_; }
   const NameEditor& NameSelection() const { return nameEditor_; }
   void MeasureName(const std::array<float,21>& advances) const {nameAdvances_=advances;measuredName_=draftName_;}
+  bool ApplyLayout(const SelectionLayout&) const;
   const std::string& Notice() const { return notice_; }
   bool Changed() const { return changed_; }
 private:
+  friend class SelectionFrame;
+  // Copies are independent sessions, even when their values are identical.
+  struct Identity {
+    static std::uint64_t Next();
+    std::uint64_t value=Next();
+    Identity()=default;
+    Identity(const Identity&):value(Next()) {}
+    Identity& operator=(const Identity&) {value=Next();return *this;}
+  } identity_;
+  std::uint64_t revision_=0;
+  mutable std::uint64_t publication_=0,appliedPublication_=0;
   std::filesystem::path file_,base_;
   std::filesystem::path draftFile_;
   std::vector<Profile> profiles_;
@@ -195,5 +208,4 @@ private:
   bool PreviewHeavy() const { return previewAbility_!=0 && previewAbility_!=7 && previewAbility_!=12; }
   Action Activate(Control control);
 };
-void RenderCharacterSelection(Renderer& renderer,const CharacterSelection& selection);
 }

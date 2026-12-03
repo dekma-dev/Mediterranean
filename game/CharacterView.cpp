@@ -17,7 +17,22 @@ CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::Class
   inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look,HumanFace::Player,
   look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male};
 }
+PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics) {
+    const auto form=rpg::WeaponFor(outfit.classId).form;
+    const bool oldStyle=oldstyle::Focused(outfit.classId);
+    const bool guard=outfit.classId==rpg::ClassId::Warrior;
+    const bool bow=outfit.classId==rpg::ClassId::Scout && outfit.weapon;
+    if(oldStyle && !dynamics.authoredGait && swing==0 && dynamics.attackSeconds<0) {
+      dynamics.authoredGait=true;dynamics.authoredBlend=1;
+      dynamics.authoredEquipment=!outfit.weapon?playerclips::Equipment::None:bow?playerclips::Equipment::Bow:guard?playerclips::Equipment::Sword:playerclips::Equipment::Staff;
+    }
+    const auto pose=BuildCharacterPose(swing,gait,outfit.shield,dynamics,form,outfit.model);
+    return {pose,dynamics};
+}
 void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::XMFLOAT4 color,float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics,std::uint64_t actor) {
+    DrawPreparedCharacter(renderer,p,base,yaw,color,outfit,PrepareCharacter(swing,gait,outfit,dynamics),actor);
+}
+void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::XMFLOAT4 color,CharacterOutfit outfit,const PreparedCharacter& prepared,std::uint64_t actor) {
  using namespace DirectX; using M=visual::Mesh; using S=visual::Material;
     const auto stature=renderer.ScaleModel({p.x,base,p.z},visual::ModelScale(outfit.model));
     const bool petite=outfit.model==visual::BodyModel::Female;
@@ -27,11 +42,8 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
     const bool oldStyle=oldstyle::Focused(outfit.classId);
     const bool bow=outfit.classId==rpg::ClassId::Scout && outfit.weapon;
     const auto classPaint=oldstyle::Paint(outfit.classId,outfit.appearance);
-    if(oldStyle && !dynamics.authoredGait && swing==0 && dynamics.attackSeconds<0) {
-      dynamics.authoredGait=true;dynamics.authoredBlend=1;
-      dynamics.authoredEquipment=!outfit.weapon?playerclips::Equipment::None:bow?playerclips::Equipment::Bow:guard?playerclips::Equipment::Sword:playerclips::Equipment::Staff;
-    }
-    const auto pose=BuildCharacterPose(swing,gait,outfit.shield,dynamics,form,outfit.model);
+    const auto& pose=prepared.pose;
+    const auto& dynamics=prepared.dynamics;
     const auto& tone=rpg::skinTones[outfit.appearance.skin];
     const auto& hair=rpg::hairColors[outfit.appearance.hair];
     const XMFLOAT4 hairTint{hair.r,hair.g,hair.b,1};
@@ -157,6 +169,11 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,DirectX::
       const auto iris=playerFace?XMFLOAT4{.125f,.105f,.065f,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
     for(float side : {-1.f,1.f}) {
       const float x=side*.04205f,y=1.78241f,z=.09406f;
+      if(playerFace) {
+        renderer.DrawEye(XMMatrixScaling(.0307f,.02775f,.0266f)*XMMatrixTranslation(x,y,z)*headTransform,
+          {iris.x,iris.y,iris.z},{eyeX,eyeY});
+        continue;
+      }
       head(M::Sphere,x,y,z,{.0307f,.02775f,.0266f},{.55f,.56f,.51f,1},S::Plain,0,1);
       // Spherical eye surface and restrained iris/pupil stay behind the lids.
       if(playerFace)head(M::Feature,x+eyeX,y+eyeY,z+.0128f,{.0132f,.0132f,.0016f},{.045f,.038f,.026f,1},S::Plain);

@@ -115,6 +115,10 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     if(outfit.trousers){auto pants=fabric;pants.x*=.72f;pants.y*=.72f;pants.z*=.72f;result.colors[3]=result.colors[6]=pants;}
     if(outfit.boots){result.colors[4]=leather;result.colors[4].w=float(visual::Material::WornLeather);}
   }
+  // Player underlayers use the fine arming weave, not the coarse repeating
+  // cloth relief that looked like a knitted grid stretched across anatomy.
+  if(outfit.face==HumanFace::Player)for(auto& region:result.colors)
+    if(region.w==float(visual::Material::Cloth))region.w=float(visual::Material::ArmingCloth);
   // The connected anatomical neck already fits inside the retained head.
   // The previous collar workaround shrank and lowered it, opening a gap when
   // the head tilted. Keep the normal covered-torso fit, but no neck shrink.

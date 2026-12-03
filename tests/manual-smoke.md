@@ -1,3 +1,10 @@
+## Owned render frame acceptance (2026-12-03)
+
+- Rebuild and run `RenderFrameTests` in Release and Debug. It retains actual four-class attack/jump and release/contact frames after the source Game is replaced/destroyed; verifies captured language, UI output isolation, resize/cache/device reconstruction and 10,000 allocation-free warmed publications. It resets only the test consumer's intentional LOD history before exact image comparisons.
+- In the normal game, attack training posts with Warrior/Mage/Scout/Priest, jump and rotate the camera; open C/I/M/N, click panel controls, drag/rebind spells, then return to character selection and enter another character. Check that current poses, target warnings, projectiles, hover dwell and click targets update immediately and do not inherit an earlier character or viewport.
+- Toggle Russian/English in Esc, change fullscreen/window size, Alt-Tab and reload. Current UI must use the new language and current layout; a retained diagnostic frame must keep its captured language. No stale input region from an offline capture may be applied to the live game.
+- This pass adds a data-ownership boundary, not a new render thread or interpolation. Use Release for gameplay performance. Character creation remains on its existing synchronous preview path.
+
 ## Memory lifetime follow-up (2026-11-26)
 
 - Run `MemoryLifetimeTests` in Release and Debug, serially with other native tests. It checks renderer/window/audio teardown, 24 resizes/class loads, font replacement, actual four-class combat/audio and warmed session memory. `MemoryLifetimeTests --soak` extends the session to 18,000 rendered frames / 300 simulated seconds. No player saves are written and native sound is muted.
@@ -1106,3 +1113,22 @@ Known prototype limits: procedural stylized art and fixed-length joint poses; no
 - This uses the existing model and retargeted clips; manually inspect feet,
   equipment fit and action silhouettes rather than assuming a dedicated female
   animation library was created.
+
+
+## Owned selection frame and name feedback (2026-12-03)
+
+- In character creation, type a Cyrillic name, select a middle character, resize
+  and toggle fullscreen. Click and drag across the name after the new frame;
+  the caret/selection must match the displayed glyphs. Switch Back/Next, edit
+  the name and Alt-Tab during a drag; returning must not install an old selection.
+- Preview male/female Warrior, Mage, Scout and Priest. Start a heavy demonstration,
+  switch classes during wind-up/flight/contact, inspect the outgoing dissolve,
+  and return to the roster. No old effect, outfit or hover card should attach to
+  the next character. Existing animation, clothing and effect appearance must
+  remain intact.
+- Enter the world, return to character selection, refresh the roster, then enter
+  another saved character. Confirm profile values and names belong to that
+  character and that redraws neither play sounds nor change saved progress.
+- Native `SelectionFrameTests` retains complete frames after destroying their
+  source and draws them after a resize and on a replacement DX11 device. This is
+  an ownership regression; it does not substitute for subjective motion review.

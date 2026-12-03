@@ -15,9 +15,23 @@
 #include "game/SceneSnapshot.h"
 #include "game/CommandSchedule.h"
 class Renderer;
+namespace presentation {class RenderFrame;}
+namespace ui {class SelectionFrame;struct SelectionLayout;}
 
 class Game {
 public:
+  Game();
+  ~Game();
+  Game(const Game&)=delete;
+  Game& operator=(const Game&)=delete;
+  // Capture on the update owner after a complete step; drawing needs no Game.
+  bool CaptureRenderFrame(presentation::RenderFrame&,bool showInterface=true) const;
+  bool CaptureSelectionFrame(ui::SelectionFrame&) const;
+  struct RenderPublicationStats {
+    std::uint64_t frames=0,actorGrowths=0;
+    double lastMicroseconds=0,peakMicroseconds=0;
+  };
+  const RenderPublicationStats& RenderStats() const {return renderStats_;}
   void Initialize();
   void ChooseCharacter(const std::filesystem::path& save);
   bool ChoosingCharacter() const { return choosingCharacter_; }
@@ -104,6 +118,10 @@ private:
   void PresentStep(const rpg::StepReceipt& step);
   void Notify(const std::string& message){execution_.InvalidateTrace();simulation_.Notify(message);}
   WorldView worldView_;
+  std::unique_ptr<presentation::RenderFrame> renderFrame_;
+  std::unique_ptr<ui::SelectionFrame> selectionFrame_;
+  std::unique_ptr<ui::SelectionLayout> selectionLayout_;
+  mutable RenderPublicationStats renderStats_;
   unsigned audioGeneration_=0;
   float yaw_ = 0, pitch_ = .45f, distance_ = 10, time_ = 0;
   double atmosphereTime_=0;

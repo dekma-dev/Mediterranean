@@ -81,10 +81,10 @@ void Topology(unsigned level) {
   }
   const auto bytes=mesh.vertices.size()*(sizeof(visual::Vertex)+sizeof(visual::SkinInfluence))+mesh.indices.size()*4;
   std::cout<<"Body level "<<level<<": "<<mesh.vertices.size()<<" vertices, "<<mesh.indices.size()/3<<" triangles, "<<bytes<<" immutable bytes\n";
-  // Anatomical shoulder refit: 31,998 / 7,000 / 1,800 triangles. Keep explicit
-  // per-LOD bounds; the archive decoder separately enforces the 2 MiB total.
-  constexpr std::size_t byteBudget[]={1536*1024,384*1024,96*1024};
-  constexpr std::size_t triangleBudget[]={32768,7500,2000};
+  // Refined anatomy: 64,000 / 7,000 / 1,800 triangles. Only the close mesh
+  // grows; the archive decoder separately enforces the 4 MiB total.
+  constexpr std::size_t byteBudget[]={3*1024*1024,384*1024,96*1024};
+  constexpr std::size_t triangleBudget[]={65536,7500,2000};
   Check(bytes<byteBudget[level] && mesh.indices.size()/3<triangleBudget[level],"Shared body exceeds its explicit geometry budget");
   if(level) Check(mesh.indices.size()<visual::CharacterBody(level-1).mesh.indices.size()*.65,
     "Each reduced body must remove substantial geometry");

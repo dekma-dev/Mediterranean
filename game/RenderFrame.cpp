@@ -1,0 +1,144 @@
+#include "game/RenderFrame.h"
+#include "engine/Renderer.h"
+#include "game/TerrainSurface.h"
+#include "game/CourtView.h"
+#include "game/ExpeditionView.h"
+#include "game/PopulationView.h"
+#include "game/CombatText.h"
+#include "game/ClassEffects.h"
+#include <cmath>
+
+namespace presentation {
+bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::Interface& result) const {
+  if(!ready_ || !renderer.FrameActive())return false;
+  const localization::DisplayScope language(language_);
+  renderer.SetAtmosphereTime(atmosphereTime_);
+  if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
+  // Re-rendering a retained frame starts with precisely the captured UI state.
+  // Only the synchronous Game consumer installs this result into live input.
+  result=interface_;
+  using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
+  const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
+  renderer.SetCamera(camera_.eye,camera_.target);
+  SustainedEffects::Warnings(renderer,scene_.Warnings());
+  for(unsigned i=0;i<scene_.Warnings().count;++i)
+    if(warnings_[i])castfx::PrepareEnemy(renderer,scene_.Warnings().rows[i].actor,*warnings_[i]);
+  resources.Draw(renderer,hud_.Map(),time_,scene_.Sparring(),merchant_,keeper_,player,training_,&world_);
+  populationview::Embers(renderer,scene_.Player().position,time_);
+  courtview::Draw(renderer,scene_,time_);
+  expeditionview::Draw(renderer,scene_,time_);
+  if(scene_.World().ritualActive) {
+    const auto center=rpg::WorldMap::ritualSite;
+    // The visible boundary is the same five-metre circle used by simulation.
+    // Sample the heightfield at every ribbon corner, including sloping edges.
+    const bool charging=scene_.World().ritualCharge>0;
+    const XMFLOAT4 color=scene_.World().ritualStage==4?XMFLOAT4{.35f,.8f,.55f,.45f}:
+      charging?XMFLOAT4{.55f,.76f,1,.5f}:XMFLOAT4{.65f,.58f,.36f,.32f};
+    const auto at=[&](float a,float radius) -> XMFLOAT3 {
+      const rpg::Vec2 p{center.x+std::cos(a)*radius,center.z+std::sin(a)*radius};
+      return {p.x,rpg::WorldMap::Height(p)+.065f,p.z};
+    };
+    for(int i=0;i<48;++i) {
+      const float a=i*6.2831853f/48,b=(i+1)*6.2831853f/48;
+      renderer.DrawEffectRibbon(at(a,4.97f),at(a,5.03f),at(b,5.03f),at(b,4.97f),color,1,1);
+    }
+  }
+  using M=visual::Mesh;
+  using S=visual::Material;
+  if(scene_.FriendlyTarget()>=0) {
+    const auto p=rpg::Simulation::FriendlyPosition(scene_.FriendlyTarget());
+    renderer.DrawEffectRing({p.x,rpg::WorldMap::Height(p)+.035f,p.z},.65f,{.35f,.85f,.4f,.65f});
+  }
+  for(std::size_t i=0;i<scene_.Dummies().size();++i) {
+    const auto& dummy=scene_.Dummies()[i];
+    if(!scene_.ShowsDummy(dummy))continue;
+    const float ground=rpg::WorldMap::Height(dummy.position);
+    if(scene_.Target() && scene_.Target()->id==dummy.id)
+      renderer.DrawEffectRing({dummy.position.x,ground+.035f,dummy.position.z},.65f,{.85f,.65f,.25f,.65f});
+  }
+  const auto playerOutfit=scene_.Player().outfit;
+  DrawPreparedCharacter(renderer,player,y,facing_,scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:
+    XMFLOAT4{rpg::DescribeClass(scene_.Player().classId).color[0],rpg::DescribeClass(scene_.Player().classId).color[1],rpg::DescribeClass(scene_.Player().classId).color[2],1},playerOutfit,player_,1);
+  const auto anchor=rpg::WorldMap::astralAnchor;
+  const bool stable=scene_.World().anchorStable;
+  const XMFLOAT4 crystal=stable?XMFLOAT4{.3f,.95f,.65f,1}:XMFLOAT4{.72f,.4f,.95f,1};
+  renderer.DrawMesh(M::Rock,{anchor.x,.12f,anchor.z},{1.2f,.32f,1.2f},{.45f,.42f,.55f,1},S::Stone);
+  renderer.DrawMesh(M::Crystal,{anchor.x,1.1f+std::sin(time_*2)*.12f,anchor.z},{.65f,1.4f,.65f},crystal,S::Glow,time_*.5f,0,visual::ShadowMode::None);
+  if (scene_.World().channeling) {
+    for (int i=0;i<8;++i) {
+      const float angle=time_*2+i*.7854f;
+      renderer.DrawMarkerBox({anchor.x+std::sin(angle),.5f+scene_.World().channelProgress,anchor.z+std::cos(angle)},
+        {.15f,.15f,.15f},crystal,angle);
+    }
+  }
+  const auto& enemies=scene_.Combatants();
+  for (int i=0;i<static_cast<int>(enemies.size())+int(scene_.Sparring());++i) {
+    const auto& enemy=i<int(enemies.size())?enemies[i]:scene_.Trainer();
+    if(enemy.Beast() && std::hypot(enemy.position.x-player.x,enemy.position.z-player.z)>36)continue;
+    const float ground=rpg::WorldMap::Height(enemy.position);
+    if (enemy.health<=0) {
+      if (!enemy.looted) {
+        if(enemy.kind!=rpg::EnemyKind::Trainer) {
+          const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
+            (enemy.kind==rpg::EnemyKind::Captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
+          const auto& defeat=actors_[i].defeat;const float keep=defeat.Remaining();
+          renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},enemy.facing,defeat.time,
+            defeat.gait,defeat.attack*keep,defeat.travel*keep,3,{.8f,.8f,.8f,1},defeat.Gesture());
+        } else renderer.DrawMesh(M::Rock,{enemy.position.x,ground+.22f,enemy.position.z},{.55f,.44f,.45f},{.51f,.34f,.15f,1},S::Cloth);
+        renderer.DrawMesh(M::Crystal,{enemy.position.x,ground+1.f+std::sin(time_*3)*.1f,enemy.position.z},{.18f,.3f,.18f},{1,.82f,.3f,1},S::Glow,0,0,visual::ShadowMode::None);
+      }
+      continue;
+    }
+    const bool captain=enemy.kind==rpg::EnemyKind::Captain;
+    CharacterOutfit enemyOutfit; enemyOutfit.armor=captain; enemyOutfit.helm=captain;
+    enemyOutfit.face=HumanFace::Broad;enemyOutfit.appearance={0,1,0};
+    if(enemy.kind==rpg::EnemyKind::Wraith) {enemyOutfit.weapon=false;enemyOutfit.cloak=true;}
+    if(enemy.Boss()) {enemyOutfit.shoulders=true;enemyOutfit.cloak=true;enemyOutfit.gloves=true;}
+    const auto& pose=actors_[i];
+    if(enemy.kind!=rpg::EnemyKind::Trainer) {
+      const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
+        (captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
+      const auto gesture=actors_[i].gesture;
+      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},pose.facing,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
+        enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture);
+    } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
+      enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:enemy.kind==rpg::EnemyKind::Trainer?XMFLOAT4{.55f,.46f,.22f,1}:enemy.kind==rpg::EnemyKind::Wraith?XMFLOAT4{.35f,.30f,.61f,1}:enemy.kind==rpg::EnemyKind::Reaver?XMFLOAT4{.53f,.34f,.19f,1}:captain?XMFLOAT4{.36f,.19f,.48f,1}:XMFLOAT4{.65f,.2f,.25f,1},
+      enemyOutfit,trainer_,std::uint64_t(enemy.id)+16);
+    if (scene_.Target() && enemy.id==scene_.Target()->id) {
+      // An open ground outline leaves feet and shadows visible. Health belongs
+      // to the target HUD instead of a floating opaque block above the head.
+      const auto point=[&](float angle,float radius) -> XMFLOAT3 {
+        const rpg::Vec2 p{enemy.position.x+std::sin(angle)*radius,enemy.position.z+std::cos(angle)*radius};
+        return {p.x,rpg::WorldMap::Height(p)+.035f,p.z};
+      };
+      for(int segment=0;segment<40;++segment) {
+        const float a=segment*motion::tau/40,b=(segment+1)*motion::tau/40;
+        renderer.DrawEffectRibbon(point(a,.62f),point(a,.66f),point(b,.66f),point(b,.62f),{1,.68f,.18f,.7f});
+      }
+    }
+  }
+  if(preparing_)castfx::Prepare(renderer,scene_.Player(),sockets_);
+  effects_.Illuminate(renderer,scene_.Player(),sockets_);
+  castfx::Discipline(renderer,scene_.Player(),sockets_,time_);
+  sustained_.Render(renderer,scene_.Player(),time_,facing_);
+  effects_.Render(renderer,&sockets_);
+  const bool drawInterface=drawInterface_;
+  const ui::Layout textLayout(float(renderer.Width()),float(renderer.Height()));
+  for (std::size_t i=0;drawInterface && i<scene_.Feedback().size();++i) {
+    const auto& feedback=scene_.Feedback()[i];
+    const auto view=ui::ReadCombatText(feedback);if(view.opacity<=0)continue;
+    DirectX::XMFLOAT2 screen;
+    if (!renderer.Project({feedback.position.x,rpg::WorldMap::Height(feedback.position)+2.25f,feedback.position.z},screen)) continue;
+    const float size=view.size*textLayout.scale;
+    const float width=renderer.TextWidth(view.text,size);
+    screen.x+=(view.x*textLayout.scale-width*.5f)/renderer.Width();screen.y+=view.y*textLayout.scale/renderer.Height();
+    if(screen.x<.015f || screen.x+width/renderer.Width()>.985f || screen.y<.045f || screen.y>.80f)continue;
+    const float edge=std::max(1.f,textLayout.scale);
+    for(const auto offset:{DirectX::XMFLOAT2{-edge,0},DirectX::XMFLOAT2{edge,0},DirectX::XMFLOAT2{0,-edge},DirectX::XMFLOAT2{0,edge}})
+      renderer.DrawText(screen.x+offset.x/renderer.Width(),screen.y+offset.y/renderer.Height(),view.text,{.025f,.018f,.012f,view.opacity*.9f},size);
+    renderer.DrawText(screen.x,screen.y,view.text,{view.color[0],view.color[1],view.color[2],view.opacity},size);
+  }
+  if (drawInterface) result.Render(renderer,hud_,time_,debug_,camera_.yaw);
+  return true;
+}
+}

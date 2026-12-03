@@ -46,7 +46,7 @@ int main() {
       Check(visual::IsHeadMesh(kind),"Identity LOD lost facial deformation");
       Check(g.indices.size()<previous,"Each facial LOD must reduce topology");previous=g.indices.size();
       const bool player=id==unsigned(HumanFace::Player);
-      Check(g.indices.size()/3<=(player?(lod==0?32000u:lod==1?7000u:1200u):(lod==0?16000u:lod==1?3000u:480u)),"Per-identity face budget exceeded");
+      Check(g.indices.size()/3<=(player?(lod==0?80000u:lod==1?7000u:1200u):(lod==0?16000u:lod==1?3000u:480u)),"Per-identity face budget exceeded");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
       for(const auto& v:g.vertices) {
         const auto p=v.position,n=v.normal;
@@ -85,13 +85,29 @@ int main() {
       const auto kind=visual::AttachmentMesh(hair,lod);const auto g=visual::BuildMesh(kind);
       Check(visual::IsHairMesh(kind),"Identity hair remapped into another part");
       const bool player=id==unsigned(HumanFace::Player);
-      Check(g.indices.size()/3<=(player?(lod?3000u:10000u):(lod?400u:5000u)),"Hair exceeded its identity budget");
+      Check(g.indices.size()/3<=(player?(lod?3000u:54000u):(lod?400u:5000u)),"Hair exceeded its identity budget");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
     }
     const bool player=id==unsigned(HumanFace::Player);
-    Check(bytes<(player?2u:1u)*1024*1024 && triangles<(player?55000u:26000u),"Individual identity exceeded its bounded LOD budget");
+    Check(bytes<(player?6u:1u)*1024*1024 && triangles<(player?146000u:26000u),"Individual identity exceeded its bounded LOD budget");
   }
   Check(shapes.size()==unsigned(HumanFace::Count),"NPC faces must contain distinct geometry, not just different tint");
+  // Both hair LODs carry coverage coordinates, not the old grey albedo. A
+  // mixed export silently becomes opaque cards or disconnected shadow holes.
+  for(auto hair:{M::Hair,M::HairLow,M::FemaleHair,M::FemaleHairLow}) {
+    const auto g=visual::BuildMesh(hair);unsigned roots=0,cards=0,edges=0,tips=0;
+    for(const auto& v:g.vertices) {
+      const auto c=v.color;
+      Check(std::isfinite(c.x+c.y+c.z)&&c.x>=0&&c.x<=1&&c.y>=0&&c.y<=1&&c.z>=0&&c.z<=1,"Invalid player hair coverage coordinates");
+      if(c.z>.999f)++roots;
+      else {++cards;edges+=c.x<.001f||c.x>.999f;tips+=c.y>.999f;}
+    }
+    Check(roots>100&&cards>1000&&edges>cards/2&&tips>20,"Player hair lost rooted cards or tapered UVs");
+    for(std::size_t j=0;j<g.indices.size();j+=3) {
+      const auto a=g.vertices[g.indices[j]].color,b=g.vertices[g.indices[j+1]].color,c=g.vertices[g.indices[j+2]].color;
+      Check(std::abs(a.z-b.z)<1e-6f&&std::abs(a.z-c.z)<1e-6f,"Hair triangle crosses different clump seeds");
+    }
+  }
   Check(residentAppearances[1].face==HumanFace::Young && residentAppearances[9].face==HumanFace::Mature &&
     residentAppearances[13].face==HumanFace::Elder,"Named residents lost their stable anatomical identity");
   for(const auto& resident:residentAppearances)Check(resident.colors.Valid(),"Invalid resident appearance palette");

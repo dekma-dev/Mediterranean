@@ -119,9 +119,9 @@ int main() {
   Check(bytes<=640*1024 && triangles<=16000,"Reusable mesh library exceeded its startup geometry budget.");
   Check(headBytes<=1024*1024*visual::faceVariantCount && headTriangles<=26000*visual::faceVariantCount,
     "NPC anatomical identities exceeded their bounded shared geometry budget");
-  Check(playerPortraitBytes<2*1024*1024 && playerPortraitTriangles<=55000,"Adult player portrait exceeds its independent geometry budget");
+  Check(playerPortraitBytes<6*1024*1024 && playerPortraitTriangles<=146000,"Adult player portrait exceeds its independent geometry budget");
   std::cout<<"Anatomical head/hair, all LODs: "<<headBytes<<" bytes / "<<headTriangles<<" triangles\n";
-  Check(femalePortraitBytes<2*1024*1024 && femalePortraitTriangles<=59000,"Female portrait exceeds its independent budget");
+  Check(femalePortraitBytes<6*1024*1024 && femalePortraitTriangles<=146000,"Female portrait exceeds its independent budget");
   Check(femaleWardrobeBytes<24*1024*1024,"Female wardrobe exceeds its independent geometry budget");
   // Two existing double-sided sheets plus their closed thickness edges:
   // 28,672 surface triangles and 960 edge triangles.
