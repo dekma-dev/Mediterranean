@@ -31,6 +31,11 @@ public:
     const std::function<bool()>& keepLoading={});
   const resources::TexturePreparationStats& TextureLoadingStats()const{return textureLoadingStats_;}
   bool Resize(int width, int height);
+  enum class FrameCapacity {Ready,Deferred,Failed};
+  // Idle-owner admission only. A wait may yield to messages; pump/revalidate
+  // lifecycle before sampling input. BeginFrame retains its blocking fallback.
+  FrameCapacity PollFrameCapacity();
+  FrameCapacity WaitFrameCapacity();
   bool BeginFrame();
   bool EndFrame(bool vsync = true);
   bool FrameActive() const { return ready_ && frameActive_ && !frameFailed_; }
@@ -226,6 +231,8 @@ public:
   const std::wstring& Error() const { return error_; }
 private:
   friend struct GraphicsLifecycleTestAccess;
+  friend struct FrameAdmissionTestAccess;
+  FrameCapacity AcquireFrameCapacity(bool wait);
   friend struct MemoryLifetimeTestAccess;
   bool Check(HRESULT result, const wchar_t* operation);
   void BindResources(RenderBindings::Stage stage,UINT first,UINT count,ID3D11ShaderResourceView* const* views) {

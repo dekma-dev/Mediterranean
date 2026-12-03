@@ -1,3 +1,13 @@
+Current frame admission and profiling (2026-12-03): restart build-ninja-release/RPGNative.exe for play or build-local/Debug/RPGNative.exe for debugging. GPU capacity waits now precede input sampling and yield to window messages. Existing quality, VSync and 60/30 Hz presentation limits remain unchanged.
+
+To record a real play session, run from the project directory:
+
+```powershell
+.\build-ninja-release\RPGNative.exe --profile-session D:\Mediterranean\session-performance.txt
+```
+
+Exit normally to write the report. Compare World and Character selection separately. "GPU capacity before input" is waiting before the input snapshot; "Input snapshot to prepared scene" and "Input snapshot to Present return" describe CPU age of that frame. "Admission deadline lateness" exposes missed presentation deadlines. These values do not measure display/scanout latency. See docs/frame-admission-2026-12-03.md for checks, controlled-delay evidence and limitations.
+
 Current camera revision (2026-11-18): restart build-ninja-release/RPGNative.exe for play or build-local/Debug/RPGNative.exe for Visual Studio debugging. Hold LMB over the world for free look; hold RMB to turn the champion with the camera. LMB preserves travel heading, and releasing it does not redirect a running character. A stationary click selects an actor on release; dragging keeps the previous target. Trees, roofs, walls and awnings may hide the hero without auto-zooming; terrain protection and wheel zoom remain. This supersedes the prop-collision/retraction instructions in historical entries below. See the first tests/manual-smoke.md checklist.
 
 Current action-bar revision (2026-11-18): restart build-ninja-release/RPGNative.exe for play or build-local/Debug/RPGNative.exe for Visual Studio debugging. Default Full HD buttons are now 81 pixels wide. Esc -> Action bar size adjusts 80-120% and saves immediately. Use 1-0 / Ctrl+1-0; drag to rearrange and right-click to remove. See the first tests/manual-smoke.md checklist. Old review-directory executables mentioned in historical notes below are snapshots, not the current play build.

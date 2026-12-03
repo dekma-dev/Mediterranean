@@ -6,6 +6,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <limits>
+#include <sstream>
 
 namespace {
 void Check(bool v,const char* why){if(!v)throw std::runtime_error(why);}
@@ -18,6 +20,14 @@ void Policy(){
   paired.Begin(2000);paired.Finish({90,1,2,3,4},false);paired.Begin(101);
   paired.Finish({1,2,3,4,5},true);paired.Interrupt();paired.Begin(5000);
   Check(paired.Frames()==1 && paired.Intervals(false).maximum==101 && paired.Intervals(true).count==0,"Profiling misattributed a stall or retained a focus gap");
+  paired.RecordPresentation({120,3,7,125},false);paired.RecordPresentation({0,2,4,0},true);
+  paired.RecordPresentation({0,8,2,0},false);paired.RecordPresentation({-1,2,4,0},false);
+  paired.RecordPresentation({0,2,std::numeric_limits<double>::quiet_NaN(),0},false);
+  Check(paired.InputAge(false).count==1 && paired.InputAge(false).maximum==7 && paired.InputAge(true).maximum==4,
+    "Pre-input GPU wait polluted CPU frame age or invalid sample was accepted");
+  std::ostringstream report;paired.Write(report);
+  Check(report.str().find("GPU capacity before input: 1 / 120.000")!=std::string::npos &&
+    report.str().find("Present return is not photon latency")!=std::string::npos,"CPU-age report missing separate waits/measurement limits");
   execution::FrameClock raw(1000);raw.Sample(0,true);const auto stalled=raw.Sample(150,true);
   Check(stalled.seconds==.05 && stalled.wallSeconds==.15,"Frame clamp concealed actual stall duration from diagnostics");
   for(unsigned hz:{30u,60u}){
@@ -35,6 +45,9 @@ void Policy(){
     pacer.Admit(20000000);Check(pacer.Remaining(20000001,hz==30?60:30)==0,"Changing screen rate retained old deadline");
     Check(pacer.Remaining(1,hz)==0,"Backward clock retained a future deadline");
   }
+  execution::FramePacing late(1000);late.Remaining(100,50);late.Admit(100);
+  Check(late.Lateness(115)==0 && std::abs(late.Lateness(145)-.025)<1e-9,"Deadline lateness includes an early frame or loses a stall");
+  late.Reset();Check(late.Lateness(200)==0,"Reset kept stale deadline diagnostics");
 }
 void Native(){
   LARGE_INTEGER frequency{},start{},now{};QueryPerformanceFrequency(&frequency);

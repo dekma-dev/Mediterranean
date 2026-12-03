@@ -27,6 +27,8 @@ public:
   // Capture on the update owner after a complete step; drawing needs no Game.
   bool CaptureRenderFrame(presentation::RenderFrame&,bool showInterface=true) const;
   bool CaptureSelectionFrame(ui::SelectionFrame&) const;
+  void SetRenderViewport(int width,int height);
+  bool ApplyRenderLayout(const ui::HudLayout&);
   struct RenderPublicationStats {
     std::uint64_t frames=0,actorGrowths=0;
     double lastMicroseconds=0,peakMicroseconds=0;
@@ -45,10 +47,11 @@ public:
   bool QuitRequested() const { return quitRequested_; }
   bool WantsMouseLook() const { return orbitButtons_!=0; }
   unsigned MouseLookButtons() const { return orbitButtons_; }
-  void SetFullscreenState(bool enabled) { interface_.fullscreen=enabled; }
-  void OpenPanel(ui::Panel panel) { interface_.SetOnly(panel); }
-  void ShowPanel(ui::Panel panel) { interface_.Show(panel); }
+  void SetFullscreenState(bool enabled) { InvalidateRenderLayout();interface_.fullscreen=enabled; }
+  void OpenPanel(ui::Panel panel) { InvalidateRenderLayout();interface_.SetOnly(panel); }
+  void ShowPanel(ui::Panel panel) { InvalidateRenderLayout();interface_.Show(panel); }
   void CancelUiGesture() {
+    InvalidateRenderLayout();
     selection_.SuspendPreview();
     interface_.CancelDrag(); interface_.CancelBuildConfirmation(); interface_.InvalidateHitRegions(); CancelOrbit();
   }
@@ -99,8 +102,12 @@ public:
   unsigned AudioGeneration() const { return audioGeneration_; }
   float MusicVolume() const { return interface_.musicVolume/100.f; }
   float EffectsVolume() const { return interface_.effectsVolume/100.f; }
-  void SetAudioAvailable(bool value) { interface_.audioAvailable=value; }
+  void SetAudioAvailable(bool value) { InvalidateRenderLayout();interface_.audioAvailable=value; }
 private:
+  const std::uint64_t renderSource_;
+  std::uint64_t renderRevision_=0,appliedRenderLayout_=0;
+  int renderWidth_=0,renderHeight_=0;
+  void InvalidateRenderLayout(){++renderRevision_;}
   std::filesystem::path saveFile_,rosterFile_;
   std::optional<std::string> savedSnapshot_,savedHotbars_;
   void LoadHotbarSettings();
@@ -119,6 +126,7 @@ private:
   void Notify(const std::string& message){execution_.InvalidateTrace();simulation_.Notify(message);}
   WorldView worldView_;
   std::unique_ptr<presentation::RenderFrame> renderFrame_;
+  ui::HudLayout renderLayout_;
   std::unique_ptr<ui::SelectionFrame> selectionFrame_;
   std::unique_ptr<ui::SelectionLayout> selectionLayout_;
   mutable RenderPublicationStats renderStats_;

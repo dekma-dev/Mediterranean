@@ -5,7 +5,77 @@ DX11 player and inventory renderer. Scout is the archer; class IDs, item IDs,
 equipment slots, combat rules and saves retain their existing meaning. Starter
 and Watchguard select two different weapon meshes per class.
 
-## Player anatomy, complexion and tailoring (2026-12-03, v31)
+## Playable portraits, anatomical hands and wrist junctions (2026-12-03, v32)
+
+Both player portraits now retain approximately 80,000 close-view triangles
+(79,905 male / 79,780 female). Additional topology supports eyelid folds,
+philtrum, lip/chin transitions and restrained asymmetric skin relief. Their
+7,000 / 1,200 triangle distance meshes remain bounded. Customization, gaze,
+blink envelopes and the neck attachment remain in place; NPC portraits and
+materials are unchanged.
+
+Both grooms use 240 layered, tapered cards over a fitted root scalp, with
+51,712 close triangles and a separate 2,368-triangle distant groom. Player
+hair vertex RGB encodes across-card U, root-to-tip V and a constant clump seed;
+the opaque root scalp uses B=1. The native color and shadow shaders share the
+same coverage function. Interpolated scalp-volume normals and a continuous
+comb direction avoid rectangular highlights between overlapping cards.
+This is an alpha-tested game groom, with distance-filtered fiber detail and
+directional highlights, rather than a full strand scattering simulation.
+
+The earlier generated palm/finger surface has been replaced by retained
+anatomical topology from the already authorized CC0 Blender Studio bundle.
+Joint folds, metacarpal webs, nail beds and palm creases are part of the mesh.
+The three hand LODs contain 33,982 / 6,482 / 1,982 triangles. Sixteen native
+joints retain the established sword, bow and staff sockets; the relaxed source
+phalanges are fitted to the native bind before posing, avoiding double curl.
+
+Both forearms meet the hand on the same elliptical wrist contour, with matching
+surface tangents and skin tint. Hidden planar caps preserve closed meshes.
+The wrist contour follows the palm joint on both surfaces, instead of exposing
+overlapping rounded ends. Existing stature and the rest of the body anatomy
+are retained; the bounded body LODs are re-exported around this junction.
+Motion clips, fitted footwear and clothing/equipment archives are unchanged.
+
+Current editable sources are `assets/authored/player-anatomy-v32.blend`,
+`player-portrait-v32.blend`, `player-female-body-v32.blend` and
+`player-hands-v32.blend`. The hand source includes its native bind, weights and
+an authoring-only open/relaxed/grip inspection action; that action does not
+replace the game's existing locomotion or combat clips. Source and export
+hashes are recorded in the existing anatomy/portrait manifests and the new
+`assets/authored/player-hands-v32.json`. Preserve these sources, including the
+retained high-resolution anatomy, when making subsequent edits.
+
+Close head imports are bounded to 80,000 triangles; each portrait LOD family
+allows 6 MiB / 146,000 triangles. Hand imports allow at most 34,000 / 6,500 /
+2,000 triangles. The additional hair depth stages are included in shader
+reflection checks; opaque objects continue using the depth-only shadow path.
+
+The ignored local review folder is `.blender-local/player-refinement-v32-20261203`.
+It retains before/after native captures, source backups, checks and review clips.
+Validation passed 19 targeted Release suites and nine Debug suites, including
+topology, skinning, equipment clearance, attachment LODs and shader contracts.
+All six maintained game builds were rebuilt and launched successfully; embedded
+anatomy, equipment and motion archives match the current source exports. Male
+and female saved appearances were separately restored in the Release game.
+The measured maximum wrist separation across both bodies and all three LODs
+was 0.049 mm. The complete static mesh set occupies 200,501,712 bytes. Hash
+checks preserve 128 collection, NPC, clothing, footwear and motion assets.
+`review.html` contains 120 native comparison images and 12 motion review videos;
+`delivery.json` records the final checks and counts.
+
+Reference study used the supplied character sheet and recorded footage, the
+[Blender Studio base-mesh workflow](https://studio.blender.org/training/realistic-human-research/use-of-base-meshes/),
+and [Digital Humans](https://dev.epicgames.com/documentation/en-us/unreal-engine/digital-humans?application_version=4.27).
+The existing source bundle's CC0 license is listed separately on
+[Blender's demo assets page](https://www.blender.org/download/demo-files/#assets).
+No additional assets were downloaded. This remains a game-art refinement,
+not a claim of photographic likeness or a new animation library.
+
+## Previous anatomy, complexion and tailoring pass (2026-12-03, v31)
+
+The following records the preceding v31 baseline; v32 sources and portrait,
+hand and wrist details above supersede the corresponding v31 descriptions.
 
 Both playable models now use the retained Blender Studio anatomy with a denser
 close mesh: 64,000 male / 63,998 female body triangles and approximately 60,000

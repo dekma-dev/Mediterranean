@@ -9,10 +9,11 @@ times, solved player/trainer pose, evaluated hostile gestures and defeat state,
 NPC facial poses, ambient animal draw values, mannequin reactions, bounded
 combat/sustained effects, attachment sockets, UI interaction state and language.
 
-The consumer calls `RenderFrame::Draw(Renderer&, WorldView&, ui::Interface&)`.
-It needs no Game or Simulation. The output Interface receives viewport-specific
-hit regions; only the immediate synchronous Game path installs that result into
-live input. An offline/retained consumer cannot accidentally roll back current
+The consumer now calls `RenderFrame::Draw(Renderer&, WorldView&, ui::HudLayout&)`.
+It needs no Game or Simulation. The subsequent world-UI feedback pass replaced
+whole-Interface output with owned hit geometry and narrow display corrections.
+Game validates source/revision/publication/viewport before applying the result;
+see `world-ui-feedback-2026-12-03.md`. Retained consumers cannot restore current
 panels, hotbars or pointer state. Repeated draws start from the captured UI, not
 from the previous consumer output. Rendering cannot advance gameplay, health
 trails, navigation searches or effect clocks.
@@ -143,10 +144,11 @@ step. Submit through the existing renderer thread; do not concurrently mutate a
 consumer Interface, WorldView cache, translation cache or DX11 immediate context.
 Character selection/creation was subsequently given its own retained frame;
 see `selection-frame-ownership-2026-12-03.md` for that completed follow-up.
-UI render output is installed immediately; asynchronous feedback would need
-explicit generation/viewport validation rather than assigning a stale result.
+The later world-UI feedback pass also validates source identity, generation,
+publication and viewport; see `world-ui-feedback-2026-12-03.md`. Installation
+remains synchronous, and strict revision checks reject results after an update.
 Future mutable world geometry requires versioned map/cache publication.
 
-Next: measure previous/current interpolation and bounded producer/consumer
-scheduling with explicit session/viewport cancellation, including in-world UI
-feedback. Keep the existing visual quality, assets and gameplay timing.
+Next: measure presentation age/pacing, previous/current interpolation and bounded
+producer/consumer scheduling with explicit session/viewport cancellation.
+Keep the existing visual quality, assets and gameplay timing.

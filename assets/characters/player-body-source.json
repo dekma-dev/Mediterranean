@@ -249,25 +249,25 @@
   ],
   "lods": [
     {
-      "vertices": 32002,
-      "triangles": 64000,
-      "wrist_vertices_changed": 1847
+      "vertices": 31993,
+      "triangles": 63982,
+      "normal_constraints": 0
     },
     {
-      "vertices": 3502,
-      "triangles": 7000,
-      "wrist_vertices_changed": 188
+      "vertices": 3392,
+      "triangles": 6780,
+      "normal_constraints": 0
     },
     {
-      "vertices": 902,
-      "triangles": 1800,
-      "wrist_vertices_changed": 53
+      "vertices": 850,
+      "triangles": 1696,
+      "normal_constraints": 1
     }
   ],
-  "bytes": 3058240,
-  "sha256": "c53d02ac1e3990c28e99c032ef10a9ddbba115ce6fc5d0026f740f474a57acfc",
+  "bytes": 3043876,
+  "sha256": "4b5393f23b3f9eff70d0e63b211077e265bb1096d7b1b7580b94df6387ac0d7a",
   "editable_source": "assets/authored/player-anatomy-v32.blend",
-  "editable_sha256": "91d6c03b3254931d45a72ba46c6e02d460eb6e88a2ce0a403058df0e2c35fc7b",
+  "editable_sha256": "19d8fc773df31c6696ff3cdf30d16042bcf12811dc05b19c832760c046d9edf5",
   "native_articulation_joints": 19,
   "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader",
   "revision": 32,
@@ -276,5 +276,5 @@
     "wrists",
     "neck"
   ],
-  "wrist_revision": "Shared anatomical hand socket; only wrist vertices and normals changed; topology and weights retained"
+  "wrist_revision": "Matching hand/body wrist seam and palm joint; forearm alignment; existing animation retained"
 }

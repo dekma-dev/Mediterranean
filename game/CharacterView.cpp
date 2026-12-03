@@ -166,7 +166,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const bool feminine=outfit.face>=HumanFace::Young && outfit.face<=HumanFace::Elder;
       const XMFLOAT4 irises[]={{.19f,.27f,.25f,1},{.22f,.15f,.07f,1},{.20f,.22f,.23f,1},
         {.15f,.24f,.30f,1},{.27f,.16f,.08f,1},{.23f,.22f,.14f,1}};
-      const auto iris=playerFace?XMFLOAT4{.125f,.105f,.065f,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
+      const auto iris=playerFace?XMFLOAT4{.29f,.20f,.115f,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
     for(float side : {-1.f,1.f}) {
       const float x=side*.04205f,y=1.78241f,z=.09406f;
       if(playerFace) {

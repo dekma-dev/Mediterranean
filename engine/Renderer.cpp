@@ -401,6 +401,20 @@ bool Renderer::CreateMaterials(resources::TexturePreparation& preparation,const 
  for (auto& channel : sampler.BorderColor) channel=1;
  return Check(device_->CreateSamplerState(&sampler,shadowSampler_.GetAddressOf()),L"Create shadow sampler");
 }
+Renderer::FrameCapacity Renderer::AcquireFrameCapacity(bool wait) {
+ if(!ready_ || frameActive_ || FAILED(failureCode_)) {
+  Check(E_UNEXPECTED,L"Acquire frame capacity outside idle renderer");return FrameCapacity::Failed;
+ }
+ if(!Check(device_->GetDeviceRemovedReason(),L"Check graphics device before admission"))return FrameCapacity::Failed;
+ const HRESULT result=wait?gpuQueue_.WaitForCapacity():gpuQueue_.Poll();
+ if(!Check(result,L"Acquire queued GPU frame capacity"))return FrameCapacity::Failed;
+ // Device removal also signals a DXGI completion event. Do not treat it as
+ // permission to consume a new input edge or advance gameplay.
+ if(result==S_OK && !Check(device_->GetDeviceRemovedReason(),L"Check graphics device after admission"))return FrameCapacity::Failed;
+ return result==S_OK?FrameCapacity::Ready:FrameCapacity::Deferred;
+}
+Renderer::FrameCapacity Renderer::PollFrameCapacity(){return AcquireFrameCapacity(false);}
+Renderer::FrameCapacity Renderer::WaitFrameCapacity(){return AcquireFrameCapacity(true);}
 bool Renderer::BeginFrame() {
  if(!ready_ || frameActive_ || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Begin frame outside idle renderer");
  // A bounded CPU submission failure discards only its completed frame.
@@ -636,8 +650,8 @@ void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLO
  item.radius+=.4f;
 }
 void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze) {
- Queue(visual::Mesh::Sphere,transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
- auto& item=world_[unsigned(visual::Mesh::Sphere)].back();
+ Queue(visual::Mesh::Eye,transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
+ auto& item=world_[unsigned(visual::Mesh::Eye)].back();
  item.instance.surface.w=-15;
  item.instance.normal._41=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
  item.instance.normal._42=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;

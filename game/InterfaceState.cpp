@@ -78,13 +78,46 @@ bool Interface::IsOpen(Panel next) const {
   return next==Panel::Character?characterOpen:next==Panel::Inventory?inventoryOpen:panel==next;
 }
 bool Interface::PointerOverWindow() const {
-  return panel==Panel::Menu || (characterOpen && Rect{12,106,438,510}.Contains(mouseX_,mouseY_)) ||
-    (inventoryOpen && Rect{994,186,276,462}.Contains(mouseX_,mouseY_));
+  // Visible windows still occlude world input while their new hit geometry is
+  // pending. A resize must neither activate an old button nor click through.
+  return panel==Panel::Menu || WindowBounds(panel).Contains(mouseX_,mouseY_) ||
+    (characterOpen && WindowBounds(Panel::Character).Contains(mouseX_,mouseY_)) ||
+    (inventoryOpen && WindowBounds(Panel::Inventory).Contains(mouseX_,mouseY_));
+}
+Rect Interface::WindowBounds(Panel panel) {
+  switch(panel) {
+  case Panel::Character:return {12,106,438,510};
+  case Panel::Inventory:return {994,186,276,462};
+  case Panel::Merchant:return {470,126,506,522};
+  case Panel::Quest:return {16,110,450,526};
+  case Panel::Build:return {96,52,1088,595};
+  case Panel::Map:return {130,44,1020,604};
+  case Panel::Journal:return {180,70,920,572};
+  default:return {};
+  }
 }
 bool Interface::PointerOverUi() const {
   return PointerOverWindow() || std::any_of(regions_.begin(),regions_.end(),[&](const Region& region) {
     return region.event.action!=Action::SelectActor && region.rect.Contains(mouseX_,mouseY_);
   });
+}
+bool Interface::ApplyLayout(const HudLayout& result) {
+  if(!result.valid || result.state!=StateKey() || !std::isfinite(result.width) || !std::isfinite(result.height) ||
+     result.width<=0 || result.height<=0)return false;
+  regions_=result.regions;renderedState_=result.state;renderedWidth_=result.width;renderedHeight_=result.height;
+  renderedClass_=result.school;
+  if(result.reconcile) {
+    selected=result.selected;selectedBag=result.selectedBag;selectedTalent=result.selectedTalent;
+    questPage=result.questPage;questTextKey_=result.questTextKey;
+  }
+  return true;
+}
+bool Interface::ApplyLayout(HudLayout&& result) {
+  // Transfer the reusable geometry buffer without allocating in legacy draws.
+  // Metadata installation is shared with the copied-result path.
+  auto geometry=std::move(result.regions);
+  if(!ApplyLayout(static_cast<const HudLayout&>(result)))return false;
+  regions_=std::move(geometry);return true;
 }
 Layout::Layout(float width,float height) {
   scale=std::max(.01f,std::min(width/1280.f,height/720.f)); x=(width-1280*scale)*.5f; y=(height-720*scale)*.5f;
@@ -137,7 +170,7 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   const Layout layout(width,height); mouseX_=layout.LocalX(x); mouseY_=layout.LocalY(y);
   // Hit regions describe the last drawn layout, not a panel opened this frame.
   if (renderedState_!=StateKey() || width!=renderedWidth_ || height!=renderedHeight_) {
-    CancelDrag(); return {};
+    CancelDrag(); InvalidateHitRegions(); return {};
   }
   const Region* hit=nullptr;
   for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->rect.Contains(mouseX_,mouseY_)) { hit=&*it; break; }

@@ -5,28 +5,28 @@
   "bundle": "Human Base Meshes v1.4.1",
   "retarget": "Relaxed source phalanges unbent into the native 16-joint bind; existing weapon sockets retained",
   "editable_source": "assets/authored/player-hands-v32.blend",
-  "editable_sha256": "b383fb063300d6be10fdd35d6b68e2096648b7e8d91cdcd47e120bb9490cb5ee",
+  "editable_sha256": "3e959ce125660719f06c0c4726828eebf6c64a1a774da165d4ea7fa7506b1298",
   "outputs": [
     {
       "file": "player-hand.obj",
-      "vertices": 17002,
-      "triangles": 34000,
+      "vertices": 16993,
+      "triangles": 33982,
       "normal_corrections": 0,
-      "sha256": "06f121e8d4f3b6b44850ae1014c7e06982e4da0449a00e79455f6d9902b45298"
+      "sha256": "98b6469d284a61b91b6db7ad97022594efd2b988c32a5260e47b6414ba365154"
     },
     {
       "file": "player-hand-medium.obj",
-      "vertices": 3252,
-      "triangles": 6500,
+      "vertices": 3243,
+      "triangles": 6482,
       "normal_corrections": 0,
-      "sha256": "03edfd4f9836cbe78996333302dd967f9d340454ce19c45328dacfff5a5de299"
+      "sha256": "0413433bea954d9471b830101ca4060957e8eb68c02ae016735f88e3f594ceaf"
     },
     {
       "file": "player-hand-far.obj",
-      "vertices": 1002,
-      "triangles": 2000,
+      "vertices": 993,
+      "triangles": 1982,
       "normal_corrections": 0,
-      "sha256": "289b26ec3d739bd66a47d6a3693ac57482ec222ff465ca12126b2a47ad5c2297"
+      "sha256": "11a5cb15e51629f4988d348091f88247db9abb2da81d41bf98d0d636c36380d2"
     }
   ],
   "blender_rig_bones": 16,

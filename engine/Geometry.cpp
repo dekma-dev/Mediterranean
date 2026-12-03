@@ -28,6 +28,8 @@
 #include "PlayerHeadFar.generated.h"
 #include "PlayerHair.generated.h"
 #include "PlayerHairLow.generated.h"
+#include "PlayerEye.generated.h"
+#include "PlayerEyeLow.generated.h"
 #include "PlayerBoot.generated.h"
 #include "PlayerBootMaleFitted.generated.h"
 #include "PlayerBootMaleFittedLow.generated.h"
@@ -623,6 +625,8 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::FaceElderHeadFar) return compiled_mesh::FaceElderHeadFar();
   if(mesh==Mesh::FaceElderHair) return compiled_mesh::FaceElderHair();
   if(mesh==Mesh::FaceElderHairLow) return compiled_mesh::FaceElderHairLow();
+  if(mesh==Mesh::Eye) return compiled_mesh::PlayerEye();
+  if(mesh==Mesh::EyeLow) return compiled_mesh::PlayerEyeLow();
   if(mesh==Mesh::Head) return compiled_mesh::PlayerHead();
   if(mesh==Mesh::HeadMedium) return compiled_mesh::PlayerHeadMedium();
   if(mesh==Mesh::HeadFar) return compiled_mesh::PlayerHeadFar();

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <chrono>
 #include "engine/Input.h"
 #include "engine/GraphicsRecovery.h"
 #include "engine/FrameClock.h"
@@ -33,6 +34,8 @@ public:
 private:
   friend struct GraphicsLifecycleTestAccess;
   friend struct ExecutionTestAccess;
+  friend struct FrameAdmissionTestAccess;
+  bool PrepareFrame();
   void Tick(double deltaSeconds);
   std::wstring profilePath_;
   std::unique_ptr<diagnostics::SessionPerformance> profile_;
@@ -48,6 +51,10 @@ private:
   double pumpSeconds_=0;
   std::uint64_t pacingWaits_=0,pacedFrames_=0;
   double pacingWaitSeconds_=0;
+  std::uint64_t capacityWaits_=0,capacityMessageWakes_=0;
+  double capacityWaitSeconds_=0,pendingCapacityMilliseconds_=0;
+  std::chrono::steady_clock::time_point inputSampleTime_{};
+  double inputDeadlineLateness_=0;
 
   std::unique_ptr<Win32Window> window_;
   std::unique_ptr<Renderer> renderer_;

@@ -31,14 +31,15 @@ public:
   const PreparedCharacter& Player() const {return player_;}
   const std::vector<ActorVisual>& Actors() const {return actors_;}
   std::size_t ActorCapacity() const {return actors_.capacity();}
-  // Consumer-owned UI result receives viewport hit regions. It never writes
-  // into the publisher. Retained/offline consumers must keep their own result.
+  // Consumer-owned result contains only hit geometry and display reconciliation.
+  // It cannot restore captured input state into the publisher.
   // Static scene resources are supplied by the render consumer, not captured.
-  bool Draw(Renderer&,WorldView& resources,ui::Interface& result) const;
+  bool Draw(Renderer&,WorldView& resources,ui::HudLayout& result) const;
 private:
   friend class ::Game;
   bool ready_=false,drawInterface_=false,debug_=false,preparing_=false;
   std::uint64_t sequence_=0;
+  std::uint64_t source_=0,revision_=0;
   double atmosphereTime_=0;
   float time_=0,facing_=0;
   Camera camera_;

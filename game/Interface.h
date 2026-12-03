@@ -24,6 +24,19 @@ struct Layout {
 };
 struct Event { Action action=Action::None; int value=0; rpg::InventoryCommand inventory; };
 struct Region { Rect rect; Event event; bool enabled; int bag=-1,gear=-1; const char* hint=nullptr; };
+// Render output only: hit geometry and display reconciliation. Never contains
+// hotbars, drag/hover state, panel choices, clocks, notices or navigation state.
+struct HudLayout {
+  bool valid=false;
+  std::uint64_t source=0,revision=0,publication=0,state=0;
+  float width=0,height=0;
+  rpg::ClassId school=rpg::ClassId::Warrior;
+  Item selected=Item::None;
+  int selectedBag=-1,selectedTalent=0,questPage=0,questTextKey=-1;
+  bool reconcile=false;
+  std::vector<Region> regions;
+  void Reset() {valid=reconcile=false;source=revision=publication=state=0;width=height=0;regions.clear();}
+};
 using ItemInfo=rpg::ItemInfo;
 const ItemInfo& Describe(Item item);
 bool Owned(const rpg::Simulation& simulation,Item item);
@@ -70,13 +83,20 @@ public:
     confirmTalentReset=false; pendingBuild={};
   }
   bool PointerOverWindow() const;
+  static Rect WindowBounds(Panel);
   bool PointerOverUi() const;
+  std::size_t HitRegionCount() const {return regions_.size();}
   Event Pointer(float x,float y,float width,float height,bool clicked,bool rightClicked,bool held=false,bool released=false);
   void CancelDrag() { dragSpell_=dragHotbar_=-1; dragBag_=dragGear_=-1; dragItem_=Item::None; dragging_=false; }
   void InvalidateHitRegions() { regions_.clear(); renderedState_=~std::uint64_t(0); }
   bool Dragging() const { return dragging_; }
   void Render(Renderer& renderer,const rpg::Simulation& simulation,float time,bool debug,float cameraYaw=0);
   void Render(Renderer& renderer,const HudSnapshot& snapshot,float time,bool debug,float cameraYaw=0);
+  bool Draw(Renderer&,const HudSnapshot&,float time,bool debug,float cameraYaw,HudLayout&) const;
+  // Synchronous/local use. Game additionally validates the source, generation,
+  // latest publication and viewport before installing any result.
+  bool ApplyLayout(const HudLayout&);
+  bool ApplyLayout(HudLayout&&);
   void AdvanceHud(float seconds,const HudSnapshot& snapshot);
   const HealthTrail& PlayerHealthSignal()const{return playerHealth_;}
   const NavigationRoute& Navigation()const{return navigation_;}

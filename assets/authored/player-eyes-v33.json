@@ -1,0 +1,20 @@
+{
+  "revision": 33,
+  "editable_source": "assets/authored/player-portrait-v33.blend",
+  "editable_sha256": "813b1b670c5b64740d07c2b2d118a3bcbf3443433006d59d28055bce9361643b",
+  "outputs": [
+    {
+      "file": "player-eye.obj",
+      "vertices": 4514,
+      "triangles": 9024,
+      "sha256": "a77f9baa940dbb1caa7c59249a98733bcf26ccd179be7af27acbba144d0565db"
+    },
+    {
+      "file": "player-eye-low.obj",
+      "vertices": 482,
+      "triangles": 960,
+      "sha256": "90dbd8d2a07eb97ee32ffac32bb924a4f1d3da337b908b57d839ed00ccec4d12"
+    }
+  ],
+  "description": "Fitted sclera and corneal bulge; iris depth and radial detail in native shader"
+}

@@ -95,37 +95,37 @@
   "outputs": [
     {
       "file": "player-head.obj",
-      "vertices": 40078,
-      "triangles": 79905,
-      "sha256": "329625da1cc94957622973d8cdff01867c234bc0528cd8ca10fe558fe65fe0df"
+      "vertices": 50092,
+      "triangles": 99791,
+      "sha256": "b7abf1b28d1bc6ecd9a837cb84dde174b9cd1d37a5fa6f1c45b1fba129c950f0"
     },
     {
       "file": "player-head-medium.obj",
       "vertices": 3522,
       "triangles": 7000,
-      "sha256": "ffdade0f23f7b49d63354414f70275f20aabc1cdc2fcf87790279461dddf6883"
+      "sha256": "1c0c82e8c8a91bf17ae649a67cb54d56062fe9e33a7d0e6cc4d06a24722d2f49"
     },
     {
       "file": "player-head-far.obj",
       "vertices": 609,
       "triangles": 1200,
-      "sha256": "9aa79d8831257d9ed6e56489d25838c211ac8321555d26b03a5b5641b401e775"
+      "sha256": "e764a8ce899d25ff8336df53a5da30822fef478314d6573352f30647851e8924"
     },
     {
       "file": "player-hair.obj",
-      "vertices": 39855,
-      "triangles": 51712,
-      "bytes": 6046875,
-      "sha256": "b5969281efd46dec9966f333f933b221160c93284018eec5ceef47e854ae7bca",
-      "cards": 240
+      "vertices": 62895,
+      "triangles": 76720,
+      "bytes": 9385588,
+      "sha256": "a5a50938336a70c5ed10368be583d965106541416a82fe1f89a428865741adc6",
+      "cards": 720
     },
     {
       "file": "player-hair-low.obj",
-      "vertices": 1842,
-      "triangles": 2368,
-      "bytes": 259324,
-      "sha256": "f8cc02c0f2836e4c8976974fcb7e7307b57b47d6263b16fd1cdf40d0ae3c9a65",
-      "cards": 28
+      "vertices": 1785,
+      "triangles": 2184,
+      "bytes": 247388,
+      "sha256": "d468282f67b4d4dd7863fc2ddf9a832e8ed0ba5e74a32c87b336230854ba09e0",
+      "cards": 34
     },
     {
       "file": "face-broad-head.obj",
@@ -438,8 +438,8 @@
     "editable_source": "assets/authored/player-female-body-v31.blend",
     "editable_sha256": "78b5fd84a63acf1092c36c4ec40f3f908d76b2835655e392594b168a4244f96d"
   },
-  "current_player_revision": "player_v32",
-  "current_female_revision": "female_v32",
+  "current_player_revision": "player_v33",
+  "current_female_revision": "female_v33",
   "player_v32": {
     "revision": 32,
     "source": "assets/authored/player-portrait-v31.blend",
@@ -535,7 +535,7 @@
     "codec": "vertex RGB = card U, root-to-tip V, clump seed; seed 1 is scalp roots",
     "npc_faces_unchanged": true,
     "editable_source": "assets/authored/player-female-body-v32.blend",
-    "editable_sha256": "cd88a73cba07f9140158851a58ae8f246959680c7bba185e21255d641daa8bb6",
+    "editable_sha256": "38e451fa56f551c8cde68fb1ef7eb95be55ed6d2417c025704867e7d7950b060",
     "protected": [
       "eye aperture and blink envelope",
       "neck attachment",
@@ -543,5 +543,119 @@
       "NPC faces"
     ],
     "upstream_revision": "female_v31"
+  },
+  "player_v33": {
+    "revision": 33,
+    "outputs": [
+      {
+        "file": "player-head.obj",
+        "vertices": 50092,
+        "triangles": 99791,
+        "sha256": "b7abf1b28d1bc6ecd9a837cb84dde174b9cd1d37a5fa6f1c45b1fba129c950f0"
+      },
+      {
+        "file": "player-head-medium.obj",
+        "vertices": 3522,
+        "triangles": 7000,
+        "sha256": "1c0c82e8c8a91bf17ae649a67cb54d56062fe9e33a7d0e6cc4d06a24722d2f49"
+      },
+      {
+        "file": "player-head-far.obj",
+        "vertices": 609,
+        "triangles": 1200,
+        "sha256": "e764a8ce899d25ff8336df53a5da30822fef478314d6573352f30647851e8924"
+      },
+      {
+        "file": "player-hair.obj",
+        "vertices": 62895,
+        "triangles": 76720,
+        "bytes": 9385588,
+        "sha256": "a5a50938336a70c5ed10368be583d965106541416a82fe1f89a428865741adc6",
+        "cards": 720
+      },
+      {
+        "file": "player-hair-low.obj",
+        "vertices": 1785,
+        "triangles": 2184,
+        "bytes": 247388,
+        "sha256": "d468282f67b4d4dd7863fc2ddf9a832e8ed0ba5e74a32c87b336230854ba09e0",
+        "cards": 34
+      }
+    ],
+    "source": "assets\\authored\\player-portrait-v32.blend",
+    "source_sha256": "211fd39d26d66f9ce2f8b706055cfcd8a5894703def0e39485fc5fd87b8edfdf",
+    "editable_source": "assets/authored/player-portrait-v33.blend",
+    "editable_sha256": "813b1b670c5b64740d07c2b2d118a3bcbf3443433006d59d28055bce9361643b",
+    "eye_outputs": [
+      {
+        "file": "player-eye.obj",
+        "vertices": 4514,
+        "triangles": 9024,
+        "sha256": "a77f9baa940dbb1caa7c59249a98733bcf26ccd179be7af27acbba144d0565db"
+      },
+      {
+        "file": "player-eye-low.obj",
+        "vertices": 482,
+        "triangles": 960,
+        "sha256": "90dbd8d2a07eb97ee32ffac32bb924a4f1d3da337b908b57d839ed00ccec4d12"
+      }
+    ]
+  },
+  "female_v33": {
+    "revision": 33,
+    "outputs": [
+      {
+        "file": "female-head.obj",
+        "vertices": 50077,
+        "triangles": 99605,
+        "sha256": "67d78c5418f71ce97de203035f092d7f34ee544e8e7d7dbc615032be78be49c8"
+      },
+      {
+        "file": "female-head-medium.obj",
+        "vertices": 3519,
+        "triangles": 7000,
+        "sha256": "37cbb6fc5bb1a382b3630ac88528a8b2e89ed62bd25f06acad1b11a8a068ab92"
+      },
+      {
+        "file": "female-head-far.obj",
+        "vertices": 608,
+        "triangles": 1200,
+        "sha256": "be8c6846f18f97f62462468313624b70174d1281a8184b8d1f9907769716b303"
+      },
+      {
+        "file": "female-hair.obj",
+        "vertices": 62895,
+        "triangles": 76672,
+        "bytes": 9392031,
+        "sha256": "cdda880f5523e5b425580bb66edc6b733e959fa4a0c0a76f427e286584b16744",
+        "cards": 720
+      },
+      {
+        "file": "female-hair-low.obj",
+        "vertices": 1785,
+        "triangles": 2184,
+        "bytes": 247542,
+        "sha256": "7538a4604a3e622efae6069a68d7cefc24930b66bbe5a013503d9baa6afa7be3",
+        "cards": 34
+      }
+    ],
+    "source": "assets\\authored\\player-female-body-v32.blend",
+    "source_sha256": "38e451fa56f551c8cde68fb1ef7eb95be55ed6d2417c025704867e7d7950b060",
+    "editable_source": "assets/authored/player-female-body-v33.blend",
+    "editable_sha256": "09302317542e5c00a0149b3e0337790de421101b617d4fc6b073c5adddb7f59a",
+    "eye_outputs": [
+      {
+        "file": "player-eye.obj",
+        "vertices": 4514,
+        "triangles": 9024,
+        "sha256": "a77f9baa940dbb1caa7c59249a98733bcf26ccd179be7af27acbba144d0565db"
+      },
+      {
+        "file": "player-eye-low.obj",
+        "vertices": 482,
+        "triangles": 960,
+        "sha256": "90dbd8d2a07eb97ee32ffac32bb924a4f1d3da337b908b57d839ed00ccec4d12"
+      }
+    ]
   }
 }

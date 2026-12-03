@@ -19,16 +19,31 @@ public:
     return true;
   }
   HRESULT Begin(){
+    return Acquire(INFINITE,false);
+  }
+  // S_FALSE means the slot is still pending (Poll) or window messages woke
+  // the wait. Neither path consumes/replaces the outstanding completion event.
+  HRESULT Poll(){return Acquire(0,false);}
+  HRESULT WaitForCapacity(){return Acquire(INFINITE,true);}
+private:
+  friend struct FrameAdmissionTestAccess;
+  HRESULT Acquire(DWORD milliseconds,bool messages){
     if(!device_||!pending_[cursor_])return S_OK;
-    LARGE_INTEGER start{},end{},frequency{};QueryPerformanceCounter(&start);
+    LARGE_INTEGER start{},end{},frequency{};if(milliseconds)QueryPerformanceCounter(&start);
     // DXGI also signals completion on device removal. Keep the event alive
     // until then; closing a pending event on a timeout could race the driver.
-    const DWORD result=WaitForSingleObject(events_[cursor_],INFINITE);
-    QueryPerformanceCounter(&end);QueryPerformanceFrequency(&frequency);
-    waitMilliseconds_+=double(end.QuadPart-start.QuadPart)*1000/double(frequency.QuadPart);
-    if(result!=WAIT_OBJECT_0)return HRESULT_FROM_WIN32(result==WAIT_FAILED?GetLastError():ERROR_TIMEOUT);
+    const DWORD result=messages?MsgWaitForMultipleObjectsEx(1,&events_[cursor_],milliseconds,QS_ALLINPUT,MWMO_INPUTAVAILABLE):
+      WaitForSingleObject(events_[cursor_],milliseconds);
+    const DWORD error=result==WAIT_FAILED?GetLastError():ERROR_GEN_FAILURE;
+    if(milliseconds){
+      QueryPerformanceCounter(&end);QueryPerformanceFrequency(&frequency);
+      if(frequency.QuadPart>0)waitMilliseconds_+=double(end.QuadPart-start.QuadPart)*1000/double(frequency.QuadPart);
+    }
+    if(result==WAIT_TIMEOUT || (messages && result==WAIT_OBJECT_0+1))return S_FALSE;
+    if(result!=WAIT_OBJECT_0)return HRESULT_FROM_WIN32(error);
     pending_[cursor_]=false;return S_OK;
   }
+public:
   HRESULT End(){
     if(!device_)return S_OK;
     if(pending_[cursor_])return E_UNEXPECTED;

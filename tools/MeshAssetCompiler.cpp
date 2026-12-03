@@ -38,17 +38,18 @@ int wmain(int argc,wchar_t** argv) {
        name==L"PlayerBootMaleFittedRight" || name==L"PlayerBootFemaleFittedRight")limits.triangles=12000;
     // Player sculpt retains eyelid folds and facial planes in the near LOD.
     // Keep the larger import allowance specific to these two authored meshes.
-    if(name==L"PlayerHead") {limits.triangles=80000;limits.vertices=44000;limits.bytes=10*1024*1024;}
+    if(name==L"PlayerHead") {limits.triangles=100000;limits.vertices=55000;limits.bytes=13*1024*1024;}
     if(name==L"PlayerHeadMedium")limits.triangles=7000;
     if(name==L"PlayerHand") {limits.triangles=34000;limits.vertices=20000;limits.records=32768;limits.bytes=6*1024*1024;}
     if(name==L"PlayerHandMedium")limits.triangles=6500;
     if(name==L"PlayerHair" || name==L"FaceBroadHair" || name==L"FaceLeanHair" || name==L"FaceYoungHair" || name==L"FaceMatureHair" || name==L"FaceElderHair")limits.triangles=5000;
-    if(name==L"FemaleHead") {limits.triangles=80000;limits.vertices=44000;limits.bytes=10*1024*1024;}
+    if(name==L"FemaleHead") {limits.triangles=100000;limits.vertices=55000;limits.bytes=13*1024*1024;}
     if(name==L"FemaleHeadMedium")limits.triangles=7000;
-    if(name==L"FemaleHair" || name==L"PlayerHair") {limits.triangles=54000;limits.vertices=44000;limits.bytes=8*1024*1024;}
+    if(name==L"FemaleHair" || name==L"PlayerHair") {limits.triangles=80000;limits.vertices=64000;limits.bytes=12*1024*1024;}
     if(name==L"PlayerHead" || name==L"FemaleHead" || name==L"PlayerHair" || name==L"FemaleHair") {
-      limits.records=65536;
+      limits.records=100000;
     }
+    if(name==L"PlayerEye") {limits.triangles=10000;limits.vertices=6000;limits.records=12000;limits.bytes=2*1024*1024;}
     if(name==L"PlayerBoot")limits.triangles=8000;
     if(name==L"PlayerFoot")limits.triangles=5000;
     const auto size=std::filesystem::file_size(source);

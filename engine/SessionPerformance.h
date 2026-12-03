@@ -33,6 +33,10 @@ public:
   };
   // update, audio, begin-frame (GPU queue wait), render preparation, present.
   using Phases=std::array<double,5>;
+  // GPU capacity wait before input, input snapshot to prepared scene, input
+  // snapshot to Present return, deadline lateness at input. Not display latency.
+  using Presentation=std::array<double,4>;
+  struct Oldest {std::uint64_t sample=0;bool menu=false;Presentation times{};};
   struct Worst {std::uint64_t frame=0;bool menu=false;double interval=0;Phases phases{};};
   // The next frame's start closes the preceding frame's wall interval. Pair
   // that interval with the preceding work, not the work about to execute.
@@ -48,6 +52,13 @@ public:
   }
   std::uint64_t Frames()const{return frames_;}
   const Distribution& Intervals(bool menu)const{return groups_[menu?1:0][0];}
+  void RecordPresentation(const Presentation& times,bool menu){
+    if(std::any_of(times.begin(),times.end(),[](double x){return !std::isfinite(x)||x<0;}) || times[1]>times[2])return;
+    ++presentations_;for(unsigned i=0;i<times.size();++i)presentation_[menu?1:0][i].Add(times[i]);
+    Oldest sample{presentations_,menu,times};
+    for(auto& entry:oldest_)if(!entry.sample || sample.times[2]>entry.times[2])std::swap(sample,entry);
+  }
+  const Distribution& InputAge(bool menu)const{return presentation_[menu?1:0][2];}
   void Write(std::ostream& out)const{
     out<<std::fixed<<std::setprecision(3)
        <<"Active-session wall-time phases, ms; idle/focus gaps excluded. Menu and world are separate.\n"
@@ -58,10 +69,20 @@ public:
       for(unsigned phase=0;phase<7;++phase){out<<labels[phase]<<": ";groups_[group][phase].Write(out);out<<'\n';}}
     out<<"\nWorst active intervals: frame / menu / interval / update / audio / begin / render / present\n";
     for(const auto& frame:worst_)if(frame.frame){out<<frame.frame<<" / "<<frame.menu<<" / "<<frame.interval;for(double x:frame.phases)out<<" / "<<x;out<<'\n';}
+    out<<"\nPresentation CPU age, ms. Input means the engine snapshot, not OS event arrival.\n"
+       <<"GPU completion events do not measure display/scanout; Present return is not photon latency.\n";
+    constexpr const char* ages[]={"GPU capacity before input","Input snapshot to prepared scene","Input snapshot to Present return","Admission deadline lateness"};
+    for(unsigned group=0;group<2;++group){out<<(group?"Character selection\n":"World\n");
+      for(unsigned i=0;i<4;++i){out<<ages[i]<<": ";presentation_[group][i].Write(out);out<<'\n';}}
+    out<<"Oldest completed CPU presentations: sample / menu / pre-input GPU wait / prepared age / Present age / deadline lateness\n";
+    for(const auto& entry:oldest_)if(entry.sample){out<<entry.sample<<" / "<<entry.menu;for(double x:entry.times)out<<" / "<<x;out<<'\n';}
   }
 private:
   std::array<std::array<Distribution,7>,2> groups_{};
   std::array<Worst,24> worst_{};
+  std::array<std::array<Distribution,4>,2> presentation_{};
+  std::array<Oldest,16> oldest_{};
+  std::uint64_t presentations_=0;
   std::uint64_t frames_=0;
   Phases pendingPhases_{};
   bool pending_=false,pendingMenu_=false;

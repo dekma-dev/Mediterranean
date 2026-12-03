@@ -9,14 +9,12 @@
 #include <cmath>
 
 namespace presentation {
-bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::Interface& result) const {
+bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& result) const {
+  result.Reset();
   if(!ready_ || !renderer.FrameActive())return false;
   const localization::DisplayScope language(language_);
   renderer.SetAtmosphereTime(atmosphereTime_);
   if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
-  // Re-rendering a retained frame starts with precisely the captured UI state.
-  // Only the synchronous Game consumer installs this result into live input.
-  result=interface_;
   using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
   renderer.SetCamera(camera_.eye,camera_.target);
@@ -138,7 +136,13 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::Interface& re
       renderer.DrawText(screen.x+offset.x/renderer.Width(),screen.y+offset.y/renderer.Height(),view.text,{.025f,.018f,.012f,view.opacity*.9f},size);
     renderer.DrawText(screen.x,screen.y,view.text,{view.color[0],view.color[1],view.color[2],view.opacity},size);
   }
-  if (drawInterface) result.Render(renderer,hud_,time_,debug_,camera_.yaw);
+  if (drawInterface && !interface_.Draw(renderer,hud_,time_,debug_,camera_.yaw,result))return false;
+  if(!renderer.FrameActive()){result.Reset();return false;}
+  // Even a hidden HUD publishes an empty valid layout, clearing old hit areas.
+  result.source=source_;result.revision=revision_;result.publication=sequence_;
+  result.school=scene_.Player().classId;
+  result.width=float(renderer.Width());result.height=float(renderer.Height());
+  result.state=interface_.StateKey();result.valid=true;
   return true;
 }
 }

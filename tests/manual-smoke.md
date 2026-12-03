@@ -1132,3 +1132,42 @@ Known prototype limits: procedural stylized art and fixed-length joint poses; no
 - Native `SelectionFrameTests` retains complete frames after destroying their
   source and draws them after a resize and on a replacement DX11 device. This is
   an ownership regression; it does not substitute for subjective motion review.
+
+## World UI feedback and resize input (2026-12-03)
+
+- Drag a spell between action-bar rows and outside the dock. Over a valid slot
+  or dock gap, the removal hint must stay hidden; outside the UI it must appear.
+  Release to move/remove, then reopen N and restore the spell. Redraws must not
+  revert bindings or restore a completed drag.
+- During a drag, resize, press F11, Alt-Tab or open/close a central panel.
+  Cancelled gestures must stay cancelled. After the new frame, only the visible
+  button positions may respond. Repeat at 960x600, 1280x720 and fullscreen.
+- Hide the HUD with F2 and click where action buttons were. No invisible spell
+  button may fire. Open I or C while F2 remains active: visible panel controls
+  must work; closing the panel must remove those hit targets again.
+- Resize with M, J, N, merchant or quest dialogue open. Clicking the window
+  background must not target an enemy through it, including immediately after
+  resize. World input outside the window must remain available. I/C/M/N must
+  not acquire the ESC menu's movement capture.
+- Page through a quest offer, accept it and reopen the speaker. Progress text
+  must start on its own first page. Complete/turn in a quest and repeat while
+  switching panels; an old offer or page must not return after redraw.
+- Save, return to character selection, enter another character and repeat a
+  panel/drag check. No hit target or pending gesture from the previous character
+  may be installed into the new session.
+
+## GPU admission and presentation age (2026-12-03)
+
+- Start the Release executable with `--profile-session D:\Mediterranean\session-performance.txt`.
+  Play through a dense location, orbit, jump and tap an ability during a visible
+  slowdown. Check that the tap is neither lost nor repeated on recovery.
+- Alt-Tab, minimize, resize and use F11 during gameplay and character selection.
+  Return after several seconds: there must be no catch-up movement, replayed
+  click or continuing old mouse capture. Close while rendering is busy; the
+  window must process the request, while final GPU-resource drain may still wait.
+- Exit normally and inspect the report's world/selection CPU-age sections.
+  Pre-input GPU wait and input-to-Present time are separate; inactive gaps must
+  not become completed input-age samples. These are CPU timings, not display
+  latency or process CPU utilization.
+- Compare image quality, animation speed and camera response with the previous
+  build. This revision must not alter model/shadow detail or combat timing.

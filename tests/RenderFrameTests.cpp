@@ -44,7 +44,7 @@ std::string Hero(ClassId id,Sex sex=Sex::Male){
   Check(state.Load(save),"Hero profile");return state.Save();
 }
 using Image=std::vector<char>;
-Image Capture(const RenderFrame& frame,Renderer& renderer,WorldView& resources,ui::Interface& result,const std::filesystem::path& path){
+Image Capture(const RenderFrame& frame,Renderer& renderer,WorldView& resources,ui::HudLayout& result,const std::filesystem::path& path){
   // Match consumer conditions: body LOD intentionally has hysteresis, which
   // belongs to the renderer rather than the published game state.
   renderer.SetBodyLodEnabled(true);
@@ -85,9 +85,9 @@ void Retain(Renderer& renderer,const std::filesystem::path& out,ClassId cls,Sex 
   game->OpenPanel(moving?ui::Panel::Character:ui::Panel::Menu);
   auto frame=std::make_unique<RenderFrame>();Check(game->CaptureRenderFrame(*frame),"Capture world frame");
   const auto name=std::to_string(int(cls))+"-"+std::to_string(int(sex))+(moving?"-jump":"-cast");
-  WorldView resources;ui::Interface output;
+  WorldView resources;ui::HudLayout output;
   const auto before=Capture(*frame,renderer,resources,output,out/(name+"-before.png"));
-  Check(output.HasPanels(),"Captured UI output missing");
+  Check(output.valid && output.state==game->HudInterface().StateKey() && !output.regions.empty(),"Captured UI output missing");
   const auto retained=*frame;const auto sequence=retained.Sequence();
   game->SetCameraOrbit(2,1.1f,15);game->OpenPanel(ui::Panel::Inventory);
   for(int i=0;i<60;++i){c={};c.movement={0,-1};game->ExecuteFrame(c,.025f);}
@@ -100,7 +100,7 @@ void Retain(Renderer& renderer,const std::filesystem::path& out,ClassId cls,Sex 
   resources.ResetResidents();resources.UpdateWildlife(.25f,retained.Hud().Map(),{18,-18},true);
   resources.UpdateResidents(.2f,{0,0},true,true,{0,0});
   localization::language=localization::Language::English;
-  output.SetOnly(ui::Panel::Inventory);output.previewYaw=3;
+  output.state=~std::uint64_t(0);output.regions.clear();output.width=1;output.valid=false;
   Check(before==Capture(retained,renderer,resources,output,out/(name+"-destroyed.png")),
     "Retained frame borrowed destroyed session, newer language/camera/animation/effects/UI or NPC state");
   Check(localization::language==localization::Language::English && localization::Current()==localization::Language::English,
@@ -125,7 +125,7 @@ void EffectsLifetime(Renderer& renderer,const std::filesystem::path& out){
       }
     }
     Check(frames[0] && frames[1],"Did not exercise actual release and damage contact");
-    WorldView resources;ui::Interface result;std::array<Image,2> first;
+    WorldView resources;ui::HudLayout result;std::array<Image,2> first;
     for(unsigned phase=0;phase<2;++phase)first[phase]=Capture(*frames[phase],renderer,resources,result,
       out/("effects-"+std::to_string(int(cls))+"-"+std::to_string(phase)+"-before.png"));
     for(unsigned i=0;i<100;++i)game->ExecuteFrame({},.05f);
@@ -144,7 +144,7 @@ void Lifecycle(Renderer& renderer,const std::filesystem::path& out){
   game->ExecuteFrame({},.01f);game->SetCameraOrbit(0,.65f,9);
   RenderFrame frame;Check(game->CaptureRenderFrame(frame),"Warning publication");
   Check(frame.Scene().Warnings().count>0,"Missing telegraph");
-  WorldView resources;ui::Interface output;
+  WorldView resources;ui::HudLayout output;
   const auto first=Capture(frame,renderer,resources,output,out/"warning-before.png");
   game->SuspendInput();game->Initialize();game.reset();
   Check(renderer.Resize(800,500),"Resize retained consumer");
@@ -152,14 +152,14 @@ void Lifecycle(Renderer& renderer,const std::filesystem::path& out){
   Check(renderer.Resize(960,600),"Restore retained consumer size");
   Check(first==Capture(frame,renderer,resources,output,out/"warning-restored.png"),"Resize mutated retained pose/FX");
   RenderFrame empty;Check(!empty.Draw(renderer,resources,output),"Empty frame accepted outside BeginFrame");
-  Check(renderer.BeginFrame(),"Begin invalid frame");const auto panel=output.panel;
-  Check(!empty.Draw(renderer,resources,output) && output.panel==panel,"Invalid packet overwrote consumer UI");
+  Check(renderer.BeginFrame(),"Begin invalid frame");output.valid=true;
+  Check(!empty.Draw(renderer,resources,output) && !output.valid && output.regions.empty(),"Invalid packet retained actionable output");
   Check(renderer.EndFrame(false),"End invalid frame");
   // Reset the static cache too; captured data must not own renderer resources.
   resources.Reset();Check(first==Capture(frame,renderer,resources,output,out/"warning-cache-reset.png"),"Static cache reset changed retained frame");
   // A new device has neither terrain texture nor static scene/GPU resources.
   // Reconstruct them from the retained packet after the session is gone.
-  Win32Window replacementWindow;Renderer replacement;WorldView replacementResources;ui::Interface replacementUi;
+  Win32Window replacementWindow;Renderer replacement;WorldView replacementResources;ui::HudLayout replacementUi;
   Check(replacementWindow.Create(GetModuleHandleW(nullptr),960,600,L"Retained frame replacement device",false),"Replacement window");
   Check(replacement.Initialize(replacementWindow.GetHandle(),960,600),"Replacement renderer");
   Check(first==Capture(frame,replacement,replacementResources,replacementUi,out/"warning-new-device.png"),

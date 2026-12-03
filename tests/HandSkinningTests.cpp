@@ -1,5 +1,6 @@
 #include "game/HandPose.h"
 #include "game/CharacterView.h"
+#include "game/CharacterRig.h"
 #include "engine/Renderer.h"
 #include "engine/Shadow.h"
 #include "platform/Win32Window.h"
@@ -147,11 +148,63 @@ void Deformation() {
   Check(maximumStep<.003f,"Hand surface snapped during casting");
   std::cout<<"Maximum skin step over 1% casting change: "<<maximumStep<<" m\n";
 }
+void WristConnection() {
+  CharacterPose rest;
+  std::array<XMFLOAT4X4,2> inverseBind{};
+  for(unsigned side=0;side<2;++side) {
+    const auto& upper=visual::BodyBindPose()[6+side*2];
+    const auto& lower=visual::BodyBindPose()[7+side*2];
+    rest.arms[side]={upper.from,upper.to,lower.to};
+    const auto hand=BuildHandPose(rest,side,false,false,0);
+    XMStoreFloat4x4(&inverseBind[side],XMMatrixInverse(nullptr,XMLoadFloat4x4(&hand.frame)));
+  }
+  const auto onRim=[](XMFLOAT3 p) {
+    const float r=std::hypot(p.x/.028f,(p.z+.043f)/.019f);
+    return std::abs(p.y+.060f)<.00002f && std::abs(r-1)<.0002f;
+  };
+  float error=0;
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})for(unsigned level=0;level<3;++level) {
+    const auto& body=visual::CharacterBody(level,model);
+    for(unsigned side=0;side<2;++side) {
+      std::vector<std::size_t> ring;
+      for(std::size_t i=0;i<body.mesh.vertices.size();++i) {
+        XMFLOAT3 p;XMStoreFloat3(&p,XMVector3TransformCoord(XMLoadFloat3(&body.mesh.vertices[i].position),XMLoadFloat4x4(&inverseBind[side])));
+        if(onRim(p))ring.push_back(i);
+      }
+      std::cout<<"Wrist ring model "<<unsigned(model)<<", LOD "<<level<<", side "<<side<<": "<<ring.size()<<" vertices\n";
+      Check(ring.size()>=8,"Body LOD lost its fitted wrist seam");
+      for(unsigned state=0;state<4;++state)for(float cast:{0.f,.5f,1.f}) {
+        auto kit=CharacterOutfit::From(rpg::Inventory{},state==2?rpg::ClassId::Scout:state==3?rpg::ClassId::Mage:rpg::ClassId::Warrior);
+        kit.model=model;kit.weapon=state!=0;kit.shield=false;
+        animation::Sample dynamics{};dynamics.cast=cast;
+        const auto pose=BuildCharacterPose(state?.45f:0.f,.6f,false,dynamics,rpg::WeaponFor(kit.classId).form,model);
+        const auto hand=BuildHandPose(pose,side,kit.weapon,false,pose.handCast);
+        const auto inverse=XMMatrixInverse(nullptr,XMLoadFloat4x4(&hand.frame));
+        const auto palette=BuildCharacterRig(pose,kit,{1,1,1,1});
+        for(auto index:ring) {
+          const auto v=visual::SkinVertex(body.mesh.vertices[index],body.influences[index],palette);
+          XMFLOAT3 p;XMStoreFloat3(&p,XMVector3TransformCoord(XMLoadFloat3(&v.position),inverse));
+          error=std::max(error,std::abs(p.y+.060f));
+          error=std::max(error,std::abs(std::hypot(p.x/.028f,(p.z+.043f)/.019f)-1)*.028f);
+        }
+        const auto& skin=visual::CharacterHand(level,hand.mirrored);const auto fingers=BuildHandRig(hand);unsigned handRing=0;
+        for(std::size_t i=0;i<skin.mesh.vertices.size();++i)if(onRim(skin.mesh.vertices[i].position)) {
+          ++handRing;const auto posed=visual::SkinHandVertex(skin.mesh.vertices[i],skin.influences[i],fingers);
+          error=std::max(error,Distance(posed.position,skin.mesh.vertices[i].position));
+        }
+        Check(handRing>=8,"Hand LOD lost its fitted wrist seam");
+      }
+    }
+  }
+  std::cout<<"Maximum body/hand wrist seam displacement: "<<error<<" m\n";
+  Check(error<.0002f,"Body and hand separate at the wrist during articulation");
+}
 }
 int main() {
   for(unsigned level=0;level<3;++level) for(bool mirrored : {false,true}) Topology(level,mirrored);
   GripClearance();
   Deformation();
+  WristConnection();
   Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"Hand skin COM");
   Win32Window window; Check(window.Create(GetModuleHandle(nullptr),960,720,L"Continuous hand checks",false),"Hand skin window");
   Renderer renderer; Check(renderer.Initialize(window.GetHandle(),960,720),"Hand skin renderer");

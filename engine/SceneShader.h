@@ -202,7 +202,8 @@ float HairCoverage(float3 hair) {
  float resolved=1-smoothstep(1.2,5.0,fwidth(phase));
  float fiber=smoothstep(-.50,.20,sin(phase));
  // When subpixel, converge to area coverage instead of flickering wires.
- return edge*tip*lerp(.77,fiber,resolved)*(1-smoothstep(.97,1,hair.y));
+ float root=smoothstep(0,.07,hair.y+.035*frac(strand*.6180339));
+ return root*edge*tip*lerp(.77,fiber,resolved)*(1-smoothstep(.97,1,hair.y));
 }
 void PSHairShadow(HairShadowOut i) { clip(HairCoverage(i.hair)-.40); }
 VOut VSWorld(InstanceIn i) {
@@ -264,6 +265,8 @@ VOut VSWorld(InstanceIn i) {
  if(i.surface.w==-15) {
   // Canonical globe coordinates keep the same iris proportion at both statures.
   o.tp=undeformed*float3(.0307,.02775,.0266);o.tp.xy-=i.n3.xy;
+  float3 sight=eyeAndHud.xyz-position.xyz;
+  o.hairDirection=float3(dot(sight,i.w0.xyz/max(size.x,.00001)),dot(sight,i.w1.xyz/max(size.y,.00001)),dot(sight,i.w2.xyz/max(size.z,.00001)));
  }
  // The cloud footprint spans hundreds of metres. Interpolating this slow field
  // avoids a volume integration in every opaque pixel, including overdraw.
@@ -718,32 +721,51 @@ float4 PSMain(VOut i) : SV_TARGET {
   float phase=HairPhase(i.hair),resolved=1-smoothstep(1.2,5.0,fwidth(phase));
   float clump=.5+.5*sin(round(i.hair.z*255)/255*61),fiber=sin(phase)*resolved;
   // UVs follow the authored roots and tips, including side-swept locks.
-  albedo=i.tint.rgb*(.73+.07*clump+.14*fiber)*lerp(.86,1,smoothstep(0,.22,i.hair.y));
+  float root=i.hair.z>.999?1:0;
+  albedo=i.tint.rgb*(.64+.19*clump+.17*fiber)*lerp(.72,1,smoothstep(0,.25,i.hair.y));
+  albedo*=lerp(1,.56,root);
   // The old triplanar hair layer encodes coarse relief for solid NPC scalps.
   // It must not bend card normals across unrelated UV seams.
   // Hair uses volume normals, deliberately different from the card plane.
   // A surface-height gradient on those normals produces rectangular glints.
   heightDerivative=0;
-  roughness=.57+.13*clump;
+  roughness=lerp(.48+.16*clump,.96,root);
   hairTangent=i.hairDirection;
   hairTangent=dot(hairTangent,hairTangent)>1e-20?normalize(hairTangent):normalize(cross(geometric,float3(1,.001,0)));
  }
  [branch] if(i.bodyStyle==0xfffffffb) {
-  // Iris, limbus and pupil lie on the corneal globe, not floating flat discs.
-  float radius=length(i.tp.xy)/.0061,angle=atan2(i.tp.y,i.tp.x);
-  float iris=(1-smoothstep(.94,1.03,radius))*smoothstep(.006,.012,i.tp.z);
-  float pupil=1-smoothstep(.37,.44,radius);
-  float fiberPhase=angle*97+4*sin(radius*18+angle*7);
-  float filtered=1-smoothstep(.8,3,fwidth(fiberPhase));
-  float fibers=.76+.14*sin(fiberPhase)*filtered+.10*Noise(float2(angle*9,radius*18));
-  float limbus=1-.58*smoothstep(.78,1,radius);
+  // A recessed iris is viewed through the fitted corneal bulge. Refraction
+  // uses canonical eye coordinates, so stature never changes iris size.
+  float3 localView=normalize(i.hairDirection);
+  float3 localNormal=normalize(i.tp/float3(.01535,.013875,.0133));
+  float3 ray=refract(-localView,localNormal,1/1.376);
+  float depth=max(0,i.tp.z-.0102);
+  float2 irisPoint=i.tp.xy+ray.xy*(depth/max(.25,-ray.z));
+  float radius=length(irisPoint)/.0060,angle=atan2(irisPoint.y,irisPoint.x);
+  float iris=(1-smoothstep(.96,1.04,radius))*smoothstep(.005,.010,i.tp.z);
+  float edge=max(.006,fwidth(radius)*.8);
+  float pupil=1-smoothstep(.32-edge,.32+edge,radius);
+  float phase=angle*109+3*sin(radius*24+angle*11);
+  float filtered=1-smoothstep(.8,3.5,fwidth(phase));
+  float fibers=.81+.23*sin(phase)*filtered+.19*Noise(float2(angle*13,radius*24));
+  float collarette=exp(-pow((radius-.49-.035*sin(angle*17))/.065,2));
+  float crypts=Noise(float2(angle*19,radius*35));
+  float limbus=1-.68*smoothstep(.84,1.02,radius);
   float3 irisColor=i.tint.rgb*fibers*limbus;
-  irisColor=lerp(irisColor,float3(.006,.008,.007),pupil);
+  irisColor=lerp(irisColor,irisColor*float3(1.30,1.12,.72),collarette*.55);
+  irisColor*=1-.24*collarette*smoothstep(.55,.77,crypts);
+  irisColor=lerp(irisColor,float3(.004,.005,.004),pupil);
   float corner=saturate(length(i.tp.xy)/.015);
-  float3 sclera=lerp(float3(.72,.72,.65),float3(.60,.50,.45),corner*corner*.40);
-  albedo=lerp(sclera,irisColor,iris);roughness=.18;
+  float veinWave=sin(angle*21+sin(radius*9)*1.3);
+  float vein=(1-smoothstep(.015,.09,abs(veinWave)))*smoothstep(1.05,1.75,radius);
+  vein*=1-smoothstep(.001,.003,length(fwidth(i.tp)));
+  float3 sclera=lerp(float3(.76,.74,.69),float3(.64,.43,.39),corner*corner*.48);
+  sclera=lerp(sclera,float3(.52,.25,.23),vein*.13);
+  float upperShade=smoothstep(-.002,.011,i.tp.y);
+  albedo=lerp(sclera,irisColor,iris)*(1-.30*upperShade);roughness=.19;
   heightDerivative=0;
  }
+)" R"(
  float cavity=1;
  if (i.material==1) {
   float broad=Noise(i.wp.xz*.16),fine=Noise(i.wp.xz*1.7);
@@ -890,7 +912,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   float th=dot(hairTangent,halfVector);
   float longitudinal=pow(saturate(1-(th+.12)*(th+.12)),44);
   float secondary=pow(saturate(1-(th-.18)*(th-.18)),14);
-  specular=specular*.04+fresnel*(longitudinal*.42+secondary*.18)*sqrt(saturate(nv));
+  float root=i.hair.z>.999?1:0;
+  specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*(1-.94*root);
  }
  float3 diffuseWeight=(1-fresnel)*(1-metal);
  float3 diffuseLight=diffuse;
@@ -912,6 +935,16 @@ float4 PSMain(VOut i) : SV_TARGET {
  float reflectedUp=saturate(reflect(-view,n).y*.5+.5);
  float3 environment=lerp(float3(.29,.23,.16),skyFill,lerp(reflectedUp,.5,roughness*roughness));
  result+=fresnel*environment*lerp(.38,.16,roughness)*cavity*(i.bodyStyle==0xfffffffc?.4:1);
+ if(i.bodyStyle==0xfffffffb) {
+  // Corneal environment reflection uses a world-space upper hemisphere,
+  // separate from the recessed iris diffuse layer; it follows gaze/camera.
+  float3 reflected=reflect(-view,n);
+  float skylight=smoothstep(.04,.22,reflected.y)*(1-smoothstep(.64,.95,reflected.y));
+  float horizon=smoothstep(-.35,.2,reflected.z);
+  result+=float3(.62,.73,.86)*skylight*horizon*.10*(.35+.65*visibility);
+  float window=pow(saturate(dot(reflected,normalize(float3(-.22,.15,1)))),110);
+  result+=float3(.88,.94,1)*window*.42*(.35+.65*visibility);
+ }
  // Bounded local spell light, before atmospheric extinction and tone mapping.
  // Face/head, skin, eyes and hair keep the frozen appearance. Portraits are
  // explicitly isolated; effects do not change UI or the sun/shadow solution.

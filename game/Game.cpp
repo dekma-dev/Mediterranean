@@ -24,8 +24,12 @@
 #include <filesystem>
 #include <fstream>
 #include <chrono>
+#include <atomic>
 
 namespace {
+std::uint64_t NextRenderSource() {
+  static std::atomic<std::uint64_t> next{0};return next.fetch_add(1,std::memory_order_relaxed)+1;
+}
 float EnemyStrike(const presentation::ActorFrame& enemy,bool active,float releaseAge=1) {
   // Cooldowns are frozen while defeated or outside a sparring round. They must
   // not keep driving the presentation toward an unfinished strike indefinitely.
@@ -46,7 +50,7 @@ float EnemyAttackSeconds(const presentation::ActorFrame& enemy,bool active,float
 }
 }
 
-Game::Game()=default;
+Game::Game():renderSource_(NextRenderSource()) {}
 Game::~Game()=default;
 
 void Game::Initialize() {
@@ -87,6 +91,7 @@ bool Game::RestoreSnapshot(const std::string& snapshot) {
 }
 
 void Game::Update(double seconds,const Input& input,float wheel) {
+  InvalidateRenderLayout();SetRenderViewport(input.Width(),input.Height());
   creatureSteps_.Reset();
   const float dt=std::isfinite(seconds)?static_cast<float>(std::clamp(seconds,0.0,.05)):0.f;
   // Require a fresh gesture on either side of the roster/world transition.
@@ -338,6 +343,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   }
 }
 Game::FrameResult Game::ExecuteFrame(const rpg::Command& command,float seconds) {
+  InvalidateRenderLayout();
   const auto plan=schedule_.Begin(seconds,command);FrameResult result;
   unsigned executed=0;
   for(unsigned i=0;i<plan.count;++i) {
@@ -366,6 +372,7 @@ Game::FrameResult Game::ExecuteFrame(const rpg::Command& command,float seconds) 
   return result;
 }
 rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds) {
+  InvalidateRenderLayout();
   creatureSteps_.Reset();
   const auto step=execution_.Advance(simulation_,seconds,command);
   const auto start=std::chrono::steady_clock::now();
@@ -677,6 +684,7 @@ void Game::UpdateFaces(float dt) {
   worldView_.UpdateResidents(dt,player,alive,talking,scene_.DialoguePosition());
 }
 void Game::SetCameraOrbit(float yaw,float pitch,float distance) {
+  InvalidateRenderLayout();
   if (!std::isfinite(yaw) || !std::isfinite(pitch) || !std::isfinite(distance)) return;
   yaw_=std::remainder(yaw,6.2831853f);
   pitch_=std::clamp(pitch,-.75f,1.1f); distance_=std::clamp(distance,3.f,18.f);
@@ -685,6 +693,7 @@ void Game::SetCameraOrbit(float yaw,float pitch,float distance) {
   UpdateCamera(0,true);
 }
 void Game::ResetMotion() {
+  InvalidateRenderLayout();
   scene_.Capture(simulation_,scene_.Sequence());
   soundEvents_.Reset();soundDelivery_.Reset();
   freeLook_=false;movementYaw_=yaw_;
@@ -788,6 +797,7 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
       shield && !(scene_.Player().classId==rpg::ClassId::Scout && playerOutfit.weapon),playerOutfit.weapon,sockets.alive,playerOutfit.model);
   }
   frame.sockets_=sockets;
+  frame.source_=renderSource_;frame.revision_=renderRevision_;
   frame.sequence_=++renderStats_.frames;frame.ready_=true;
   renderStats_.lastMicroseconds=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
   renderStats_.peakMicroseconds=std::max(renderStats_.peakMicroseconds,renderStats_.lastMicroseconds);
@@ -797,6 +807,19 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
 bool Game::CaptureSelectionFrame(ui::SelectionFrame& frame) const {
   if(!choosingCharacter_)return false;
   frame.Capture(selection_);return true;
+}
+void Game::SetRenderViewport(int width,int height) {
+  width=std::max(0,width);height=std::max(0,height);
+  if(width==renderWidth_ && height==renderHeight_)return;
+  renderWidth_=width;renderHeight_=height;InvalidateRenderLayout();
+  interface_.CancelDrag();interface_.InvalidateHitRegions();
+}
+bool Game::ApplyRenderLayout(const ui::HudLayout& layout) {
+  if(choosingCharacter_ || !layout.valid || layout.source!=renderSource_ || layout.revision!=renderRevision_ ||
+     layout.publication!=renderStats_.frames || layout.publication<=appliedRenderLayout_ ||
+     layout.width!=renderWidth_ || layout.height!=renderHeight_ || renderWidth_<=0 || renderHeight_<=0)return false;
+  if(!interface_.ApplyLayout(layout))return false;
+  appliedRenderLayout_=layout.publication;return true;
 }
 void Game::Render(Renderer& renderer,bool showInterface) {
   if(!renderer.FrameActive())return;
@@ -808,8 +831,11 @@ void Game::Render(Renderer& renderer,bool showInterface) {
     }
     return;
   }
+  SetRenderViewport(renderer.Width(),renderer.Height());
   if(!renderFrame_)renderFrame_=std::make_unique<presentation::RenderFrame>();
-  if(CaptureRenderFrame(*renderFrame_,showInterface))renderFrame_->Draw(renderer,worldView_,interface_);
+  if(!CaptureRenderFrame(*renderFrame_,showInterface) || !renderFrame_->Draw(renderer,worldView_,renderLayout_) || !ApplyRenderLayout(renderLayout_)) {
+    interface_.CancelDrag();interface_.InvalidateHitRegions();
+  }
 }
 
 std::wstring Game::WindowTitle() const {

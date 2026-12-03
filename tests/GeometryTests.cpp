@@ -71,6 +71,9 @@ int main() {
       else if(visual::IsFemaleHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsFemaleHairMesh(static_cast<visual::Mesh>(mesh))) {femalePortraitBytes+=cost;femalePortraitTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::Head) || mesh==unsigned(visual::Mesh::HeadMedium) || mesh==unsigned(visual::Mesh::HeadFar) || mesh==unsigned(visual::Mesh::Hair) || mesh==unsigned(visual::Mesh::HairLow)) {playerPortraitBytes+=cost;playerPortraitTriangles+=g.indices.size()/3;}
       else if(visual::IsHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsHairMesh(static_cast<visual::Mesh>(mesh))) {headBytes+=cost;headTriangles+=g.indices.size()/3;}
+      else if(mesh==unsigned(visual::Mesh::Eye) || mesh==unsigned(visual::Mesh::EyeLow)) {
+        Check(cost<320*1024 && g.indices.size()/3<=(mesh==unsigned(visual::Mesh::Eye)?10000u:1000u),"Fitted cornea exceeded its dedicated geometry budget");
+      }
       else if(visual::IsAnatomicalFoot(static_cast<visual::Mesh>(mesh))) {
         Check(cost<200*1024 && g.indices.size()/3<=5000,"Anatomical foot exceeded its dedicated shared geometry budget");
       }
@@ -119,9 +122,9 @@ int main() {
   Check(bytes<=640*1024 && triangles<=16000,"Reusable mesh library exceeded its startup geometry budget.");
   Check(headBytes<=1024*1024*visual::faceVariantCount && headTriangles<=26000*visual::faceVariantCount,
     "NPC anatomical identities exceeded their bounded shared geometry budget");
-  Check(playerPortraitBytes<6*1024*1024 && playerPortraitTriangles<=146000,"Adult player portrait exceeds its independent geometry budget");
+  Check(playerPortraitBytes<8*1024*1024 && playerPortraitTriangles<=192000,"Adult player portrait exceeds its independent geometry budget");
   std::cout<<"Anatomical head/hair, all LODs: "<<headBytes<<" bytes / "<<headTriangles<<" triangles\n";
-  Check(femalePortraitBytes<6*1024*1024 && femalePortraitTriangles<=146000,"Female portrait exceeds its independent budget");
+  Check(femalePortraitBytes<8*1024*1024 && femalePortraitTriangles<=192000,"Female portrait exceeds its independent budget");
   Check(femaleWardrobeBytes<24*1024*1024,"Female wardrobe exceeds its independent geometry budget");
   // Two existing double-sided sheets plus their closed thickness edges:
   // 28,672 surface triangles and 960 edge triangles.

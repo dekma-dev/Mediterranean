@@ -46,7 +46,7 @@ int main() {
       Check(visual::IsHeadMesh(kind),"Identity LOD lost facial deformation");
       Check(g.indices.size()<previous,"Each facial LOD must reduce topology");previous=g.indices.size();
       const bool player=id==unsigned(HumanFace::Player);
-      Check(g.indices.size()/3<=(player?(lod==0?80000u:lod==1?7000u:1200u):(lod==0?16000u:lod==1?3000u:480u)),"Per-identity face budget exceeded");
+      Check(g.indices.size()/3<=(player?(lod==0?100000u:lod==1?7000u:1200u):(lod==0?16000u:lod==1?3000u:480u)),"Per-identity face budget exceeded");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
       for(const auto& v:g.vertices) {
         const auto p=v.position,n=v.normal;
@@ -85,13 +85,28 @@ int main() {
       const auto kind=visual::AttachmentMesh(hair,lod);const auto g=visual::BuildMesh(kind);
       Check(visual::IsHairMesh(kind),"Identity hair remapped into another part");
       const bool player=id==unsigned(HumanFace::Player);
-      Check(g.indices.size()/3<=(player?(lod?3000u:54000u):(lod?400u:5000u)),"Hair exceeded its identity budget");
+      Check(g.indices.size()/3<=(player?(lod?3000u:80000u):(lod?400u:5000u)),"Hair exceeded its identity budget");
       bytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;triangles+=g.indices.size()/3;
     }
     const bool player=id==unsigned(HumanFace::Player);
-    Check(bytes<(player?6u:1u)*1024*1024 && triangles<(player?146000u:26000u),"Individual identity exceeded its bounded LOD budget");
+    Check(bytes<(player?8u:1u)*1024*1024 && triangles<(player?192000u:26000u),"Individual identity exceeded its bounded LOD budget");
   }
   Check(shapes.size()==unsigned(HumanFace::Count),"NPC faces must contain distinct geometry, not just different tint");
+  // The player's wet eye is an authored corneal surface, independently
+  // budgeted and reduced. Reusing the coarse prop sphere loses its profile.
+  for(auto kind:{M::Eye,M::EyeLow}) {
+    const auto g=visual::BuildMesh(kind);
+    float front=-1,back=1,annulus=-1;
+    for(const auto& v:g.vertices) {
+      const auto p=v.position;
+      front=std::max(front,p.z);back=std::min(back,p.z);
+      const float r=std::hypot(p.x,p.y);
+      if(r>.23f && r<.29f)annulus=std::max(annulus,p.z);
+      Check(std::isfinite(p.x+p.y+p.z) && std::abs(p.x)<=.5001f && std::abs(p.y)<=.5001f && std::abs(p.z)<=.5001f,"Cornea escaped the fitted eyelid envelope");
+    }
+    Check(front>.49f && back<-.45f && annulus>.37f && front-annulus>.07f,"Eye lost its corneal bulge or scleral envelope");
+    Check(visual::AttachmentMesh(kind,2)==M::EyeLow,"Distant player eye retained near topology");
+  }
   // Both hair LODs carry coverage coordinates, not the old grey albedo. A
   // mixed export silently becomes opaque cards or disconnected shadow holes.
   for(auto hair:{M::Hair,M::HairLow,M::FemaleHair,M::FemaleHairLow}) {

@@ -1037,7 +1037,24 @@ void Interface::Render(Renderer& r,const rpg::Simulation& state,float time,bool 
  Render(r,frame,time,debug,yaw);
 }
 void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool debug,float cameraYaw) {
- Canvas c(renderer); regions_.clear();
+ HudLayout result;
+ // Keep the legacy synchronous path reusable too. The world-frame consumer
+ // owns its separate output buffer and never calls this wrapper.
+ result.regions.swap(regions_);
+ if(Draw(renderer,s,time,debug,cameraYaw,result))ApplyLayout(std::move(result));
+ else InvalidateHitRegions();
+}
+bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool debug,float cameraYaw,HudLayout& layoutResult) const {
+ layoutResult.Reset();if(!renderer.FrameActive())return false;
+ layoutResult.selected=selected;layoutResult.selectedBag=selectedBag;layoutResult.selectedTalent=selectedTalent;
+ layoutResult.questPage=questPage;layoutResult.questTextKey=questTextKey_;
+ // Section transforms are scoped to these local pointer coordinates.
+ float drawMouseX=mouseX_,drawMouseY=mouseY_;
+ const auto finish=[&] {
+   if(!renderer.FrameActive()){layoutResult.Reset();return false;}
+   layoutResult.reconcile=true;layoutResult.valid=true;return true;
+ };
+ Canvas c(renderer);
  const auto actionHud=ActionHudLayout::At(float(renderer.Width()),float(renderer.Height()),ActionBarPercent());
  const auto actionTransform=actionHud.bars;
  const auto warningTransform=HudTransform::At(float(renderer.Width()),float(renderer.Height()),608,s.Sparring() || s.SparringReportTime()>0?205.f:24.f);
@@ -1054,12 +1071,12 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    c.Center(x+2,y+19,30,value,9,ink);
    const Color accents[]={{.79f,.58f,1,1},{.43f,.86f,.84f,1},{.42f,.67f,1,1},{1,.49f,.30f,1}};
    c.ExpiryBorder({x+2,y+2,30,26},remaining,kind>=0 && kind<4?accents[kind]:gold);
-   regions_.push_back({rect,{Action::InspectStatus,int(statusTips.size())},false});
+   layoutResult.regions.push_back({rect,{Action::InspectStatus,int(statusTips.size())},false});
    statusTips.push_back({name,description,value});
  };
- renderedClass_=s.Class();
- renderedState_=StateKey(); renderedWidth_=float(renderer.Width()); renderedHeight_=float(renderer.Height());
- if (!renderer.HasMapArtwork() && !renderer.SetMapArtwork(BuildMapArtwork(s.Map()),512)) return;
+ layoutResult.school=s.Class();
+ layoutResult.state=StateKey(); layoutResult.width=float(renderer.Width()); layoutResult.height=float(renderer.Height());
+ if (!renderer.HasMapArtwork() && !renderer.SetMapArtwork(BuildMapArtwork(s.Map()),512)) return false;
  // Collect projected bodies first. Near bodies win overlapping picks; visible
  // nameplates are then packed separately and retain the actor's stable identity.
  struct WorldTarget { rpg::EntityId id; Rect body; const char* name; const HudActor* actor; float depth; bool friendly,selected; };
@@ -1088,7 +1105,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  std::sort(worldTargets.begin(),worldTargets.begin()+worldCount,[](const auto& a,const auto& b) {
    return a.depth!=b.depth?a.depth>b.depth:a.id>b.id;
  });
- for(std::size_t i=0;i<worldCount;++i) regions_.push_back({worldTargets[i].body,{Action::SelectActor,int(worldTargets[i].id)},true});
+ for(std::size_t i=0;i<worldCount;++i) layoutResult.regions.push_back({worldTargets[i].body,{Action::SelectActor,int(worldTargets[i].id)},true});
  const bool combatLayout=!HasPanels();
  const auto interactionPrompt=s.InteractionPrompt();
  const bool showInteractionPrompt=panel==Panel::None && s.Health()>0 && !interactionPrompt.empty() &&
@@ -1163,7 +1180,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     if(!actor->Interruptible()) {c.RectFill({x+9,y+30,6,5},castColor);c.Ring(x+12,y+29,2,castColor);}
    }
   }
-  regions_.push_back({{x,y,plate.width,plate.height},{Action::SelectActor,int(plate.id)},true});
+  layoutResult.regions.push_back({{x,y,plate.width,plate.height},{Action::SelectActor,int(plate.id)},true});
  }
  for(int d=0;d<6;++d) {
   const auto p=rpg::WorldMap::residents[9+d].position;DirectX::XMFLOAT2 projected;
@@ -1173,18 +1190,18 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   c.Center(x-14,y-14,28,s.HuntReady(d)?"?":s.HuntState(d)==0?"!":"...",25,gold);
  }
  const auto button=[&](Rect rect,const std::string& label,Action action,int value=0,bool enabled=true) {
-  const bool hover=rect.Contains(mouseX_,mouseY_);
+  const bool hover=rect.Contains(drawMouseX,drawMouseY);
   c.Button(rect,enabled,false);
   if(hover && enabled) c.RectFill({rect.x+3,rect.y+3,rect.w-6,rect.h-6},
     {.85f,.63f,.27f,(pointerHeld_?.24f:.12f)*std::min(1.f,hoverTime_*8+.15f)});
   const float press=hover && enabled && pointerHeld_?1.f:0.f;
   c.Center(rect.x,rect.y+(rect.h-15)*.5f-2+press,rect.w,label,15,enabled?ink:Color{.52f,.50f,.45f,1});
-  regions_.push_back({rect,{action,value},enabled});
+  layoutResult.regions.push_back({rect,{action,value},enabled});
  };
  Item inspectedGear=dragging_?dragItem_:Item::None;
  if(!dragging_ && inventoryOpen && (panel==Panel::None || panel==Panel::Merchant))
   for(int i=0;i<rpg::Inventory::capacity;++i)
-   if(Rect{1010+float(i%6)*40,255+float(i/6)*42,37,39}.Contains(mouseX_,mouseY_)) inspectedGear=s.Items().Bag()[i].item;
+   if(Rect{1010+float(i%6)*40,255+float(i/6)*42,37,39}.Contains(drawMouseX,drawMouseY)) inspectedGear=s.Items().Bag()[i].item;
  const auto compatibleGear=rpg::ValidItem(inspectedGear)?Describe(inspectedGear).slot:rpg::GearSlot::None;
  const auto slot=[&](Rect rect,Item item,bool selectedSlot=false,int bag=-1,int gear=-1) {
   const bool destination=gear>=0 && compatibleGear!=rpg::GearSlot::None && gear==int(compatibleGear);
@@ -1193,12 +1210,12 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    c.EmptySlot(rect);
    if(destination) {c.Line(rect.x+2,rect.y+2,rect.x+rect.w-2,rect.y+2,2,gold);c.Line(rect.x+2,rect.y+rect.h-2,rect.x+rect.w-2,rect.y+rect.h-2,2,gold);}
    // Empty bag cells clear inspection but remain valid drag destinations.
-   regions_.push_back({rect,{Action::SelectItem,int(Item::None)},bag>=0,bag,gear});
-   regions_.back().event.inventory.source=bag;
+   layoutResult.regions.push_back({rect,{Action::SelectItem,int(Item::None)},bag>=0,bag,gear});
+   layoutResult.regions.back().event.inventory.source=bag;
    return;
   }
   const bool rare=item==Item::Ward || item==Item::Watchguard || item==Item::Helm || item==Item::Shield;
-  const bool hover=rect.Contains(mouseX_,mouseY_);
+  const bool hover=rect.Contains(drawMouseX,drawMouseY);
   c.Frame(rect,{.03f,.065f,.065f,1},hover || selectedSlot?gold:rare?Color{.35f,.64f,.31f,1}:Color{.44f,.43f,.25f,1});
   c.Gradient({rect.x+4,rect.y+4,rect.w-8,rect.h-8},rare?Color{.14f,.31f,.20f,1}:Color{.14f,.22f,.25f,1},{.025f,.045f,.06f,1});
   for (int i=0;i<5;++i) c.Line(rect.x+rect.w*.5f,rect.y+rect.h*.5f,rect.x+5+i*(rect.w-10)/4,rect.y+5,1,{.52f,.60f,.39f,.15f});
@@ -1213,10 +1230,10 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   }
   if (Equipped(s,item)) c.Diamond(rect.x+rect.w-5,rect.y+5,3,3,{.66f,.92f,.39f,1});
   if (item==Item::Potion) c.Text(rect.x+rect.w-15,rect.y+rect.h-16,std::to_string(bag>=0?s.Items().Bag()[bag].count:s.Potions()),12,{1,.94f,.57f,1});
-  regions_.push_back({rect,{Action::SelectItem,static_cast<int>(item)},true,bag,gear});
-  regions_.back().event.inventory.source=bag;
+  layoutResult.regions.push_back({rect,{Action::SelectItem,static_cast<int>(item)},true,bag,gear});
+  layoutResult.regions.back().event.inventory.source=bag;
  };
- const auto blockWindow=[&](Rect rect) { regions_.push_back({rect,{},false}); c.Window(rect); };
+ const auto blockWindow=[&](Rect rect) { layoutResult.regions.push_back({rect,{},false}); c.Window(rect); };
  const auto close=[&](Rect rect,Panel which) { button(rect,"X",Action::Close,int(which)); };
 
  // Combat frames sit beside the action; side windows move them to the top.
@@ -1240,12 +1257,12 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    c.Line(x,y,640+std::sin(angle+.055f)*174,340-std::cos(angle+.055f)*112,2,{1,.65f,.35f,alpha});
   }
   if(incoming.count) {
-   HudSection section(c,regions_,mouseX_,mouseY_,warningTransform);
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
    const Rect board{438,s.Sparring() || s.SparringReportTime()>0?205.f:24.f,340,24+incoming.count*36.f};
    c.Gradient(board,{.025f,.022f,.019f,.88f},{.025f,.022f,.019f,.55f});
    c.Line(board.x,board.y,board.x+board.w,board.y,1,border);
    c.FitText(board.x+8,board.y+3,324,"INCOMING ATTACKS / SELECT",11,gold);
-   regions_.push_back({board,{},false});
+   layoutResult.regions.push_back({board,{},false});
    for(unsigned i=0;i<incoming.count;++i) {
     const auto& row=incoming.rows[i];const auto& enemy=row.actor;
     const float y=board.y+24+i*36;
@@ -1253,10 +1270,10 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     const bool selected=s.TargetActor() && s.TargetActor()->id==enemy.id;
     const float progress=std::clamp(1-enemy.windup/enemy.WindupDuration(),0.f,1.f);
     if(row.threatens)c.Gradient(hit,{.32f,.085f,.025f,.23f+.16f*progress},{.16f,.04f,.025f,.08f});
-    if(hit.Contains(mouseX_,mouseY_) || selected)
+    if(hit.Contains(drawMouseX,drawMouseY) || selected)
       c.RectFill(hit,selected?Color{.42f,.28f,.10f,.30f}:Color{.45f,.38f,.23f,.18f});
     if(selected) c.Line(hit.x,y,hit.x,y+29,2,gold);
-    regions_.push_back({hit,{Action::SelectThreat,int(enemy.id)},true});
+    layoutResult.regions.push_back({hit,{Action::SelectThreat,int(enemy.id)},true});
     const Color accent=enemy.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
     // A broken/open marker permits interruption; the enclosed shield means
     // movement is required. Shape distinguishes these even without colour.
@@ -1280,7 +1297,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   }
  }
  const float ux=anchors.player.x,uy=anchors.player.y;
- regions_.push_back({{ux-3,uy,246,70},{},false});
+ layoutResult.regions.push_back({{ux-3,uy,246,70},{},false});
  c.Banner({ux+48,uy,190,21},s.Nickname(),13,true);
  c.Portrait(ux+27,uy+33,s);
  c.Vitality({ux+51,uy+24,189,21},s.Health()/s.MaxHealth(),playerHealth_.trail);
@@ -1300,7 +1317,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  ClassSigil(c,{ux+54,uy+57,12,12},s.Class());
  c.FitText(ux+70,uy+58,166,s.EmpoweredAttack()?"EMPOWERED CAST":s.EmpoweredReady()?(prepared?"COMBO PRIMED":"HEAVY READY"):
    "Lv. "+std::to_string(s.Level())+" / "+s.ClassName(),10,s.EmpoweredReady()?gold:muted);
- regions_.push_back({reserve,{Action::InspectStatus,int(statusTips.size())},false});
+ layoutResult.regions.push_back({reserve,{Action::InspectStatus,int(statusTips.size())},false});
  statusTips.push_back({style.resource,s.EmpoweredReady()?"Your class reserve is full. Spend it with a heavy attack or signature.":"Build with basic hits",
    std::to_string(s.ClassResource())+" / "+std::to_string(style.capacity)});
  const float statusY=uy+CombatHudLayout::statusOffset;
@@ -1320,7 +1337,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  if (s.TargetActor()) {
   const auto& target=*s.TargetActor();
   const float tx=anchors.target.x,ty=anchors.target.y;
-  regions_.push_back({{tx,ty,257,70},{},false});
+  layoutResult.regions.push_back({{tx,ty,257,70},{},false});
   c.Banner({tx+1,ty,202,21},target.Name(),13); c.Portrait(tx+227,ty+33,s,&target);
   c.Vitality({tx+2,ty+24,203,21},target.health/target.MaxHealth(),targetHealth_.trail);
   c.Center(tx+7,ty+28,193,std::to_string(int(std::ceil(target.health)))+" / "+std::to_string(int(target.MaxHealth()))+
@@ -1337,7 +1354,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      target.Interruptible()?Color{.76f,.42f,.11f,1}:Color{.53f,.35f,.72f,1},{.22f,.12f,.08f,1});
    c.Center(cast.x,cast.y+3,cast.w,std::string(target.AttackName())+" / "+Seconds(target.windup)+"s",11,ink);
    c.Center(cast.x-30,cast.y+cast.h+3,cast.w+60,std::string(target.Enraged()?"ENRAGED - ":"")+target.Counterplay(),10,ink);
-   regions_.push_back({cast,{},false});
+   layoutResult.regions.push_back({cast,{},false});
   }
   else if(targetCastReceipt_.actor==target.id && targetCastReceipt_.Opacity()>0) {
    using R=TargetCastReceipt::Result;const auto result=targetCastReceipt_.result;const float fade=targetCastReceipt_.Opacity();
@@ -1347,21 +1364,21 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    c.Gradient({cast.x+3,cast.y+3,189*(result==R::Released?1:targetCastReceipt_.progress),13},color,{color.x*.3f,color.y*.3f,color.z*.3f,fade});
    c.Center(cast.x+4,cast.y+3,cast.w-8,result==R::Interrupted?"Interrupted":result==R::Released?"Released":"Cast stopped",11,{1,.94f,.80f,fade});
    c.FitText(cast.x,cast.y+cast.h+3,cast.w,targetCastReceipt_.name,10,{.91f,.84f,.69f,fade});
-   regions_.push_back({cast,{},false});
+   layoutResult.regions.push_back({cast,{},false});
   }
   for(const auto& effect:TargetStatusEffects(target)) statusBadge(tx+10+effect.slot*39,
     ty+CombatHudLayout::statusOffset,effect.icon,effect.name,effect.description,Seconds(effect.seconds)+"s",true,effect.seconds,effect.slot);
  }
  if(s.FriendlyTarget()>=0) {
   const int npc=s.FriendlyTarget();const float tx=anchors.target.x,ty=anchors.target.y;
-  regions_.push_back({{tx,ty,257,70},{},false});
+  layoutResult.regions.push_back({{tx,ty,257,70},{},false});
   c.Banner({tx+1,ty,202,21},rpg::Simulation::FriendlyName(npc),13);
   c.Portrait(tx+227,ty+33,s,nullptr,npc);
   c.Center(tx+7,ty+29,192,"FRIENDLY / NON-COMBAT",11,{.60f,.90f,.53f,1});
   c.Center(tx+7,ty+51,192,"Approach and press E to interact",10,muted);
  }
  {
- HudSection section(c,regions_,mouseX_,mouseY_,mapTransform);
+ HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,mapTransform);
  c.Oval(1170,94,81,81,{.025f,.04f,.02f,1});
  Atlas(c,s,{1096,20,148,148},true,hasWaypoint,waypoint,navigation_);
  c.Ring(1170,94,77,{.30f,.33f,.10f,1},5); c.Ring(1170,94,80,gold,1.5f); c.Ring(1170,94,74,gold,1);
@@ -1372,7 +1389,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  c.Diamond(1170,17,6,9,{.39f,.51f,.16f,1}); c.Text(1164,23,"N",12);
  c.Banner({1057,3,209,25},s.Map().AreaName(s.Player()),13);
  c.Banner({1118,158,104,23},"Atlas  [M]",12);
- regions_.push_back({{1090,13,160,168},{Action::Map},true});
+ layoutResult.regions.push_back({{1090,13,160,168},{Action::Map},true});
  }
  if (showTracker) {
   // Text and a quiet backing preserve the view of the world. The actual entry
@@ -1383,8 +1400,8 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   c.Center(1234,198,25,"J",12,gold);
   c.Paragraph({1028,225,231,questTextHeight},s.Objective(),13,ink,4);
   c.Line(1020,225,1020,225+questTextHeight,2,{gold.x,gold.y,gold.z,.8f});
-  regions_.push_back({tracker,{Action::Journal},true});
-  if(tracker.Contains(mouseX_,mouseY_)) c.Line(1020,222,1020,tracker.y+tracker.h-5,2,gold);
+  layoutResult.regions.push_back({tracker,{Action::Journal},true});
+  if(tracker.Contains(drawMouseX,drawMouseY)) c.Line(1020,222,1020,tracker.y+tracker.h-5,2,gold);
   float footer=225+questTextHeight+3;
   if(s.RitualActive() && s.RitualStage()>0 && s.RitualStage()<4) {
     c.RectFill({1028,footer-5,230,3},border);c.RectFill({1028,footer-5,230*s.RitualCharge(),3},{.36f,.65f,.79f,1});
@@ -1399,14 +1416,14 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   }
   for(unsigned i=0;i<quests.count;++i) {
     const auto& q=quests.entries[i];if(q.selected)continue;
-    const Rect row{1020,footer,242,42};const bool hover=row.Contains(mouseX_,mouseY_);
+    const Rect row{1020,footer,242,42};const bool hover=row.Contains(drawMouseX,drawMouseY);
     const bool ready=q.stage==rpg::QuestStage::TurnIn;
     c.Line(row.x,footer,1260,footer,1,{.58f,.45f,.25f,.35f});
     if(hover)c.Gradient(row,{.30f,.24f,.13f,pointerHeld_?.62f:.38f},{.10f,.09f,.06f,.15f});
     c.Center(1024,footer+5,15,ready?"?":q.stage==rpg::QuestStage::Offer?"!":"-",16,ready?gold:muted);
     c.FitText(1043,footer+5,209,q.title,12,hover || ready?gold:ink);
     c.FitText(1043,footer+23,209,q.summary,11,ready?gold:muted);
-    regions_.push_back({row,{Action::TrackHunt,q.route},true});footer+=44;
+    layoutResult.regions.push_back({row,{Action::TrackHunt,q.route},true});footer+=44;
   }
   if(navigation_.Status()!=NavigationRoute::State::None) {
    const Color tint=hasWaypoint?Color{.56f,.76f,.88f,1}:gold;
@@ -1438,7 +1455,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   }
  }
  if (s.Sparring() || s.SparringReportTime()>0) {
-  regions_.push_back({{470,105,506,81},{},false});
+  layoutResult.regions.push_back({{470,105,506,81},{},false});
   c.Window({470,105,506,81});
   c.Text(485,113,s.Sparring()?"SPARRING  /  "+std::to_string(int(std::ceil(s.SparringSeconds())))+" seconds":s.SparringResult(),17,gold);
   c.Text(485,141,"Dealt "+std::to_string(s.SparringDamageDealt())+"  /  Taken "+std::to_string(s.SparringDamageTaken())+"  /  No XP or loot",13);
@@ -1446,7 +1463,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  }
  if((s.ReplayActive() || s.ReplayReportTime()>0) && panel==Panel::None && !characterOpen) {
   const auto& report=s.ReplayReport();
-  const Rect board{20,24,360,148};regions_.push_back({board,{},false});c.Window(board);
+  const Rect board{20,24,360,148};layoutResult.regions.push_back({board,{},false});c.Window(board);
   c.FitText(34,34,332,s.ReplayActive()?"VETERAN REHEARSAL":report.victory?"REHEARSAL COMPLETE":"REHEARSAL ENDED",16,gold);
   c.Text(34,61,"Time "+std::to_string(int(report.seconds))+" s / Interrupts "+std::to_string(report.interrupts),13,ink);
   c.Text(34,83,"Dealt "+std::to_string(int(report.damage))+" / Taken "+std::to_string(int(report.taken)),13,ink);
@@ -1457,17 +1474,17 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  c.Skin({0,704,1280,16},7,{.65f,.64f,.57f,1});
  const float xp=s.Level()==rpg::levelCap?1.f:float(s.Experience()-s.LevelStartExperience())/(s.NextLevelExperience()-s.LevelStartExperience());
  const auto drawHotbars=[&]() {
- HudSection section(c,regions_,mouseX_,mouseY_,actionTransform);
+ HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,actionTransform);
  // Gaps and ornament belong to the dock too: dropping between two cells
  // must not be mistaken for removing the spell into the world.
- regions_.push_back({{328,592,624,118},{},false});
+ layoutResult.regions.push_back({{328,592,624,118},{},false});
  c.Window({344,648,592,62}); c.Scroll(329,676,-1,1.5f); c.Scroll(951,676,1,1.5f);
  c.Window({344,592,592,57});
  c.RectFill({442,650,397,2},border); c.RectFill({442,650,397*xp,2},{.55f,.63f,.29f,1});
  for (int slotIndex=0;slotIndex<hotbarSlots;++slotIndex) {
   const int i=HotbarSpell(slotIndex,s.Class());
   const float x=350+(slotIndex%10)*58.f,y=slotIndex<10?653.f:597.f; const Rect rect{x,y,54,51};
-  const bool hover=rect.Contains(mouseX_,mouseY_);
+  const bool hover=rect.Contains(drawMouseX,drawMouseY);
   if(i<0) c.EmptySlot(rect);
   else {
     c.Frame(rect,{.08f,.12f,.055f,1},i==1 && s.EmpoweredReady()?classAccent:hover?gold:border);
@@ -1526,13 +1543,13 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     c.Line(x+2,y+2,x+2,y+49,2,glow);c.Line(x+52,y+2,x+52,y+49,2,glow);
     if(s.ChainReady(i))c.Center(x+34,y+33,18,std::to_string(s.ChainSteps()),11,gold);
   }
-  regions_.push_back({rect,{Action::Hotbar,slotIndex},ready || (!CapturesMovement() && s.CanBufferAttack(i))});
+  layoutResult.regions.push_back({rect,{Action::Hotbar,slotIndex},ready || (!CapturesMovement() && s.CanBufferAttack(i))});
 
  }
  };
  drawHotbars();
  {
- HudSection section(c,regions_,mouseX_,mouseY_,castTransform);
+ HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
  if(s.ChainSteps()>0 && !HasPanels()) {
    c.Gradient({480,518,290,16},{.06f,.04f,.025f,.82f},{.06f,.04f,.025f,.24f});
    c.FitText(486,520,278,(s.ChainSteps()>=2?"CHAIN READY":"CHAIN STARTED")+std::string(" / ")+std::to_string(s.ChainSteps())+" / "+Seconds(s.ChainSeconds())+"s",10,gold);
@@ -1583,7 +1600,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    c.Skin({445,530,28,28},8,{1,1,1,opacity});AbilityArtwork(c,{448,533,22,22},ability,s.Class(),opacity);
    c.FitText(486,538,preparing?238.f:174.f,s.Spell(ability).name,11,{ink.x,ink.y,ink.z,opacity});
    c.Center(preparing?740.f:668.f,538,preparing?57.f:129.f,preparing?Seconds(cast.remaining)+"s":castReceipt_.interrupted?"Interrupted":"Released",11,{ink.x,ink.y,ink.z,opacity});
-   regions_.push_back({{445,530,360,28},{},false});
+   layoutResult.regions.push_back({{445,530,360,28},{},false});
  }
  else {
    const auto current=ReadWorldInteraction(s);
@@ -1600,7 +1617,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      if(current.Active())c.Line(480+320*progress,537,480+320*progress,552,1.5f,{1,.89f,.62f,opacity});
      c.FitText(486,538,245,action.name,11,{ink.x,ink.y,ink.z,opacity});
      c.Center(740,538,57,current.Active()?Seconds(action.duration*(1-progress))+"s":done?"Done":"Stopped",11,{ink.x,ink.y,ink.z,opacity});
-     regions_.push_back({{475,510,330,48},{},false});
+     layoutResult.regions.push_back({{475,510,330,48},{},false});
    }
  }
  }
@@ -1613,7 +1630,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   for(int i=0;i<6;++i) {
    const Rect nav{1034+i*39.f,677,36,30};
    button(nav,labels[i],actions[i]);
-   regions_.back().hint=hints[i];
+   layoutResult.regions.back().hint=hints[i];
    if((i==0 && characterOpen) || (i==1 && inventoryOpen))
     c.Line(nav.x+7,nav.y+nav.h-3,nav.x+nav.w-7,nav.y+nav.h-3,2,gold);
   }
@@ -1622,7 +1639,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   if(panel==Panel::None) {
    c.Oval(1130,674,9,9,{.35f,.20f,.06f,1}); c.Ring(1130,674,9,gold);
    c.Center(1121,667,18,std::to_string(s.TalentPoints()),12,ink);
-   regions_.push_back({{1121,665,18,18},{Action::Build},true});
+   layoutResult.regions.push_back({{1121,665,18,18},{Action::Build},true});
   }
  }
  c.Text(22,674,std::to_string(s.Gold())+" gold",16,gold);
@@ -1639,7 +1656,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   c.FitText(x+42,y+57,w*.46f-42,(receipt?"+":"")+std::to_string(shown.gold)+" gold",13,lootTint(ink));
   Icon(c,{x+w*.48f,y+50,30,30},Item::Potion,alpha);
   c.FitText(x+w*.48f+36,y+57,w*.52f-48,(receipt?"+":"")+std::to_string(shown.potions)+" potions",13,lootTint(ink));
-  regions_.push_back({box,{},false});
+  layoutResult.regions.push_back({box,{},false});
   if(nearbyLoot.bodies) {
    button({x+12,y+91,w-24,27},receipt && shown.blocked?"Collect remaining spoils":"Collect all nearby spoils",Action::CollectLoot);
    if(receipt && shown.blocked)c.FitText(x+14,y+78,w-28,"Left on remains: "+std::to_string(shown.blocked),10,{1,.67f,.35f,1});
@@ -1652,7 +1669,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    const float w=std::min(510.f,c.Width(interactionPrompt,14)+30);c.Frame({640-w/2,360,w,27});c.Center(640-w/2,365,w,interactionPrompt,14,gold);
   }
   if (s.Channeling()) {
-    HudSection section(c,regions_,mouseX_,mouseY_,castTransform);
+    HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
     c.RectFill({470,586,340,3},border); c.RectFill({470,586,340*s.ChannelProgress(),3},blue);
   }
  }
@@ -1723,22 +1740,22 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   const Rect statCards[]={{310,160,120,66},{312,260,116,49},{312,314,56,80},{372,314,56,80},{310,407,120,73}};
   for(int i=0;i<5;++i) {
    const auto rect=statCards[i];
-   if(rect.Contains(mouseX_,mouseY_)) c.Line(rect.x+1,rect.y+4,rect.x+1,rect.y+rect.h-4,1,gold);
-   regions_.push_back({rect,{Action::InspectStat,i},false});
+   if(rect.Contains(drawMouseX,drawMouseY)) c.Line(rect.x+1,rect.y+4,rect.x+1,rect.y+rect.h-4,1,gold);
+   layoutResult.regions.push_back({rect,{Action::InspectStat,i},false});
   }
  }
  if (inventoryOpen) {
   blockWindow({994,196,276,452}); c.Banner({1023,186,218,31},"Bag",19); close({1239,201,24,24},Panel::Inventory);
   c.Text(1013,231,"BELONGINGS",11,gold);
   button({1183,223,69,25},"Sort",Action::InventoryChange);
-  regions_.back().event.inventory.action=rpg::InventoryAction::Sort;
-  if (!Owned(s,selected)) selected=Item::None;
-  if (selectedBag<0 || selectedBag>=rpg::Inventory::capacity || s.Items().Bag()[selectedBag].item!=selected)
-    selectedBag=s.Items().Find(selected);
+  layoutResult.regions.back().event.inventory.action=rpg::InventoryAction::Sort;
+  if (!Owned(s,layoutResult.selected)) layoutResult.selected=Item::None;
+  if (layoutResult.selectedBag<0 || layoutResult.selectedBag>=rpg::Inventory::capacity || s.Items().Bag()[layoutResult.selectedBag].item!=layoutResult.selected)
+    layoutResult.selectedBag=s.Items().Find(layoutResult.selected);
   for (int i=0;i<24;++i) {
    const Rect rect{1010+float(i%6)*40,255+float(i/6)*42,37,39};
    const auto item=s.Items().Bag()[i].item;
-   slot(rect,item,selectedBag==i,i);
+   slot(rect,item,layoutResult.selectedBag==i,i);
   }
   c.Frame({1008,430,248,27},{.035f,.065f,.06f,1});
   const int used=s.Items().UsedSlots();
@@ -1746,47 +1763,47 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   c.RectFill({1017,451,136,2},{.18f,.16f,.12f,1});
   c.RectFill({1017,451,136*used/24.f,2},used==24?Color{.85f,.38f,.22f,1}:gold);
   c.Oval(1173,443,5,5,gold); c.FitText(1183,435,65,std::to_string(s.Gold()),13,gold);
-  const auto info=s.ItemDefinition(selected);
+  const auto info=s.ItemDefinition(layoutResult.selected);
   c.Frame({1008,464,248,104},{.065f,.105f,.09f,1});
   c.Gradient({1012,468,240,40},{.28f,.20f,.09f,.5f},{.08f,.05f,.025f,.3f});
-  if(selected!=Item::None) Icon(c,{1017,473,30,30},selected,1,s.Class());
-  c.FitText(1056,475,190,selected==Item::None?"Select an item":info.name,13,selected==Item::Watchguard || selected==Item::Ward?Color{.63f,.85f,.43f,1}:ink);
-  c.Text(1056,494,selected==Item::None?"Inspect your belongings":ItemTypeLabel(info),10,muted);
+  if(layoutResult.selected!=Item::None) Icon(c,{1017,473,30,30},layoutResult.selected,1,s.Class());
+  c.FitText(1056,475,190,layoutResult.selected==Item::None?"Select an item":info.name,13,layoutResult.selected==Item::Watchguard || layoutResult.selected==Item::Ward?Color{.63f,.85f,.43f,1}:ink);
+  c.Text(1056,494,layoutResult.selected==Item::None?"Inspect your belongings":ItemTypeLabel(info),10,muted);
   c.Line(1017,510,1247,510,1,{.37f,.40f,.24f,1});
   std::string detail=info.description;
   const auto delta=[](float value) { return (value>=0?std::string("+"):std::string())+std::to_string(int(value)); };
   if (info.slot==rpg::GearSlot::Weapon) {
    detail="Basic "+std::to_string(int(info.strike+s.StrikeBonus()+s.ClassInfo().strike))+"  /  Heavy "+std::to_string(int(info.heavy+s.HeavyBonus()+s.ClassInfo().heavy))+" damage.\n";
    const auto& current=Describe(s.Items().Worn(info.slot));
-   detail+=Equipped(s,selected)?(rpg::PhysicalLauncher(rpg::WeaponFor(s.Class()).form)?"Equipped / required to fire":"Equipped / remove to fight unarmed"):"Vs worn: "+delta(info.strike-current.strike)+" strike / "+delta(info.heavy-current.heavy)+" heavy";
+   detail+=Equipped(s,layoutResult.selected)?(rpg::PhysicalLauncher(rpg::WeaponFor(s.Class()).form)?"Equipped / required to fire":"Equipped / remove to fight unarmed"):"Vs worn: "+delta(info.strike-current.strike)+" strike / "+delta(info.heavy-current.heavy)+" heavy";
   } else if (info.slot!=rpg::GearSlot::None) {
    detail="Damage reduction: "+std::to_string(int(info.armor))+".\n";
-   detail+=Equipped(s,selected)?"Equipped / right-click to remove":"Compared to worn: "+delta(info.armor-Describe(s.Items().Worn(info.slot)).armor)+" armor";
+   detail+=Equipped(s,layoutResult.selected)?"Equipped / right-click to remove":"Compared to worn: "+delta(info.armor-Describe(s.Items().Worn(info.slot)).armor)+" armor";
   }
-  if(selected==Item::None) detail="Click a slot to inspect. Drag gear to equip or right-click to use.";
+  if(layoutResult.selected==Item::None) detail="Click a slot to inspect. Drag gear to equip or right-click to use.";
   c.Wrap(1018,518,230,detail,11,ink,3);
-  const int count=selectedBag>=0?s.Items().Bag()[selectedBag].count:0;
+  const int count=layoutResult.selectedBag>=0?s.Items().Bag()[layoutResult.selectedBag].count:0;
   const bool split=count>1 && s.Items().UsedSlots()<rpg::Inventory::capacity && s.Health()>0;
   if (panel==Panel::Merchant) {
-   const rpg::TradeCommand sale{rpg::TradeAction::Sell,selected,selectedBag};
-   button({1011,574,132,27},Equipped(s,selected)?"Unequip to sell":selectedBag<0?"Select bag item":"Sell one "+std::to_string(rpg::SellPrice(selected))+" g",
-     Action::Sell,int(selected),std::string(s.TradeStatus(sale))=="Available");
-   regions_.back().event.inventory.source=selectedBag;
+   const rpg::TradeCommand sale{rpg::TradeAction::Sell,layoutResult.selected,layoutResult.selectedBag};
+   button({1011,574,132,27},Equipped(s,layoutResult.selected)?"Unequip to sell":layoutResult.selectedBag<0?"Select bag item":"Sell one "+std::to_string(rpg::SellPrice(layoutResult.selected))+" g",
+     Action::Sell,int(layoutResult.selected),std::string(s.TradeStatus(sale))=="Available");
+   layoutResult.regions.back().event.inventory.source=layoutResult.selectedBag;
   }
-  if (selected==Item::Potion) {
+  if (layoutResult.selected==Item::Potion) {
    button({panel==Panel::Merchant?1148.f:1011.f,574,panel==Panel::Merchant?102.f:239.f,27},"Split half",Action::InventoryChange,0,split);
-   regions_.back().event.inventory={rpg::InventoryAction::Split,selectedBag,-1,selected,count/2};
+   layoutResult.regions.back().event.inventory={rpg::InventoryAction::Split,layoutResult.selectedBag,-1,layoutResult.selected,count/2};
   }
-  const bool usable=CanUse(s,selected);
-  std::string label=selected==Item::Potion?(s.Health()<=0?"Defeated":s.Health()>=s.MaxHealth()?"Full health":s.PotionCooldown()>0?"Cooling down":"Drink draught"):
-   selected==Item::None?"Select an item":Equipped(s,selected)?"Unequip":"Equip";
-  button({1011,606,239,29},label,Action::UseItem,int(selected),usable);
-  regions_.back().event.inventory.source=selectedBag;
+  const bool usable=CanUse(s,layoutResult.selected);
+  std::string label=layoutResult.selected==Item::Potion?(s.Health()<=0?"Defeated":s.Health()>=s.MaxHealth()?"Full health":s.PotionCooldown()>0?"Cooling down":"Drink draught"):
+   layoutResult.selected==Item::None?"Select an item":Equipped(s,layoutResult.selected)?"Unequip":"Equip";
+  button({1011,606,239,29},label,Action::UseItem,int(layoutResult.selected),usable);
+  layoutResult.regions.back().event.inventory.source=layoutResult.selectedBag;
  }
 
  if (panel==Panel::Merchant) {
   // Side windows remain interactive while the service window captures movement.
-  blockWindow({470,126,506,522}); c.Banner({487,116,472,35},"Dawnwatch quartermaster",21);
+  blockWindow(WindowBounds(Panel::Merchant)); c.Banner({487,116,472,35},"Dawnwatch quartermaster",21);
   close({939,158,24,24},Panel::Merchant);
   c.Text(489,168,"FIELD SUPPLIES",13,gold); c.Text(755,168,std::to_string(s.Gold())+" gold",14,gold);
   for (int i=0;i<int(rpg::shopOffers.size());++i) {
@@ -1810,24 +1827,24 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    const Rect rect{490+(i%9)*51.f,447+(i/9)*66.f,43,45};
    if (count==0) { c.EmptySlot(rect); continue; }
    const bool available=std::string(s.TradeStatus({rpg::TradeAction::Buyback,item}))=="Available";
-   c.Frame(rect,{.08f,.16f,.11f,1},rect.Contains(mouseX_,mouseY_)?gold:border);
+   c.Frame(rect,{.08f,.16f,.11f,1},rect.Contains(drawMouseX,drawMouseY)?gold:border);
    Icon(c,{rect.x+4,rect.y+4,35,37},item,available?1.f:.5f,s.Class());
    if (count>1) c.Text(rect.x+28,rect.y+28,std::to_string(count),12,gold);
    c.Center(rect.x,rect.y+50,rect.w,std::to_string(rpg::SellPrice(item))+" g",12,gold);
-   regions_.push_back({rect,{Action::Buyback,i},available});
+   layoutResult.regions.push_back({rect,{Action::Buyback,i},available});
   }
   c.Gradient({487,578,471,39},{.31f,.22f,.10f,.20f},{.05f,.04f,.025f,.12f});
   c.Wrap(496,583,451,merchantNotice.empty()?"Unequip gear before selling. Buyback is saved until reclaimed or R resets the expedition.":merchantNotice,12,ink,2);
   c.Text(490,624,"E or X closes trade. C opens your equipment.",12,muted);
  } else if (panel==Panel::Quest) {
   // Conversations block pointer input within their window, while movement stays live.
-  blockWindow({16,110,450,526});
+  blockWindow(WindowBounds(Panel::Quest));
   close({429,121,24,24},Panel::Quest);
   const auto id=s.QuestDialogue(); const auto stage=s.DialogueStage();
   const auto& quest=rpg::DescribeQuest(id);
   const bool rehearsal=s.ReplayAvailable(id) || (s.ReplayActive() && id==s.CurrentQuest());
   const int textKey=int(id)*4+int(stage);
-  if (questTextKey_!=textKey) { questPage=0; questTextKey_=textKey; }
+  if (layoutResult.questTextKey!=textKey) { layoutResult.questPage=0; layoutResult.questTextKey=textKey; }
   c.Text(40,130,quest.speaker,14,gold);
   const float titleSize=std::min(21.f,21.f*400/std::max(1.f,c.Width(quest.title,21)));
   c.Text(40,164,quest.title,titleSize,ink);
@@ -1843,16 +1860,16 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     "Revisit this cleared battlefield with your current build. The enemies and objectives return; your campaign remains completed. This is a live, lethal encounter. No XP, gold or loot are awarded. Potions are consumed normally. You may leave using the rehearsal panel; saving and loading also ends the rehearsal.":rpg::QuestStory(id,stage),16);
   constexpr int rows=7;
   const int pages=std::max(1,(int(lines.size())+rows-1)/rows);
-  questPage=std::clamp(questPage,0,pages-1);
-  for (int row=0;row<rows && questPage*rows+row<int(lines.size());++row)
-    c.Text(40,219+row*20.f,lines[questPage*rows+row],16,manuscript);
+  layoutResult.questPage=std::clamp(layoutResult.questPage,0,pages-1);
+  for (int row=0;row<rows && layoutResult.questPage*rows+row<int(lines.size());++row)
+    c.Text(40,219+row*20.f,lines[layoutResult.questPage*rows+row],16,manuscript);
   if (pages>1) {
-   button({40,374,73,25},"Previous",Action::QuestPage,-1,questPage>0);
-   c.Center(130,380,220,"Page "+std::to_string(questPage+1)+" / "+std::to_string(pages),12,muted);
-   button({367,374,73,25},"Next",Action::QuestPage,1,questPage+1<pages);
+   button({40,374,73,25},"Previous",Action::QuestPage,-1,layoutResult.questPage>0);
+   c.Center(130,380,220,"Page "+std::to_string(layoutResult.questPage+1)+" / "+std::to_string(pages),12,muted);
+   button({367,374,73,25},"Next",Action::QuestPage,1,layoutResult.questPage+1<pages);
   } else c.Center(130,380,220,"Complete passage / 1 page",12,muted);
   c.RectFill({130,398,220,2},{.19f,.15f,.09f,1});
-  c.RectFill({130,398,220*(questPage+1)/float(pages),2},gold);
+  c.RectFill({130,398,220*(layoutResult.questPage+1)/float(pages),2},gold);
   c.Frame({34,408,414,66},{.045f,.085f,.07f,1});
   const bool hunting=rpg::HuntingQuest(id);const int hunt=rpg::HuntIndex(id);
   const bool sites=(hunting && rpg::HuntGather(hunt)) || id==rpg::QuestId::Watch9 || id==rpg::QuestId::Watch11 || id==rpg::QuestId::Watch12 || id==rpg::QuestId::Watch14;
@@ -1895,7 +1912,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      Action::QuestConfirm,int(action),status=="READY");
   } else button({242,590,202,34},"Close",Action::Close,int(Panel::Quest));
  } else if (panel!=Panel::None) {
-  if(panel==Panel::Menu) {c.RectFill({0,0,1280,720},{0,0,0,.16f}); regions_.clear();}
+  if(panel==Panel::Menu) {c.RectFill({0,0,1280,720},{0,0,0,.16f}); layoutResult.regions.clear();}
   if (panel==Panel::Menu) {
    c.Window({476,148,328,566}); c.Banner({490,137,300,34},"MEDITERRANEAN",20);
    c.Center(476,177,328,"Dawnwatch expedition",12,muted);
@@ -1909,7 +1926,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     c.Text(500,y,std::string(name)+(volume==0?"  /  Muted":"  /  "+std::to_string(volume)+"%"),13,volume==0?muted:ink);
     for(int step=0;step<=10;++step) {
      const Rect cell{500+18.f*step,y+16,17,12};
-     const bool hover=cell.Contains(mouseX_,mouseY_);
+     const bool hover=cell.Contains(drawMouseX,drawMouseY);
      const bool lit=step>0 && step*10<=volume;
      c.RectFill(cell,{.025f,.022f,.018f,1});
      c.Gradient({cell.x+1,cell.y+2,15,8},lit?Color{.74f,.55f,.24f,1}:Color{.22f,.19f,.13f,1},
@@ -1917,7 +1934,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      if(step==0) c.Line(cell.x+4,cell.y+9,cell.x+12,cell.y+3,1,volume==0?gold:muted);
      if(hover) c.Line(cell.x,cell.y+12,cell.x+17,cell.y+12,1,ink);
      if(step*10==volume) c.Line(cell.x,cell.y,cell.x+17,cell.y,1,gold);
-     regions_.push_back({cell,{action,step*10-volume},true});
+     layoutResult.regions.push_back({cell,{action,step*10-volume},true});
     }
    };
    volumeMeter(427,"Music",musicVolume,Action::MusicVolume);
@@ -1937,11 +1954,11 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    button({496,618,288,32},"Exit to desktop",Action::Quit);
    c.Center(476,662,328,audioAvailable?"Click a meter to set volume; first mark mutes.":"Audio unavailable / levels retained",11,muted);
    if (!menuNotice.empty()) c.Wrap(496,683,288,menuNotice,11,gold,2);
-   return;
+   return finish();
   }
   if (panel==Panel::Build) {
-   selectedTalent=std::clamp(selectedTalent,0,int(rpg::Talent::Count)-1);
-   blockWindow({96,52,1088,595}); c.Banner({123,43,1003,39},"Champion build",23);
+   layoutResult.selectedTalent=std::clamp(layoutResult.selectedTalent,0,int(rpg::Talent::Count)-1);
+   blockWindow(WindowBounds(Panel::Build)); c.Banner({123,43,1003,39},"Champion build",23);
    close({1146,61,27,27},Panel::Build);
    c.FitText(124,108,292,"Level "+std::to_string(s.Level())+"  /  "+s.ClassName(),16,ink);
    c.Frame({850,102,306,32},{.07f,.16f,.13f,1},s.TalentPoints()>0?gold:border);
@@ -1973,7 +1990,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
       for (int t=0;t<int(rpg::Talent::Count) && shown<2;++t) if (rpg::HasTalent(unsigned(mask),rpg::Talent(t)))
        TalentIcon(c,{card.x+237+(shown++)*39.f,card.y+34,28,31},t,1,s.Class());
      }
-     regions_.push_back({card,{Action::SelectLoadout,i},true});
+     layoutResult.regions.push_back({card,{Action::SelectLoadout,i},true});
     }
     button({124,448,332,32},"Preview my active build",Action::SelectBuildPreset,-1);
     c.Text(124,482,"SPECIALIZATION PRESETS / LEVEL 3",11,gold);
@@ -2028,7 +2045,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      button({832,552,300,32},"Store in loadout "+std::to_string(selectedLoadout+1),Action::RequestBuildStore,0,store=="Ready to store");
     }
     c.Wrap(488,612,668,s.Message(),11,muted,2);
-    return;
+    return finish();
    }
    c.Frame(buildlayout::Spells,{.15f,.075f,.045f,1});
    c.Center(132,160,176,"SPELLS",14,gold);
@@ -2036,7 +2053,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    for(int card=0;card<spellCount;++card) {
     const int i=card>=4?card+1:card;
     const Rect spellSlot=buildlayout::Spell(card,spellCount);
-    const bool hovered=spellSlot.Contains(mouseX_,mouseY_);
+    const bool hovered=spellSlot.Contains(drawMouseX,drawMouseY);
     c.Inset(spellSlot,hovered?1.f:0.f,selectedSpell==i);
     const float icon=spellCount>11?18.f:spellCount>9?23.f:29.f;
     const Rect art{spellSlot.x+4,spellSlot.y+4,icon,icon};
@@ -2051,7 +2068,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
       (s.Level()<rpg::SpellLevel(i)?" / Lv "+std::to_string(rpg::SpellLevel(i)):remaining>0?" / "+Seconds(remaining)+"s remaining":""),10,remaining>0?gold:muted);
     if(hovered)
       c.Line(spellSlot.x+4,spellSlot.y+spellSlot.h-2,spellSlot.x+spellSlot.w-4,spellSlot.y+spellSlot.h-2,1,gold);
-    regions_.push_back({spellSlot,{Action::SelectSpell,i},true});
+    layoutResult.regions.push_back({spellSlot,{Action::SelectSpell,i},true});
    }
    c.Paragraph({132,551,176,17},"Drag to an action row",11,muted,1);
    const auto& branches=s.ClassInfo().branches;
@@ -2079,7 +2096,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     unsigned trial=unsigned(std::max(0,previewBuild));
     const bool available=planningBuild?rpg::TogglePlannedTalent(trial,talent):std::string(s.TalentStatus(talent))=="Ready to learn";
     const Rect rect=buildlayout::Talent(i);
-    const bool hovered=rect.Contains(mouseX_,mouseY_),selectedNode=selectedSpell<0 && !confirmTalentReset && i==selectedTalent;
+    const bool hovered=rect.Contains(drawMouseX,drawMouseY),selectedNode=selectedSpell<0 && !confirmTalentReset && i==layoutResult.selectedTalent;
     const Color accent=learned?Color{.57f,.83f,.45f,1}:available?gold:border;
     c.Inset(rect,hovered?1.f:0.f,selectedNode);
     c.Frame({rect.x+4,rect.y+4,33,35},dark,accent);
@@ -2093,7 +2110,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
       planningBuild?"DRAFT LIMIT":"UNAVAILABLE";
     c.FitText(rect.x+5,rect.y+40,132,state,10,learned || available?accent:muted);
     if(hovered) c.Line(rect.x+4,rect.y+rect.h-1,rect.x+rect.w-4,rect.y+rect.h-1,1,gold);
-    regions_.push_back({rect,{Action::SelectTalent,i},true});
+    layoutResult.regions.push_back({rect,{Action::SelectTalent,i},true});
    }
    c.Frame({850,150,306,454},{.035f,.08f,.075f,1});
    if (confirmTalentReset) {
@@ -2127,16 +2144,16 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
        Action::SelectTalent,int(talent));
     }
    } else {
-   const auto talent=rpg::Talent(selectedTalent); const auto& info=s.TalentDefinition(selectedTalent);
+   const auto talent=rpg::Talent(layoutResult.selectedTalent); const auto& info=s.TalentDefinition(layoutResult.selectedTalent);
    const bool learned=planningBuild?rpg::HasTalent(unsigned(std::max(0,previewBuild)),talent):s.HasTalent(talent);
    unsigned trial=unsigned(std::max(0,previewBuild));
    const bool editable=planningBuild && rpg::TogglePlannedTalent(trial,talent);
    const std::string status=planningBuild?(editable?(learned?"Remove this path and dependent nodes":"Add to draft / no live changes"):"Needs prerequisite or a free draft point"):s.TalentStatus(talent);
-   TalentIcon(c,{874,166,48,52},selectedTalent,1,s.Class());
-   c.FitText(937,175,195,branches[selectedTalent%3],14,branchColors[selectedTalent%3]);
-   c.FitText(937,199,195,selectedTalent>=9?"Advanced discipline":selectedTalent<3?"Foundation talent":selectedTalent<6?"Specialization / option A":"Specialization / option B",11,muted);
+   TalentIcon(c,{874,166,48,52},layoutResult.selectedTalent,1,s.Class());
+   c.FitText(937,175,195,branches[layoutResult.selectedTalent%3],14,branchColors[layoutResult.selectedTalent%3]);
+   c.FitText(937,199,195,layoutResult.selectedTalent>=9?"Advanced discipline":layoutResult.selectedTalent<3?"Foundation talent":layoutResult.selectedTalent<6?"Specialization / option A":"Specialization / option B",11,muted);
    c.Paragraph({874,232,258,44},info.name,20,gold,2);
-   c.Paragraph({874,283,258,34},TalentEffect(s,selectedTalent),15,ink,2);
+   c.Paragraph({874,283,258,34},TalentEffect(s,layoutResult.selectedTalent),15,ink,2);
    c.Paragraph({874,326,258,91},info.description,14,muted,3);
    c.Line(874,423,1132,423,1,border);
    c.Text(874,436,"Requires level "+std::to_string(info.level),13,ink);
@@ -2144,14 +2161,14 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    else {
     const Rect prerequisite{874,456,258,30};
     const bool owned=planningBuild?rpg::HasTalent(unsigned(std::max(0,previewBuild)),info.prerequisite):s.HasTalent(info.prerequisite);
-    c.Frame(prerequisite,{.07f,.10f,.075f,1},prerequisite.Contains(mouseX_,mouseY_)?gold:border);
+    c.Frame(prerequisite,{.07f,.10f,.075f,1},prerequisite.Contains(drawMouseX,drawMouseY)?gold:border);
     c.FitText(882,462,226,std::string(owned?"Met: ":"Needs: ")+s.TalentDefinition(int(info.prerequisite)).name,12,owned?ink:gold);
     c.Text(1115,461,">",14,gold);
-    regions_.push_back({prerequisite,{Action::SelectTalent,int(info.prerequisite)},true});
+    layoutResult.regions.push_back({prerequisite,{Action::SelectTalent,int(info.prerequisite)},true});
    }
    c.Paragraph({874,493,258,43},status,13,learned?Color{.57f,.83f,.45f,1}:gold,2);
    button({874,546,258,37},planningBuild?(learned?"Remove from draft":"Add to draft"):learned?"Learned":"Learn / 1 point",
-     planningBuild?Action::DraftTalent:Action::LearnTalent,selectedTalent,planningBuild?editable:status=="Ready to learn");
+     planningBuild?Action::DraftTalent:Action::LearnTalent,layoutResult.selectedTalent,planningBuild?editable:status=="Ready to learn");
    }
    c.FitText(148,574,664,"Select a node to inspect its effect and prerequisites.",11,muted);
    c.Frame({148,589,480,8}); c.RectFill({151,592,474*xp,2},gold);
@@ -2163,22 +2180,22 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
      "N or X closes. Choices are saved with F5. The world remains active.",12,muted);
    if(dragging_ && dragSpell_>=0) {
     drawHotbars();
-    c.Frame({mouseX_-23,mouseY_-23,46,46},dark,gold);
-    AbilityArtwork(c,{mouseX_-20,mouseY_-20,40,40},dragSpell_,s.Class());
+    c.Frame({drawMouseX-23,drawMouseY-23,46,46},dark,gold);
+    AbilityArtwork(c,{drawMouseX-20,drawMouseY-20,40,40},dragSpell_,s.Class());
    }
-   return;
+   return finish();
   }
   const bool map=panel==Panel::Map;
-  const Rect frame=map?Rect{130,44,1020,604}:Rect{180,70,920,572};
+  const Rect frame=WindowBounds(map?Panel::Map:Panel::Journal);
   blockWindow(frame); c.Banner({frame.x+27,frame.y-9,frame.w-85,39},map?"Atlas of Dawnwatch":"Expedition journal",23);
   close({frame.x+frame.w-38,frame.y+9,27,27},panel);
   if (map) {
    const Rect mapRect{155,126,645,480}; c.Frame({151,122,653,488}); Atlas(c,s,mapRect,false,hasWaypoint,waypoint,navigation_);
-   regions_.push_back({mapRect,{Action::PlaceWaypoint},true});
-   const bool surveying=mapRect.Contains(mouseX_,mouseY_);
+   layoutResult.regions.push_back({mapRect,{Action::PlaceWaypoint},true});
+   const bool surveying=mapRect.Contains(drawMouseX,drawMouseY);
    const float depth=rpg::WorldMap::surveyDepth,span=depth*mapRect.w/mapRect.h;
-   const rpg::Vec2 surveyed{(mouseX_-mapRect.x)/mapRect.w*span-span*.5f,
-     (.5f-(mouseY_-mapRect.y)/mapRect.h)*depth};
+   const rpg::Vec2 surveyed{(drawMouseX-mapRect.x)/mapRect.w*span-span*.5f,
+     (.5f-(drawMouseY-mapRect.y)/mapRect.h)*depth};
    const bool accessible=surveying && s.CanStand(surveyed);
    const Color surveyInk=accessible?Color{.22f,.31f,.18f,1}:Color{.51f,.19f,.10f,1};
    c.Frame({151,82,653,32},{.07f,.06f,.04f,1});
@@ -2187,8 +2204,8 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
       std::to_string(int(std::ceil(std::hypot(s.Player().x-surveyed.x,s.Player().z-surveyed.z))))+
       " m away / "+(accessible?"Click to mark":"Cannot place a waypoint here"),13,accessible?ink:Color{1,.65f,.43f,1});
     // Keep the survey reticle inside the paper even at the sheet edges.
-    const float px=std::clamp(mouseX_,mapRect.x+8,mapRect.x+mapRect.w-8);
-    const float py=std::clamp(mouseY_,mapRect.y+8,mapRect.y+mapRect.h-8);
+    const float px=std::clamp(drawMouseX,mapRect.x+8,mapRect.x+mapRect.w-8);
+    const float py=std::clamp(drawMouseY,mapRect.y+8,mapRect.y+mapRect.h-8);
     c.Line(px-6,py,px-2,py,1,surveyInk);c.Line(px+2,py,px+6,py,1,surveyInk);
     c.Line(px,py-6,px,py-2,1,surveyInk);c.Line(px,py+2,px,py+6,1,surveyInk);
    } else c.FitText(164,90,626,"Survey the parchment to inspect an area and place a waypoint.",13,muted);
@@ -2230,8 +2247,8 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
     if(i==selected) {
      c.RectFill(row,{.28f,.16f,.06f,.24f});
      c.RectFill({218,row.y,3,row.h},{.40f,.20f,.07f,.9f});
-    } else if(row.Contains(mouseX_,mouseY_)) c.RectFill(row,{.40f,.25f,.10f,.12f});
-    regions_.push_back({row,{Action::SelectJournal,i},true});
+    } else if(row.Contains(drawMouseX,drawMouseY)) c.RectFill(row,{.40f,.25f,.10f,.12f});
+    layoutResult.regions.push_back({row,{Action::SelectJournal,i},true});
     c.FitText(227,row.y+3,270,std::to_string(i+1)+". "+quest.title,12,{.22f,.15f,.09f,1});
     if(commissions)c.FitText(227,row.y+25,350,"Level "+std::to_string(rpg::population::districts[rpg::HuntIndex(id)].rank)+" / "+quest.speaker,12,{.32f,.22f,.13f,1});
     c.FitText(501,row.y+5,86,done?"Completed":commissions?(s.HuntState(rpg::HuntIndex(id))==1?"In progress":"Available"):id>s.CurrentQuest()?"Locked":id==s.CurrentQuest()?"Current assignment":"Campaign assignment",9,{.32f,.22f,.13f,1});
@@ -2261,7 +2278,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  // Their final regions must match their visual order and vanish on cancellation.
  if(dragging_ && dragSpell_>=0) drawHotbars();
  // Reverse hit order matches pointer dispatch: covered cells never leak tooltips.
- for (auto it=regions_.rbegin();!dragging_ && it!=regions_.rend();++it) if (it->rect.Contains(mouseX_,mouseY_)) {
+ for (auto it=layoutResult.regions.rbegin();!dragging_ && it!=layoutResult.regions.rend();++it) if (it->rect.Contains(drawMouseX,drawMouseY)) {
   if(it->hint) {
    const float x=std::clamp(it->rect.x-60,940.f,1090.f);c.Frame({x,636,180,30});c.Center(x+6,643,168,it->hint,13,ink);
   } else if(it->event.action==Action::InspectStatus) {
@@ -2297,7 +2314,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    const Item worn=info.slot!=rpg::GearSlot::None?s.Items().Worn(info.slot):Item::None;
    const bool compare=rpg::ValidItem(worn) && worn!=item;
    const float width=compare?628.f:309.f;
-   const float x=std::clamp(mouseX_>640?mouseX_-width-20:mouseX_+21,8.f,1272.f-width),y=std::clamp(mouseY_-42,8.f,466.f);
+   const float x=std::clamp(drawMouseX>640?drawMouseX-width-20:drawMouseX+21,8.f,1272.f-width),y=std::clamp(drawMouseY-42,8.f,466.f);
    if(compare) {
     const float wx=x+319;const auto wornInfo=s.ItemDefinition(worn);const auto wornStats=SummarizeItem(s,worn);
     c.Window({wx,y,309,246});
@@ -2336,7 +2353,7 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    // row. Fixed two-line boxes silently hid class-chain rules in Russian.
    const float slotX=(it->rect.x-actionTransform.x)/actionTransform.scale;
    const float slotY=(it->rect.y-actionTransform.y)/actionTransform.scale;
-   HudSection section(c,regions_,mouseX_,mouseY_,actionTransform);
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,actionTransform);
    const float x=std::clamp(slotX-120,345.f,605.f);
    const auto detailLines=c.Lines(302,detail,13);
    const auto descriptionLines=c.Lines(302,potion?"Restores health immediately. Shares a three-second potion cooldown.":s.Spell(ability).description,11);
@@ -2364,18 +2381,21 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  if(dragging_ && dragSpell_>=0) {
    {
    // Retain the pointer as the pivot so the carried icon does not jump.
-   HudSection section(c,regions_,mouseX_,mouseY_,{actionTransform.scale,mouseX_*(1-actionTransform.scale),mouseY_*(1-actionTransform.scale)});
-   c.Frame({mouseX_-23,mouseY_-23,46,46},dark,gold);
-   AbilityArtwork(c,{mouseX_-20,mouseY_-20,40,40},dragSpell_,s.Class());
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,{actionTransform.scale,drawMouseX*(1-actionTransform.scale),drawMouseY*(1-actionTransform.scale)});
+   c.Frame({drawMouseX-23,drawMouseY-23,46,46},dark,gold);
+   AbilityArtwork(c,{drawMouseX-20,drawMouseY-20,40,40},dragSpell_,s.Class());
    }
-   if(dragHotbar_>=0 && !PointerOverUi()) {
-     const float x=std::clamp(mouseX_-115,8.f,1042.f),y=std::clamp(mouseY_+27,8.f,688.f);
+   const bool overUi=PointerOverWindow() || std::any_of(layoutResult.regions.begin(),layoutResult.regions.end(),[&](const Region& region) {
+     return region.event.action!=Action::SelectActor && region.rect.Contains(drawMouseX,drawMouseY);
+   });
+   if(dragHotbar_>=0 && !overUi) {
+     const float x=std::clamp(drawMouseX-115,8.f,1042.f),y=std::clamp(drawMouseY+27,8.f,688.f);
      c.Frame({x,y,230,24},{.12f,.035f,.02f,.95f},gold);
      c.Center(x,y+5,230,"Release to remove / restore from N",10,ink);
    }
  }
  if (dragging_ && dragItem_!=Item::None) {
-  for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->rect.Contains(mouseX_,mouseY_)) {
+  for (auto it=layoutResult.regions.rbegin();it!=layoutResult.regions.rend();++it) if (it->rect.Contains(drawMouseX,drawMouseY)) {
    bool compatible=it->bag>=0 || (dragBag_>=0 && it->gear==int(Describe(dragItem_).slot));
    if (it->bag>=0 && dragGear_>=0) {
     const auto replacement=s.Items().Bag()[it->bag].item;
@@ -2384,11 +2404,11 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
    if (it->bag>=0 || it->gear>=0) c.Skin(it->rect,10,compatible?Color{.5f,.9f,.3f,1}:Color{.9f,.2f,.1f,1},false);
    break;
   }
-  c.Frame({mouseX_-21,mouseY_-21,42,42},{.04f,.08f,.04f,.8f},gold);
-  Icon(c,{mouseX_-19,mouseY_-19,38,38},dragItem_,1,s.Class());
+  c.Frame({drawMouseX-21,drawMouseY-21,42,42},{.04f,.08f,.04f,.8f},gold);
+  Icon(c,{drawMouseX-19,drawMouseY-19,38,38},dragItem_,1,s.Class());
  }
  if (noticeTime>0 && panel==Panel::None) {
-  regions_.push_back({{465,111,510,58},{},false});
+  layoutResult.regions.push_back({{465,111,510,58},{},false});
   c.Frame({465,111,510,58},{.035f,.06f,.025f,.95f});
   c.Wrap(477,123,486,inventoryNotice,14,ink,2);
  }
@@ -2405,5 +2425,6 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
   const auto& parts=renderer.LastAttachmentLodCounts();
   c.Text(35,169,"Parts: "+std::to_string(parts[0])+" simplified / "+std::to_string(parts[1])+" omitted",12,muted);
  }
+ return finish();
 }
 }

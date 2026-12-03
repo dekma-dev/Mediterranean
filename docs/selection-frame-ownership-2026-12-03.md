@@ -84,8 +84,9 @@ require their existing owner. `MeasureName` remains an explicit synchronous
 metric injection used by legacy input tests; the production renderer only uses
 validated `ApplyLayout` feedback.
 
-Next: measure presentation interpolation/pacing, and extend explicit session and
-viewport validation to in-world hit-region output before bounded asynchronous
-scheduling. Keep model quality, combat timings and class rules unchanged. No
+The subsequent world-UI pass completes session/viewport validation for in-world
+hit-region output; see `world-ui-feedback-2026-12-03.md`. Next: measure
+presentation age/interpolation/pacing before bounded asynchronous scheduling.
+Keep model quality, combat timings and class rules unchanged. No
 assets, faces, save schema, downloads, system settings, commits or pushes are
 part of this engine change.

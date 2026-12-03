@@ -532,6 +532,8 @@ int Engine::Run() {
   LARGE_INTEGER started{};QueryPerformanceCounter(&started);frameClock_.Sample(started.QuadPart,false);
   pumpedMessages_=pumpBudgetYields_=0;pumpSeconds_=0;
   pacingWaits_=pacedFrames_=0;pacingWaitSeconds_=0;
+  capacityWaits_=capacityMessageWakes_=0;capacityWaitSeconds_=pendingCapacityMilliseconds_=0;
+  inputSampleTime_={};inputDeadlineLateness_=0;
   bool suspended=false;
   while (running_) {
     const auto pump=platform::PumpMessages();
@@ -548,6 +550,7 @@ int Engine::Run() {
     resetFrameClock_=false;
     LARGE_INTEGER now{};QueryPerformanceCounter(&now);
     if (!active) {
+      pendingCapacityMilliseconds_=0;inputSampleTime_={};
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,false);pacing.Reset();
       if(!suspended){
@@ -562,6 +565,7 @@ int Engine::Run() {
     const bool resumed=suspended;suspended=false;
     const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:execution::FramePacing::gameplayHz;
     if(interrupted || resumed){
+      pendingCapacityMilliseconds_=0;inputSampleTime_={};
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,true,true);pacing.Reset();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
@@ -576,8 +580,14 @@ int Engine::Run() {
       if(result==WAIT_FAILED){error_=L"Waiting for frame deadline failed.";exitCode_=1;running_=false;}
       continue;
     }
+    // Capacity and resize waits happen before input sampling. Every blocking
+    // capacity wait returns to the pump, even on completion, so close/focus/
+    // modal changes cannot fall through into an outgoing session's update.
+    if(!PrepareFrame())continue;
+    QueryPerformanceCounter(&now);
     const auto step=frameClock_.Sample(now.QuadPart,true);
     if(step.resynchronized){
+      pendingCapacityMilliseconds_=0;inputSampleTime_={};
       if(profile_)profile_->Interrupt();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
       window_->ConsumeWheel();window_->ConsumeKeys();window_->ConsumeText();window_->ConsumeMouseMotion();
@@ -586,10 +596,13 @@ int Engine::Run() {
       continue;
     }
     if(step.seconds<=0)continue; // Do not consume an edge on a zero-time update.
+    inputSampleTime_=profile_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+    inputDeadlineLateness_=pacing.Lateness(now.QuadPart)*1000;
     const auto mouse=window_->ConsumeMouseMotion();
     input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
     if(profile_)profile_->Begin(step.wallSeconds*1000);
     Tick(step.seconds);
+    pendingCapacityMilliseconds_=0;inputSampleTime_={};
     pacing.Admit(now.QuadPart);++pacedFrames_;
   }
 
@@ -616,6 +629,7 @@ std::string Engine::ExecutionDiagnostics()const {
      <<"Dispatched messages / pump budget yields / pump seconds: "<<pumpedMessages_<<" / "<<pumpBudgetYields_<<" / "<<pumpSeconds_<<'\n';
   out<<"Presentation limits gameplay / character selection Hz: "<<execution::FramePacing::gameplayHz<<" / "<<execution::FramePacing::selectionHz
      <<"\nPaced frames / waits / waited seconds: "<<pacedFrames_<<" / "<<pacingWaits_<<" / "<<pacingWaitSeconds_<<'\n';
+  out<<"Pre-input GPU capacity waits / message wakes / seconds: "<<capacityWaits_<<" / "<<capacityMessageWakes_<<" / "<<capacityWaitSeconds_<<'\n';
   if(game_)out<<game_->StepDiagnostics();
   if(audio_){const auto& a=audio_->Stats();
     out<<"Audio device frames / rejected / submitted cues: "<<a.frames<<" / "<<a.rejected<<" / "<<a.submitted<<'\n';}
@@ -651,6 +665,25 @@ void Engine::HandleGraphicsFailure() {
   if(loadingCancelled_)return;
   exitCode_=1;running_=false;
   localization::Message(window_->GetHandle(),error_.c_str(),L"Renderer error",MB_OK|MB_ICONERROR);
+}
+bool Engine::PrepareFrame() {
+  const auto capacity=renderer_->PollFrameCapacity();
+  if(capacity==Renderer::FrameCapacity::Failed){HandleGraphicsFailure();return false;}
+  if(capacity==Renderer::FrameCapacity::Deferred) {
+    const auto begin=std::chrono::steady_clock::now();
+    const auto result=renderer_->WaitFrameCapacity();
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+    ++capacityWaits_;capacityWaitSeconds_+=seconds;pendingCapacityMilliseconds_+=seconds*1000;
+    capacityMessageWakes_+=result==Renderer::FrameCapacity::Deferred;
+    if(result==Renderer::FrameCapacity::Failed)HandleGraphicsFailure();
+    return false;
+  }
+  RECT client{};GetClientRect(window_->GetHandle(),&client);
+  if(renderer_->Width()!=client.right || renderer_->Height()!=client.bottom) {
+    game_->CancelUiGesture();
+    if(!renderer_->Resize(client.right,client.bottom)){HandleGraphicsFailure();return false;}
+  }
+  return true;
 }
 void Engine::Tick(double deltaSeconds) {
   if (!renderer_) return;
@@ -696,6 +729,8 @@ void Engine::Tick(double deltaSeconds) {
     return;
   }
   game_->Render(*renderer_);
+  const double sampleToRender=profile_ && inputSampleTime_!=Clock::time_point{}?
+    std::chrono::duration<double,std::milli>(Clock::now()-inputSampleTime_).count():0;
   mark(3);
   if (!renderer_->EndFrame()) {
     HandleGraphicsFailure();
@@ -703,4 +738,6 @@ void Engine::Tick(double deltaSeconds) {
   }
   mark(4);
   if(profile_)profile_->Finish(phases,game_->ChoosingCharacter());
+  if(profile_ && inputSampleTime_!=Clock::time_point{})profile_->RecordPresentation({pendingCapacityMilliseconds_,sampleToRender,
+    std::chrono::duration<double,std::milli>(Clock::now()-inputSampleTime_).count(),inputDeadlineLateness_},game_->ChoosingCharacter());
 }

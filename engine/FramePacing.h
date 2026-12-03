@@ -27,6 +27,9 @@ public:
     last_=now;++frames_;
   }
   std::uint64_t Frames()const{return frames_;}
+  double Lateness(std::int64_t now)const {
+    return ready_ && frequency_>0?std::max(0.0,(double(now)-next_)/double(frequency_)):0;
+  }
 private:
   std::int64_t frequency_=0,last_=0;
   double next_=0;
