@@ -5,6 +5,59 @@ DX11 player and inventory renderer. Scout is the archer; class IDs, item IDs,
 equipment slots, combat rules and saves retain their existing meaning. Starter
 and Watchguard select two different weapon meshes per class.
 
+## Directed grooms and corneal eye surfaces (2026-12-03, v33)
+
+Both playable portraits retain their v32 anatomy and add denser close exports:
+99,791 male and 99,605 female head triangles. The eyelid roll and lip creases
+have additional support; regional complexion distinguishes lips, nasal skin
+and cheeks. The existing aperture, blink deformation, neck attachment and
+appearance selections remain in place.
+
+Each groom contains 480 main directed cards, 20 fine silhouette cards and 240
+eyebrow fibers. Hairlines have filtered root coverage, tapered tips and a
+rough, dark underlying scalp. Crown and frontal flow differ between the two
+models. Ear clearance is restricted to the ear-height band, preserving the
+roots against the crown instead of displacing the entire side of the groom.
+The near hair budget is 80,000 triangles; distant hair remains below 3,000.
+
+The player now uses dedicated `Eye` / `EyeLow` meshes (9,024 / 960 triangles).
+Their scleral envelope and corneal bulge fit the retained eyelids. Gaze rotates
+the corneal geometry and iris together. Native eye shading includes bounded
+iris-depth refraction, radial fibers, collarette, limbus, pupil, restrained
+scleral variation and a wet environment reflection. This is an analytic game
+approximation, with no screen-space refraction or captured environment map.
+NPC eyes and their existing geometry/material paths remain unchanged.
+
+Editable sources are `assets/authored/player-portrait-v33.blend` and
+`assets/authored/player-female-body-v33.blend`. Both include editable groom
+guides and fitted corneas with Blender preview materials. Runtime exports
+remain embedded through the native mesh compiler. `human-faces.json`,
+`female-body.json` and `player-eyes-v33.json` record current source/export
+hashes. Retain the v32 body, anatomical hands, wrist fit, footwear and motion
+sources; this revision does not replace them. The independent portrait budget
+is 8 MiB / 192,000 triangles per LOD family, plus the shared eye meshes.
+
+The local review folder is `.blender-local/player-refinement-v33-20261203`.
+Its native before/after captures include full bodies, equipment, profiles and
+eye closeups; the motion clips show the new geometry in the existing actions.
+Reference study used the supplied Allods character sheets and the primary
+[Digital Humans](https://dev.epicgames.com/documentation/en-us/unreal-engine/digital-humans?application_version=4.27)
+and [Photorealistic Character](https://dev.epicgames.com/documentation/en-us/unreal-engine/photorealistic-character?application_version=4.27)
+workflows. No additional assets were downloaded. Hair remains visibly limited
+by its card representation in close views; this is not photographic likeness.
+
+Final validation passed nine affected suites in each of Release and Debug:
+portrait anatomy, facial deformation, geometry, female character, hand skinning,
+attachment LODs, shader contracts, shadow caching and hand articulation. All
+six game builds launched successfully; their embedded archives and generated
+mesh/shader headers match the current exports. Saved male and female appearances
+were captured in the actual game. The review contains 120 before/after images,
+two eye closeups and twelve native motion clips. Preservation checks cover 139
+protected files and every non-portrait Blender mesh/weight/transform; all 30
+NPC comparison views remain unchanged within integer shader rounding. Total
+immutable mesh buffers across the renderer are 204,219,388 bytes; this is the
+complete mesh set, not the footprint of one character.
+
 ## Playable portraits, anatomical hands and wrist junctions (2026-12-03, v32)
 
 Both player portraits now retain approximately 80,000 close-view triangles

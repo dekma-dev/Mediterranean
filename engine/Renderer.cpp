@@ -650,11 +650,15 @@ void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLO
  item.radius+=.4f;
 }
 void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze) {
- Queue(visual::Mesh::Eye,transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
+ const float x=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
+ const float y=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;
+ // Rotate the authored cornea with the gaze. Sliding only the iris across a
+ // fixed globe disconnects its depth and wet highlight from the pupil.
+ const auto rotation=XMMatrixRotationRollPitchYaw(-std::asin(y/.013875f),std::asin(x/.01535f),0);
+ Queue(visual::Mesh::Eye,rotation*transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
  auto& item=world_[unsigned(visual::Mesh::Eye)].back();
  item.instance.surface.w=-15;
- item.instance.normal._41=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
- item.instance.normal._42=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;
+ item.instance.normal._41=item.instance.normal._42=0;
 }
 void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float blink,float expression,visual::Mesh mesh) {
  if(!visual::IsHeadMesh(mesh))mesh=visual::Mesh::Head;

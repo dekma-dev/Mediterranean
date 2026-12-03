@@ -7,34 +7,34 @@
       "file": "female-head.obj",
       "vertices": 50077,
       "triangles": 99605,
-      "sha256": "67d78c5418f71ce97de203035f092d7f34ee544e8e7d7dbc615032be78be49c8"
+      "sha256": "989e89b1ede607f83a8f4d8b3ee7e9fca572a1b7b2084e91c0eba32109566aee"
     },
     {
       "file": "female-head-medium.obj",
       "vertices": 3519,
       "triangles": 7000,
-      "sha256": "37cbb6fc5bb1a382b3630ac88528a8b2e89ed62bd25f06acad1b11a8a068ab92"
+      "sha256": "96608ad7e5e59582c175ac30a1c7eff05fd1582d4a9eb8bb2f5f70550970f288"
     },
     {
       "file": "female-head-far.obj",
       "vertices": 608,
       "triangles": 1200,
-      "sha256": "be8c6846f18f97f62462468313624b70174d1281a8184b8d1f9907769716b303"
+      "sha256": "f7c78e9b596ce68025088526a5a615fe343e5a83caccc6d4d3b4fe124e271968"
     },
     {
       "file": "female-hair.obj",
-      "vertices": 62895,
-      "triangles": 76672,
-      "bytes": 9392031,
-      "sha256": "cdda880f5523e5b425580bb66edc6b733e959fa4a0c0a76f427e286584b16744",
-      "cards": 720
+      "vertices": 63975,
+      "triangles": 72942,
+      "bytes": 9342805,
+      "sha256": "f2e2f4e6f0d9ad8dc998896b9f07885751a25db05f1ac22c84e21677fb0829a9",
+      "cards": 740
     },
     {
       "file": "female-hair-low.obj",
       "vertices": 1785,
-      "triangles": 2184,
-      "bytes": 247542,
-      "sha256": "7538a4604a3e622efae6069a68d7cefc24930b66bbe5a013503d9baa6afa7be3",
+      "triangles": 2164,
+      "bytes": 246882,
+      "sha256": "1acdc5347b2ae6ae8deaef25e9dad2e834cbc78cb335323136d2cacd3e1b0b22",
       "cards": 34
     }
   ],
@@ -306,7 +306,7 @@
   "source": "assets/authored/player-female-anatomy-v2.blend",
   "source_sha256": "9abe365cfe371bdadec2bd660d18265aa78b6aa32b23c4ab6bde303c75bda31a",
   "editable_source": "assets/authored/player-female-body-v33.blend",
-  "editable_sha256": "09302317542e5c00a0149b3e0337790de421101b617d4fc6b073c5adddb7f59a",
+  "editable_sha256": "ab9cf02d62a15ad73a8e28ce7084b94cab599418ee6834cad714713b1223ddf4",
   "rig": "19 native joints including ankles and wrists; original ten-bone archive compatible",
   "native_articulation_joints": 19,
   "editable_rig": "Retained source rig; ten anatomical source influences expanded to spine, clavicle, neck, wrist and ankle weights by native loader",

@@ -722,7 +722,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   float clump=.5+.5*sin(round(i.hair.z*255)/255*61),fiber=sin(phase)*resolved;
   // UVs follow the authored roots and tips, including side-swept locks.
   float root=i.hair.z>.999?1:0;
-  albedo=i.tint.rgb*(.64+.19*clump+.17*fiber)*lerp(.72,1,smoothstep(0,.25,i.hair.y));
+  albedo=i.tint.rgb*(.74+.07*clump+.17*fiber)*lerp(.72,1,smoothstep(0,.25,i.hair.y));
   albedo*=lerp(1,.56,root);
   // The old triplanar hair layer encodes coarse relief for solid NPC scalps.
   // It must not bend card normals across unrelated UV seams.
