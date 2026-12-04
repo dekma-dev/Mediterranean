@@ -10,8 +10,9 @@ namespace shader {
 using DirectX::XMFLOAT4;
 using DirectX::XMFLOAT4X4;
 namespace slot {
-inline constexpr unsigned scene=0,hands=2,cloud=3,lights=4,volumes=5,glow=6,fields=7,pressure=8;
+inline constexpr unsigned scene=0,creator=1,hands=2,cloud=3,lights=4,volumes=5,glow=6,fields=7,pressure=8;
 }
+using CreatorWeights=std::array<XMFLOAT4,128>; // 32 identities, sixteen weights each.
 struct Scene {
   XMFLOAT4X4 world,wvp,normalWorld,shadowVP[visual::shadowLayers];
   XMFLOAT4 color,eyeAndHud;

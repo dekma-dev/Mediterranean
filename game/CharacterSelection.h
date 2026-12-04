@@ -26,7 +26,9 @@ public:
     Create,Next,Back,Cancel,Confirm,SkinLeft,SkinRight,HairLeft,HairRight,DyeLeft,DyeRight,
     Skin0,Skin1,Skin2,Skin3,Skin4,Hair0,Hair1,Hair2,Hair3,Hair4,Dye0,Dye1,Dye2,Dye3,Dye4,
     Closeup,Pose,ResetView,Overview,Arts,Talents,Art0,Art1,Art2,Art3,Art4,Art5,Art6,Art7,Art8,Art9,Art10,Art11,Art12,Art13,Branch0,Branch1,Branch2,Dress0,Dress1,Dress2,Showcase,Replay,Stop,Talent0,Talent1,Talent2,Talent3,Talent4,Talent5,
-    Profile0,Profile1,Profile2,Profile3,Profile4,Profile5,Profile6,Profile7,PreviousProfiles,NextProfiles,RandomAppearance,UndoAppearance,Male,Female,None };
+    Profile0,Profile1,Profile2,Profile3,Profile4,Profile5,Profile6,Profile7,PreviousProfiles,NextProfiles,RandomAppearance,UndoAppearance,Male,Female,
+    AppearancePrevious,AppearanceNext,Detail0Minus,Detail0Plus,Detail1Minus,Detail1Plus,Detail2Minus,Detail2Plus,
+    Detail3Minus,Detail3Plus,Detail4Minus,Detail4Plus,Detail5Minus,Detail5Plus,Detail6Minus,Detail6Plus,None };
   enum class Action { None, Enter, Quit };
   struct Slot { Status status=Status::New; std::string name; int level=1; };
   struct Profile {std::filesystem::path file;std::string name;rpg::ClassId school=rpg::ClassId::Count;int level=1;Status status=Status::Unreadable;};
@@ -52,6 +54,7 @@ public:
   const std::string& Snapshot() const { return snapshot_; }
   Status State() const { return status_; }
   Page Screen() const { return page_; }
+  int AppearancePage()const{return appearancePage_;}
   CallingView CallingScreen() const { return callingView_; }
   int CallingBranch() const { return branch_; }
   int InspectedTalent() const;
@@ -129,6 +132,7 @@ private:
   int branch_=0;
   int pinnedTalent_=-1;
   rpg::Appearance look_;
+  int appearancePage_=0;
   std::array<rpg::Appearance,32> lookHistory_{};
   std::size_t lookHistorySize_=0;
   unsigned appearanceSeed_=1;

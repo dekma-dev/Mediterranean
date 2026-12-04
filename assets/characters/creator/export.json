@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "file": "male-creator.blend",
+      "sha256": "05c665bed3e3ef645fc8242f26c691c278b925ee6e0d4cd6dc147f9136e0d011"
+    },
+    {
+      "file": "female-creator.blend",
+      "sha256": "efb25b24c980a36151148e7779be805dd8c409b3e4c3fe6852200b9a97deaee0"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "player-head",
+      "vertices": 50089,
+      "triangles": 99791,
+      "max_projection_distance": 0.00010004334035329521
+    },
+    {
+      "name": "player-head-medium",
+      "vertices": 3528,
+      "triangles": 7000,
+      "max_projection_distance": 0.00033728437847457826
+    },
+    {
+      "name": "player-head-far",
+      "vertices": 618,
+      "triangles": 1200,
+      "max_projection_distance": 0.0019369260407984257
+    },
+    {
+      "name": "male-hair-0-0",
+      "vertices": 52346,
+      "triangles": 68272
+    },
+    {
+      "name": "male-hair-0-1",
+      "vertices": 11408,
+      "triangles": 9787
+    },
+    {
+      "name": "male-hair-1-0",
+      "vertices": 45386,
+      "triangles": 57392
+    },
+    {
+      "name": "male-hair-1-1",
+      "vertices": 11881,
+      "triangles": 9529
+    },
+    {
+      "name": "male-hair-2-0",
+      "vertices": 52346,
+      "triangles": 68272
+    },
+    {
+      "name": "male-hair-2-1",
+      "vertices": 11415,
+      "triangles": 9795
+    },
+    {
+      "name": "male-hair-3-0",
+      "vertices": 55073,
+      "triangles": 73072
+    },
+    {
+      "name": "male-hair-3-1",
+      "vertices": 11133,
+      "triangles": 9579
+    },
+    {
+      "name": "male-hair-4-0",
+      "vertices": 7200,
+      "triangles": 7680
+    },
+    {
+      "name": "male-hair-4-1",
+      "vertices": 7200,
+      "triangles": 7680
+    },
+    {
+      "name": "female-head",
+      "vertices": 50050,
+      "triangles": 99605,
+      "max_projection_distance": 7.52527776057832e-05
+    },
+    {
+      "name": "female-head-medium",
+      "vertices": 3561,
+      "triangles": 7000,
+      "max_projection_distance": 0.0004252106009516865
+    },
+    {
+      "name": "female-head-far",
+      "vertices": 620,
+      "triangles": 1200,
+      "max_projection_distance": 0.002581237116828561
+    },
+    {
+      "name": "female-hair-0-0",
+      "vertices": 52346,
+      "triangles": 68272
+    },
+    {
+      "name": "female-hair-0-1",
+      "vertices": 11490,
+      "triangles": 9863
+    },
+    {
+      "name": "female-hair-1-0",
+      "vertices": 55073,
+      "triangles": 73072
+    },
+    {
+      "name": "female-hair-1-1",
+      "vertices": 10964,
+      "triangles": 9231
+    },
+    {
+      "name": "female-hair-2-0",
+      "vertices": 52346,
+      "triangles": 68272
+    },
+    {
+      "name": "female-hair-2-1",
+      "vertices": 11528,
+      "triangles": 9887
+    },
+    {
+      "name": "female-hair-3-0",
+      "vertices": 45386,
+      "triangles": 57392
+    },
+    {
+      "name": "female-hair-3-1",
+      "vertices": 11876,
+      "triangles": 9529
+    },
+    {
+      "name": "female-hair-4-0",
+      "vertices": 7200,
+      "triangles": 7680
+    },
+    {
+      "name": "female-hair-4-1",
+      "vertices": 7200,
+      "triangles": 7680
+    }
+  ],
+  "bytes": 56689000,
+  "morph_bytes": 20825472,
+  "sha256": "fad782f89842ccd2163f90622fad1853e92e99b87d4d10453b6de6e96868d08d"
+}

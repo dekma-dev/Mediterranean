@@ -167,6 +167,7 @@ add_library(MediterraneanClient STATIC
   engine/WolfAnimation.cpp
   engine/PlayerClips.cpp
   engine/ClassArt.cpp
+  engine/CreatorArt.cpp
   engine/FemaleArt.cpp
   engine/GpuTimer.cpp
   engine/Geometry.cpp
@@ -209,6 +210,7 @@ target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets
 file(GLOB SURFACE_MATERIAL_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-normal.png")
 set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS ${SURFACE_MATERIAL_MAPS})
+set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/creator.meshes" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/normal.png")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/class-garments.weights" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-body.skin" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-garments.kit")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui")
@@ -309,6 +311,10 @@ if (BUILD_TESTING)
   set_tests_properties(MemoryLifetimeTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
   add_executable(GraphicsLifecycleTests tests/GraphicsLifecycleTests.cpp)
   add_executable(TexturePreparationTests tests/TexturePreparationTests.cpp)
+  add_executable(CharacterCreatorTests tests/CharacterCreatorTests.cpp)
+  target_link_libraries(CharacterCreatorTests PRIVATE MediterraneanClient)
+  add_test(NAME CharacterCreatorTests COMMAND CharacterCreatorTests)
+  set_tests_properties(CharacterCreatorTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
   add_executable(CommandExecutionTests tests/CommandExecutionTests.cpp)
   target_link_libraries(CommandExecutionTests PRIVATE MediterraneanClient)
   add_test(NAME CommandExecutionTests COMMAND CommandExecutionTests)
@@ -550,7 +556,7 @@ if (BUILD_TESTING)
   add_test(NAME CombatHudTests COMMAND CombatHudTests combat-hud-review --controls)
   add_test(NAME CombatHudWorldTests COMMAND CombatHudTests combat-hud-world-review --world)
   set_tests_properties(CombatHudTests CombatHudWorldTests PROPERTIES TIMEOUT 60)
-  add_executable(GeometryTests tests/GeometryTests.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp assets/authored/Collection.rc)
+  add_executable(GeometryTests tests/GeometryTests.cpp engine/CreatorArt.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp assets/authored/Collection.rc)
   target_include_directories(GeometryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_include_directories(GeometryTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
   add_dependencies(GeometryTests EmbeddedMeshes)

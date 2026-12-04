@@ -1,0 +1,382 @@
+{
+  "normal_convention": "OpenGL +Y; invert green for DirectX normal convention if required by consumer",
+  "height_neutral": 0.5,
+  "height_span_metres": 0.004,
+  "face_uv": "u=x/0.24+0.5, v=(native_y-1.607)/0.303; apply FaceFront mask",
+  "scar_reference_extent_metres": [
+    0.034,
+    0.065
+  ],
+  "textures": [
+    {
+      "file": "textures/scar_healed_cut_color.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "9df80ac5481181d3dc6e9f9fc77c6854fb8196cada8780164ce456d717bf562d"
+    },
+    {
+      "file": "textures/scar_healed_cut_mask.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "93e847ba54afb5147229e356247474e9098a2657f87b0d5ee7c15fe5c405e32b"
+    },
+    {
+      "file": "textures/scar_healed_cut_height.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "2e2b59cddaddc0e6f6ca488219ef854c0dacfd921c9400bca44c54eacf2f7dae"
+    },
+    {
+      "file": "textures/scar_healed_cut_normal_gl.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "372558a52314516fe88660f67ff9cf977457bde8e82921e0fed4e82a3f276624"
+    },
+    {
+      "file": "textures/scar_healed_cut_roughness.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "a889cd25140a1cc03c83a40fbecd6dcd421ad387d9e5b6174df63d49889bf324"
+    },
+    {
+      "file": "textures/scar_stitched_color.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "aad566d7de36217d85fe35b74fef2298c68260c1c0fe914c77d3b48215010d9c"
+    },
+    {
+      "file": "textures/scar_stitched_mask.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "8041976eb6c3c62a32912b9463824c00e7c5a6eb37b98eaae315320bc47dfa65"
+    },
+    {
+      "file": "textures/scar_stitched_height.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "2c631472ff9707c52f3b3c1c2e1f93db527ae488932b264bcd66b18b8ff693d6"
+    },
+    {
+      "file": "textures/scar_stitched_normal_gl.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "e3e7ae4bcb37d01788e6c474a19c5ae8c0e53f2c92d947fe6290ed726848cdc3"
+    },
+    {
+      "file": "textures/scar_stitched_roughness.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "5416dc52158d0be4ec931c62efb6b6563dbbc6b632ba6d79845538ec8b5498e9"
+    },
+    {
+      "file": "textures/scar_branched_color.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "25f72eff587cd2251afab7fc375b09c671a3ba9c3deab3bc388be69a9a22cd73"
+    },
+    {
+      "file": "textures/scar_branched_mask.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "f64c7ec00efc2671d35cb80021341a7fc9f9410fcaf4d1dbf08cbff676fc2475"
+    },
+    {
+      "file": "textures/scar_branched_height.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "83bf6dbfe1c4dbcd00524b01685b5aee747a0a4d480878ac3fafee2e9e3fc580"
+    },
+    {
+      "file": "textures/scar_branched_normal_gl.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "ffbbf0f441f7c3b40bcb77b776fa836b291bac0e0b88b619ce4c581913636bb9"
+    },
+    {
+      "file": "textures/scar_branched_roughness.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "a4787e4da1cb48fc130e231c47abc92ff285319c46eda9768d89a37d02f2448e"
+    },
+    {
+      "file": "textures/scar_burn_patch_color.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "8ff50a1938225e4e171c6e1d1f60e414ddba6df2011b0e5683f777f5d1859570"
+    },
+    {
+      "file": "textures/scar_burn_patch_mask.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "b73d003b4c955c89f0dcea5da87c2ea87ed01e4eeada2c7a30faa1ed1492d28a"
+    },
+    {
+      "file": "textures/scar_burn_patch_height.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "88486219b911ee866ea4dc3ad513dbea5df8d0a3236ebcc590745a7c93ea91c4"
+    },
+    {
+      "file": "textures/scar_burn_patch_normal_gl.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "c378fce4c3caec850d2ae74dcff7525c5b687ac5431c71140a4bfdd9fa6678ce"
+    },
+    {
+      "file": "textures/scar_burn_patch_roughness.png",
+      "size": [
+        1024,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "b10cbd3bedad8917c0a2f4a2292ab150a18ce925fd18957a5ed61df7434699b7"
+    },
+    {
+      "file": "textures/age_old_height.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "c908793ece5e7ec82c85783735dc69cdcc6ccfaac0459962b5b0580c4ce2d613"
+    },
+    {
+      "file": "textures/age_old_normal_gl.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "159503ab5473f8e0c030fd0607323ddd6d3b54241437e78a99f22299880a116f"
+    },
+    {
+      "file": "textures/age_young_height.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "f8bddf4ffe87335de39f4653b21beb0c785caa764713589b9cf710719ac477db"
+    },
+    {
+      "file": "textures/age_old_color.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "df592a481884e97ea690089acde6b30fc53e51ae1dbbcce8b1c22d2f2fc72fc6"
+    },
+    {
+      "file": "textures/age_old_roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "d4b9bd0764f41f5f3cb666ccd60c1d654172441b9370117027b20cd641f2643a"
+    },
+    {
+      "file": "textures/iris_radial_gray.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "85eddba08e8b750c24660d25252f20b8e0ee29fe895f92788f7467b47f10f3ce"
+    },
+    {
+      "file": "textures/iris_radial_normal_gl.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "c920c96a0d976209ccd1c3f022adc4a9b5afa46d944531de8ecbabec473d3f01"
+    },
+    {
+      "file": "textures/iris_radial_mask.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "file": "textures/iris_crypts_gray.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "0b4b6ed05dd158673b1393a15a56ec431704f951cb9ff6cf9b07286cc98dc2ec"
+    },
+    {
+      "file": "textures/iris_crypts_normal_gl.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "016c6d9e3cc426c84c6a91fd8df8fe841ee73296b06ec8674510756beaa7a779"
+    },
+    {
+      "file": "textures/iris_crypts_mask.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "file": "textures/iris_rings_gray.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "a7cebb051be87825d4c0017e5ba5345a1136dfe7462f95b6a4840ffffdca7032"
+    },
+    {
+      "file": "textures/iris_rings_normal_gl.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 16,
+      "color_space": "Non-Color",
+      "sha256": "ae9bf974853ccdea38e7eb0ff340f2e02a4c4386b9590c966ec39d2880916e3b"
+    },
+    {
+      "file": "textures/iris_rings_mask.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "file": "textures/hair_strands_rgba.png",
+      "size": [
+        2048,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "sRGB",
+      "sha256": "3e0a556e075c5c66df76bca625c596eefe4858621d2835df279d12af92f78164"
+    },
+    {
+      "file": "textures/hair_roughness.png",
+      "size": [
+        2048,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "a2f76bf24ce03d9dd0d679a955c16b3a0bea67806139b1ab60013930b28699df"
+    },
+    {
+      "file": "textures/hair_normal_gl.png",
+      "size": [
+        2048,
+        1024
+      ],
+      "bits": 8,
+      "color_space": "Non-Color",
+      "sha256": "3ff2e8dd7182b96f300f88af09dd13bc00d06cdf9b1e5fc1e5c7bf210e3a2d95"
+    }
+  ]
+}

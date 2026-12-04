@@ -49,7 +49,7 @@ void CharacterSelection::SelectProfile(int index) {
   if(hadFigure && status_==Status::Saved){previousStage_=outgoing;previousStage_.effects=false;stageAge_=0;}
 }
 void CharacterSelection::ApplyLook(rpg::Appearance look) {
-  if(!look.Valid() || (look.skin==look_.skin && look.hair==look_.hair && look.dye==look_.dye && look.sex==look_.sex))return;
+  if(!look.Valid() || look==look_)return;
   if(look.sex!=look_.sex){ResetPreview();stageAge_=1;}
   if(lookHistorySize_==lookHistory_.size()) {
     std::move(lookHistory_.begin()+1,lookHistory_.end(),lookHistory_.begin());--lookHistorySize_;
@@ -91,7 +91,7 @@ void CharacterSelection::ReadSlots() {
 }
 void CharacterSelection::Open(const std::filesystem::path& file,rpg::ClassId selected,const std::filesystem::path& preferred) {
   base_=file;file_=file;class_=int(selected)>=0 && selected<rpg::ClassId::Count?selected:rpg::ClassId::Warrior;
-  draftName_.clear();look_={};notice_.clear();
+  draftName_.clear();look_={};appearancePage_=0;notice_.clear();
   nameEditor_={};measuredName_.clear();nameAdvances_.fill(0);
   dress_=Dress::Equipped;
   draftFile_.clear();lookHistorySize_=0;profileOffset_=0;
@@ -142,6 +142,11 @@ int CharacterSelection::InspectedTalent() const {
   return pinnedTalent_;
 }
 Rect CharacterSelection::Bounds(Control control) {
+  if(control>=Control::Detail0Minus && control<=Control::Detail6Plus) {
+    const int n=int(control)-int(Control::Detail0Minus);return {n%2?1220.f:1144.f,238.f+(n/2)*48,30,30};
+  }
+  if(control==Control::AppearancePrevious)return {1008,588,32,32};
+  if(control==Control::AppearanceNext)return {1218,588,32,32};
   if(control>=Control::Profile0 && control<=Control::Profile7)return {1004,112+56.f*(int(control)-int(Control::Profile0)),244,52};
   if(control>=Control::Talent0 && control<=Control::Talent5) {
     const int row=int(control)-int(Control::Talent0);
@@ -183,6 +188,11 @@ Rect CharacterSelection::Bounds(Control control) {
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control==Control::AppearancePrevious || control==Control::AppearanceNext)return page_==Page::Customize;
+  if(control>=Control::Detail0Minus && control<=Control::Detail6Plus)return page_==Page::Customize && appearancePage_>0 &&
+    (appearancePage_==1 || int(control)-int(Control::Detail0Minus)<12);
+  if((control>=Control::Skin0 && control<=Control::Dye4) || (control>=Control::SkinLeft && control<=Control::DyeRight))
+    return page_==Page::Customize && appearancePage_==0;
   if(control==Control::Male || control==Control::Female)return page_==Page::Customize;
   if(control==Control::None) return false;
   if(control>=Control::Profile0 && control<=Control::Profile7)return page_==Page::Roster && profileOffset_+int(control)-int(Control::Profile0)<ProfileCount();
@@ -272,9 +282,17 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     constexpr int n=rpg::Appearance::count,combinations=n*n*n;
     const int current=look_.skin*n*n+look_.hair*n+look_.dye;
     const int next=(current+1+int(appearanceSeed_%(combinations-1)))%combinations;
-    ApplyLook({next/(n*n),(next/n)%n,next%n,look_.sex});break;
+    auto look=look_;look.skin=next/(n*n);look.hair=(next/n)%n;look.dye=next%n;
+    const auto random=[&](unsigned n){appearanceSeed_=appearanceSeed_*1664525u+1013904223u;return int((appearanceSeed_>>8)%n);};
+    look.hairstyle=random(4);look.iris=random(3);look.eyeColor=random(5);look.age=20+random(61);
+    for(int& v:look.face)v=(random(13)-6)*10;
+    ApplyLook(look);break;
   }
   case Control::Male:case Control::Female:{auto next=look_;next.sex=control==Control::Female?rpg::Sex::Female:rpg::Sex::Male;ApplyLook(next);break;}
+  case Control::AppearancePrevious:case Control::AppearanceNext:
+    appearancePage_=(appearancePage_+(control==Control::AppearanceNext?1:3))%4;
+    if(appearancePage_){closeup_=true;zoomGoal_=1;}
+    break;
   case Control::UndoAppearance:
     if(look_.sex!=lookHistory_[lookHistorySize_-1].sex){ResetPreview();stageAge_=1;}
     look_=lookHistory_[--lookHistorySize_];PreviewDraft();audition_.Add(sound::Cue::UiClick);break;
@@ -305,7 +323,7 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     ReadSlots();
     if(ProfileCount()>=maxProfiles){notice_="The character roster is full. Your draft is kept.";break;}
     rosterClass_=class_;draftFile_.clear();lookHistorySize_=0;callingView_=CallingView::Overview;
-    look_={};draftName_.clear();notice_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
+    look_={};appearancePage_=0;draftName_.clear();notice_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
   case Control::Next:
     ReadSlots();
     if(ProfileCount()>=maxProfiles){notice_="The character roster is full. Your draft is kept.";break;}
@@ -325,6 +343,18 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     if(control>=Control::Skin0 && control<=Control::Dye4) {
       const int n=int(control)-int(Control::Skin0);
       auto next=look_;(n<5?next.skin:n<10?next.hair:next.dye)=n%5;ApplyLook(next);
+    }
+    if(control>=Control::Detail0Minus && control<=Control::Detail6Plus) {
+      const int n=int(control)-int(Control::Detail0Minus),row=n/2,dir=n%2?1:-1;
+      auto next=look_;
+      if(appearancePage_==1) {
+        int* values[]={&next.hairstyle,&next.iris,&next.eyeColor,&next.age,&next.scar,next.scarSite?&next.scarBrowAmount:&next.scarAmount,&next.scarSite};
+        const int maximum[]={3,2,4,100,3,100,1};const int step=(row==3 || row==5)?5:1;
+        *values[row]=std::clamp(*values[row]+dir*step,0,maximum[row]);
+      }else if(appearancePage_>=2 && row<6) {
+        auto& v=next.face[(appearancePage_-2)*6+row];v=std::clamp(v+dir*10,-100,100);
+      }
+      ApplyLook(next);
     }
     if(control>=Control::SkinLeft && control<=Control::DyeRight) {
       const int offset=int(control)-int(Control::SkinLeft);
@@ -396,6 +426,7 @@ CharacterSelection::ArtTiming CharacterSelection::PreviewTiming() const {
 }
 CharacterOutfit CharacterSelection::PreviewOutfit() const {
   auto outfit=CharacterOutfit::From(hero_.Items(),class_,hero_.Look());
+  if(page_==Page::Customize)outfit.helm=false;
   if(dress_==Dress::Equipped)return outfit;
   // Reuse real interchangeable pieces without granting items or modifying a save.
   const bool veteran=dress_==Dress::Veteran;

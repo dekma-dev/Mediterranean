@@ -26,6 +26,7 @@ inline std::vector<Buffer> Layouts() {
     {"Scene",slot::scene,sizeof(Scene),{MATRIX(Scene,world),MATRIX(Scene,wvp),MATRIX(Scene,normalWorld),
       {"shadowVP",offsetof(Scene,shadowVP),sizeof(Scene::shadowVP),4,visual::shadowLayers},
       FIELD(Scene,color),FIELD(Scene,eyeAndHud),FIELD(Scene,sun),FIELD(Scene,atmosphere)}},
+    {"CreatorWeights",slot::creator,sizeof(CreatorWeights),{{"creatorWeights",0,sizeof(CreatorWeights),1,128}}},
     {"Hands",slot::hands,sizeof(visual::HandPalette)*visual::maxHands,
       {{"handJoints",0,sizeof(visual::HandPalette)*visual::maxHands,4,visual::handBones*visual::maxHands}}},
     {"CloudField",slot::cloud,sizeof(XMFLOAT4),{{"cloudField",0,sizeof(XMFLOAT4)}}},
@@ -78,6 +79,9 @@ inline std::vector<Resource> Resources() {
     {"uiHall",texture::hall,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
     {"uiIcons",texture::icons,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
     {"cloudLightField",texture::cloud,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
+    {"creatorDeltas",texture::creatorDeltas,D3D_SIT_STRUCTURED,D3D_SRV_DIMENSION_BUFFER},
+    {"creatorColor",texture::creatorColor,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
+    {"creatorNormal",texture::creatorNormal,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
     {"bodyRows",texture::body,D3D_SIT_STRUCTURED,D3D_SRV_DIMENSION_BUFFER},
     {"surfaceColor",texture::surfaceColor,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2DARRAY},
     {"surfaceNormal",texture::surfaceNormal,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2DARRAY},
@@ -127,7 +131,7 @@ inline void ValidateResources(ID3D11ShaderReflection* reflection,const D3D11_SHA
     Require(r.BindPoint==found->slot && r.BindCount==1,path,"resource register/count mismatch");
     if(r.Type==D3D_SIT_TEXTURE)Require(r.ReturnType==D3D_RETURN_TYPE_FLOAT,path,"texture return type mismatch");
     if(r.Type==D3D_SIT_SAMPLER)Require(bool(r.uFlags&D3D_SIF_COMPARISON_SAMPLER)==found->comparison,path,"sampler comparison mode mismatch");
-    if(r.Type==D3D_SIT_STRUCTURED)Require(r.NumSamples==sizeof(DirectX::XMFLOAT4),path,"structured element stride mismatch");
+    if(r.Type==D3D_SIT_STRUCTURED)Require(r.NumSamples==(std::string(r.Name)=="creatorDeltas"?12:sizeof(DirectX::XMFLOAT4)),path,"structured element stride mismatch");
   }
 }
 // Optimized stages can omit unused buffers. Every surviving variable (even

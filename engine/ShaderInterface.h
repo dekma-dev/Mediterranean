@@ -10,7 +10,7 @@ namespace shader {
 namespace texture {
 inline constexpr unsigned materials=0,shadows=1,font=2,map=3,terrain=4,frame=5,hall=6,icons=7,cloud=8,body=9,
   surfaceColor=10,surfaceNormal=11,classSpells=12,combatSpells=13,effects=14,depth=15,glow=16,priestSpells=17,
-  pressure=18,surfaceColorSmall=19,surfaceNormalSmall=20,count=21;
+  pressure=18,surfaceColorSmall=19,surfaceNormalSmall=20,creatorDeltas=21,creatorColor=22,creatorNormal=23,count=24;
 }
 namespace sampler {inline constexpr unsigned surface=0,shadow=1,font=2;}
 enum class VertexStream { Basic,Instance,Skinned,Generated };

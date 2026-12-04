@@ -28,6 +28,7 @@ void SelectionFrame::Capture(const CharacterSelection& s) {
     hero_.spells[i]=hero.Spell(i);hero_.cooldowns[i]=hero.AbilityCooldown(i);arts_[i]=s.InspectArt(i);
   }
   stage_=s.PreviewStage();body_=PrepareCharacter(0,0,stage_.outfit,stage_.body);
+  appearancePage_=s.AppearancePage();
   status_=s.State();page_=s.Screen();calling_=s.CallingScreen();dress_=s.PreviewDress();school_=s.SelectedClass();
   branch_=s.CallingBranch();talent_=s.InspectedTalent();ability_=s.PreviewAbility();artCount_=s.PreviewArtCount();
   action_=s.PreviewAction();pageAge_=s.PageAge();time_=s.Time();timing_=s.PreviewTiming();

@@ -1,3 +1,4 @@
+#include "engine/CreatorArt.h"
 #include "game/CharacterView.h"
 #include "game/CharacterPose.h"
 #include "game/CharacterRig.h"
@@ -155,9 +156,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     const float expressionClosed=std::max(facial::Unit(face.blink),pain*.68f+focus*.16f);
     const float closed=playerFace?.12f+.88f*expressionClosed:expressionClosed;
     renderer.DrawHead(XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f,.012f)*headTransform,
-      skin,closed,smile-pain,femaleFace?M::FemaleHead:FaceHead(outfit.face));
+      skin,closed,smile-pain,femaleFace?M::FemaleHead:FaceHead(outfit.face),playerFace?&outfit.appearance:nullptr);
     if(!outfit.helm) {
-      if(femaleFace)head(M::FemaleHair,0,1.72f,0,{.32f,.60f,.34f},hairTint,S::Hair);
+      if(playerFace)renderer.DrawMeshTransformed(creator::Hair(femaleFace,outfit.appearance.hairstyle),
+          XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f,.012f)*headTransform,hairTint,S::Hair);
       else head(FaceHair(outfit.face),0,playerFace?1.73f:1.71f,.012f,{.265f,playerFace?.48f:.42f,.26f},hairTint,S::Hair);
     }
     // Eye centres come from the study's eyeballs, fitted by the same export
@@ -166,12 +168,13 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const bool feminine=outfit.face>=HumanFace::Young && outfit.face<=HumanFace::Elder;
       const XMFLOAT4 irises[]={{.19f,.27f,.25f,1},{.22f,.15f,.07f,1},{.20f,.22f,.23f,1},
         {.15f,.24f,.30f,1},{.27f,.16f,.08f,1},{.23f,.22f,.14f,1}};
-      const auto iris=playerFace?XMFLOAT4{.29f,.20f,.115f,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
+      const auto& eyeColor=rpg::eyeColors[outfit.appearance.eyeColor];
+        const auto iris=playerFace?XMFLOAT4{eyeColor.r,eyeColor.g,eyeColor.b,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
     for(float side : {-1.f,1.f}) {
       const float x=side*.04205f,y=1.78241f,z=.09406f;
       if(playerFace) {
         renderer.DrawEye(XMMatrixScaling(.0307f,.02775f,.0266f)*XMMatrixTranslation(x,y,z)*headTransform,
-          {iris.x,iris.y,iris.z},{eyeX,eyeY});
+          {iris.x,iris.y,iris.z},{eyeX,eyeY},outfit.appearance.iris);
         continue;
       }
       head(M::Sphere,x,y,z,{.0307f,.02775f,.0266f},{.55f,.56f,.51f,1},S::Plain,0,1);

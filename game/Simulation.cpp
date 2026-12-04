@@ -1597,6 +1597,9 @@ std::string Simulation::Save() const {
   out<<"BUILD "<<build_<<'\n';
   out<<"LOADOUTS "<<loadouts_[0]<<' '<<loadouts_[1]<<' '<<loadouts_[2]<<'\n';
   out<<"APPEARANCE "<<appearance_.skin<<' '<<appearance_.hair<<' '<<appearance_.dye<<' '<<int(appearance_.sex)<<'\n';
+  out<<"IDENTITY "<<appearance_.hairstyle<<' '<<appearance_.iris<<' '<<appearance_.eyeColor<<' '<<appearance_.age<<' '
+    <<appearance_.scar<<' '<<appearance_.scarAmount<<' '<<appearance_.scarSite<<' '<<appearance_.scarBrowAmount;
+  for(int value:appearance_.face)out<<' '<<value;out<<'\n';
   out<<"SURVEY "<<surveyMask_<<'\n';
   out<<"TECHNIQUE "<<cooldowns_[5]<<'\n';
   out<<"SIGNATURE "<<cooldowns_[6]<<'\n';
@@ -1721,6 +1724,10 @@ bool Simulation::Load(const std::string& data) {
     std::string tag;auto& look=candidate.appearance_;
     if(!(input>>tag>>look.skin>>look.hair>>look.dye) || tag!="APPEARANCE") return false;
     if(version>=25){int sex=-1;if(!(input>>sex) || sex<0 || sex>1)return false;look.sex=Sex(sex);}
+    if(version>=26) {
+      if(!(input>>tag>>look.hairstyle>>look.iris>>look.eyeColor>>look.age>>look.scar>>look.scarAmount>>look.scarSite>>look.scarBrowAmount) || tag!="IDENTITY")return false;
+      for(int& value:look.face)if(!(input>>value))return false;
+    }
     if(!look.Valid())return false;
   }
   if(version>=13) {

@@ -147,7 +147,7 @@ struct CombatVisualEvent {
 
 class Simulation {
 public:
-  static constexpr int saveVersion=25; // Cosmetic schema is independent of scenery migration.
+  static constexpr int saveVersion=26; // Authored hair, iris, age, scars and twelve identity morphs.
   Simulation();
   bool CreateCharacter(ClassId id,const std::string& nickname,Appearance look={});
   const Appearance& Look() const { return appearance_; }

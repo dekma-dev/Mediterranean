@@ -890,10 +890,36 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
        c.Center(1180,y-33,40,std::to_string(chosen+1),20,ink);
        c.Center(1035,y+24,184,palette[chosen].name,10,ink);
      };
-     choice(240,"COMPLEXION",rpg::skinTones,look.skin,C::Skin0,C::SkinLeft,C::SkinRight);
-     choice(326,"HAIR COLOR",rpg::hairColors,look.hair,C::Hair0,C::HairLeft,C::HairRight);
-     choice(412,"TUNIC DYE",rpg::tunicDyes,look.dye,C::Dye0,C::DyeLeft,C::DyeRight);
-     c.Wrap(1008,464,242,"Appearance is saved when you create the character.",12,muted,3);
+     const int appearancePage=selection.AppearancePage();
+     if(!appearancePage) {
+       choice(240,"COMPLEXION",rpg::skinTones,look.skin,C::Skin0,C::SkinLeft,C::SkinRight);
+       choice(326,"HAIR COLOR",rpg::hairColors,look.hair,C::Hair0,C::HairLeft,C::HairRight);
+       choice(412,"TUNIC DYE",rpg::tunicDyes,look.dye,C::Dye0,C::DyeLeft,C::DyeRight);
+       c.Wrap(1008,478,242,"Appearance is saved when you create the character.",12,muted,3);
+     }else {
+       const char* labels[]={"Hairstyle","Iris pattern","Eye color","Age","Scar pattern","Scar depth","Scar placement"};
+       const int values[]={look.hairstyle,look.iris,look.eyeColor,look.age,look.scar,look.scarSite?look.scarBrowAmount:look.scarAmount,look.scarSite};
+       const char* maleHair[]={"Swept","Crop","Side part","Tied"};
+       const char* femaleHair[]={"Bob","Braid","Waves","Short"};
+       const char* iris[]={"Radial","Crypts","Rings"};
+       const char* scar[]={"Healed cut","Stitched","Branched","Burn"};
+       for(int row=0;row<(appearancePage==1?7:6);++row) {
+         const float y=238.f+row*48;const int key=(appearancePage-2)*6+row;
+         c.Gradient({1004,y-9,248,45},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
+         c.FitText(1012,y-5,224,appearancePage==1?labels[row]:rpg::faceLabels[key],12,ink);
+         std::string value=std::to_string(appearancePage==1?values[row]+((row==0 || row==1 || row==4)?1:0):look.face[key]);
+         const char* description=appearancePage==1?(row==0?(look.sex==rpg::Sex::Female?femaleHair:maleHair)[look.hairstyle]:row==1?iris[look.iris]:row==2?rpg::eyeColors[look.eyeColor].name:row==4?scar[look.scar]:row==6?(look.scarSite?"Brow":"Cheek"):""):"";
+         c.FitText(1012,y+16,126,description,11,muted);
+         c.Center(1176,y+9,42,value,12,gold);
+         for(int direction=0;direction<2;++direction){const auto control=C(int(C::Detail0Minus)+row*2+direction);
+           CreationArrow(c,CharacterSelection::Bounds(control),direction!=0,selection.Hover()==control || selection.Focus()==control?1.f:selection.Highlight(control),selection.Pressed(control));}
+       }
+     }
+     const char* pages[]={"Colors","Hair, eyes and age","Face: nose and chin","Face: cheeks and lips"};
+     c.FitText(1045,595,169,pages[appearancePage],13,ink);
+     c.Center(1060,619,140,std::to_string(appearancePage+1)+" / 4",10,muted);
+     for(const auto control:{C::AppearancePrevious,C::AppearanceNext})CreationArrow(c,CharacterSelection::Bounds(control),control==C::AppearanceNext,
+       selection.Hover()==control || selection.Focus()==control?1.f:selection.Highlight(control),selection.Pressed(control));
      const auto random=CharacterSelection::Bounds(C::RandomAppearance),undo=CharacterSelection::Bounds(C::UndoAppearance);
      CreationJewel(c,random,selection.Highlight(C::RandomAppearance),selection.Focus()==C::RandomAppearance);
      const float dx=random.x+22,dy=random.y+22+(selection.Pressed(C::RandomAppearance)?1.f:0.f);

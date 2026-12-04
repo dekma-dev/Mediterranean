@@ -47,6 +47,9 @@ cbuffer SpellVolumes : register(b5) { SpellVolume spellVolumes[24]; };
 SamplerState fontSampler : register(s2);
 SamplerState surfaceSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
+)"
+#include "engine/CreatorShader.h"
+R"(
 struct VIn { float3 p : POSITION; float3 n : NORMAL; float4 tint : COLOR; };
 struct InstanceIn {
  float3 p : POSITION; float3 n : NORMAL; float4 tint : COLOR;
@@ -64,12 +67,13 @@ struct VOut {
  nointerpolation uint bodyStyle : TEXCOORD8;
  float3 hair : TEXCOORD9;
  float3 hairDirection : TEXCOORD10;
+ nointerpolation float4 creator : TEXCOORD11;
 };
 float CloudSunlight(float3 position);
 float SurfaceCloudSunlight(float3 position);
 VOut VSMain(VIn i) {
- VOut o; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
- o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; return o;
+ VOut o; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
+ o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
 float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
  float t=saturate(-p.y/.88),t2=t*t,t3=t2*t;
@@ -177,16 +181,17 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
+ if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
  DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
  return mul(mul(float4(i.p,1),object),wvp);
 }
 // Player hair stores card UV and a constant clump seed in vertex RGB. The
 // under-scalp uses seed 1. NPC hair keeps its original albedo vertex colors.
-struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; };
+struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; nointerpolation float creator:TEXCOORD11; };
 HairShadowOut VSHairShadow(InstanceIn i) {
  HairShadowOut o;
  o.p=mul(mul(float4(i.p,1),float4x4(i.w0,i.w1,i.w2,i.w3)),wvp);
- o.hair=i.tint.rgb;return o;
+ o.hair=i.tint.rgb;o.creator=i.surface.w==-16?1:0;return o;
 }
 float HairPhase(float3 hair) {
  hair.z=round(hair.z*255)/255;
@@ -205,16 +210,20 @@ float HairCoverage(float3 hair) {
  float root=smoothstep(0,.07,hair.y+.035*frac(strand*.6180339));
  return root*edge*tip*lerp(.77,fiber,resolved)*(1-smoothstep(.97,1,hair.y));
 }
-void PSHairShadow(HairShadowOut i) { clip(HairCoverage(i.hair)-.40); }
+void PSHairShadow(HairShadowOut i) { clip((i.creator>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair))-.40); }
 VOut VSWorld(InstanceIn i) {
  VOut o;
- o.hair=i.surface.w==-14?i.tint.rgb:float3(0,0,0);
- o.hairDirection=0;
+ o.hair=(i.surface.w==-14 || i.surface.w==-16)?i.tint.rgb:float3(0,0,0);
+ o.hairDirection=0;o.creator=0;
+ if(i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0)o.creator=float4(i.n1.w,i.n2.w,i.n3.xy);
+ if(i.surface.w==-15)o.creator.x=i.n0.w;
+ if(i.surface.w==-16)o.creator.x=1;
  o.bodyStyle=i.surface.w<=-3 && i.surface.w>=-5?0xffffffff:i.surface.w==-7?0xfffffffe:
-   i.surface.w<=-11 && i.surface.w>=-13?0xfffffffd:i.surface.w==-14?0xfffffffc:i.surface.w==-15?0xfffffffb:0;
+   i.surface.w<=-11 && i.surface.w>=-13?0xfffffffd:(i.surface.w==-14 || i.surface.w==-16)?0xfffffffc:i.surface.w==-15?0xfffffffb:0;
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
  float4x4 normals=float4x4(i.n0,i.n1,i.n2,i.n3);
  float3 undeformed=i.p,undeformedNormal=i.n;
+ if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
  DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
  float4 position=mul(float4(i.p,1),object);
  o.wp=position.xyz; o.p=mul(position,wvp);
@@ -222,14 +231,14 @@ VOut VSWorld(InstanceIn i) {
  // Hair sheets are exported with separate, correctly wound backs. Lighting
  // follows the surrounding hair volume on either face of a sheet; otherwise
  // overlapping backs form dark rectangular patches through the coverage.
- if(i.surface.w==-14 && dot(i.n,float3(i.p.x,max(0,i.p.y-.125),i.p.z))<0)o.n=-o.n;
+ if((i.surface.w==-14 || i.surface.w==-16) && dot(i.n,float3(i.p.x,max(0,i.p.y-.125),i.p.z))<0)o.n=-o.n;
  o.receiverPlane=i.surface.w<0?0:1;
  float4 receiver=position;
  bool authoredSkin=i.surface.x==22 && i.tint.w==9;
  // The detailed cascade covers 20 m: a face is only a few shadow texels wide.
  // A local normal offset prevents curved skin/scalp self-shadow striping while
  // leaving the caster silhouette and every other world receiver unchanged.
- if (i.surface.w<0) receiver.xyz+=o.n*((i.surface.w<=-3 && i.surface.w>=-5) || (i.surface.w<=-11 && i.surface.w>=-14) || i.surface.w==-7?.0200:i.surface.w<-1?.0007:.0025);
+ if (i.surface.w<0) receiver.xyz+=o.n*((i.surface.w<=-3 && i.surface.w>=-5) || (i.surface.w<=-11 && i.surface.w>=-14) || i.surface.w==-16 || i.surface.w==-7?.0200:i.surface.w<-1?.0007:.0025);
  else if(authoredSkin) {receiver.xyz+=o.n*.0200;o.receiverPlane=0;}
  // Millimetre cloth folds are smaller than the cascade filter footprint.
  // Keep their caster geometry, but receive shadows on the smooth outer shell
@@ -241,7 +250,8 @@ VOut VSWorld(InstanceIn i) {
  bool forgedPlate=i.surface.x==18 || i.surface.x==21 || (i.surface.x==22 && (i.tint.w==18 || i.tint.w==21));
  if(forgedPlate) {receiver.xyz+=o.n*.020;o.receiverPlane=0;}
  o.tint=i.tint*i.paint; o.shadow=mul(receiver,shadowVP[0]);
- if(i.surface.w==-14)o.tint=i.paint;
+ if((i.surface.w==-14 || i.surface.w==-16))o.tint=i.paint;
+ if(i.surface.w<=-11 && i.surface.w>=-13)o.tint.a=i.paint.a;
  o.detailShadow=mul(receiver,shadowVP[1]); o.material=i.surface.x;
  // Authored vertices carry a validated native material ID in alpha.
  // The special instance material leaves ordinary tint/opacity unchanged.
@@ -253,7 +263,12 @@ VOut VSWorld(InstanceIn i) {
  // a world-space texture. Projection weights account for nonuniform scaling.
  float3 size=float3(length(i.w0.xyz),length(i.w1.xyz),length(i.w2.xyz));
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
- if(i.surface.w==-14) {
+ if(i.surface.w<=-11 && i.surface.w>=-13) {
+  // Creator decals are authored in head-native metres, independent of stature,
+  // portrait zoom and the parent's world scale.
+  o.tp=undeformed*float3(.265,.42,.26);o.tn=normalize(undeformedNormal/float3(.265,.42,.26));
+ }
+ if((i.surface.w==-14 || i.surface.w==-16)) {
   float3 volume=o.tn;
   if(dot(undeformedNormal,float3(i.p.x,max(0,i.p.y-.125),i.p.z))<0)volume=-volume;
   float3 comb=float3(.26,-1,.12);
@@ -613,7 +628,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
  }
- if(i.bodyStyle==0xfffffffc)clip(HairCoverage(i.hair)-.40);
+ if(i.bodyStyle==0xfffffffc)clip((i.creator.x>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair))-.40);
  [branch] if(i.bodyStyle && i.bodyStyle<0xfffffffb) {
   float4 style=bodyRows[(i.bodyStyle-1)*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW+BodyRegion(i.tp)];
   i.tint=float4(style.rgb,1);i.material=style.w;
@@ -703,6 +718,31 @@ float4 PSMain(VOut i) : SV_TARGET {
   // Regional oil/dryness, with filtered pores. Very rough uniform skin reads
   // as clay; a bounded broad lobe preserves skin without a varnish highlight.
   roughness=refinedSkin?clamp(.56+.10*creaseGrain-.12*nose-.055*forehead+.045*cheek,.42,.72):clamp(.67+.12*creaseGrain-.12*nose,.53,.84);
+  if(portraitSkin && i.creator.y>0) {
+    float2 uv=float2(q.x/.24+.5,(q.y-1.607)/.303);
+    float old=saturate((i.creator.x-.45)/.55),young=saturate((.45-i.creator.x)/.45);
+    if(old>0) {
+      float4 tone=creatorColor.Sample(fontSampler,CreatorUV(uv,0)),relief=creatorNormal.Sample(fontSampler,CreatorUV(uv,0));
+      albedo=lerp(albedo,tone.rgb,old*tone.a*front*.75);roughness=lerp(roughness,relief.a,old*front);
+      n=CreatorMappedNormal(n,i.wp,uv,relief.rgb,old*front*.55);
+    }
+    if(young>0) {
+      float3 yn=creatorNormal.Sample(fontSampler,CreatorUV(uv,9)).rgb;
+      n=CreatorMappedNormal(n,i.wp,uv,yn,young*front*.22);
+    }
+    [unroll] for(uint site=0;site<2;++site) {
+      float strength=site==0?i.creator.z:i.creator.w;
+      [branch] if(strength>0) {
+        float2 scarUV=site==0?float2((q.x-.055)/.034+.5,(q.y-1.730)/.065+.5):float2((q.x+.044)/.035+.5,(q.y-1.830)/.047+.5);
+        float inside=all(scarUV>=0) && all(scarUV<=1)?1:0;
+        uint scar=(uint)clamp(i.creator.y,1,4);
+        float4 sc=creatorColor.Sample(fontSampler,CreatorUV(scarUV,scar)),sn=creatorNormal.Sample(fontSampler,CreatorUV(scarUV,scar));
+        float amount=strength*sc.a*front*inside;
+        albedo=lerp(albedo,sc.rgb,amount);roughness=lerp(roughness,sn.a,amount);
+        n=CreatorMappedNormal(n,i.wp,scarUV,sn.rgb,amount*.65);
+      }
+    }
+  }
  }
  [branch] if(i.bodyStyle==0xfffffffe) {
   // Fine fibers follow the fitted scalp instead of projecting cloth/noise onto
@@ -730,6 +770,11 @@ float4 PSMain(VOut i) : SV_TARGET {
   // A surface-height gradient on those normals produces rectangular glints.
   heightDerivative=0;
   roughness=lerp(.48+.16*clump,.96,root);
+  if(i.creator.x>0) {
+    float4 c=creatorColor.Sample(fontSampler,CreatorUV(i.hair.xy,8)),nm=creatorNormal.Sample(fontSampler,CreatorUV(i.hair.xy,8));
+    albedo=i.tint.rgb*pow(max(.001,lerp(.62,.65+.35*c.r,1-root)),1/2.2);roughness=lerp(clamp(nm.a+.17,.45,.96),.96,root);
+    if(root<.5)n=CreatorMappedNormal(n,i.wp,i.hair.xy,nm.rgb,.10);
+  }
   hairTangent=i.hairDirection;
   hairTangent=dot(hairTangent,hairTangent)>1e-20?normalize(hairTangent):normalize(cross(geometric,float3(1,.001,0)));
  }
@@ -754,6 +799,12 @@ float4 PSMain(VOut i) : SV_TARGET {
   float3 irisColor=i.tint.rgb*fibers*limbus;
   irisColor=lerp(irisColor,irisColor*float3(1.30,1.12,.72),collarette*.55);
   irisColor*=1-.24*collarette*smoothstep(.55,.77,crypts);
+  if(i.creator.x>0) {
+    float2 uv=irisPoint/.012+.5;uint pattern=(uint)clamp(i.creator.x-1,0,2)+5;
+    float4 c=creatorColor.Sample(fontSampler,CreatorUV(uv,pattern)),nm=creatorNormal.Sample(fontSampler,CreatorUV(uv,pattern));
+    irisColor=i.tint.rgb*(.45+1.25*c.r)*limbus;
+    n=CreatorMappedNormal(n,i.wp,uv,nm.rgb,iris*.10);
+  }
   irisColor=lerp(irisColor,float3(.004,.005,.004),pupil);
   float corner=saturate(length(i.tp.xy)/.015);
   float veinWave=sin(angle*21+sin(radius*9)*1.3);

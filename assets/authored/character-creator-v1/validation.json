@@ -1,0 +1,27 @@
+{
+  "blender": "5.2.3",
+  "characters": [
+    {
+      "sex": "male",
+      "shape_keys": 16,
+      "checked_geometry_cases": 40,
+      "inverted_triangles": 0,
+      "anchors_preserved": true,
+      "hair_options": 4,
+      "age_and_scar_drivers": true,
+      "packed_images": 37
+    },
+    {
+      "sex": "female",
+      "shape_keys": 16,
+      "checked_geometry_cases": 40,
+      "inverted_triangles": 0,
+      "anchors_preserved": true,
+      "hair_options": 4,
+      "age_and_scar_drivers": true,
+      "packed_images": 37
+    }
+  ],
+  "textures_checked": 37,
+  "preview_images": 22
+}

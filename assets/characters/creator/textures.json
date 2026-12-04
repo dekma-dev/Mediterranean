@@ -1,0 +1,121 @@
+{
+  "size": [
+    2048,
+    1024
+  ],
+  "gpu_bytes_with_mips": 22369624,
+  "regions": [
+    {
+      "name": "age_old",
+      "rect": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    {
+      "name": "scar_healed_cut",
+      "rect": [
+        1024,
+        0,
+        256,
+        512
+      ]
+    },
+    {
+      "name": "scar_stitched",
+      "rect": [
+        1280,
+        0,
+        256,
+        512
+      ]
+    },
+    {
+      "name": "scar_branched",
+      "rect": [
+        1536,
+        0,
+        256,
+        512
+      ]
+    },
+    {
+      "name": "scar_burn_patch",
+      "rect": [
+        1792,
+        0,
+        256,
+        512
+      ]
+    },
+    {
+      "name": "iris_radial",
+      "rect": [
+        1024,
+        512,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "iris_crypts",
+      "rect": [
+        1280,
+        512,
+        256,
+        256
+      ]
+    },
+    {
+      "name": "iris_rings",
+      "rect": [
+        1536,
+        512,
+        256,
+        256
+      ]
+    }
+  ],
+  "note": "Height maps remain authoring displacement references; their supplied normal maps are used in runtime shading. Young height is converted to a normal layer.",
+  "sources": {
+    "age_old_color.png": "df592a481884e97ea690089acde6b30fc53e51ae1dbbcce8b1c22d2f2fc72fc6",
+    "age_old_height.png": "c908793ece5e7ec82c85783735dc69cdcc6ccfaac0459962b5b0580c4ce2d613",
+    "age_old_normal_gl.png": "159503ab5473f8e0c030fd0607323ddd6d3b54241437e78a99f22299880a116f",
+    "age_old_roughness.png": "d4b9bd0764f41f5f3cb666ccd60c1d654172441b9370117027b20cd641f2643a",
+    "age_young_height.png": "f8bddf4ffe87335de39f4653b21beb0c785caa764713589b9cf710719ac477db",
+    "hair_normal_gl.png": "3ff2e8dd7182b96f300f88af09dd13bc00d06cdf9b1e5fc1e5c7bf210e3a2d95",
+    "hair_roughness.png": "a2f76bf24ce03d9dd0d679a955c16b3a0bea67806139b1ab60013930b28699df",
+    "hair_strands_rgba.png": "3e0a556e075c5c66df76bca625c596eefe4858621d2835df279d12af92f78164",
+    "iris_crypts_gray.png": "0b4b6ed05dd158673b1393a15a56ec431704f951cb9ff6cf9b07286cc98dc2ec",
+    "iris_crypts_mask.png": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a",
+    "iris_crypts_normal_gl.png": "016c6d9e3cc426c84c6a91fd8df8fe841ee73296b06ec8674510756beaa7a779",
+    "iris_radial_gray.png": "85eddba08e8b750c24660d25252f20b8e0ee29fe895f92788f7467b47f10f3ce",
+    "iris_radial_mask.png": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a",
+    "iris_radial_normal_gl.png": "c920c96a0d976209ccd1c3f022adc4a9b5afa46d944531de8ecbabec473d3f01",
+    "iris_rings_gray.png": "a7cebb051be87825d4c0017e5ba5345a1136dfe7462f95b6a4840ffffdca7032",
+    "iris_rings_mask.png": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a",
+    "iris_rings_normal_gl.png": "ae9bf974853ccdea38e7eb0ff340f2e02a4c4386b9590c966ec39d2880916e3b",
+    "scar_branched_color.png": "25f72eff587cd2251afab7fc375b09c671a3ba9c3deab3bc388be69a9a22cd73",
+    "scar_branched_height.png": "83bf6dbfe1c4dbcd00524b01685b5aee747a0a4d480878ac3fafee2e9e3fc580",
+    "scar_branched_mask.png": "f64c7ec00efc2671d35cb80021341a7fc9f9410fcaf4d1dbf08cbff676fc2475",
+    "scar_branched_normal_gl.png": "ffbbf0f441f7c3b40bcb77b776fa836b291bac0e0b88b619ce4c581913636bb9",
+    "scar_branched_roughness.png": "a4787e4da1cb48fc130e231c47abc92ff285319c46eda9768d89a37d02f2448e",
+    "scar_burn_patch_color.png": "8ff50a1938225e4e171c6e1d1f60e414ddba6df2011b0e5683f777f5d1859570",
+    "scar_burn_patch_height.png": "88486219b911ee866ea4dc3ad513dbea5df8d0a3236ebcc590745a7c93ea91c4",
+    "scar_burn_patch_mask.png": "b73d003b4c955c89f0dcea5da87c2ea87ed01e4eeada2c7a30faa1ed1492d28a",
+    "scar_burn_patch_normal_gl.png": "c378fce4c3caec850d2ae74dcff7525c5b687ac5431c71140a4bfdd9fa6678ce",
+    "scar_burn_patch_roughness.png": "b10cbd3bedad8917c0a2f4a2292ab150a18ce925fd18957a5ed61df7434699b7",
+    "scar_healed_cut_color.png": "9df80ac5481181d3dc6e9f9fc77c6854fb8196cada8780164ce456d717bf562d",
+    "scar_healed_cut_height.png": "2e2b59cddaddc0e6f6ca488219ef854c0dacfd921c9400bca44c54eacf2f7dae",
+    "scar_healed_cut_mask.png": "93e847ba54afb5147229e356247474e9098a2657f87b0d5ee7c15fe5c405e32b",
+    "scar_healed_cut_normal_gl.png": "372558a52314516fe88660f67ff9cf977457bde8e82921e0fed4e82a3f276624",
+    "scar_healed_cut_roughness.png": "a889cd25140a1cc03c83a40fbecd6dcd421ad387d9e5b6174df63d49889bf324",
+    "scar_stitched_color.png": "aad566d7de36217d85fe35b74fef2298c68260c1c0fe914c77d3b48215010d9c",
+    "scar_stitched_height.png": "2c631472ff9707c52f3b3c1c2e1f93db527ae488932b264bcd66b18b8ff693d6",
+    "scar_stitched_mask.png": "8041976eb6c3c62a32912b9463824c00e7c5a6eb37b98eaae315320bc47dfa65",
+    "scar_stitched_normal_gl.png": "e3e7ae4bcb37d01788e6c474a19c5ae8c0e53f2c92d947fe6290ed726848cdc3",
+    "scar_stitched_roughness.png": "5416dc52158d0be4ec931c62efb6b6563dbbc6b632ba6d79845538ec8b5498e9"
+  }
+}

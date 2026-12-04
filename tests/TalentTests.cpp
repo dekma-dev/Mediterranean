@@ -207,7 +207,7 @@ int main() {
  Require(!restored.HasTalent(Talent::Vitality),"Airborne learning must be rejected");
 
  // Version seven has no BUILD record. Migration derives all earned points once.
- auto old=Record(Record(Record(veteranSave,"PROFILE ",""),"BUILD ",""),"LOADOUTS ",""); old=Record(Record(old,"APPEARANCE ",""),"SURVEY ",""); old=Record(old,"TECHNIQUE ",""); old=Record(old,"SIGNATURE ",""); old=Record(old,"OPENING ",""); old=Record(Record(old,"ENCOUNTERS", ""),"EXPEDITION ",""); old=Record(old,"SOUTHERN ",""); old=Record(old,"COURT ",""); old.replace(14,old.find('\n')-14,"7");
+ auto old=Record(Record(Record(veteranSave,"PROFILE ",""),"BUILD ",""),"LOADOUTS ",""); old=Record(Record(Record(old,"APPEARANCE ",""),"IDENTITY ",""),"SURVEY ",""); old=Record(old,"TECHNIQUE ",""); old=Record(old,"SIGNATURE ",""); old=Record(old,"OPENING ",""); old=Record(Record(old,"ENCOUNTERS", ""),"EXPEDITION ",""); old=Record(old,"SOUTHERN ",""); old=Record(old,"COURT ",""); old.replace(14,old.find('\n')-14,"7");
  // Strip the version-23 cooldown record as well as later wilderness data.
  old=Record(old,"CHAINS ","");
  old.erase(old.find("WILDERNESS "));
@@ -230,7 +230,7 @@ int main() {
  reject(veteranSave+"BUILD 0\n");
  reject(Player(veteranSave,0,-10,160)); // Maximum health without Vitality.
  Require(restored.Load(hybrid.Save()) && restored.Save()==hybrid.Save(),"A mixed build must round-trip exactly");
- auto version8=Record(Record(hybrid.Save(),"PROFILE ",""),"LOADOUTS ",""); version8=Record(Record(version8,"APPEARANCE ",""),"SURVEY ",""); version8=Record(version8,"TECHNIQUE ",""); version8=Record(version8,"SIGNATURE ",""); version8=Record(version8,"OPENING ",""); version8=Record(Record(version8,"ENCOUNTERS", ""),"EXPEDITION ",""); version8=Record(version8,"SOUTHERN ",""); version8=Record(version8,"COURT ",""); version8.replace(14,version8.find('\n')-14,"8");
+ auto version8=Record(Record(hybrid.Save(),"PROFILE ",""),"LOADOUTS ",""); version8=Record(Record(Record(version8,"APPEARANCE ",""),"IDENTITY ",""),"SURVEY ",""); version8=Record(version8,"TECHNIQUE ",""); version8=Record(version8,"SIGNATURE ",""); version8=Record(version8,"OPENING ",""); version8=Record(Record(version8,"ENCOUNTERS", ""),"EXPEDITION ",""); version8=Record(version8,"SOUTHERN ",""); version8=Record(version8,"COURT ",""); version8.replace(14,version8.find('\n')-14,"8");
  version8=Record(version8,"CHAINS ","");
  version8.erase(version8.find("WILDERNESS "));
  Require(restored.Load(version8) && restored.Save()==hybrid.Save(),"Version-eight learned builds must migrate without losing choices");

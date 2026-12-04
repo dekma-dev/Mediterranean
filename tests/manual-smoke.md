@@ -1,3 +1,11 @@
+## Authored character creator acceptance (2026-12-04)
+
+- Create a new male and female. Use the appearance page arrows (1/4 through 4/4): inspect all four hairstyles from front, side and back, three iris patterns, eye colors, age endpoints and all twelve facial controls. The face pages zoom in; rotation and mouse-wheel zoom still work.
+- On page 2 select Cheek, adjust scar depth, then select Brow and adjust its separate depth. Both scars must remain visible together. Inspect all four patterns. Set each depth back to zero and check that its geometry and shading return to neutral.
+- Undo several edits, switch sex, change class and return. Colors, features and the selected hair must survive ordinary wizard navigation. Create the character, enter the world, open C, save, return to the roster and reload. Appearance must match the creation preview. Old saves must load with neutral new controls and retain the existing sex/color choices.
+- Blink, attack, jump, equip/remove a helmet and open repeated portraits. Eyelids must close over the same eyeballs, neck attachment must remain joined, and eyebrows must remain under the helmet. NPC faces must be unchanged. Check distant hair transitions while approaching and leaving another actor.
+- Inspect page labels and arrows in Russian/English at 960x600, 1280x720, Full HD and ultrawide sizes. No hidden color-page controls may respond on face pages. Run CharacterCreatorTests, CharacterSelectionTests, SelectionFrameTests, CharacterArtTests, FaceTests, GeometryTests, ShaderContractTests and TexturePreparationTests after relevant renderer/asset changes. Diagnostic captures do not replace interaction/appearance review.
+
 ## Owned render frame acceptance (2026-12-03)
 
 - Rebuild and run `RenderFrameTests` in Release and Debug. It retains actual four-class attack/jump and release/contact frames after the source Game is replaced/destroyed; verifies captured language, UI output isolation, resize/cache/device reconstruction and 10,000 allocation-free warmed publications. It resets only the test consumer's intentional LOD history before exact image comparisons.

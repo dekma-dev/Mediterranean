@@ -70,6 +70,7 @@ int main() {
       else if(mesh==unsigned(visual::Mesh::Cloak) || mesh==unsigned(visual::Mesh::GuardCloak)) {cloakBytes+=cost;cloakTriangles+=g.indices.size()/3;}
       else if(visual::IsFemaleHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsFemaleHairMesh(static_cast<visual::Mesh>(mesh))) {femalePortraitBytes+=cost;femalePortraitTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::Head) || mesh==unsigned(visual::Mesh::HeadMedium) || mesh==unsigned(visual::Mesh::HeadFar) || mesh==unsigned(visual::Mesh::Hair) || mesh==unsigned(visual::Mesh::HairLow)) {playerPortraitBytes+=cost;playerPortraitTriangles+=g.indices.size()/3;}
+      else if(visual::IsCreatorHair(static_cast<visual::Mesh>(mesh))) {Check(cost<12*1024*1024,"Creator groom exceeds dedicated mesh budget");}
       else if(visual::IsHeadMesh(static_cast<visual::Mesh>(mesh)) || visual::IsHairMesh(static_cast<visual::Mesh>(mesh))) {headBytes+=cost;headTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::Eye) || mesh==unsigned(visual::Mesh::EyeLow)) {
         Check(cost<320*1024 && g.indices.size()/3<=(mesh==unsigned(visual::Mesh::Eye)?10000u:1000u),"Fitted cornea exceeded its dedicated geometry budget");
@@ -105,7 +106,7 @@ int main() {
       const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
       // Skin, garments and fitted footwear use metre coordinates; normalized
       // props retain their larger area threshold. Hands include fine creases.
-      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))||visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
+      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsCreatorHair(static_cast<visual::Mesh>(mesh))||visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))||visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
       if(XMVectorGetX(XMVector3LengthSq(normal))<=minimumArea)std::cerr<<"Mesh "<<mesh<<", triangle "<<i/3<<": ";
       Check(XMVectorGetX(XMVector3LengthSq(normal))>minimumArea,"Degenerate procedural triangle.");
       const auto average=XMLoadFloat3(&a.normal)+XMLoadFloat3(&b.normal)+XMLoadFloat3(&c.normal);

@@ -1,5 +1,19 @@
 # Blender collection in the native renderer
 
+## Authored character creator (2026-12-04)
+
+`assets/authored/character-creator-v1/` is the editable source package: two Blender files, four hairstyles per sex, sixteen relative keys per head, and 37 original maps. These source files are read only during export. The native renderer uses `assets/characters/creator/creator.meshes`, `color.png` and `normal.png`; normal game builds do not require Blender or load `.blend` files. Source and output hashes are recorded in `export.json` and `textures.json` alongside the runtime files.
+
+Character creation has four appearance pages: colors; hair/eyes/age/scars; nose/chin; jaw/cheeks/lips. The arrows at the bottom of the appearance column change pages. The twelve identity controls are independent signed weights. Age drives the supplied young/old keys around the authored neutral point of 45%. Scar depth is independent for cheek and brow: choose the placement, then adjust its depth. Both can be active together; four supplied scar patterns are available. Three iris patterns and five eye colors are separate choices. Undo includes all appearance fields; randomization preserves sex and scar choices. Helmets hide scalp hair but retain the separately exported eyebrows. The creation stage removes its helmet for inspection.
+
+Save version 26 stores all settings in the validated `IDENTITY` record. Versions 1-25 migrate to neutral identity, first hairstyle/iris, age 45 and no scars; version 25 retains sex. Invalid or truncated identity records reject the entire load without changing the live character. NPC faces and their materials remain on their existing path.
+
+The exporter `tools/export_character_creator.py` reads raw keys, not driver-evaluated geometry. Barycentric projection transfers their displacement and normal changes to the existing three head LODs without changing neutral geometry. Sixteen half-precision position/normal deltas per vertex occupy 20,825,472 bytes; immutable GPU storage is shared by all characters. Only active keys are uploaded as weights and evaluated in the vertex shader, before blinking/expression deformation, in both color and shadow passes. There is no per-frame CPU mesh regeneration. Hair has two LODs and shared back-face vertices; brows are shared per sex. The authored fine-fibre curves remain editable source detail; runtime uses the supplied strand meshes and alpha maps rather than tessellating every authoring curve.
+
+`tools/pack_creator_textures.py` packs the supplied color/mask, roughness and normal maps into two 2048x1024 atlases with padded boundaries (about 21.3 MiB with mipmaps). Original height maps remain the authoring displacement reference; the supplied normal maps represent that detail at runtime. Young inverse wrinkle height is converted into a separate normal layer. Face and scar projections use the author's native coordinates and front-facing mask; female stature and portrait zoom do not shift them. Normals retain the authored +Y convention with a UV-derived basis. Startup uses the existing bounded texture worker and cancellation contract. The binary runtime archive is covered by Git LFS; commit/push remain manual.
+
+To regenerate, run the installed Blender in background/factory-startup mode with `--disable-autoexec --python tools/export_character_creator.py`, then run `tools/pack_creator_textures.py` with Python, Pillow and NumPy. No export command saves a Blender source. Native validation target: `CharacterCreatorTests`; it exercises migration, rejected loads, wizard input/undo, hair LODs, individual morph/iris render differences, blinking, helmet coverage and restored portrait state. Its review images are written to the build directory's `creator-review/`.
+
 ## Fitted footwear and weapon handling (2026-11-30, v30)
 
 Current weapon animation source: `player-motion-v30.blend`. The new

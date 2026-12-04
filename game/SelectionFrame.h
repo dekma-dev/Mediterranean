@@ -56,6 +56,7 @@ public:
   void RenderEffects(Renderer&) const;
   CharacterSelection::Status State() const {return status_;}
   CharacterSelection::Page Screen() const {return page_;}
+  int AppearancePage()const{return appearancePage_;}
   CharacterSelection::CallingView CallingScreen() const {return calling_;}
   CharacterSelection::Dress PreviewDress() const {return dress_;}
   rpg::ClassId SelectedClass() const {return school_;}
@@ -97,7 +98,7 @@ private:
   CharacterSelection::CallingView calling_=CharacterSelection::CallingView::Overview;
   CharacterSelection::Dress dress_=CharacterSelection::Dress::Equipped;
   rpg::ClassId school_=rpg::ClassId::Warrior;
-  int branch_=0,talent_=-1,ability_=-1,artCount_=0,profileOffset_=0,profile_=-1;
+  int branch_=0,talent_=-1,ability_=-1,artCount_=0,profileOffset_=0,profile_=-1,appearancePage_=0;
   float action_=-1,pageAge_=0,time_=0,rate_=1,recovery_=1;
   CharacterSelection::ArtTiming timing_;
   Control focus_=Control::None,hover_=Control::None,hint_=Control::None;

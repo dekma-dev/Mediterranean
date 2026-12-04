@@ -1,3 +1,5 @@
+Character creator update (2026-12-04): the current Release game is build-ninja-release/RPGNative.exe. The verified MSVC Debug game/PDB are also available in build-local/Debug (built through Ninja in this session). Create a character and use the appearance arrows at the bottom of the right column to access all four pages. Set scar depth separately after selecting Cheek or Brow; both can coexist. New appearance settings use save version 26; existing saves migrate automatically. Details and regeneration instructions: docs/blender-assets.md. After cloning, the creator.meshes runtime archive must be hydrated by Git LFS before building; it is covered by .gitattributes. Blender is not required to build or run the game.
+
 Current frame admission and profiling (2026-12-03): restart build-ninja-release/RPGNative.exe for play or build-local/Debug/RPGNative.exe for debugging. GPU capacity waits now precede input sampling and yield to window messages. Existing quality, VSync and 60/30 Hz presentation limits remain unchanged.
 
 To record a real play session, run from the project directory:

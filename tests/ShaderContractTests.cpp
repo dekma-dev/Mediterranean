@@ -44,7 +44,7 @@ int main()try {
   Reject("PSEffect","float4 rightRadius; float4 upRadius;","float4 upRadius; float4 rightRadius;","rightRadius");
   Reject("PSEffect","spellVolumes[24]","spellVolumes[25]","CPU buffer size");
   Reject("PSPressure","float4 radiiAge;float4 axisStyle;","float4 axisStyle;float4 radiiAge;","radiiAge");
-  Reject("PSMain","fontAtlas : register(t2)","fontAtlas : register(t22)","fontAtlas: resource register");
+  Reject("PSMain","fontAtlas : register(t2)","fontAtlas : register(t31)","fontAtlas: resource register");
   Reject("PSMain","fontSampler : register(s2)","fontSampler : register(s3)","fontSampler: resource register");
   Reject("VSBody","StructuredBuffer<float4> bodyRows","Buffer<float4> bodyRows","bodyRows: resource kind");
   Reject("VSMain","float3 n : NORMAL;","float3 n : TANGENT;","missing CPU vertex semantic");
@@ -54,5 +54,6 @@ int main()try {
   RejectSnippet("Texture2D<float4> alien : register(t31); float4 PSMain() : SV_TARGET { return alien.Load(int3(0,0,0)); }","unregistered resource");
   RejectSnippet("Texture2DArray<float> shadowMap : register(t1); SamplerComparisonState fontSampler : register(s2); float4 PSMain() : SV_TARGET {return float4(shadowMap.SampleCmpLevelZero(fontSampler,float3(.5,.5,0),.5),0,0,1);}","sampler comparison mode");
   RejectSnippet("Texture2D<uint4> mapArtwork : register(t3); float4 PSMain() : SV_TARGET {return float4(mapArtwork.Load(int3(0,0,0)));}","texture return type");
-  std::cout<<"PASS: 21 shader stages, 8 constant buffers, 21 SRVs/3 samplers, vertex signatures, structured stride and negative ABI mutations\n";
+  RejectSnippet("StructuredBuffer<uint4> creatorDeltas : register(t21); float4 PSMain() : SV_TARGET { return float4(creatorDeltas[0]); }","structured element stride");
+  std::cout<<"PASS: 21 shader stages, 9 constant buffers, 24 SRVs/3 samplers, vertex signatures, structured stride and negative ABI mutations\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

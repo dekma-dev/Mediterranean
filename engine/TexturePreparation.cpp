@@ -28,6 +28,7 @@ std::vector<TextureRequest> TextureManifest() {
     const unsigned width=i==5?512:i==1?1536:1024,height=effect?512:i==5?256:i==1?864:i==3?768:1024;
     requests.push_back({effect?TextureKind::Effect:TextureKind::Interface,effect?0:i,0,effect?206:i==5?207:201+i,width,height,true});
   }
+  for(unsigned i=0;i<2;++i)requests.push_back({TextureKind::Creator,i,0,341+i,2048,1024,false});
   return requests;
 }
 struct TextureBudget {

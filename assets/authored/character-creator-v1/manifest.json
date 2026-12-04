@@ -1,0 +1,467 @@
+{
+  "version": 1,
+  "scope": "Blender authoring assets only; no runtime exports or code changes",
+  "characters": [
+    {
+      "sex": "male",
+      "file": "male-creator.blend",
+      "source": "assets/authored/player-portrait-v33.blend",
+      "source_sha256": "496eefa7eafd200c45d6428739ffe60db10222b70157f1ed0c7d58be754527a0",
+      "head": "CC_male_Head",
+      "head_vertices": 184486,
+      "head_polygons": 184253,
+      "basis_sha256": "555b44065e8ad6f3e16d95f3fe1a05a824799bfd3d1cd167fe3e692d0c2ef39c",
+      "source_matrix": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          7.549790126404332e-08,
+          -1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          7.549790126404332e-08,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "shape_keys": [
+        {
+          "name": "nose_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002836338710039854,
+          "changed_vertices": 53751
+        },
+        {
+          "name": "nose_projection",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.00599890248849988,
+          "changed_vertices": 45594
+        },
+        {
+          "name": "nose_bridge",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004195570480078459,
+          "changed_vertices": 21006
+        },
+        {
+          "name": "nose_tip",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004083660896867514,
+          "changed_vertices": 24464
+        },
+        {
+          "name": "chin_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002896084450185299,
+          "changed_vertices": 36446
+        },
+        {
+          "name": "chin_projection",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004554462619125843,
+          "changed_vertices": 32455
+        },
+        {
+          "name": "jaw_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.005458534695208073,
+          "changed_vertices": 61920
+        },
+        {
+          "name": "cheekbone_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.0044861724600195885,
+          "changed_vertices": 32061
+        },
+        {
+          "name": "cheek_fullness",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004499968606978655,
+          "changed_vertices": 55883
+        },
+        {
+          "name": "lip_fullness",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002604535548016429,
+          "changed_vertices": 26347
+        },
+        {
+          "name": "mouth_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002677908865734935,
+          "changed_vertices": 45276
+        },
+        {
+          "name": "upper_lip",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.0017457312205806375,
+          "changed_vertices": 13078
+        },
+        {
+          "name": "age_young",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0014005464036017656,
+          "changed_vertices": 68505
+        },
+        {
+          "name": "age_old",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0025226385332643986,
+          "changed_vertices": 67129
+        },
+        {
+          "name": "scar_cheek",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0004892211873084307,
+          "changed_vertices": 734
+        },
+        {
+          "name": "scar_brow",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0004780622839462012,
+          "changed_vertices": 270
+        }
+      ],
+      "hair": [
+        {
+          "style": "swept",
+          "vertices": 27812,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_male_swept_FineFibres",
+          "fibre_count": 10608,
+          "index": 0,
+          "object": "CC_male_Hair_0_swept",
+          "polygons": 18720
+        },
+        {
+          "style": "crop",
+          "vertices": 24332,
+          "guide_count": 642,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_male_crop_FineFibres",
+          "fibre_count": 7704,
+          "index": 1,
+          "object": "CC_male_Hair_1_crop",
+          "polygons": 16000
+        },
+        {
+          "style": "sidepart",
+          "vertices": 27812,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_male_sidepart_FineFibres",
+          "fibre_count": 10608,
+          "index": 2,
+          "object": "CC_male_Hair_2_sidepart",
+          "polygons": 18720
+        },
+        {
+          "style": "tied",
+          "vertices": 30539,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_male_tied_FineFibres",
+          "fibre_count": 10608,
+          "index": 3,
+          "object": "CC_male_Hair_3_tied",
+          "polygons": 21120
+        }
+      ],
+      "control": "CC_male_CONTROLS",
+      "hair_socket": "CC_male_HairSocket",
+      "eye_centres_native": [
+        [
+          -0.04205,
+          1.78241,
+          0.09406
+        ],
+        [
+          0.04205,
+          1.78241,
+          0.09406
+        ]
+      ],
+      "coordinate_space": "native x right / y up / z forward; HeadSpace preserves source Blender transform",
+      "sha256": "05c665bed3e3ef645fc8242f26c691c278b925ee6e0d4cd6dc147f9136e0d011"
+    },
+    {
+      "sex": "female",
+      "file": "female-creator.blend",
+      "source": "assets/authored/player-female-body-v33.blend",
+      "source_sha256": "ab9cf02d62a15ad73a8e28ce7084b94cab599418ee6834cad714713b1223ddf4",
+      "head": "CC_female_Head",
+      "head_vertices": 231211,
+      "head_polygons": 230952,
+      "basis_sha256": "e22d4b8a0597bf04a17c5d6f1f6415197f36628075c4b9a24ed548bc7abb954d",
+      "source_matrix": [
+        [
+          0.8095999956130981,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          6.444501110536294e-08,
+          -0.8095999956130981,
+          -3.2355411683226976e-09
+        ],
+        [
+          0.0,
+          0.853600025177002,
+          6.112310302341939e-08,
+          -0.04285605251789093
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "shape_keys": [
+        {
+          "name": "nose_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002495942171663046,
+          "changed_vertices": 74138
+        },
+        {
+          "name": "nose_projection",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.005279609467834234,
+          "changed_vertices": 66302
+        },
+        {
+          "name": "nose_bridge",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.003694085404276848,
+          "changed_vertices": 27963
+        },
+        {
+          "name": "nose_tip",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.003592938184738159,
+          "changed_vertices": 33005
+        },
+        {
+          "name": "chin_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.0025481986813247204,
+          "changed_vertices": 54314
+        },
+        {
+          "name": "chin_projection",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004010115750133991,
+          "changed_vertices": 50386
+        },
+        {
+          "name": "jaw_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.004735876340419054,
+          "changed_vertices": 88868
+        },
+        {
+          "name": "cheekbone_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.003947787918150425,
+          "changed_vertices": 44430
+        },
+        {
+          "name": "cheek_fullness",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.003959947731345892,
+          "changed_vertices": 78417
+        },
+        {
+          "name": "lip_fullness",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.0022919694893062115,
+          "changed_vertices": 39622
+        },
+        {
+          "name": "mouth_width",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.002356563461944461,
+          "changed_vertices": 58081
+        },
+        {
+          "name": "upper_lip",
+          "min": -1.0,
+          "max": 1,
+          "max_displacement_metres": 0.0015364604769274592,
+          "changed_vertices": 24183
+        },
+        {
+          "name": "age_young",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0012325030984357,
+          "changed_vertices": 100358
+        },
+        {
+          "name": "age_old",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.002216760767623782,
+          "changed_vertices": 97821
+        },
+        {
+          "name": "scar_cheek",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0004754038236569613,
+          "changed_vertices": 823
+        },
+        {
+          "name": "scar_brow",
+          "min": 0.0,
+          "max": 1,
+          "max_displacement_metres": 0.0004405950312502682,
+          "changed_vertices": 580
+        }
+      ],
+      "hair": [
+        {
+          "style": "bob",
+          "vertices": 27812,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_female_bob_FineFibres",
+          "fibre_count": 10608,
+          "index": 0,
+          "object": "CC_female_Hair_0_bob",
+          "polygons": 18720
+        },
+        {
+          "style": "braid",
+          "vertices": 30539,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_female_braid_FineFibres",
+          "fibre_count": 10608,
+          "index": 1,
+          "object": "CC_female_Hair_1_braid",
+          "polygons": 21120
+        },
+        {
+          "style": "waves",
+          "vertices": 27812,
+          "guide_count": 442,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_female_waves_FineFibres",
+          "fibre_count": 10608,
+          "index": 2,
+          "object": "CC_female_Hair_2_waves",
+          "polygons": 18720
+        },
+        {
+          "style": "crop",
+          "vertices": 24332,
+          "guide_count": 642,
+          "socket_native": [
+            0,
+            1.79,
+            0
+          ],
+          "fibre_object": "CC_female_crop_FineFibres",
+          "fibre_count": 7704,
+          "index": 3,
+          "object": "CC_female_Hair_3_crop",
+          "polygons": 16000
+        }
+      ],
+      "control": "CC_female_CONTROLS",
+      "hair_socket": "CC_female_HairSocket",
+      "eye_centres_native": [
+        [
+          -0.04205,
+          1.78241,
+          0.09406
+        ],
+        [
+          0.04205,
+          1.78241,
+          0.09406
+        ]
+      ],
+      "coordinate_space": "native x right / y up / z forward; HeadSpace preserves source Blender transform",
+      "sha256": "efb25b24c980a36151148e7779be805dd8c409b3e4c3fe6852200b9a97deaee0"
+    }
+  ],
+  "texture_manifest": "texture-manifest.json",
+  "references": [
+    "https://docs.blender.org/manual/en/5.0/animation/shape_keys/shape_keys_panel.html",
+    "https://docs.blender.org/manual/en/3.0/render/shader_nodes/vector/normal_map.html"
+  ]
+}

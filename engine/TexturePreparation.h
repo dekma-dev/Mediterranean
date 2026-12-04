@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace resources {
-enum class TextureKind { Surface, Interface, Effect };
+enum class TextureKind { Surface, Interface, Effect, Creator };
 struct TextureRequest {
   TextureKind kind=TextureKind::Surface;
   unsigned slot=0,layer=0,resource=0,width=0,height=0;

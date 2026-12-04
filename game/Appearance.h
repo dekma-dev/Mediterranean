@@ -9,10 +9,34 @@ enum class Sex { Male, Female };
 struct Appearance {
   int skin=0, hair=0, dye=0;
   Sex sex=Sex::Male;
+  int hairstyle=0, iris=0, eyeColor=0, age=45, scar=0, scarAmount=0, scarSite=0, scarBrowAmount=0;
+  std::array<int,12> face{}; // Signed percentages; authored keys, never combat stats.
   static constexpr int count=5;
-  bool Valid() const { return skin>=0 && skin<count && hair>=0 && hair<count && dye>=0 && dye<count && (sex==Sex::Male || sex==Sex::Female); }
+  bool Valid() const {
+    if(!(skin>=0 && skin<count && hair>=0 && hair<count && dye>=0 && dye<count && (sex==Sex::Male || sex==Sex::Female)))return false;
+    if(hairstyle<0 || hairstyle>3 || iris<0 || iris>2 || eyeColor<0 || eyeColor>=count || age<0 || age>100 ||
+       scar<0 || scar>3 || scarAmount<0 || scarAmount>100 || scarSite<0 || scarSite>1 || scarBrowAmount<0 || scarBrowAmount>100)return false;
+    for(int value:face)if(value<-100 || value>100)return false;
+    return true;
+  }
+  bool operator==(const Appearance& o)const {
+    return skin==o.skin && hair==o.hair && dye==o.dye && sex==o.sex && hairstyle==o.hairstyle && iris==o.iris &&
+      eyeColor==o.eyeColor && age==o.age && scar==o.scar && scarAmount==o.scarAmount && scarSite==o.scarSite && scarBrowAmount==o.scarBrowAmount && face==o.face;
+  }
+  bool operator!=(const Appearance& o)const{return !(*this==o);}
+  std::array<float,16> MorphWeights()const {
+    std::array<float,16> w{};for(unsigned i=0;i<face.size();++i)w[i]=face[i]*.01f;
+    w[12]=age<45?(45-age)/45.f:0;w[13]=age>45?(age-45)/55.f:0;
+    w[14]=scarAmount*.01f;w[15]=scarBrowAmount*.01f;return w;
+  }
 };
 struct Swatch { const char* name; float r,g,b; };
+inline constexpr std::array<Swatch,5> eyeColors{{
+  {"Brown",.29f,.20f,.115f},{"Green",.12f,.26f,.10f},{"Blue",.10f,.24f,.38f},
+  {"Grey",.26f,.29f,.31f},{"Amber",.43f,.29f,.08f}
+}};
+inline constexpr std::array<const char*,12> faceLabels{{"Nose width","Nose projection","Nose bridge","Nose tip",
+  "Chin width","Chin projection","Jaw width","Cheekbone width","Cheek fullness","Lip fullness","Mouth width","Upper lip"}};
 inline constexpr std::array<Swatch,5> skinTones{{
   {"Sunworn",.72f,.51f,.35f},{"Fair",.88f,.70f,.55f},{"Olive",.60f,.46f,.30f},
   {"Bronze",.43f,.28f,.18f},{"Umber",.26f,.16f,.11f}

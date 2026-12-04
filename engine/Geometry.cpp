@@ -51,6 +51,7 @@
 #include "engine/Geometry.h"
 #include "engine/ClassArt.h"
 #include "engine/FemaleArt.h"
+#include "engine/CreatorArt.h"
 #include "FemaleHead.generated.h"
 #include "FemaleHeadMedium.generated.h"
 #include "FemaleHeadFar.generated.h"
@@ -364,9 +365,10 @@ float Hash(int x,int y) {
 
 Geometry BuildMesh(Mesh mesh) {
   if(IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).mesh;
-  if(mesh==Mesh::FemaleHead)return compiled_mesh::FemaleHead();
-  if(mesh==Mesh::FemaleHeadMedium)return compiled_mesh::FemaleHeadMedium();
-  if(mesh==Mesh::FemaleHeadFar)return compiled_mesh::FemaleHeadFar();
+  if(IsCreatorHair(mesh)){const unsigned i=unsigned(mesh)-unsigned(Mesh::CreatorHair0);return creator::Geometry(i<8?3+i:i<16?16+i-8:i<18?11+i-16:24+i-18);}
+  if(mesh==Mesh::FemaleHead)return creator::Geometry(13);
+  if(mesh==Mesh::FemaleHeadMedium)return creator::Geometry(14);
+  if(mesh==Mesh::FemaleHeadFar)return creator::Geometry(15);
   if(mesh==Mesh::FemaleHair)return compiled_mesh::FemaleHair();
   if(mesh==Mesh::FemaleHairLow)return compiled_mesh::FemaleHairLow();
 
@@ -627,9 +629,9 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::FaceElderHairLow) return compiled_mesh::FaceElderHairLow();
   if(mesh==Mesh::Eye) return compiled_mesh::PlayerEye();
   if(mesh==Mesh::EyeLow) return compiled_mesh::PlayerEyeLow();
-  if(mesh==Mesh::Head) return compiled_mesh::PlayerHead();
-  if(mesh==Mesh::HeadMedium) return compiled_mesh::PlayerHeadMedium();
-  if(mesh==Mesh::HeadFar) return compiled_mesh::PlayerHeadFar();
+  if(mesh==Mesh::Head)return creator::Geometry(0);
+  if(mesh==Mesh::HeadMedium)return creator::Geometry(1);
+  if(mesh==Mesh::HeadFar)return creator::Geometry(2);
   if(mesh==Mesh::Hair) return compiled_mesh::PlayerHair();
   if(mesh==Mesh::HairLow) return compiled_mesh::PlayerHairLow();
   if(IsSkinnedBoot(mesh)) {

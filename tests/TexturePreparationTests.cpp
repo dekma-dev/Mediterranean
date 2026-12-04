@@ -142,7 +142,7 @@ std::vector<std::uint8_t> Reference(const TextureRequest& request) {
 void NativePixels() {
   const auto apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Check(SUCCEEDED(apartment),"Reference STA");
   struct ApartmentEnd {~ApartmentEnd(){CoUninitialize();}} apartmentEnd;
-  const auto manifest=resources::TextureManifest();Check(manifest.size()==19,"Production manifest count");
+  const auto manifest=resources::TextureManifest();Check(manifest.size()==21,"Production manifest count");
   TexturePreparation preparation;PreparedTexture packet;std::size_t bytes=0;
   for(const auto& request:manifest) {
     Check(Next(preparation,packet)==Result::Ready && packet.Request()==request,"Production texture ordering");
@@ -163,7 +163,7 @@ void NativeCancellation() {
   Check(renderer.TextureLoadingStats().liveBytes==0 && renderer.TextureLoadingStats().livePackets==0,"Cancelled renderer retained staging reservations");
   Renderer replacement;Check(replacement.Initialize(window.GetHandle(),640,360),"Replacement after interrupted initialization");
   const auto stats=replacement.TextureLoadingStats();
-  Check(stats.prepared==19 && stats.delivered==19 && stats.liveBytes==0 && stats.workerThread!=GetCurrentThreadId(),"Native renderer bypassed resource worker");
+  Check(stats.prepared==21 && stats.delivered==21 && stats.liveBytes==0 && stats.workerThread!=GetCurrentThreadId(),"Native renderer bypassed resource worker");
   Check(replacement.BeginFrame() && replacement.EndFrame(false) && replacement.ValidateDebugMessages(),"Replacement frame failed");
   std::cout<<replacement.AdapterDiagnostics();
 }

@@ -18,6 +18,7 @@
 #include <array>
 #include <algorithm>
 #include <functional>
+namespace rpg {struct Appearance;}
 class Renderer {
 public:
   ~Renderer();
@@ -76,9 +77,9 @@ public:
   void DrawCoatPanel(visual::Mesh mesh,DirectX::XMFLOAT3 hem,DirectX::XMFLOAT3 waist,DirectX::XMFLOAT3 knee,
     float width,float depth,DirectX::XMFLOAT3 facing,const DirectX::XMFLOAT4& paint={1,1,1,1});
   void DrawHead(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float blink,float expression,
-    visual::Mesh mesh=visual::Mesh::Head);
+    visual::Mesh mesh=visual::Mesh::Head,const rpg::Appearance* appearance=nullptr);
   // Player cornea/iris share one globe, so gaze and eyelid occlusion agree.
-  void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze);
+  void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze,int pattern=0);
   void DrawMeshTransformed(visual::Mesh mesh,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
@@ -263,6 +264,12 @@ private:
   bool CreateMaterials(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
   bool CreateSurfaceMaterials(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
   bool CreateUiArtwork(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
+  bool CreateCreatorResources(resources::TexturePreparation&,const std::function<bool()>&);
+  Microsoft::WRL::ComPtr<ID3D11Buffer> creatorDeltaBuffer_,creatorWeightBuffer_;
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> creatorDeltaView_;
+  std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>,2> creatorTextures_;
+  shader::CreatorWeights creatorWeights_{};
+  unsigned creatorCount_=0;
   void DrawSky();
   void PrepareCloudLight();
   bool FlushWorld();

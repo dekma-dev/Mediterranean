@@ -2,6 +2,8 @@
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
 #include "engine/FemaleArt.h"
+#include "engine/CreatorArt.h"
+#include "game/Appearance.h"
 #include "engine/ClassArt.h"
 #include "game/WorldMap.h"
 #include "SceneBytecode.generated.h"
@@ -107,7 +109,8 @@ bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyG
  ComPtr<IDXGIFactory> factory;
  if (SUCCEEDED(swapChain_->GetParent(IID_PPV_ARGS(factory.GetAddressOf()))))
   factory->MakeWindowAssociation(window,DXGI_MWA_NO_ALT_ENTER);
- if (!CreateTargets(width,height) || !CreatePipeline(previewBody,preparation,keepLoading) || !CreateUiArtwork(preparation,keepLoading)) return false;
+ if (!CreateTargets(width,height) || !CreatePipeline(previewBody,preparation,keepLoading) || !CreateUiArtwork(preparation,keepLoading) ||
+     !CreateCreatorResources(preparation,keepLoading)) return false;
  if(!ContinueLoading(keepLoading))return false;
  SetCamera({0,3,-6},{0,1,0});
  ready_=true;
@@ -319,6 +322,32 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  return CreateMaterials(preparation,keepLoading);
 }
 
+bool Renderer::CreateCreatorResources(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading) {
+ const auto bytes=creator::Embedded().deltas;
+ D3D11_BUFFER_DESC b{};b.ByteWidth=UINT(bytes.size());b.Usage=D3D11_USAGE_IMMUTABLE;b.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+ b.MiscFlags=D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;b.StructureByteStride=12;
+ D3D11_SUBRESOURCE_DATA data{};data.pSysMem=bytes.data();
+ if(!Check(device_->CreateBuffer(&b,&data,creatorDeltaBuffer_.GetAddressOf()),L"Create authored facial morphs"))return false;
+ D3D11_SHADER_RESOURCE_VIEW_DESC srv{};srv.ViewDimension=D3D11_SRV_DIMENSION_BUFFER;srv.Buffer.NumElements=b.ByteWidth/12;
+ if(!Check(device_->CreateShaderResourceView(creatorDeltaBuffer_.Get(),&srv,creatorDeltaView_.GetAddressOf()),L"Create facial morph view"))return false;
+ meshBytes_+=b.ByteWidth;
+ b={};b.ByteWidth=sizeof(creatorWeights_);b.Usage=D3D11_USAGE_DEFAULT;b.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+ if(!Check(device_->CreateBuffer(&b,nullptr,creatorWeightBuffer_.GetAddressOf()),L"Create facial weights"))return false;
+ for(unsigned i=0;i<2;++i) {
+   resources::PreparedTexture pixels;
+   if(!TakeTexture(preparation,{resources::TextureKind::Creator,i,0,341+i,2048,1024,false},pixels,keepLoading))return false;
+   D3D11_TEXTURE2D_DESC desc{};desc.Width=2048;desc.Height=1024;desc.ArraySize=1;desc.SampleDesc.Count=1;
+   desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM; // Scene material path performs its own sRGB conversion.
+   desc.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET;desc.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
+   ComPtr<ID3D11Texture2D> texture;
+   if(!Check(device_->CreateTexture2D(&desc,nullptr,texture.GetAddressOf()),L"Create character atlas") ||
+      !Check(device_->CreateShaderResourceView(texture.Get(),nullptr,creatorTextures_[i].GetAddressOf()),L"Create character atlas view"))return false;
+   context_->UpdateSubresource(texture.Get(),0,nullptr,pixels.Pixels(),2048*4,0);context_->GenerateMips(creatorTextures_[i].Get());
+   for(unsigned w=2048,h=1024;;w=std::max(1u,w/2),h=std::max(1u,h/2)) {materialBytes_+=std::size_t(w)*h*4;if(w==1 && h==1)break;}
+ }
+ return true;
+}
+
 bool Renderer::CreateSurfaceMaterials(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading) {
  for(unsigned group=0;group<2;++group)for(unsigned map=0;map<2;++map) {
   const UINT size=visual::SurfaceSize(group),layers=visual::SurfaceLayers(group);
@@ -438,7 +467,7 @@ bool Renderer::BeginFrame() {
  pressureCount_=pressureSubmitted_=pressurePasses_=0;pressureClosed_=false;
  spellFieldCount_=0;
  for (auto& batch : world_) batch.clear();
- bodyCount_=handCount_=0;
+ bodyCount_=handCount_=creatorCount_=0;
  bodyLodCounts_={}; bodyLodHistory_.BeginFrame();
  attachmentBody_=255; attachmentLodCounts_={};
  const float sky[]={.19f,.23f,.38f,1};
@@ -583,7 +612,7 @@ void Renderer::Queue(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4&
  // A face is smaller than the PCF footprint: extrapolating each tiny triangle's
  // receiver plane across the curved nose produces triangular self-shadow marks.
  if(visual::IsHeadMesh(mesh)) item.instance.surface.w=-1;
- if(visual::IsHairMesh(mesh)) item.instance.surface.w=(mesh==visual::Mesh::Hair||mesh==visual::Mesh::HairLow||visual::IsFemaleHairMesh(mesh))?-14.f:-7.f;
+ if(visual::IsHairMesh(mesh)) item.instance.surface.w=visual::IsCreatorHair(mesh)?-16.f:(mesh==visual::Mesh::Hair||mesh==visual::Mesh::HairLow||visual::IsFemaleHairMesh(mesh))?-14.f:-7.f;
  if(visual::IsGarmentMesh(mesh)) item.instance.surface.w=-9; // unbound asset-review draw
  const auto& m=item.instance.world; item.center={m._41,m._42,m._43};
  item.radius=meshes_[static_cast<unsigned>(mesh)].radius*prepared.radiusScale;
@@ -649,7 +678,7 @@ void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLO
  item.instance.normal._43=std::max(0.f,local.z-clearance);
  item.radius+=.4f;
 }
-void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze) {
+void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze,int pattern) {
  const float x=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
  const float y=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;
  // Rotate the authored cornea with the gaze. Sliding only the iris across a
@@ -658,9 +687,10 @@ void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 g
  Queue(visual::Mesh::Eye,rotation*transform,{iris.x,iris.y,iris.z,1},visual::Material::Plain,visual::ShadowMode::Cast,1);
  auto& item=world_[unsigned(visual::Mesh::Eye)].back();
  item.instance.surface.w=-15;
+ item.instance.normal._14=float(std::clamp(pattern,0,2)+1);
  item.instance.normal._41=item.instance.normal._42=0;
 }
-void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float blink,float expression,visual::Mesh mesh) {
+void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float blink,float expression,visual::Mesh mesh,const rpg::Appearance* appearance) {
  if(!visual::IsHeadMesh(mesh))mesh=visual::Mesh::Head;
  Queue(mesh,transform,color,visual::Material::Skin,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();
@@ -669,6 +699,17 @@ void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float bl
  const bool player=visual::IsFemaleHeadMesh(mesh)||mesh==visual::Mesh::Head||mesh==visual::Mesh::HeadMedium||mesh==visual::Mesh::HeadFar;
  item.instance.surface.w=(player?-12.f:-4.f)-(std::isfinite(expression)?std::clamp(expression,-1.f,1.f):0);
  item.radius+=.012f;
+ if(player && appearance && appearance->Valid()) {
+   if(creatorCount_>=32){error_=L"Facial identity palette exceeded";frameFailed_=true;return;}
+   const auto weights=appearance->MorphWeights();std::array<float,16> active{};unsigned count=0;
+   for(unsigned k=0;k<16;++k)if(std::abs(weights[k])>.00001f)active[count++]=float(k*4+2)+weights[k];
+   std::memcpy(creatorWeights_.data()+creatorCount_*4,active.data(),sizeof(active));
+   item.instance.normal._14=float(++creatorCount_);
+   item.instance.normal._44=float(count);
+   item.instance.normal._24=appearance->age*.01f;item.instance.normal._34=float(appearance->scar+1);
+   item.instance.normal._41=appearance->scarAmount*.01f;item.instance.normal._42=appearance->scarBrowAmount*.01f;
+   item.radius+=.03f;
+ }
 }
 unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor,visual::BodyModel model) {
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
@@ -948,6 +989,12 @@ bool Renderer::FlushWorld() {
  }
  BindResources(RenderBindings::Stage::Vertex,shader::texture::body,1,skinPaletteView_.GetAddressOf());
  BindResources(RenderBindings::Stage::Pixel,shader::texture::body,1,skinPaletteView_.GetAddressOf());
+ if(creatorCount_)context_->UpdateSubresource(creatorWeightBuffer_.Get(),0,nullptr,creatorWeights_.data(),0,0);
+ context_->VSSetConstantBuffers(shader::slot::creator,1,creatorWeightBuffer_.GetAddressOf());
+ BindResources(RenderBindings::Stage::Vertex,shader::texture::creatorDeltas,1,creatorDeltaView_.GetAddressOf());
+ ID3D11ShaderResourceView* creatorMaps[]={creatorTextures_[0].Get(),creatorTextures_[1].Get()};
+ BindResources(RenderBindings::Stage::Pixel,shader::texture::creatorColor,2,creatorMaps);
+ BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::font,1,fontSampler_.GetAddressOf());
  if(handCount_) {
   D3D11_MAPPED_SUBRESOURCE mapped{};
   if(!Check(context_->Map(handConstants_.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped),L"Upload hand palettes")) return false;
@@ -1000,7 +1047,7 @@ bool Renderer::FlushWorld() {
    const auto& batch=batches[b];
    const auto& mesh=meshes_[batch.mesh];
    const auto kind=static_cast<visual::Mesh>(batch.mesh);
-   const bool cardHair=kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
+   const bool cardHair=visual::IsCreatorHair(kind)||kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
    const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cardHair?3:0;
    if(skin!=skinActive) {
     context_->IASetInputLayout(skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get());
@@ -1036,7 +1083,7 @@ bool Renderer::FlushWorld() {
  }
  // Consume even a fully culled queue before changing camera/portrait state.
  for (auto& batch : world_) batch.clear();
- bodyCount_=handCount_=0;
+ bodyCount_=handCount_=creatorCount_=0;
  attachmentBody_=255;
  DrawSky();
  return true;

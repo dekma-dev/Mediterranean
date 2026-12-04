@@ -119,7 +119,8 @@ int main() {
  Require(game.BuildMask()==130 && game.Loadout(0)==9 && game.Loadout(2)==260,"Recovery preserves saved and active builds");
 
  // Old version-nine files have the new talent IDs, but no loadout record.
- auto legacy=Record(Record(stored,"PROFILE ",""),"LOADOUTS ",""); legacy=Record(Record(legacy,"APPEARANCE ",""),"SURVEY ",""); legacy=Record(legacy,"TECHNIQUE ",""); legacy=Record(legacy,"SIGNATURE ",""); legacy=Record(legacy,"OPENING ",""); legacy=Record(Record(legacy,"ENCOUNTERS", ""),"EXPEDITION ",""); legacy=Record(legacy,"SOUTHERN ",""); legacy=Record(legacy,"COURT ",""); legacy.replace(14,legacy.find('\n')-14,"9");
+ auto legacy=Record(Record(stored,"PROFILE ",""),"LOADOUTS ",""); legacy=Record(Record(Record(legacy,"APPEARANCE ",""),"IDENTITY ",""),"SURVEY ",""); legacy=Record(legacy,"TECHNIQUE ",""); legacy=Record(legacy,"SIGNATURE ",""); legacy=Record(legacy,"OPENING ",""); legacy=Record(Record(legacy,"ENCOUNTERS", ""),"EXPEDITION ",""); legacy=Record(legacy,"SOUTHERN ",""); legacy=Record(legacy,"COURT ",""); legacy.replace(14,legacy.find('\n')-14,"9");
+ legacy=Record(legacy,"CHAINS ",""); // Version nine predates the v23 cooldown record too.
  legacy.erase(legacy.find("WILDERNESS "));
  Require(copy.Load(legacy) && copy.BuildMask()==130 && copy.Loadout(0)==-1 && copy.Loadout(2)==-1,
    "Version nine retains learned alternatives and migrates empty loadouts");
