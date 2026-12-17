@@ -8,7 +8,7 @@ std::uint64_t CharacterSelection::Identity::Next() {
   static std::atomic<std::uint64_t> next{0};return next.fetch_add(1,std::memory_order_relaxed)+1;
 }
 bool CharacterSelection::ApplyLayout(const SelectionLayout& layout) const {
-  if(!layout.measured || page_!=Page::Customize || layout.source!=identity_.value || layout.revision!=revision_ ||
+  if(!layout.measured || page_!=Page::Customize || restyling_ || layout.source!=identity_.value || layout.revision!=revision_ ||
      layout.publication!=publication_ || layout.publication<=appliedPublication_ ||
      layout.width!=width_ || layout.height!=height_ || width_<=0 || height_<=0 || layout.name!=draftName_)return false;
   const auto length=rpg::NameLength(layout.name);
@@ -29,6 +29,7 @@ void SelectionFrame::Capture(const CharacterSelection& s) {
   }
   stage_=s.PreviewStage();body_=PrepareCharacter(0,0,stage_.outfit,stage_.body);
   appearancePage_=s.AppearancePage();
+  restyling_=s.Restyling();lightPreset_=s.LightPreset();comparing_=s.Comparing();
   status_=s.State();page_=s.Screen();calling_=s.CallingScreen();dress_=s.PreviewDress();school_=s.SelectedClass();
   branch_=s.CallingBranch();talent_=s.InspectedTalent();ability_=s.PreviewAbility();artCount_=s.PreviewArtCount();
   action_=s.PreviewAction();pageAge_=s.PageAge();time_=s.Time();timing_=s.PreviewTiming();

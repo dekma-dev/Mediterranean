@@ -11,6 +11,7 @@ struct Appearance {
   Sex sex=Sex::Male;
   int hairstyle=0, iris=0, eyeColor=0, age=45, scar=0, scarAmount=0, scarSite=0, scarBrowAmount=0;
   std::array<int,12> face{}; // Signed percentages; authored keys, never combat stats.
+  bool hideHelm=false,hideCloak=false;
   static constexpr int count=5;
   bool Valid() const {
     if(!(skin>=0 && skin<count && hair>=0 && hair<count && dye>=0 && dye<count && (sex==Sex::Male || sex==Sex::Female)))return false;
@@ -21,7 +22,8 @@ struct Appearance {
   }
   bool operator==(const Appearance& o)const {
     return skin==o.skin && hair==o.hair && dye==o.dye && sex==o.sex && hairstyle==o.hairstyle && iris==o.iris &&
-      eyeColor==o.eyeColor && age==o.age && scar==o.scar && scarAmount==o.scarAmount && scarSite==o.scarSite && scarBrowAmount==o.scarBrowAmount && face==o.face;
+      eyeColor==o.eyeColor && age==o.age && scar==o.scar && scarAmount==o.scarAmount && scarSite==o.scarSite && scarBrowAmount==o.scarBrowAmount && face==o.face &&
+      hideHelm==o.hideHelm && hideCloak==o.hideCloak;
   }
   bool operator!=(const Appearance& o)const{return !(*this==o);}
   std::array<float,16> MorphWeights()const {

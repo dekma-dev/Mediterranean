@@ -100,6 +100,7 @@ struct Command {
   bool steerFacing=false;
   float facingYaw=0;
   bool collectLoot=false; // Explicit loot-card request; never opens NPC dialogue.
+  GearSlot toggleVisibility=GearSlot::None;
 };
 enum class Quest { Available, Active, Return, Complete };
 struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0; };
@@ -147,10 +148,16 @@ struct CombatVisualEvent {
 
 class Simulation {
 public:
-  static constexpr int saveVersion=26; // Authored hair, iris, age, scars and twelve identity morphs.
+  static constexpr int saveVersion=27; // Per-hero helmet and cloak visibility.
   Simulation();
   bool CreateCharacter(ClassId id,const std::string& nickname,Appearance look={});
   const Appearance& Look() const { return appearance_; }
+  // Cosmetic transactions must preserve the campaign, inventory and build.
+  bool SetAppearance(const Appearance& look) {
+    if(!look.Valid())return false;
+    appearance_=look;
+    return true;
+  }
   ClassId Class() const { return class_; }
   const ClassInfo& ClassInfo() const { return DescribeClass(class_); }
   TalentInfo TalentDefinition(int index) const { return ClassTalent(class_,index); }

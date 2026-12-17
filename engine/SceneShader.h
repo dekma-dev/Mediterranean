@@ -68,11 +68,12 @@ struct VOut {
  float3 hair : TEXCOORD9;
  float3 hairDirection : TEXCOORD10;
  nointerpolation float4 creator : TEXCOORD11;
+ nointerpolation uint hero : TEXCOORD12;
 };
 float CloudSunlight(float3 position);
 float SurfaceCloudSunlight(float3 position);
 VOut VSMain(VIn i) {
- VOut o; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
+ VOut o; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
  o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
 float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
@@ -83,6 +84,15 @@ float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
  // Advect folds down the hanging fabric. The free edges flutter independently
  // while the pinned shoulder band retains its position and normal.
  float freeHem=t2*(.25+.75*t),u=p.x/(.22+.12*t);
+ // Roll the two outer corners over the shoulders. Only the upper seam of
+ // the player cloak needs fitting, the simulated hem keeps its full sweep.
+ if(surface.y>1.5) {
+  float seam=1-smoothstep(0,.24,t);
+  float edgeFit=seam*u*u;
+  p.z+=.063*edgeFit;
+  p.y-=.046*edgeFit;
+  p.x*=1-.23*seam;
+ }
  float wave=hem.z*freeHem*(sin(ripple.x-7*t+3*u)+.45*sin(1.7*ripple.x-11*t-5*u));
  wave+=hem.z*.45*freeHem*sin(4*3.14159265*u+.55*ripple.x-3*t);
  p.x+=bend.x+ripple.y*t2*sin(5*p.x);
@@ -188,8 +198,37 @@ float4 VSShadow(InstanceIn i) : SV_POSITION {
 // Player hair stores card UV and a constant clump seed in vertex RGB. The
 // under-scalp uses seed 1. NPC hair keeps its original albedo vertex colors.
 struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; nointerpolation float creator:TEXCOORD11; };
+void BendHair(inout InstanceIn i) {
+ if(i.surface.w!=-16 || i.surface.z<=0 || i.tint.z>.999)return;
+ const float3 metric=float3(.265,.42,.26);
+ float3 local=i.p*metric;
+ // Both exported plaits stop a few millimetres short of the gathered
+ // locks. Tuck the first crossing under the socket on both LODs. The
+ // derivative of the same offset corrects the normals around the join.
+ if(i.tint.z>.8) {
+  float s=saturate((local.y-.012)/.05);
+  float3 tuck=float3(0,.012,.026)/metric;
+  i.p+=tuck*(s*s*(3-2*s));
+  float rate=6*s*(1-s)*metric.y/.05;
+  i.n.y-=dot(i.n,tuck)*rate/(1+tuck.y*rate);
+ }
+ // Preserve the fitted cap, roots, hairline and brow sockets. The tied
+ // styles use the same displacement for the solid plait and the loose ends.
+ float extent=i.surface.z;
+ float u=saturate((.055-local.y)/extent);
+ float3 mid=float3(i.n0.w,i.n1.w,i.n2.w),tip=i.n3.xyz;
+ float3 offset=(2*(1-u)*mid+u*tip)*u*u;
+ float3 slope=(mid*(4-6*u)+tip*(3*u))*u;
+ // Loose side locks have less inward clearance than the rear braid.
+ float flank=smoothstep(.035,.085,abs(local.x));
+ float3 freedom=float3(1-.70*flank,1,1-.40*flank);
+ float3 movement=freedom/metric*(extent/.215);
+ i.p+=movement*offset;
+ i.n.y+=dot(i.n,movement*slope)*metric.y/extent;
+}
 HairShadowOut VSHairShadow(InstanceIn i) {
  HairShadowOut o;
+ BendHair(i);
  o.p=mul(mul(float4(i.p,1),float4x4(i.w0,i.w1,i.w2,i.w3)),wvp);
  o.hair=i.tint.rgb;o.creator=i.surface.w==-16?1:0;return o;
 }
@@ -212,7 +251,9 @@ float HairCoverage(float3 hair) {
 }
 void PSHairShadow(HairShadowOut i) { clip((i.creator>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair))-.40); }
 VOut VSWorld(InstanceIn i) {
+ BendHair(i);
  VOut o;
+ o.hero=i.surface.y>1.5?1:0;
  o.hair=(i.surface.w==-14 || i.surface.w==-16)?i.tint.rgb:float3(0,0,0);
  o.hairDirection=0;o.creator=0;
  if(i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0)o.creator=float4(i.n1.w,i.n2.w,i.n3.xy);
@@ -232,6 +273,14 @@ VOut VSWorld(InstanceIn i) {
  // follows the surrounding hair volume on either face of a sheet; otherwise
  // overlapping backs form dark rectangular patches through the coverage.
  if((i.surface.w==-14 || i.surface.w==-16) && dot(i.n,float3(i.p.x,max(0,i.p.y-.125),i.p.z))<0)o.n=-o.n;
+ if(i.surface.w==-16) {
+  // Blend the roots into the fitted cap's normal field. Leave the free ends
+  // and braid on their authored normals, and exclude the eyebrow strips.
+  float3 radial=i.p*float3(.265,.42,.26)-float3(0,.088,-.008);
+  float strength=smoothstep(.116,.153,i.p.y*.42)*(1-smoothstep(.15,.24,length(radial)));
+  float3 volume=normalize(mul(float4(radial/float3(.265,.42,.26),0),object).xyz);
+  o.n=normalize(lerp(o.n,volume,.78*strength));
+ }
  o.receiverPlane=i.surface.w<0?0:1;
  float4 receiver=position;
  bool authoredSkin=i.surface.x==22 && i.tint.w==9;
@@ -249,6 +298,11 @@ VOut VSWorld(InstanceIn i) {
  // amplifies their individual slopes into visible diagonal self-shadow bands.
  bool forgedPlate=i.surface.x==18 || i.surface.x==21 || (i.surface.x==22 && (i.tint.w==18 || i.tint.w==21));
  if(forgedPlate) {receiver.xyz+=o.n*.020;o.receiverPlane=0;}
+ // Stage texels are much smaller than the landscape cascade. Use the actual
+ // footprint at this zoom, including on skinned clothing and alpha hair.
+ if(eyeAndHud.w < -1.5) {
+   receiver.xyz=position.xyz+o.n*atmosphere.z*(1.3-.65*saturate(dot(o.n,normalize(sun.xyz))));
+ }
  o.tint=i.tint*i.paint; o.shadow=mul(receiver,shadowVP[0]);
  if((i.surface.w==-14 || i.surface.w==-16))o.tint=i.paint;
  if(i.surface.w<=-11 && i.surface.w>=-13)o.tint.a=i.paint.a;
@@ -276,6 +330,10 @@ VOut VSWorld(InstanceIn i) {
   // A continuous root-to-tip comb field for these swept, unbraided grooms.
   // Interpolating it avoids screen-derivative spikes where cards overlap.
   o.hairDirection=mul(float4(tangent/max(size,.00001),0),object).xyz;
+  if(i.surface.w==-16) {
+   float3 sweep=mul(float4(comb/max(size,.00001),0),object).xyz;
+   o.hairDirection=sweep-o.n*dot(sweep,o.n);
+  }
  }
  if(i.surface.w==-15) {
   // Canonical globe coordinates keep the same iris proportion at both statures.
@@ -628,7 +686,28 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
  }
- if(i.bodyStyle==0xfffffffc)clip((i.creator.x>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair))-.40);
+ float strandOpacity=1;
+ if(i.bodyStyle==0xfffffffc) {
+  float coverage=i.creator.x>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair);
+  if(eyeAndHud.w < -1.5 && i.creator.x>0) {
+   // The groom atlas has eight narrow UV strips. At portrait distance
+   // individual brow filaments can be well below one screen pixel.
+   float footprint=min(.022,fwidth(i.hair.x)*.32);
+   if(i.hair.z<.8 && footprint>.001) {
+    float2 uv=i.hair.xy;
+    float lo=floor(uv.x*8)*.125+.0025;
+    float2 a=float2(max(lo,uv.x-footprint),uv.y);
+    float2 b=float2(min(lo+.120,uv.x+footprint),uv.y);
+    coverage=(coverage+creatorColor.SampleLevel(fontSampler,CreatorUV(a,8),0).a+
+                        creatorColor.SampleLevel(fontSampler,CreatorUV(b,8),0).a)/3;
+   }
+   // Complementary ranges. Opaque roots draw once, never in the fringe.
+   if(eyeAndHud.w < -2.5) {
+    if(coverage<.025 || coverage>=.72)discard;
+    strandOpacity=smoothstep(.015,.72,coverage);
+   } else clip(coverage-.72);
+  } else clip(coverage-.40);
+ }
  [branch] if(i.bodyStyle && i.bodyStyle<0xfffffffb) {
   float4 style=bodyRows[(i.bodyStyle-1)*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW+BodyRegion(i.tp)];
   i.tint=float4(style.rgb,1);i.material=style.w;
@@ -772,7 +851,14 @@ float4 PSMain(VOut i) : SV_TARGET {
   roughness=lerp(.48+.16*clump,.96,root);
   if(i.creator.x>0) {
     float4 c=creatorColor.Sample(fontSampler,CreatorUV(i.hair.xy,8)),nm=creatorNormal.Sample(fontSampler,CreatorUV(i.hair.xy,8));
-    albedo=i.tint.rgb*pow(max(.001,lerp(.62,.65+.35*c.r,1-root)),1/2.2);roughness=lerp(clamp(nm.a+.17,.45,.96),.96,root);
+    // The cap is visible between locks, especially above the forehead.
+    // Carry the same filtered comb texture and broad highlight across it.
+    float2 combUV=float2(i.hair.x*14+.11*sin(i.hair.y*6+i.hair.x*19),1-i.hair.y);
+    float combPhase=combUV.x*40;
+    float groove=sin(combPhase)*(1-smoothstep(.7,3.4,fwidth(combPhase)));
+    float lightness=lerp(.64+.36*c.r+.10*fiber,.78+.12*groove,root);
+    albedo=i.tint.rgb*pow(max(.001,lightness),1/2.2);
+    roughness=lerp(clamp(nm.a+.17,.45,.96),.70,root);
     if(root<.5)n=CreatorMappedNormal(n,i.wp,i.hair.xy,nm.rgb,.10);
   }
   hairTangent=i.hairDirection;
@@ -921,9 +1007,16 @@ float4 PSMain(VOut i) : SV_TARGET {
   gradient*=min(1,.7/max(length(gradient),.00001));
   n=normalize(n-gradient);
  }
- float3 lightDir=normalize(eyeAndHud.w<0?float3(-.3,.6,1):sun.xyz);
+ bool stage=eyeAndHud.w < -1.5;
+ float3 lightDir=normalize(eyeAndHud.w<0 && !stage?float3(-.3,.6,1):sun.xyz);
  float diffuse=saturate(dot(n,lightDir));
- float visibility=eyeAndHud.w<0?1:Shadow(i.shadow,i.detailShadow,saturate(dot(geometric,lightDir)),i.receiverPlane);
+ float visibility=1;
+ [branch] if(stage && atmosphere.z>0) {
+  float3 uv=ShadowCoordinate(i.detailShadow);
+  float margin=min(min(uv.x,1-uv.x),min(uv.y,1-uv.y));
+  float shade=ShadowFilter(uv,0,saturate(dot(geometric,lightDir)),1);
+  visibility=lerp(1,shade,smoothstep(.005,.06,margin));
+ } else if(eyeAndHud.w>=0)visibility=Shadow(i.shadow,i.detailShadow,saturate(dot(geometric,lightDir)),i.receiverPlane);
  if (eyeAndHud.w>=0) visibility*=saturate(i.cloudLight);
  float hemisphere=lerp(.20,.58,n.y*.5+.5);
  // A small transmitted-light term keeps the backs of opaque leaves readable.
@@ -947,6 +1040,24 @@ float4 PSMain(VOut i) : SV_TARGET {
  float3 skyFill=eyeAndHud.w<0?float3(.52,.68,.91):SkyRadiance(float3(0,1,0))*1.4+float3(.12,.13,.14);
  float3 ambient=lerp(float3(.29,.23,.16),skyFill,n.y*.5+.5)*hemisphere;
  float3 sunlight=eyeAndHud.w<0?float3(1,.88,.70)*2.15:Daylight();
+ float3 stageRim=0;
+ [branch] if(stage) {
+  float3 weights=float3(1-atmosphere.x-atmosphere.y,atmosphere.xy);
+  sunlight=float3(2.48,2.04,1.63)*weights.x+float3(2.68,2.78,3.02)*weights.y+float3(3.48,1.46,.56)*weights.z;
+  skyFill=float3(.63,.75,1.02)*weights.x+float3(.88,1.08,1.30)*weights.y+float3(.31,.39,.68)*weights.z;
+  float3 floorLight=float3(.50,.32,.23)*weights.x+float3(.46,.43,.38)*weights.y+float3(.51,.22,.11)*weights.z;
+  float bounce=saturate(dot(n,normalize(float3(-lightDir.x,-.14,.58))));
+  ambient=lerp(floorLight,skyFill,n.y*.5+.5)*(.34+.19*bounce);
+  // Broad backlight from the opening behind the figure. The grazing term
+  // follows the actual normal and view, including the moving hair silhouette.
+  float3 rimColor=float3(1,.64,.32)*weights.x+float3(.76,.88,1)*weights.y+float3(.42,.62,1)*weights.z;
+  float rim=saturate(dot(n,normalize(float3(.38,.48,-.8))))*pow(1-nv,1.65);
+  stageRim=rimColor*rim*(.22+.66*metal);
+  // Back surfaces of a double-sided lock can face the lamp directly.
+  // Confine the rim to the silhouette and let pigment absorb transmitted light.
+  if(i.bodyStyle==0xfffffffc)
+   stageRim=rimColor*rim*smoothstep(-.18,.22,dot(n,view))*(.095+.42*sqrt(base));
+ }
  float3 specular=fresnel*distribution*masking/max(.004,4*nv*max(diffuse,.001));
  if(i.material==9 && (i.bodyStyle==0xfffffffd || (i.bodyStyle>0 && i.bodyStyle<0xfffffffb))) {
   // A low-energy wider lobe represents the rough skin layer, retaining the
@@ -964,7 +1075,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   float longitudinal=pow(saturate(1-(th+.12)*(th+.12)),44);
   float secondary=pow(saturate(1-(th-.18)*(th-.18)),14);
   float root=i.hair.z>.999?1:0;
-  specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*(1-.94*root);
+  float sheen=i.creator.x>0?lerp(.80,.62,root):1-.94*root;
+  specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*sheen;
  }
  float3 diffuseWeight=(1-fresnel)*(1-metal);
  float3 diffuseLight=diffuse;
@@ -986,6 +1098,19 @@ float4 PSMain(VOut i) : SV_TARGET {
  float reflectedUp=saturate(reflect(-view,n).y*.5+.5);
  float3 environment=lerp(float3(.29,.23,.16),skyFill,lerp(reflectedUp,.5,roughness*roughness));
  result+=fresnel*environment*lerp(.38,.16,roughness)*cavity*(i.bodyStyle==0xfffffffc?.4:1);
+ result+=stageRim;
+ [branch] if(i.hero && eyeAndHud.w==0) {
+  // Diffuse bounce from the ground and broad reflection of the sky in
+  // shaded steel. Preserve the direct sun and its real contact shadows.
+  float up=saturate(n.y*.5+.5);
+  float3 bounce=lerp(float3(.29,.215,.15),skyFill,.2+.68*up);
+  float shade=1-diffuse*visibility;
+  float grazing=(1-nv)*(1-nv);
+  float skyEdge=grazing*up*(.32+.68*saturate(dot(n,lightDir)));
+  result+=cavity*(base*(1-metal)*bounce*(.36+.52*shade)
+     +fresnel*environment*(.24+.35*reflectedUp)*metal
+     +skyFill*skyEdge*(.08+.13*metal));
+ }
  if(i.bodyStyle==0xfffffffb) {
   // Corneal environment reflection uses a world-space upper hemisphere,
   // separate from the recessed iris diffuse layer; it follows gaze/camera.
@@ -1015,7 +1140,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   }
  }
  if (i.material==10) result=base*2.3;
- if (eyeAndHud.w<0) return float4(pow(max(0,result/(1+result)),1/2.2),1);
+ if (eyeAndHud.w<0) return float4(pow(max(0,result/(1+result)),1/2.2),strandOpacity);
  // Extinction and in-scattered sky light mix before tone mapping, not in display RGB.
  float transmission=AirTransmission(eyeAndHud.xyz,i.wp);
  float3 sight=normalize(i.wp-eyeAndHud.xyz);

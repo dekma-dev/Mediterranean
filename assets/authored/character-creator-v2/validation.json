@@ -1,0 +1,58 @@
+{
+  "male": {
+    "geometry": {
+      "cases": 97,
+      "failures": [],
+      "head_vertices": 184486,
+      "triangles": 368506,
+      "keys": 41
+    },
+    "unchanged_source_key_blocks": 17,
+    "drivers_checked": 300,
+    "packed_maps": 38,
+    "max_anchor_errors_mm": {
+      "CC_male_Beard_2_point": 7e-06,
+      "CC_male_Brow_0_level": 0.0,
+      "CC_male_Lashes_0_rims": 2e-06,
+      "CC_male_Moustache_1_trimmed": 2e-06
+    },
+    "looks_tested": 5,
+    "mixed_poses": {
+      "cases": 53,
+      "failures": [],
+      "manual_roundtrip": true,
+      "mantle_switch": true
+    },
+    "transition": {
+      "max_endpoint_change_mm": 0.00011920928955078125,
+      "max_change_04999_05001_mm": 0.0024922192096710205
+    }
+  },
+  "female": {
+    "geometry": {
+      "cases": 97,
+      "failures": [],
+      "head_vertices": 231211,
+      "triangles": 461904,
+      "keys": 41
+    },
+    "unchanged_source_key_blocks": 17,
+    "drivers_checked": 268,
+    "packed_maps": 38,
+    "max_anchor_errors_mm": {
+      "CC_female_Brow_1_arched": 0.0,
+      "CC_female_Lashes_0_rims": 0.0
+    },
+    "looks_tested": 5,
+    "mixed_poses": {
+      "cases": 53,
+      "failures": [],
+      "manual_roundtrip": true,
+      "mantle_switch": true
+    },
+    "transition": {
+      "max_endpoint_change_mm": 7.450580596923828e-06,
+      "max_change_04999_05001_mm": 0.0021532177925109863
+    }
+  }
+}

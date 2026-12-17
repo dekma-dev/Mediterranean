@@ -25,6 +25,16 @@ void World(Renderer& r,const std::filesystem::path& out){
     Check(r.BeginFrame(),"World miss begin");game->Render(r);auto miss=Capture(r,out/(std::to_string(pose)+"-miss.png"));
     rebuilt+=r.ShadowCacheStats().rebuilds;
     if(pose==0)Check(r.ShadowCacheStats().rebuilds==1,"World cache did not build");
+    if(pose==0) {
+      // Deliberately overwrite the live near slice with a different light,
+      // frustum and animated subject. The very next world must match exactly.
+      const visual::StageLighting light{0,1};
+      Check(r.BeginFrame() && r.BeginPortrait(0,0,1,1,1,false,1,&light),"Lit preview begin");
+      CharacterOutfit outfit;outfit.appearance.face[0]=100;outfit.appearance.age=87;
+      DrawCharacter(r,{0,0},0,.3f,{.5f,.6f,.7f,1},0,0,outfit,animation::Idle(.7f));
+      Check(r.EndPortrait() && r.EndFrame(false),"Lit preview end");
+      Check(!r.ShadowCacheStats().hits && !r.ShadowCacheStats().rebuilds,"Preview modified world cache");
+    }
     Check(r.BeginFrame(),"World hit begin");game->Render(r);auto hit=Capture(r,out/(std::to_string(pose)+"-hit.png"));
     Check(r.ShadowCacheStats().hits==1 && r.ShadowCacheStats().avoidedTriangles>1000000,"World static shadows were not reused");
     Check(r.ShadowCacheStats().keyUpdates==0 && r.ShadowCacheKeyBytes()<=Renderer::maxWorldInstances*68,

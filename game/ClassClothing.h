@@ -13,6 +13,7 @@ struct Part {
  DirectX::XMFLOAT3 position,scale;
  DirectX::XMFLOAT4 color;
  visual::Material material;
+ bool shoulder=false;
 };
 struct Fittings { std::array<Part,64> parts{}; unsigned count=0; };
 inline Fittings Build(const CharacterOutfit& outfit) {
@@ -25,8 +26,8 @@ inline Fittings Build(const CharacterOutfit& outfit) {
  if(outfit.appearance.dye>0 && unsigned(outfit.appearance.dye)<rpg::tunicDyes.size()) {
   const auto& dye=rpg::tunicDyes[outfit.appearance.dye];fabric={dye.r,dye.g,dye.b,1};
  }
- const auto add=[&](M mesh,float x,float y,float z,DirectX::XMFLOAT3 scale,C color,S material) {
-  if(result.count<result.parts.size()) result.parts[result.count++]={mesh,{x,y,z},scale,color,material};
+ const auto add=[&](M mesh,float x,float y,float z,DirectX::XMFLOAT3 scale,C color,S material,bool shoulder=false) {
+  if(result.count<result.parts.size()) result.parts[result.count++]={mesh,{x,y,z},scale,color,material,shoulder};
  };
  const auto chest=[&](float x,float y,DirectX::XMFLOAT3 scale,C c,S material) {
   add(M::Torso,x,y,.194f,scale,c,material);
@@ -102,9 +103,9 @@ inline Fittings Build(const CharacterOutfit& outfit) {
   const bool plate=outfit.classId==rpg::ClassId::Warrior || outfit.classId==rpg::ClassId::Paladin || outfit.classId==rpg::ClassId::Engineer;
   const bool spines=outfit.classId==rpg::ClassId::Druid || outfit.classId==rpg::ClassId::Necromancer || outfit.classId==rpg::ClassId::Demonologist;
   for(float side:{-1.f,1.f}) {
-   add(plate?M::Pauldron:M::Torso,side*.32f,1.48f,0,{plate?.31f:.25f,plate?.19f:.13f,.34f},plate?iron:fabric,plate?S::Metal:S::Cloth);
+   add(plate?M::Pauldron:M::Torso,side*.32f,1.48f,0,{plate?.31f:.25f,plate?.19f:.13f,.34f},plate?iron:fabric,plate?S::Metal:S::Cloth,true);
    for(int n=0;n<3;++n) add(spines?M::Blade:M::Torso,side*(.27f+n*.045f),1.55f+(spines?.035f*n:0),.015f,
-    {spines?.035f:.025f,spines?.14f:.022f,.20f},spines?bone:brass,plate?S::Metal:S::Cloth);
+    {spines?.035f:.025f,spines?.14f:.022f,.20f},spines?bone:brass,plate?S::Metal:S::Cloth,true);
   }
  }
  if(outfit.belt) {

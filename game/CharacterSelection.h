@@ -1,6 +1,7 @@
 #pragma once
 #include "game/Interface.h"
 #include "engine/Input.h"
+#include "engine/Shadow.h"
 #include "game/ActionClips.h"
 #include "game/CharacterView.h"
 #include "game/CombatEffects.h"
@@ -28,7 +29,9 @@ public:
     Closeup,Pose,ResetView,Overview,Arts,Talents,Art0,Art1,Art2,Art3,Art4,Art5,Art6,Art7,Art8,Art9,Art10,Art11,Art12,Art13,Branch0,Branch1,Branch2,Dress0,Dress1,Dress2,Showcase,Replay,Stop,Talent0,Talent1,Talent2,Talent3,Talent4,Talent5,
     Profile0,Profile1,Profile2,Profile3,Profile4,Profile5,Profile6,Profile7,PreviousProfiles,NextProfiles,RandomAppearance,UndoAppearance,Male,Female,
     AppearancePrevious,AppearanceNext,Detail0Minus,Detail0Plus,Detail1Minus,Detail1Plus,Detail2Minus,Detail2Plus,
-    Detail3Minus,Detail3Plus,Detail4Minus,Detail4Plus,Detail5Minus,Detail5Plus,Detail6Minus,Detail6Plus,None };
+    Detail3Minus,Detail3Plus,Detail4Minus,Detail4Plus,Detail5Minus,Detail5Plus,Detail6Minus,Detail6Plus,
+    Restyle,RedoAppearance,Compare,LightHall,LightSky,LightFire,
+    Colors,Features,Nose,Jaw,Slider0,Slider1,Slider2,Slider3,Slider4,Slider5,None };
   enum class Action { None, Enter, Quit };
   struct Slot { Status status=Status::New; std::string name; int level=1; };
   struct Profile {std::filesystem::path file;std::string name;rpg::ClassId school=rpg::ClassId::Count;int level=1;Status status=Status::Unreadable;};
@@ -39,13 +42,14 @@ public:
     animation::Sample body{};
     float yaw=0,zoom=0,opacity=1;
     bool effects=true;
+    visual::StageLighting lighting{};
   };
   void Open(const std::filesystem::path& file,rpg::ClassId selected=rpg::ClassId::Warrior,const std::filesystem::path& preferred={});
   void Refresh(bool rescan=true);
   const std::filesystem::path& SaveFile() const { return file_; }
   rpg::ClassId SelectedClass() const { return class_; }
   Action Update(float seconds,const Input& input,float wheel=0);
-  void CancelGesture() { ++revision_; pressed_=Control::None; rotating_=nameDragging_=false; nameRepeatKey_=0; yawGoal_=yaw_; hintAge_=0; rotateHold_=0;rotateControl_=Control::None;rotateRepeated_=false; }
+  void CancelGesture();
   void SuspendPreview() { CancelGesture();ResetPreview();stageAge_=1; }
   static Rect Bounds(Control control);
   static Rect StageBounds() { return {326,70,650,550}; }
@@ -55,6 +59,11 @@ public:
   Status State() const { return status_; }
   Page Screen() const { return page_; }
   int AppearancePage()const{return appearancePage_;}
+  bool Restyling()const{return restyling_;}
+  int LightPreset()const{return lightPreset_;}
+  bool Comparing()const{return comparing_;}
+  static bool IsSlider(Control c){return c>=Control::Slider0 && c<=Control::Slider5;}
+  static bool HasSlider(int page,int row){return page==1?(row==3 || row==5):page>=2 && page<=3 && row>=0 && row<6;}
   CallingView CallingScreen() const { return callingView_; }
   int CallingBranch() const { return branch_; }
   int InspectedTalent() const;
@@ -133,8 +142,15 @@ private:
   int pinnedTalent_=-1;
   rpg::Appearance look_;
   int appearancePage_=0;
-  std::array<rpg::Appearance,32> lookHistory_{};
-  std::size_t lookHistorySize_=0;
+  rpg::Appearance original_{};
+  // The current value plus thirty-two completed edits. Drag samples never
+  // consume history, and a fresh edit discards only the abandoned redo tail.
+  std::array<rpg::Appearance,33> lookHistory_{};
+  std::size_t lookCursor_=0,lookLast_=0;
+  bool restyling_=false,comparing_=false;
+  int lightPreset_=0;
+  visual::StageLighting lighting_{};
+  animation::HairMotion hairMotion_;
   unsigned appearanceSeed_=1;
   std::string draftName_,notice_;
   NameEditor nameEditor_;
@@ -198,6 +214,12 @@ private:
   void SelectProfile(int index);
   void RevealProfile();
   void ApplyLook(rpg::Appearance look);
+  void BeginAppearance(rpg::Appearance look,bool existing);
+  void RestoreLook(rpg::Appearance look);
+  void SelectAppearancePage(int page);
+  void SaveAppearance();
+  void PreviewSlider(float x);
+  void StepSlider(Control control,int direction);
   void ReadSlots();
   void PreviewDraft();
   void SetPage(Page page,Control focus);

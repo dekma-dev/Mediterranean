@@ -454,7 +454,7 @@ bool Renderer::BeginFrame() {
  frameActive_=true;
  bindings_.ResetStatistics();
  combatLights_.Reset();
- drawCalls_=0; portrait_=false; skyPending_=true;
+ drawCalls_=0; stageDraws_={}; portrait_=false; skyPending_=true;
  cloudLightUpdates_=0;
  shadowCacheStats_={};
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
@@ -577,7 +577,7 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
  DrawMesh(visual::Mesh(selected),position,scale,{1,1,1,1},visual::Material::Count,yaw,pitch,visual::ShadowMode::Cast,roll);
  world_[selected].back().reserved=detail<3?1:0;world_[selected].back().body=255;
  if(authored::Animated(selected)) {
-  auto& gpu=bodyPalettes_[bodyCount_];gpu={};bodyActors_[bodyCount_]=0;
+  auto& gpu=bodyPalettes_[bodyCount_];gpu={};bodyActors_[bodyCount_]=0;playerBodies_[bodyCount_]=false;
   for(unsigned bone=0;bone<visual::paletteBones;++bone) {
    XMStoreFloat4x4(&gpu.joints[bone],XMMatrixIdentity());gpu.normals[bone]=gpu.joints[bone];
   }
@@ -609,6 +609,9 @@ void Renderer::Queue(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4&
  const auto prepared=visual::PrepareInstanceTransform(elevated);
  XMStoreFloat4x4(&item.instance.normal,prepared.normal);
  item.instance.color=color; item.instance.surface={static_cast<float>(material),shadow==visual::ShadowMode::Cast?1.f:0.f,0,0};
+ // surface.y is zero for non-casters, one for regular casters and two for
+ // the hero's rig. Retain the flag through attachment LOD redistribution.
+ if(attachmentBody_<bodyCount_ && playerBodies_[attachmentBody_] && item.instance.surface.y!=0)item.instance.surface.y=2;
  // A face is smaller than the PCF footprint: extrapolating each tiny triangle's
  // receiver plane across the curved nose produces triangular self-shadow marks.
  if(visual::IsHeadMesh(mesh)) item.instance.surface.w=-1;
@@ -690,6 +693,22 @@ void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 g
  item.instance.normal._14=float(std::clamp(pattern,0,2)+1);
  item.instance.normal._41=item.instance.normal._42=0;
 }
+void Renderer::DrawHair(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4& tint,
+                        float length,XMFLOAT3 mid,XMFLOAT3 tip) {
+ if(!visual::IsCreatorHair(mesh) || mesh>=visual::Mesh::CreatorBrows0 || !FrameActive())return;
+ auto& batch=world_[unsigned(mesh)];
+ const auto start=batch.size();
+ DrawMeshTransformed(mesh,transform,tint,visual::Material::Hair);
+ if(batch.size()==start || !std::isfinite(length) || length<=0)return;
+ // The spare translation column/row are ignored by the 3x3 normal transform.
+ // Use the same instance data for both shadow cascades and color.
+ auto& item=batch.back();auto& n=item.instance.normal;
+ const auto offset=[](float v){return std::isfinite(v)?std::clamp(v,-.10f,.10f):0.f;};
+ n._14=offset(mid.x);n._24=offset(mid.y);n._34=offset(mid.z);
+ n._41=offset(tip.x);n._42=offset(tip.y);n._43=offset(tip.z);
+ item.instance.surface.z=std::clamp(length,.07f,.22f);
+ item.radius+=.18f;
+}
 void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float blink,float expression,visual::Mesh mesh,const rpg::Appearance* appearance) {
  if(!visual::IsHeadMesh(mesh))mesh=visual::Mesh::Head;
  Queue(mesh,transform,color,visual::Material::Skin,visual::ShadowMode::Cast,2);
@@ -711,7 +730,7 @@ void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float bl
    item.radius+=.03f;
  }
 }
-unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor,visual::BodyModel model) {
+unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor,visual::BodyModel model,bool player) {
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
  auto& gpu=bodyPalettes_[bodyCount_]; gpu.colors=palette.colors;
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
@@ -729,7 +748,9 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  }
  const auto bodyMesh=model==visual::BodyModel::Female?visual::Mesh::FemaleBody:visual::Mesh::Body;
  DrawMesh(bodyMesh,position,{1,1,1},{1,1,1,1},visual::Material::Cloth,yaw);
+ playerBodies_[bodyCount_]=player;
  auto& item=world_[unsigned(bodyMesh)].back(); item.instance.surface.z=float(bodyCount_++);
+ if(player)item.instance.surface.y=2;
  // Shader-only marker: fitted player garments use metric seams. Imported
  // preview bodies retain their own vertex material regions and coordinates.
  if(previewBodyRadius_==0) item.instance.surface.x=14;
@@ -913,15 +934,23 @@ bool Renderer::FlushWorld() {
  static_assert(passCount==3,"Visibility ordering assumes two shadow passes and one color pass.");
  std::array<std::array<Batch,meshCount*2>,passCount> passes{};
  std::array<unsigned,passCount> batchCounts{};
+ // The world has already flushed at BeginPortrait. Its near slice is rebuilt
+ // on every world submission, so the stage can borrow it without allocating
+ // another depth map or touching the reusable far cache and its keys.
+ const bool stage=portrait_ && stageLit_;
+ // The compact equipment view borrows stage lighting and strand AA only.
+ // Leave both world cascades intact and avoid another shadow submission.
+ const unsigned firstPass=stage && stageLight_.selfShadow?1u:portrait_?colorPass:0u;
+ const auto& detail=stage?stageProjection_:shadowProjection_[1];
  const std::array<visual::Frustum,passCount> frusta={visual::Frustum(shadowProjection_[0]),
-   visual::Frustum(shadowProjection_[1]),visual::Frustum(viewProjection_)};
+   visual::Frustum(detail),visual::Frustum(viewProjection_)};
  instanceScratch_.clear();
  staticShadowFlags_.clear();
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
   std::array<UINT,8> counts{},offsets{};
   for (auto& item : world_[mesh]) {
    item.visibility=0;
-   for (unsigned pass=portrait_?colorPass:0u;pass<passCount;++pass) {
+   for (unsigned pass=firstPass;pass<passCount;++pass) {
     if (pass<colorPass && item.instance.surface.y==0) continue;
     if (frusta[pass].VisibleSphere(item.center,item.radius))
       item.visibility|=1u<<pass;
@@ -1010,19 +1039,26 @@ bool Renderer::FlushWorld() {
  context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
  context_->OMSetDepthStencilState(depthOn_.Get(),0);
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
- for (unsigned pass=portrait_?colorPass:0u;pass<passCount;++pass) {
+ for (unsigned pass=firstPass;pass<passCount;++pass) {
   const bool shadowPass=pass<colorPass;
   if (shadowPass) {
    if(!BindTargets(0,nullptr,shadowDepth_[pass].Get()))return false;
    if(pass!=0 || !cacheFar)context_->ClearDepthStencilView(shadowDepth_[pass].Get(),D3D11_CLEAR_DEPTH,1,0);
   }
-  Constants data{}; data.atmosphere.x=atmospherePhase_; XMStoreFloat4x4(&data.wvp,XMMatrixTranspose(XMLoadFloat4x4(shadowPass?&shadowProjection_[pass]:&viewProjection_)));
+  Constants data{}; data.atmosphere.x=atmospherePhase_;
+  const auto& projection=shadowPass?(pass==1?detail:shadowProjection_[0]):viewProjection_;
+  XMStoreFloat4x4(&data.wvp,XMMatrixTranspose(XMLoadFloat4x4(&projection)));
   for (unsigned layer=0;layer<visual::shadowLayers;++layer)
-   XMStoreFloat4x4(&data.shadowVP[layer],XMMatrixTranspose(XMLoadFloat4x4(&shadowProjection_[layer])));
+   XMStoreFloat4x4(&data.shadowVP[layer],XMMatrixTranspose(XMLoadFloat4x4(layer==1?&detail:&shadowProjection_[0])));
   data.color={1,1,1,1}; data.eyeAndHud={eye_.x,eye_.y,eye_.z,portrait_?-1.f:0.f};
+  if(stage) {
+   data.eyeAndHud.w=-2;
+   data.sun=stageLight_.Key();
+   data.atmosphere={stageLight_.sky,stageLight_.fire,stageLight_.selfShadow?stageTexel_:0,0};
+  }
   context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
   D3D11_VIEWPORT viewport{0,0,shadowPass?float(visual::shadowSize):float(width_),shadowPass?float(visual::shadowSize):float(height_),0,1};
-  if (portrait_) viewport=portraitViewport_;
+  if (portrait_ && !shadowPass) viewport=portraitViewport_;
   context_->RSSetViewports(1,&viewport);
   context_->RSSetState(shadowPass?shadowRasterizer_.Get():rasterizer_.Get());
   context_->IASetInputLayout(worldLayout_.Get());
@@ -1041,12 +1077,13 @@ bool Renderer::FlushWorld() {
    BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::font,1,fontSampler_.GetAddressOf());
   }
   if(!FrameActive())return false;
-  const auto draw=[&](const auto& batches,unsigned count){
+  const auto draw=[&](const auto& batches,unsigned count,bool strands=false){
   unsigned skinActive=~0u;
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
    const auto& mesh=meshes_[batch.mesh];
    const auto kind=static_cast<visual::Mesh>(batch.mesh);
+   if(strands && !visual::IsCreatorHair(kind))continue;
    const bool cardHair=visual::IsCreatorHair(kind)||kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
    const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cardHair?3:0;
    if(skin!=skinActive) {
@@ -1079,7 +1116,24 @@ bool Renderer::FlushWorld() {
    // Diagnostic no-cache mode uses the identical high-detail light geometry.
    draw(staticShadowBatches_,unsigned(staticShadowBatches_.size()));
    draw(dynamicShadowBatches_,unsigned(dynamicShadowBatches_.size()));
-  }else draw(passes[pass],batchCounts[pass]);
+  }else {
+   draw(passes[pass],batchCounts[pass]);
+   if(stage)(shadowPass?stageDraws_.shadow:stageDraws_.color)+=batchCounts[pass];
+  }
+  // The opaque core has established depth for skin, headgear and dense hair.
+  // Blend only the fine edges of the visible groom and brows, with depth read
+  // only, so a translucent strand cannot punch a hole in a lock behind it.
+  if(stage && !shadowPass) {
+   data.eyeAndHud.w=-3;
+   context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
+   context_->OMSetDepthStencilState(effectDepth_.Get(),0);
+   context_->OMSetBlendState(hudBlend_.Get(),nullptr,0xffffffff);
+   const auto before=drawCalls_;
+   draw(passes[pass],batchCounts[pass],true);
+   stageDraws_.strands+=drawCalls_-before;
+   context_->OMSetDepthStencilState(depthOn_.Get(),0);
+   context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
+  }
  }
  // Consume even a fully culled queue before changing camera/portrait state.
  for (auto& batch : world_) batch.clear();
@@ -1292,6 +1346,10 @@ void Renderer::DrawHudTriangle(XMFLOAT2 a,XMFLOAT2 b,XMFLOAT2 c,const XMFLOAT4& 
 }
 void Renderer::DrawHudRect(float x,float y,float width,float height,const XMFLOAT4& color) {
  if (width<=0 || height<=0) return;
+ // The creator opens with a full opaque plate. FlushHud always draws it
+ // after the world and before any portrait, so no sky pixel can contribute.
+ // Keep the sky for letterboxing, transparent menus and partial overlays.
+ if(skyPending_ && x==0 && y==0 && width==1 && height==1 && color.w==1)skyPending_=false;
  DrawHudTriangle({x,y},{x+width,y},{x+width,y+height},color);
  DrawHudTriangle({x,y},{x+width,y+height},{x,y+height},color);
 }
@@ -1359,9 +1417,10 @@ bool Renderer::FlushHud() {
  }
  hud_.clear(); return true;
 }
-bool Renderer::BeginPortrait(float x,float y,float width,float height,float closeup,bool effects,float subjectScale) {
+bool Renderer::BeginPortrait(float x,float y,float width,float height,float closeup,bool effects,float subjectScale,
+                             const visual::StageLighting* stage) {
  if(!FrameActive() || portrait_)return Check(E_UNEXPECTED,L"Begin portrait outside active frame");
- if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || !std::isfinite(subjectScale) || subjectScale<=0 || width<=0 || height<=0)
+ if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || !std::isfinite(subjectScale) || !std::isfinite(closeup) || (stage && !stage->Valid()) || subjectScale<=0 || width<=0 || height<=0)
   return Check(E_INVALIDARG,L"Invalid portrait viewport");
  if (!FlushHud()) { frameFailed_=true; return false; }
  savedCamera_=viewProjection_; savedEye_=eye_; portrait_=true;portraitEffects_=effects;
@@ -1369,7 +1428,19 @@ bool Renderer::BeginPortrait(float x,float y,float width,float height,float clos
  context_->RSSetViewports(1,&portraitViewport_);
  closeup=std::clamp(closeup,0.f,1.f);
  eye_={0,(1.1f+.58f*closeup)*subjectScale,(4.5f-3.15f*closeup)*subjectScale};
- const auto view=XMMatrixLookAtLH(XMLoadFloat3(&eye_),XMVectorSet(0,(1.05f+.63f*closeup)*subjectScale,0,1),XMVectorSet(0,1,0,0));
+ float aim=1.05f+.63f*closeup;
+ stageLit_=stage!=nullptr;
+ if(stage) {
+  stageLight_=*stage;
+  stageProjection_=stage->Projection(closeup,subjectScale);
+  stageTexel_=visual::StageLighting::Span(closeup,subjectScale)/visual::shadowSize;
+  // Dolly by equal ratios per wheel notch. Lift the aim early so the head
+  // stays in frame throughout the move from boots to the fine detail view.
+  const float lift=closeup*(1.66f-.66f*closeup);
+  aim=1.05f+.544f*lift;
+  eye_={0,(aim+.052f)*subjectScale,4.5f*std::pow(.232f,closeup)*subjectScale};
+ }
+ const auto view=XMMatrixLookAtLH(XMLoadFloat3(&eye_),XMVectorSet(0,aim*subjectScale,0,1),XMVectorSet(0,1,0,0));
  XMStoreFloat4x4(&viewProjection_,view*XMMatrixPerspectiveFovLH(.57f,portraitViewport_.Width/portraitViewport_.Height,.1f,20.f));
  context_->ClearDepthStencilView(depth_.Get(),D3D11_CLEAR_DEPTH,1,0);
  return true;

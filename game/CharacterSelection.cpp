@@ -1,4 +1,5 @@
 #include "game/CharacterSelection.h"
+#include "game/PreviewMotion.h"
 #include "game/ProfileStorage.h"
 #include "game/CastEffects.h"
 #include "game/CharacterPose.h"
@@ -48,18 +49,82 @@ void CharacterSelection::SelectProfile(int index) {
   Refresh(false);RevealProfile();focus_=status_==Status::Saved?Control::Enter:Control::Refresh;
   if(hadFigure && status_==Status::Saved){previousStage_=outgoing;previousStage_.effects=false;stageAge_=0;}
 }
+void CharacterSelection::CancelGesture() {
+  ++revision_;
+  if(IsSlider(pressed_))hero_.SetAppearance(look_);
+  comparing_=false;
+  pressed_=Control::None;rotating_=nameDragging_=false;nameRepeatKey_=0;
+  yawGoal_=yaw_;hintAge_=0;rotateHold_=0;rotateControl_=Control::None;rotateRepeated_=false;
+}
+void CharacterSelection::BeginAppearance(rpg::Appearance look,bool existing) {
+  CancelGesture();
+  original_=look_=lookHistory_[0]=look;
+  lookCursor_=lookLast_=0;
+  appearancePage_=0;restyling_=existing;
+  lightPreset_=0;lighting_={};
+  notice_.clear();
+}
+void CharacterSelection::RestoreLook(rpg::Appearance look) {
+  if(look.sex!=look_.sex){ResetPreview();stageAge_=1;}
+  look_=look;hero_.SetAppearance(look_);audition_.Add(sound::Cue::UiClick);
+}
 void CharacterSelection::ApplyLook(rpg::Appearance look) {
   if(!look.Valid() || look==look_)return;
-  if(look.sex!=look_.sex){ResetPreview();stageAge_=1;}
-  if(lookHistorySize_==lookHistory_.size()) {
-    std::move(lookHistory_.begin()+1,lookHistory_.end(),lookHistory_.begin());--lookHistorySize_;
+  if(lookCursor_+1==lookHistory_.size()) {
+    std::move(lookHistory_.begin()+1,lookHistory_.end(),lookHistory_.begin());--lookCursor_;
   }
-  lookHistory_[lookHistorySize_++]=look_;look_=look;PreviewDraft();audition_.Add(sound::Cue::UiClick);
+  lookHistory_[++lookCursor_]=look;lookLast_=lookCursor_;RestoreLook(look);
+}
+void CharacterSelection::SelectAppearancePage(int page) {
+  appearancePage_=page;
+  if(page) {
+    if(showcase_ || actionTime_>=0 || PreviewEffectCount())ResetPreview();
+    closeup_=true;zoomGoal_=1;
+  }
+}
+namespace {
+int& SliderValue(rpg::Appearance& look,int page,int row) {
+  if(page==1)return row==3?look.age:look.scarSite?look.scarBrowAmount:look.scarAmount;
+  return look.face[(page-2)*6+row];
+}
+}
+void CharacterSelection::PreviewSlider(float x) {
+  const auto r=Bounds(pressed_);const int row=int(pressed_)-int(Control::Slider0);
+  const float fraction=std::clamp((x-r.x-5)/(r.w-10),0.f,1.f);
+  auto next=look_;
+  SliderValue(next,appearancePage_,row)=int(std::lround(appearancePage_==1?fraction*100:fraction*200-100));
+  hero_.SetAppearance(next);
+}
+void CharacterSelection::StepSlider(Control control,int direction) {
+  auto next=look_;
+  auto& value=SliderValue(next,appearancePage_,int(control)-int(Control::Slider0));
+  value=std::clamp(value+direction,appearancePage_==1?0:-100,100);
+  ApplyLook(next);
+}
+void CharacterSelection::SaveAppearance() {
+  // The preview is the loaded hero. Never create a level-one replacement.
+  const auto edited=hero_.Save();
+  rpg::Simulation verify;
+  if(!verify.Load(edited) || verify.Look()!=look_ || verify.Class()!=class_ || verify.Nickname()!=draftName_) {
+    notice_="Could not verify the character. Your original save is safe.";return;
+  }
+  const auto result=profile::Write(file_,edited,&snapshot_);
+  if(result!=profile::WriteResult::Saved) {
+    notice_=result==profile::WriteResult::Conflict?"This save has changed. Cancel to reload the latest character.":
+      result==profile::WriteResult::Busy?"Another game is saving this character. Try again.":
+      "Could not save appearance. Your draft is kept.";
+    return;
+  }
+  SetPage(Page::Roster,Control::Enter);Refresh();
+  notice_=snapshot_==edited?"Appearance saved.":"Save changed. Review the hero before entering.";
 }
 void CharacterSelection::SetPage(Page page,Control focus) {
   stageAge_=1;
   pinnedTalent_=-1;
-  if(page==Page::Roster)dress_=Dress::Equipped;
+  if(page==Page::Roster) {
+    dress_=Dress::Equipped;restyling_=false;lightPreset_=0;
+    closeup_=false;zoomGoal_=0;
+  }
   page_=page;focus_=focus;hover_=Control::None;pageAge_=0;highlights_.fill(0);CancelGesture();ResetPreview();
   if(page==Page::Customize)nameEditor_.Place(draftName_,rpg::NameLength(draftName_));
 }
@@ -91,10 +156,10 @@ void CharacterSelection::ReadSlots() {
 }
 void CharacterSelection::Open(const std::filesystem::path& file,rpg::ClassId selected,const std::filesystem::path& preferred) {
   base_=file;file_=file;class_=int(selected)>=0 && selected<rpg::ClassId::Count?selected:rpg::ClassId::Warrior;
-  draftName_.clear();look_={};appearancePage_=0;notice_.clear();
+  draftName_.clear();BeginAppearance({},false);
   nameEditor_={};measuredName_.clear();nameAdvances_.fill(0);
   dress_=Dress::Equipped;
-  draftFile_.clear();lookHistorySize_=0;profileOffset_=0;
+  draftFile_.clear();profileOffset_=0;
   appearanceSeed_=static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count());
   callingView_=CallingView::Overview;branch_=0;
   file_=preferred.empty()?Path(class_):preferred;
@@ -142,6 +207,9 @@ int CharacterSelection::InspectedTalent() const {
   return pinnedTalent_;
 }
 Rect CharacterSelection::Bounds(Control control) {
+  if(IsSlider(control))return {1009,250+48.f*(int(control)-int(Control::Slider0)),132,24};
+  if(control>=Control::LightHall && control<=Control::LightFire)return {34+94.f*(int(control)-int(Control::LightHall)),488,90,34};
+  if(control>=Control::Colors && control<=Control::Jaw)return {1007+61.f*(int(control)-int(Control::Colors)),187,59,32};
   if(control>=Control::Detail0Minus && control<=Control::Detail6Plus) {
     const int n=int(control)-int(Control::Detail0Minus);return {n%2?1220.f:1144.f,238.f+(n/2)*48,30,30};
   }
@@ -160,10 +228,13 @@ Rect CharacterSelection::Bounds(Control control) {
   if(control>=Control::Branch0 && control<=Control::Branch2) return {34+94.f*(int(control)-int(Control::Branch0)),280,90,30};
   if(control>=Control::Skin0 && control<=Control::Dye4) {
     const int n=int(control)-int(Control::Skin0);
-    return {1047+33.f*(n%5),240+86.f*(n/5),30,22};
+    return {1047+33.f*(n%5),278+86.f*(n/5),30,22};
   }
   if(control>=Control::Class0 && control<=Control::Class10) return {1004,112+44.f*(int(control)-int(Control::Class0)),244,42};
   switch(control) {
+  case Control::Restyle:return {34,468,280,42};
+  case Control::Compare:return {34,534,278,35};
+  case Control::RedoAppearance:return {436,650,44,44};
   case Control::Male:return {1008,140,116,38};case Control::Female:return {1132,140,116,38};
   case Control::PreviousProfiles:return {1004,578,38,32};case Control::NextProfiles:return {1210,578,38,32};
   case Control::RandomAppearance:return {332,650,44,44};case Control::UndoAppearance:return {384,650,44,44};
@@ -181,13 +252,18 @@ Rect CharacterSelection::Bounds(Control control) {
   case Control::Showcase:return {704,608,38,38};
   case Control::Replay:return {34,604,136,32};
   case Control::Stop:return {178,604,136,32};
-  case Control::SkinLeft:return {1150,202,32,32};case Control::SkinRight:return {1220,202,32,32};
-  case Control::HairLeft:return {1150,288,32,32};case Control::HairRight:return {1220,288,32,32};
-  case Control::DyeLeft:return {1150,374,32,32};case Control::DyeRight:return {1220,374,32,32};
+  case Control::SkinLeft:return {1150,240,32,32};case Control::SkinRight:return {1220,240,32,32};
+  case Control::HairLeft:return {1150,326,32,32};case Control::HairRight:return {1220,326,32,32};
+  case Control::DyeLeft:return {1150,412,32,32};case Control::DyeRight:return {1220,412,32,32};
   default:return {};
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control==Control::Restyle)return page_==Page::Roster && status_==Status::Saved && !snapshot_.empty();
+  if(control==Control::Compare)return page_==Page::Customize && look_!=original_;
+  if(control==Control::RedoAppearance)return page_==Page::Customize && lookCursor_<lookLast_;
+  if(control>=Control::LightHall && control<=Control::Jaw)return page_==Page::Customize;
+  if(IsSlider(control))return page_==Page::Customize && HasSlider(appearancePage_,int(control)-int(Control::Slider0));
   if(control==Control::AppearancePrevious || control==Control::AppearanceNext)return page_==Page::Customize;
   if(control>=Control::Detail0Minus && control<=Control::Detail6Plus)return page_==Page::Customize && appearancePage_>0 &&
     (appearancePage_==1 || int(control)-int(Control::Detail0Minus)<12);
@@ -199,7 +275,7 @@ bool CharacterSelection::Enabled(Control control) const {
   if(control==Control::PreviousProfiles || control==Control::NextProfiles)return page_==Page::Roster &&
     (control==Control::PreviousProfiles?profileOffset_>0:profileOffset_+profilesPerPage<ProfileCount());
   if(control==Control::RandomAppearance || control==Control::UndoAppearance)return page_==Page::Customize &&
-    (control==Control::RandomAppearance || lookHistorySize_>0);
+    (control==Control::RandomAppearance || lookCursor_>0);
   if(control>=Control::Talent0 && control<=Control::Talent5)return page_==Page::Class && callingView_==CallingView::Talents;
   if(control==Control::Replay || control==Control::Stop)
     return page_==Page::Class && callingView_==CallingView::Arts &&
@@ -220,9 +296,11 @@ bool CharacterSelection::Enabled(Control control) const {
     if(control==Control::Create) return ProfileCount()<maxProfiles;
     return false;
   }
-  if(control==Control::Back || control==Control::Cancel) return true;
+  if(control==Control::Back)return !restyling_;
+  if(control==Control::Cancel)return true;
   if(page_==Page::Class) return control==Control::Next && ProfileCount()<maxProfiles;
-  if(control==Control::Name || (control>=Control::SkinLeft && control<=Control::DyeRight)) return true;
+  if(control==Control::Name)return !restyling_;
+  if(restyling_)return control==Control::Confirm && look_!=original_;
   return control==Control::Confirm && rpg::ValidCharacterName(draftName_) && ProfileCount()<maxProfiles;
 }
 void CharacterSelection::CreateProfile() {
@@ -243,6 +321,12 @@ void CharacterSelection::CreateProfile() {
 }
 CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(!Enabled(control)) return Action::None;
+  if(control>=Control::LightHall && control<=Control::LightFire) {
+    lightPreset_=int(control)-int(Control::LightHall);audition_.Add(sound::Cue::UiClick);return Action::None;
+  }
+  if(control>=Control::Colors && control<=Control::Jaw) {
+    SelectAppearancePage(int(control)-int(Control::Colors));return Action::None;
+  }
   if(control>=Control::Profile0 && control<=Control::Profile7){SelectProfile(profileOffset_+int(control)-int(Control::Profile0));return Action::None;}
   if(control==Control::PreviousProfiles || control==Control::NextProfiles) {
     profileOffset_+=control==Control::PreviousProfiles?-profilesPerPage:profilesPerPage;CancelGesture();return Action::None;
@@ -290,12 +374,12 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   }
   case Control::Male:case Control::Female:{auto next=look_;next.sex=control==Control::Female?rpg::Sex::Female:rpg::Sex::Male;ApplyLook(next);break;}
   case Control::AppearancePrevious:case Control::AppearanceNext:
-    appearancePage_=(appearancePage_+(control==Control::AppearanceNext?1:3))%4;
-    if(appearancePage_){closeup_=true;zoomGoal_=1;}
+    SelectAppearancePage((appearancePage_+(control==Control::AppearanceNext?1:3))%4);
     break;
   case Control::UndoAppearance:
-    if(look_.sex!=lookHistory_[lookHistorySize_-1].sex){ResetPreview();stageAge_=1;}
-    look_=lookHistory_[--lookHistorySize_];PreviewDraft();audition_.Add(sound::Cue::UiClick);break;
+    RestoreLook(lookHistory_[--lookCursor_]);break;
+  case Control::RedoAppearance:
+    RestoreLook(lookHistory_[++lookCursor_]);break;
   case Control::Replay:showcase_=false;StartPreview(rpg::ValidSpell(previewAbility_)?previewAbility_:0);break;
   case Control::Stop:
     // Cancel sound/effects immediately, but let both body controllers settle
@@ -322,15 +406,19 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   case Control::Create:
     ReadSlots();
     if(ProfileCount()>=maxProfiles){notice_="The character roster is full. Your draft is kept.";break;}
-    rosterClass_=class_;draftFile_.clear();lookHistorySize_=0;callingView_=CallingView::Overview;
-    look_={};appearancePage_=0;draftName_.clear();notice_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
+    rosterClass_=class_;draftFile_.clear();callingView_=CallingView::Overview;
+    BeginAppearance({},false);draftName_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
+  case Control::Restyle:
+    rosterClass_=class_;draftFile_.clear();draftName_=hero_.Nickname();
+    BeginAppearance(hero_.Look(),true);SetPage(Page::Customize,Control::Features);
+    SelectAppearancePage(1);break;
   case Control::Next:
     ReadSlots();
     if(ProfileCount()>=maxProfiles){notice_="The character roster is full. Your draft is kept.";break;}
     draftFile_=AvailablePath();
     notice_.clear();PreviewDraft();SetPage(Page::Customize,Control::Name);break;
-  case Control::Confirm:CreateProfile();break;
-  case Control::Cancel:class_=rosterClass_;draftFile_.clear();SetPage(Page::Roster,Control::Create);Refresh();break;
+  case Control::Confirm:if(restyling_)SaveAppearance();else CreateProfile();break;
+  case Control::Cancel:class_=rosterClass_;draftFile_.clear();SetPage(Page::Roster,restyling_?Control::Enter:Control::Create);Refresh();break;
   case Control::Back:
     if(page_==Page::Customize) {draftFile_.clear();ReadSlots();SetPage(Page::Class,Control::Next);notice_.clear();}
     else {class_=rosterClass_;draftFile_.clear();SetPage(Page::Roster,Control::Create);Refresh();}
@@ -366,6 +454,7 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   return Action::None;
 }
 void CharacterSelection::ResetPreview() {
+  hairMotion_.Reset();
   contactRemaining_=-1;previewContacts_=0;previewContact_={};
   previewFinished_=false;
   introduction_=-1;automaticPreview_=false;
@@ -425,7 +514,7 @@ CharacterSelection::ArtTiming CharacterSelection::PreviewTiming() const {
   return view;
 }
 CharacterOutfit CharacterSelection::PreviewOutfit() const {
-  auto outfit=CharacterOutfit::From(hero_.Items(),class_,hero_.Look());
+  auto outfit=CharacterOutfit::From(hero_.Items(),class_,comparing_?original_:hero_.Look());
   if(page_==Page::Customize)outfit.helm=false;
   if(dress_==Dress::Equipped)return outfit;
   // Reuse real interchangeable pieces without granting items or modifying a save.
@@ -442,22 +531,12 @@ CharacterSelection::StageView CharacterSelection::PreviewStage() const {
   if(stageAge_<.10f) {
     auto view=previousStage_;view.opacity*=1-combat::Smooth(stageAge_/.10f);return view;
   }
-  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),true};
+  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),true,lighting_};
 }
 animation::Sample CharacterSelection::PreviewBody() const {
   auto pose=animation::Idle(time_);pose.action=previewController_.pose;
-  const auto form=rpg::WeaponFor(class_).form;
-  const bool staff=rpg::StaffWeapon(form),bow=form==rpg::WeaponForm::Handbow;
-  const bool blade=form==rpg::WeaponForm::Blade || form==rpg::WeaponForm::Mace || form==rpg::WeaponForm::Cleaver;
-  const bool hasWeapon=PreviewOutfit().weapon;
-  pose.authoredGait=true;pose.authoredClock=time_;
-  pose.authoredEquipment=!hasWeapon?playerclips::Equipment::None:staff?playerclips::Equipment::Staff:
-    bow?playerclips::Equipment::Bow:blade?playerclips::Equipment::Sword:playerclips::Equipment::None;
-  pose.authoredStrike=previewWeapon_.frame;pose.authoredStrikeWeight=previewWeapon_.weight;
-  pose.authoredStrikePhase=previewWeapon_.phase;pose.authoredStrikeHeavy=previewWeapon_.heavy;
-  pose.authoredAccent=previewWeapon_.accent;pose.authoredReady=previewWeapon_.ready;
-  pose.authoredMechanics=previewWeapon_.mechanics;pose.authoredMechanicsTracked=true;
-  pose.authoredEntryReady=previewWeapon_.entryReady;
+  pose.hair=hairMotion_.Pose();
+  PreviewWeapon(class_).Apply(pose,previewWeapon_,time_,PreviewOutfit().weapon);
   if(actionTime_>=0 && previewAbility_!=2 && previewAbility_!=3 && !animation::RangedClass(class_)) {
     pose.attackSeconds=actionTime_;pose.heavyAttack=PreviewHeavy();
   }
@@ -485,7 +564,11 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   }
   const float dt=std::clamp(seconds,0.f,.05f);
   yaw_=std::remainder(yaw_+std::remainder(yawGoal_-yaw_,6.2831853f)*-std::expm1(-12.f*dt),6.2831853f);
+  hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.frame.torso.y*previewWeapon_.weight*.45f);
   zoom_+=(zoomGoal_-zoom_)*-std::expm1(-12.f*dt);
+  const float blend=-std::expm1(-10.f*dt);
+  lighting_.sky+=((lightPreset_==1?1.f:0.f)-lighting_.sky)*blend;
+  lighting_.fire+=((lightPreset_==2?1.f:0.f)-lighting_.fire)*blend;
   if(effects_.value)effects_->Advance(dt);bool emitRelease=false,emitSwing=false;float releaseElapsed=0,swingElapsed=0;
   const auto contact=[&](float elapsed) {
     previewContact_.elapsed=std::clamp(elapsed,0.f,dt);
@@ -519,12 +602,10 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
     std::min(.30f,actionTime_/std::max(.001f,recovery)*1.5f):.30f+actionTime_-recovery;
   previewController_.Update(dt,class_,previewAbility_==2 || previewAbility_==3?-1:actionTime_,PreviewHeavy(),
     recoveryPose,true,previewAbility_==5,previewAbility_==6,previewAbility_==7,-1,previewAbility_);
-  const auto form=rpg::WeaponFor(class_).form;
-  const bool staff=rpg::StaffWeapon(form),bow=form==rpg::WeaponForm::Handbow,prayer=form==rpg::WeaponForm::Scepter;
-  const bool blade=form==rpg::WeaponForm::Blade || form==rpg::WeaponForm::Mace || form==rpg::WeaponForm::Cleaver;
-  previewWeapon_.Update(dt,previewAbility_==2 || previewAbility_==3?-1:actionTime_,PreviewHeavy(),
-    staff||prayer,PreviewOutfit().weapon && (staff||bow||blade||prayer),PreviewRate(),bow,
-    previewAbility_,class_==rpg::ClassId::Warrior?0:class_==rpg::ClassId::Scout?1:class_==rpg::ClassId::Mage?2:class_==rpg::ClassId::Priest?3:-1);
+  const PreviewWeapon rig(class_);
+  const auto form=rig.form;
+  rig.Advance(previewWeapon_,dt,previewAbility_==2 || previewAbility_==3?-1:actionTime_,
+              PreviewHeavy(),PreviewOutfit().weapon,PreviewRate(),previewAbility_);
   if(emitRelease || emitSwing) {
       const auto outfit=PreviewOutfit();
       const auto pose=BuildCharacterPose(0,0,outfit.shield,PreviewBody(),form,outfit.model);
@@ -590,6 +671,38 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   const auto nextHint=keyboardHints_?focus_:hover_;
   if(nextHint!=hint_) {hint_=nextHint;hintAge_=0;}
   else hintAge_=std::min(1.f,hintAge_+dt);
+  // A captured drag is a single reversible edit. Ignore competing keyboard
+  // commands and wheel input until release, even outside the panel bounds.
+  if(IsSlider(pressed_)) {
+    if(input.Pressed(VK_ESCAPE) || input.Pressed(VK_RBUTTON))CancelGesture();
+    else if(input.Released(VK_LBUTTON)) {
+      PreviewSlider(localX);const auto edited=hero_.Look();CancelGesture();ApplyLook(edited);
+    } else if(input.Held(VK_LBUTTON))PreviewSlider(localX);
+    else CancelGesture();
+    return Action::None;
+  }
+  if(comparing_) {
+    if(input.Pressed(VK_ESCAPE) || !(pressed_==Control::Compare?input.Held(VK_LBUTTON):input.Held(VK_SPACE)))CancelGesture();
+    return Action::None;
+  }
+  if(page_==Page::Customize && pressed_==Control::None) {
+    if(input.Pressed(VK_LBUTTON) && (IsSlider(hover_) || hover_==Control::Compare)) {
+      focus_=pressed_=hover_;keyboardHints_=false;hintAge_=0;
+      if(IsSlider(pressed_))PreviewSlider(localX);else comparing_=true;
+      return Action::None;
+    }
+    if(focus_!=Control::Name && !input.Pressed(VK_LBUTTON)) {
+      if(input.Pressed(VK_SPACE) && Enabled(Control::Compare)) {comparing_=true;return Action::None;}
+      for(int key:{'Z','Y'})if(input.Pressed(key) && (input.Modifiers(key)&KeyTransitions::Control))
+        return Activate(key=='Y' || (input.Modifiers(key)&KeyTransitions::Shift)?Control::RedoAppearance:Control::UndoAppearance);
+      if(IsSlider(focus_) && Enabled(focus_) && (input.Pressed(VK_LEFT) || input.Pressed(VK_RIGHT))) {
+        StepSlider(focus_,input.Pressed(VK_LEFT)?-1:1);return Action::None;
+      }
+    }
+    if(IsSlider(hover_) && std::isfinite(wheel) && wheel!=0) {
+      StepSlider(hover_,wheel>0?1:-1);return Action::None;
+    }
+  }
   if(showcase_ && actionTime_<0 && !rotating_ && !input.Held(VK_LBUTTON) && !(page_==Page::Customize && focus_==Control::Name)) {
     showcaseRest_+=dt;
     if(showcaseRest_>=1.4f) {
@@ -611,7 +724,7 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   }
   if(input.Pressed(VK_ESCAPE)) {
     if(pinnedTalent_>=0){pinnedTalent_=-1;CancelGesture();focus_=Control(int(Control::Branch0)+branch_);return Action::None;}
-    CancelGesture();if(page_!=Page::Roster) return Activate(Control::Back);
+    CancelGesture();if(page_!=Page::Roster) return Activate(restyling_?Control::Cancel:Control::Back);
     focus_=Control::Quit;return Action::None;
   }
   if(input.Pressed(VK_LBUTTON)) {
@@ -627,7 +740,7 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
     yawGoal_=yaw_;
   }
   const bool nameEditing=focus_==Control::Name && page_==Page::Customize;
-  const auto heldRotation=input.Held(VK_LBUTTON) && (pressed_==Control::Left || pressed_==Control::Right)?pressed_:
+  const auto heldRotation=IsSlider(focus_)?Control::None:input.Held(VK_LBUTTON) && (pressed_==Control::Left || pressed_==Control::Right)?pressed_:
     !nameEditing && input.Held(VK_LEFT) && !input.Held(VK_RIGHT)?Control::Left:
     !nameEditing && input.Held(VK_RIGHT) && !input.Held(VK_LEFT)?Control::Right:Control::None;
   if(heldRotation!=Control::None && Enabled(heldRotation)) {

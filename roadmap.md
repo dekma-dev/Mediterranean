@@ -1,5 +1,17 @@
 # Mediterranean Roadmap
 
+## 2026-12-17 — Equipment, motion and inspection
+
+The character window supports multi-slot fitting, turn and zoom controls, per-hero equipment visibility and attack previews. Both player bodies have been reviewed in four classes. Long hair now follows movement, including its cast shadow. The [wardrobe report](docs/wardrobe-motion-2026-12-17.md) records controls, remaining limits and short and extended DirectX measurements.
+
+Next, sample crossed-arm, dodge and landing extremes for clipping between the hood, gloves, collar and weapon. Validate the new portrait source set against the existing head coordinates, shared base keys and texture budget before building a versioned runtime export. Keep the current player saves and all NPCs intact. Record a longer interactive play session with GPU clocks and frame pacing before making performance claims.
+
+## 2026-12-17 — Saved heroes and inspection lighting
+
+Players can change an existing character's appearance without restarting the campaign. Direct tabs, drag controls, undo and redo, press-and-hold comparison and three animated lights support inspection of the supplied face and hair assets. The stage uses a close camera and local self-shadows. See [character stage](docs/character-stage-2026-12-17.md) for controls, save guarantees and render checks.
+
+The follow-up inspection of hair, hood fit and equipment camera cost is recorded above.
+
 Authored character creator (2026-12-04): integrated the supplied four hairstyles per sex, twelve identity keys, young/old age keys, independent cheek/brow scars, three iris patterns and four scar materials. Four appearance pages retain undo, randomization, class/sex navigation and saved world/portrait identity. Version 26 migrates older saves. GPU morphs precede facial animation and share color/shadow poses; original Blender files, all 37 maps and NPC identities are preserved. See `docs/blender-assets.md` and the character-creator acceptance checklist. Next: subjective hairstyle/material review in varied world lighting and further authoring-driven polish, while retaining the existing engine roadmap and measured-performance requirements.
 
 Pre-input GPU admission (2026-12-03): the interactive loop now obtains GPU queue capacity and handles viewport resize before input sampling. Pending capacity waits wake for native messages and always return to lifecycle checks before a simulation step. The existing two-slot queue, presentation ceilings, VSync and gameplay timing remain intact. Session reports measure pre-input waits, CPU input-to-preparation/Present age and deadline lateness separately for world and selection. Native controlled-delay, short-tap, focus/modal/close and exact-image checks pass; see `docs/frame-admission-2026-12-03.md`. Next: collect actual long-session phase/age reports and target the measured bottleneck before selecting interpolation or bounded worker scheduling. This remains synchronous; no ordinary FPS or display-latency claim.

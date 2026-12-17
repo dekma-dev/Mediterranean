@@ -4,6 +4,30 @@
 #include <cmath>
 
 namespace visual {
+// Selection owns the blend. The renderer never advances it while drawing a
+// retained frame. The unassigned fraction is the warm light in the hall.
+struct StageLighting {
+  float sky=0,fire=0;
+  bool selfShadow=true;
+  bool Valid() const {
+    return std::isfinite(sky) && std::isfinite(fire) && sky>=0 && fire>=0 && sky+fire<=1.00001f;
+  }
+  DirectX::XMFLOAT4 Key() const {
+    return {-.66f+.28f*sky+1.45f*fire,.62f+.38f*sky-.39f*fire,.82f+.08f*sky-.14f*fire,0};
+  }
+  static float Span(float zoom,float scale) {return (2.72f-1.74f*zoom)*scale;}
+  DirectX::XMFLOAT4X4 Projection(float zoom,float scale) const {
+    using namespace DirectX;
+    const auto key=Key();
+    const auto target=XMVectorSet(0,(1.01f+.68f*zoom)*scale,0,1);
+    const auto eye=XMVectorAdd(target,XMVectorScale(XMVector3Normalize(XMLoadFloat4(&key)),3.f*scale));
+    const auto view=XMMatrixLookAtLH(eye,target,XMVectorSet(0,1,0,0));
+    const float span=Span(zoom,scale);
+    XMFLOAT4X4 result;
+    XMStoreFloat4x4(&result,view*XMMatrixOrthographicLH(span,span,.1f*scale,5.9f*scale));
+    return result;
+  }
+};
 // Shared source for the visible sun, directional illumination and both shadow maps.
 inline const DirectX::XMFLOAT4 daylightSun{-36,32,-22,.00465f}; // xyz light position, w angular radius
 // A fixed whole-island map plus a fixed-size detail region. Only the latter's

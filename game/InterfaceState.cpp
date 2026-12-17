@@ -60,6 +60,7 @@ void Interface::Show(Panel next) {
   if (before!=StateKey()) InvalidateHitRegions();
 }
 void Interface::SetOnly(Panel next) {
+  ResetFitting();
   selectedSpell=-1; talentPage=0; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
   CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=false; panel=Panel::None; Show(next);
 }
@@ -70,7 +71,7 @@ void Interface::Toggle(Panel next) {
 void Interface::Close(Panel next) {
   CancelBuildConfirmation();
   CancelDrag(); InvalidateHitRegions();
-  if (next==Panel::Character) characterOpen=false;
+  if (next==Panel::Character) {characterOpen=false;ResetFitting();}
   else if (next==Panel::Inventory) inventoryOpen=false;
   else panel=Panel::None;
 }
@@ -165,7 +166,7 @@ void ApplyItem(rpg::Command& command,const rpg::Simulation& s,Item item,int bagS
   else if (Equipped(s,item)) command.inventory={rpg::InventoryAction::Unequip,int(Describe(item).slot),-1,item};
   else command.inventory={rpg::InventoryAction::Equip,bagSlot==-1?s.Items().Find(item):bagSlot,int(Describe(item).slot),item};
 }
-Event Interface::Pointer(float x,float y,float width,float height,bool clicked,bool rightClicked,bool held,bool released) {
+Event Interface::Pointer(float x,float y,float width,float height,bool clicked,bool rightClicked,bool held,bool released,float wheel) {
   pointerHeld_=held;
   const Layout layout(width,height); mouseX_=layout.LocalX(x); mouseY_=layout.LocalY(y);
   // Hit regions describe the last drawn layout, not a panel opened this frame.
@@ -174,6 +175,20 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   }
   const Region* hit=nullptr;
   for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->rect.Contains(mouseX_,mouseY_)) { hit=&*it; break; }
+  if(turningHero_) {
+    if(rightClicked || !(held || released))CancelDrag();
+    else {
+      previewYaw=std::remainder(pressYaw_+(mouseX_-pressX_)*.019f,motion::tau);
+      if(released)turningHero_=false;
+    }
+    return {};
+  }
+  if(hit && hit->event.action==Action::InspectOutfit && !dragging_ && dragItem_==Item::None && dragSpell_<0) {
+    if(rightClicked){previewYaw=0;fitting.Front();return {};}
+    fitting.ZoomBy(wheel);
+    if(clicked){turningHero_=true;pressYaw_=previewYaw;pressX_=mouseX_;}
+    return {};
+  }
   if (panel==Panel::Map && rightClicked) {
     if (hit && hit->event.action==Action::PlaceWaypoint) hasWaypoint=false;
     CancelDrag(); return {};
@@ -216,7 +231,9 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   if (released) {
     Event result;
     if (dragging_ && hit && (panel==Panel::None || panel==Panel::Merchant)) {
-      if (hit->gear>=0 && dragBag_>=0) result={Action::InventoryChange,0,{rpg::InventoryAction::Equip,dragBag_,hit->gear,dragItem_}};
+      if (hit->event.action==Action::InspectOutfit && dragBag_>=0 && Describe(dragItem_).slot!=rpg::GearSlot::None)
+        result={Action::TryOn,int(dragItem_)};
+      else if (hit->gear>=0 && dragBag_>=0) result={Action::InventoryChange,0,{rpg::InventoryAction::Equip,dragBag_,hit->gear,dragItem_}};
       else if (hit->bag>=0 && dragGear_>=0) result={Action::InventoryChange,0,{rpg::InventoryAction::Unequip,dragGear_,hit->bag,dragItem_}};
       else if (hit->bag>=0 && dragBag_>=0) result={Action::InventoryChange,0,{rpg::InventoryAction::Move,dragBag_,hit->bag,dragItem_}};
     }

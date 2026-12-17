@@ -13,9 +13,9 @@ CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::Class
  return {inventory.Worn(rpg::GearSlot::Chest)==rpg::Item::Ward,inventory.Worn(rpg::GearSlot::Weapon)==rpg::Item::Watchguard,
   inventory.Worn(rpg::GearSlot::Weapon)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Chest)!=rpg::Item::None,
   inventory.Worn(rpg::GearSlot::Legs)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Feet)!=rpg::Item::None,
-  inventory.Worn(rpg::GearSlot::Head)==rpg::Item::Helm,inventory.Worn(rpg::GearSlot::Offhand)==rpg::Item::Shield,
+  !look.hideHelm && inventory.Worn(rpg::GearSlot::Head)==rpg::Item::Helm,inventory.Worn(rpg::GearSlot::Offhand)==rpg::Item::Shield,
   inventory.Worn(rpg::GearSlot::Shoulders)==rpg::Item::Shoulders,inventory.Worn(rpg::GearSlot::Hands)==rpg::Item::Gloves,
-  inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look,HumanFace::Player,
+  inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,!look.hideCloak && inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look,HumanFace::Player,
   look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male};
 }
 PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics) {
@@ -67,7 +67,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixRotationZ(roll)*
         XMMatrixTranslation(x,h,z)*headTransform,tint,material,mesh==M::Feature?visual::ShadowMode::None:visual::ShadowMode::Cast,detail);
     };
-    const auto body=renderer.DrawBody({p.x,base,p.z},yaw,BuildCharacterRig(pose,outfit,color),actor,outfit.model);
+    const bool playerFace=outfit.face==HumanFace::Player;
+    const auto body=renderer.DrawBody({p.x,base,p.z},yaw,BuildCharacterRig(pose,outfit,color),actor,outfit.model,playerFace);
     const auto attachments=renderer.AttachToBody(body);
     if(oldStyle && outfit.tunic) {
       const auto index=oldstyle::Index(outfit.classId);
@@ -86,15 +87,19 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         renderer.DrawGarment(fitting.mesh,body,actorTransform,fitting.color,0,0,.8f);
         continue;
       }
-      if(oldStyle && fitting.mesh==oldstyle::Mesh(outfit.classId,2)) {
+      if((oldStyle && fitting.mesh==oldstyle::Mesh(outfit.classId,2)) || (fitting.shoulder && playerFace)) {
         const unsigned arm=fitting.position.x>0?1u:0u;
         const auto torso=XMMatrixRotationX(pose.upperPitch)*XMMatrixRotationZ(pose.upperRoll)*XMMatrixRotationY(pose.upperYaw);
         const auto direction=XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&pose.arms[arm].joint)-XMLoadFloat3(&pose.arms[arm].root),XMMatrixTranspose(torso)));
         const float side=arm?1.f:-1.f;
         const float roll=side*.55f*std::clamp(std::atan2(std::max(0.f,side*XMVectorGetX(direction)),-XMVectorGetY(direction))-.18f,0.f,1.4f);
         const float pitch=-.25f*XMVectorGetZ(direction);
-        renderer.DrawMeshTransformed(fitting.mesh,XMMatrixScaling(fitting.scale.x,fitting.scale.y,fitting.scale.z)*XMMatrixRotationX(pitch)*XMMatrixRotationZ(roll)*
-          XMMatrixTranslation(fitting.position.x+pose.shoulderOffset[arm].x,fitting.position.y+pose.shoulderOffset[arm].y,pose.shoulderOffset[arm].z)*
+        // The priest's trim and cloth share a single pivot. Their legacy
+        // coordinates used a wider shoulder than the current rig.
+        const auto local=fitting.shoulder?XMMatrixTranslation(fitting.position.x-side*.32f,fitting.position.y-1.48f,fitting.position.z):XMMatrixIdentity();
+        const float pivot=fitting.shoulder?side*(CharacterPose::shoulderHalfWidth+.018f):fitting.position.x;
+        renderer.DrawMeshTransformed(fitting.mesh,XMMatrixScaling(fitting.scale.x,fitting.scale.y,fitting.scale.z)*local*XMMatrixRotationX(pitch)*XMMatrixRotationZ(roll)*
+          XMMatrixTranslation(pivot+pose.shoulderOffset[arm].x,1.465f+pose.shoulderOffset[arm].y,pose.shoulderOffset[arm].z)*
           pose.UpperTransform()*actorTransform,fitting.color,fitting.material);
         continue;
       }
@@ -117,9 +122,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       }
     }
     if (outfit.cloak) {
-      // The guard cape already contains its rearward drape. Pin its seam to
-      // the fitted doublet instead of adding a second stand-off from the back.
-      renderer.DrawCloak(upper({0,1.49f,guard?-.105f:-.19f}),yaw+pose.upperYaw,pose.upperPitch,pose.upperRoll,
+      // The cloth already has a rearward drape. Start the seam under the
+      // collar and ease out below it to clear the belt during a stride.
+      const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
+      renderer.DrawCloak(upper({0,1.49f,seam}),yaw+pose.upperYaw,pose.upperPitch+(playerFace?.068f:0.f),pose.upperRoll,
         dynamics.clothSide,dynamics.clothBack,guard,oldStyle?(guard?XMFLOAT4{.62f,.52f,.45f,1}:outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.48f,.68f,.46f,1}:XMFLOAT4{.67f,.48f,.67f,1}):XMFLOAT4{1,1,1,1},
         {dynamics.cloak.midSide,dynamics.cloak.midBack,dynamics.cloak.hemSide,dynamics.cloak.hemBack},
         dynamics.cloak.active?XMFLOAT3{dynamics.cloak.flutter,dynamics.cloak.phase,dynamics.cloak.twist}:XMFLOAT3{});
@@ -151,15 +157,32 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     }
     const auto face=dynamics.face;
     const float pain=facial::Unit(face.pain),focus=facial::Unit(face.focus),smile=facial::Unit(face.smile)*(1-pain);
-    const bool playerFace=outfit.face==HumanFace::Player;
     const bool femaleFace=playerFace && outfit.model==visual::BodyModel::Female;
     const float expressionClosed=std::max(facial::Unit(face.blink),pain*.68f+focus*.16f);
     const float closed=playerFace?.12f+.88f*expressionClosed:expressionClosed;
     renderer.DrawHead(XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f,.012f)*headTransform,
       skin,closed,smile-pain,femaleFace?M::FemaleHead:FaceHead(outfit.face),playerFace?&outfit.appearance:nullptr);
-    if(!outfit.helm) {
-      if(playerFace)renderer.DrawMeshTransformed(creator::Hair(femaleFace,outfit.appearance.hairstyle),
-          XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f,.012f)*headTransform,hairTint,S::Hair);
+    if(playerFace) {
+      // The brow cards have their own socket in head space. They stay on
+      // under helmets and follow the small lift / knit of the expression.
+      const float lift=.0012f*smile-.0016f*focus+.0014f*pain;
+      renderer.DrawMeshTransformed(femaleFace?M::CreatorBrows2:M::CreatorBrows0,
+        XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f+lift,.012f)*headTransform,hairTint,S::Hair);
+    }
+    const bool hood=playerFace && outfit.helm && oldStyle && !guard;
+    if(!outfit.helm || hood) {
+      if(playerFace) {
+        // Measured free lengths below the common attachment, in source metres.
+        constexpr float lengths[2][4]={{0,0,0,.088f},{.117f,.198f,.215f,0}};
+        const auto style=std::clamp(outfit.appearance.hairstyle,0,3);const auto& h=dynamics.hair;
+        // An open cowl still exposes the temples. Retain the chosen hair,
+        // contained inside the lining instead of displaying a bald skull.
+        const auto scale=XMMatrixScaling(.265f,.42f,.26f);
+        renderer.DrawHair(creator::Hair(femaleFace,style),
+          scale*XMMatrixTranslation(0,1.71f,.012f)*headTransform,hairTint,
+          lengths[femaleFace][style],hood?XMFLOAT3{}:XMFLOAT3{h.side,h.lift,-h.back},
+          hood?XMFLOAT3{}:XMFLOAT3{h.tipSide,h.tipLift,-h.tipBack});
+      }
       else head(FaceHair(outfit.face),0,playerFace?1.73f:1.71f,.012f,{.265f,playerFace?.48f:.42f,.26f},hairTint,S::Hair);
     }
     // Eye centres come from the study's eyeballs, fitted by the same export
@@ -186,8 +209,22 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         if(!playerFace)head(M::Feature,x,1.805f-focus*.002f+pain*.002f,.100f,{feminine?.036f:.041f,feminine?.0032f:.0045f,.006f},hairTint,S::Hair,browRoll);
     }
     if (outfit.helm) {
-      if(oldStyle)renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,3),headTransform,classPaint,S::Count);
-      else {
+      if(oldStyle) {
+        // Seat the steel brim above the brows. Pivot around the ears so the
+        // cheek guards stay attached as the warrior looks up and down.
+        auto mount=headTransform;
+        if(playerFace && guard)
+          mount=XMMatrixTranslation(0,-1.78f,-.012f)*XMMatrixScaling(.88f,1,.91f)*XMMatrixRotationX(-.16f)*
+                XMMatrixTranslation(0,1.78f,.012f)*headTransform;
+        renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,3),mount,classPaint,S::Count);
+      }
+      else if(playerFace) {
+        // Keep the rolled edge above the eye line on the player socket.
+        head(M::Helm,0,1.895f,.006f,{.265f,.158f,.266f},steel,S::Metal);
+        head(M::Box,0,1.837f,.133f,{.205f,.022f,.022f},{.72f,.54f,.24f,1},S::Metal);
+        head(M::Blade,0,1.995f,0,{.04f,.15f,.16f},{.26f,.38f,.47f,1},S::Cloth);
+        for(float side:{-1.f,1.f})head(M::Torso,side*.105f,1.755f,.048f,{.044f,.167f,.103f},steel,S::Metal);
+      } else {
       head(M::Helm,0,1.86f,.012f,{.31f,.21f,.30f},steel,S::Metal);
       head(M::Box,0,1.817f,.15f,{.26f,.035f,.04f},{.72f,.54f,.24f,1},S::Metal);
       head(M::Blade,0,1.99f,0,{.04f,.19f,.16f},{.26f,.38f,.47f,1},S::Cloth);

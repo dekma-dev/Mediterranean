@@ -136,6 +136,7 @@ private:
   motion::Actor playerPose_;
   std::vector<presentation::Actor> enemyActors_;
   animation::State playerAnimation_;
+  animation::HairMotion hairMotion_;
   std::array<animation::State,3> dummyAnimations_{};
   facial::State playerFace_,keeperFace_,merchantFace_;
   animation::FootPlacement playerFeet_;

@@ -912,6 +912,10 @@ void Simulation::Update(float seconds,const Command& command) {
   if(command.endReplay && ReplayActive()) {EndReplay(false);return;}
   if(ReplayActive() && health_>0 && !FrontierReady()) replayReport_.seconds+=dt;
   if(command.uiClick) EmitVisual(CombatVisualKind::UiClick,player_,height_,facing_);
+  // Replayable display preferences. They never unequip an item, interrupt
+  // a cast or change protection, inventory capacity or campaign rewards.
+  if(command.toggleVisibility==GearSlot::Head)appearance_.hideHelm=!appearance_.hideHelm;
+  if(command.toggleVisibility==GearSlot::Back)appearance_.hideCloak=!appearance_.hideCloak;
   const bool advanceAttack=Attacking(),advanceRecovery=CastingRecovery(),reserveWasReady=EmpoweredReady();
   if (command.restart) { const auto name=nickname_;const auto look=appearance_;CreateCharacter(class_,name,look);return; }
   for (auto& feedback : feedback_) feedback.age+=dt;
@@ -1599,7 +1603,8 @@ std::string Simulation::Save() const {
   out<<"APPEARANCE "<<appearance_.skin<<' '<<appearance_.hair<<' '<<appearance_.dye<<' '<<int(appearance_.sex)<<'\n';
   out<<"IDENTITY "<<appearance_.hairstyle<<' '<<appearance_.iris<<' '<<appearance_.eyeColor<<' '<<appearance_.age<<' '
     <<appearance_.scar<<' '<<appearance_.scarAmount<<' '<<appearance_.scarSite<<' '<<appearance_.scarBrowAmount;
-  for(int value:appearance_.face)out<<' '<<value;out<<'\n';
+  for(int value:appearance_.face)out<<' '<<value;
+  out<<' '<<(int(appearance_.hideHelm)+2*int(appearance_.hideCloak))<<'\n';
   out<<"SURVEY "<<surveyMask_<<'\n';
   out<<"TECHNIQUE "<<cooldowns_[5]<<'\n';
   out<<"SIGNATURE "<<cooldowns_[6]<<'\n';
@@ -1727,6 +1732,12 @@ bool Simulation::Load(const std::string& data) {
     if(version>=26) {
       if(!(input>>tag>>look.hairstyle>>look.iris>>look.eyeColor>>look.age>>look.scar>>look.scarAmount>>look.scarSite>>look.scarBrowAmount) || tag!="IDENTITY")return false;
       for(int& value:look.face)if(!(input>>value))return false;
+      if(version>=27) {
+        int hidden=0;
+        if(!(input>>hidden) || hidden<0 || hidden>3)return false;
+        look.hideHelm=(hidden&1)!=0;
+        look.hideCloak=(hidden&2)!=0;
+      }
     }
     if(!look.Valid())return false;
   }

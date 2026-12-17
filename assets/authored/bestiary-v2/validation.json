@@ -1,0 +1,23 @@
+{
+ "blend_sha256": "8cae1c4e31d5066b0929d92738e861fe7910c2a8e797ed9573b9dbc2b76ffc55",
+ "scenes": 4,
+ "collection_previews": 12,
+ "material_previews": 38,
+ "packed_images": 24,
+ "vertices_checked_in_unique_meshes": 10104069,
+ "meshes_validated": 1462,
+ "uv_meshes": 1399,
+ "unchanged_protected_parts": 157,
+ "unchanged_files": 10,
+ "controllers": 67,
+ "clips": [
+  "Frostfang|Gallop",
+  "Frostfang|Gallop_RootMotion",
+  "Frostfang|Idle",
+  "Frostfang|Trot",
+  "Frostfang|Trot_RootMotion",
+  "Frostfang|Walk",
+  "Frostfang|Walk_RootMotion"
+ ],
+ "unlinked_libraries": 0
+}

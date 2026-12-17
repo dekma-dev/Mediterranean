@@ -63,6 +63,8 @@ public:
   unsigned CloudLightUpdates() const { return cloudLightUpdates_; }
   struct ShadowCacheStatistics {unsigned hits=0,rebuilds=0,keyUpdates=0;std::uint64_t avoidedTriangles=0;};
   const ShadowCacheStatistics& ShadowCacheStats()const{return shadowCacheStats_;}
+  struct StageDrawStatistics {unsigned shadow=0,color=0,strands=0;};
+  const StageDrawStatistics& StageDraws()const{return stageDraws_;}
   std::size_t ShadowCacheKeyBytes()const{return staticShadowKeys_.capacity()*sizeof(ShadowKey);}
   void SetStaticShadowCacheEnabled(bool enabled){staticShadowCacheEnabled_=enabled;}
   bool Project(const DirectX::XMFLOAT3& world, DirectX::XMFLOAT2& screen,float* depth=nullptr) const;
@@ -80,11 +82,13 @@ public:
     visual::Mesh mesh=visual::Mesh::Head,const rpg::Appearance* appearance=nullptr);
   // Player cornea/iris share one globe, so gaze and eyelid occlusion agree.
   void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze,int pattern=0);
+  void DrawHair(visual::Mesh mesh,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& tint,
+                float length,DirectX::XMFLOAT3 mid,DirectX::XMFLOAT3 tip);
   void DrawMeshTransformed(visual::Mesh mesh,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
   }
-  unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0,visual::BodyModel model=visual::BodyModel::Male);
+  unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0,visual::BodyModel model=visual::BodyModel::Male,bool player=false);
   void DrawGarment(visual::Mesh mesh,unsigned body,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& paint,float side,float back,float hem);
   void DrawBoot(unsigned side,unsigned body,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color);
@@ -210,7 +214,8 @@ public:
   bool ValidateDebugMessages();
   int Width() const { return width_; }
   int Height() const { return height_; }
-  bool BeginPortrait(float x,float y,float width,float height,float closeup=0,bool effects=false,float subjectScale=1);
+  bool BeginPortrait(float x,float y,float width,float height,float closeup=0,bool effects=false,float subjectScale=1,
+                     const visual::StageLighting* stage=nullptr);
   bool EndPortrait();
   UINT DrawCalls() const { return drawCalls_ + static_cast<UINT>((hud_.size()+16379)/16380) + UINT(!effects_.empty())+UINT(!cloudSprites_.empty())+UINT(!groundMarks_.empty()); }
   void DrawHudRect(float x, float y, float width, float height, const DirectX::XMFLOAT4& color);
@@ -318,6 +323,7 @@ private:
   DirectX::XMFLOAT4X4 staticShadowProjection_{};
   bool staticShadowValid_=false,staticShadowCacheEnabled_=true;
   ShadowCacheStatistics shadowCacheStats_;
+  StageDrawStatistics stageDraws_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> shadowTexture_,staticShadowTexture_;
   Microsoft::WRL::ComPtr<ID3D11DepthStencilView> staticShadowDepth_;
   // Bounded staging storage lives on the heap. Keeping both palettes inline
@@ -332,6 +338,7 @@ private:
   Microsoft::WRL::ComPtr<ID3D11Buffer> handConstants_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> handShader_,handShadowShader_;
   std::array<std::uint64_t,visual::maxBodies> bodyActors_{};
+  std::array<bool,visual::maxBodies> playerBodies_{};
   visual::BodyLodHistory bodyLodHistory_;
   std::array<unsigned,visual::bodyLodCount> bodyLodCounts_{},lastBodyLodCounts_{};
   bool bodyLodEnabled_=true;
@@ -375,6 +382,10 @@ private:
   Microsoft::WRL::ComPtr<ID3D11PixelShader> effectPixelShader_;
   bool portrait_ = false,portraitEffects_ = false,frameFailed_ = false,skyPending_ = false;
   D3D11_VIEWPORT portraitViewport_{};
+  bool stageLit_=false;
+  visual::StageLighting stageLight_{};
+  DirectX::XMFLOAT4X4 stageProjection_{};
+  float stageTexel_=0;
   DirectX::XMFLOAT4X4 savedCamera_{};
   DirectX::XMFLOAT3 savedEye_{};
   void Draw(const DirectX::XMMATRIX& world, const DirectX::XMMATRIX& vp,

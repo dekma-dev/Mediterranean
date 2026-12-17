@@ -116,6 +116,44 @@ void StorageTransactions(const std::filesystem::path& root) {
   for(const auto& entry:std::filesystem::directory_iterator(folder))
     Check(entry.path().filename().wstring().find(L".write-")==std::wstring::npos,"Save left its own temporary file behind");
 }
+void RestyleVeteran(const std::filesystem::path& root,const std::string& veteran) {
+  const auto directory=root/("restyle-"+std::to_string(GetTickCount64()));
+  std::filesystem::create_directories(directory);
+  const auto file=directory/"patrol.save";
+  Write(file,veteran);
+  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();game.ChooseCharacter(file);
+  const auto& selection=game.Selection();
+  Driver d;d.Step(game);
+  rpg::Simulation expected;
+  Check(expected.Load(veteran) && expected.Level()>1,"Requires an established campaign");
+  const auto original=expected.Look();
+  d.Click(game,Control::Restyle);
+  Check(selection.Restyling() && !selection.Enabled(Control::Name) && !selection.Enabled(Control::Confirm) &&
+        !selection.Enabled(Control::Class1) && selection.Hero().Save()==expected.Save(),"Restyle reset progress or exposed locked fields");
+  d.Click(game,Control::RandomAppearance);d.Click(game,Control::Female);d.Click(game,Control::Dress2);
+  d.Point(Control::Compare);d.frame.down[VK_LBUTTON]=true;d.Step(game);
+  Check(selection.Comparing() && selection.PreviewOutfit().appearance==original && selection.Hero().Look()!=original,
+        "Comparison mutated the draft or showed the wrong model");
+  d.frame.down[VK_LBUTTON]=false;d.Step(game);
+  Check(!selection.Comparing() && selection.PreviewOutfit().appearance==selection.Hero().Look(),"Comparison stuck after release");
+  d.Key(game,VK_ESCAPE);
+  Check(!selection.Restyling() && selection.Screen()==Selection::Page::Roster && Read(file)==veteran &&
+        selection.Hero().Look()==original,"Cancelling an edit wrote the profile");
+  d.Click(game,Control::Restyle);d.Click(game,Control::Detail0Plus);
+  auto other=original;other.dye=(other.dye+1)%5;
+  Check(expected.SetAppearance(other),"External appearance invalid");
+  const auto newer=expected.Save();Write(file,newer);d.Click(game,Control::Confirm);
+  Check(selection.Restyling() && !selection.Notice().empty() && Read(file)==newer,"Concurrent update overwritten");
+  d.Click(game,Control::Cancel);Check(selection.Hero().Look()==other,"Cancel did not reload changed save");
+  d.Click(game,Control::Restyle);d.Click(game,Control::Female);d.Click(game,Control::RandomAppearance);
+  d.Click(game,Control::Nose);d.Click(game,Control::Detail2Plus);d.Click(game,Control::Dress1);
+  const auto edited=selection.Hero().Look();Check(edited!=other && expected.SetAppearance(edited),"Test edit missing");
+  d.Click(game,Control::Confirm);
+  Check(selection.Screen()==Selection::Page::Roster && selection.ProfileCount()==1 && selection.Snapshot()==expected.Save() &&
+        Read(file)==expected.Save(),"Restyling changed campaign records, class, inventory or save slot");
+  d.Click(game,Control::Enter);
+  Check(!game.ChoosingCharacter() && game.State().Save()==expected.Save(),"Restyled campaign lost on entry");
+}
 void Flow(const std::filesystem::path& root,const std::string& veteran) {
   const auto file=root/"current.save";Write(file,veteran);
   Game game;game.Initialize();const auto untouched=game.State().Save();game.ChooseCharacter(file);
@@ -1063,6 +1101,7 @@ void WardrobeAndShowcase(const std::filesystem::path& root) {
 int main() {
   const auto root=std::filesystem::current_path()/"character-selection-check";std::filesystem::create_directories(root);
   const auto veteran=Read(std::filesystem::path(RPG_TEST_FIXTURES)/"veteran-preview.save");
+  RestyleVeteran(root,veteran);
   ReportedRegressions(root);StorageTransactions(root);Flow(root,veteran);ClassSlots(root);CreationSafety(root);AppearancePersistence();SexSelection(root);NameEditing(root);RussianNames(root);StageInteraction(root);CompactDock(root);WardrobeAndShowcase(root);Render(root,veteran);
   std::cout<<"PASS: character metadata, frozen world, input isolation, saved/new/error/repaired states, changed saves, resize/focus, hidden DX11 captures\n";
 }

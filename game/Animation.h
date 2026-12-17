@@ -7,6 +7,7 @@
 #include "engine/PlayerClips.h"
 #include "game/AuthoredWeapon.h"
 #include "game/CloakMotion.h"
+#include "game/HairMotion.h"
 #include <array>
 
 // Presentation-only channels; no collision, combat timing or durable save data.
@@ -35,6 +36,7 @@ struct Sample {
   float takeoff=0,bank=0;
   float landingSeconds=-1; // Accepted landing clock for authored clip sampling.
   float support=0,clothSide=0,clothBack=0;
+  HairPose hair;
   CloakSample cloak;
   std::array<Foot,2> departureFeet{};
   std::array<float,2> departureReachWeight{1,1};

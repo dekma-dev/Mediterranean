@@ -57,6 +57,9 @@ public:
   CharacterSelection::Status State() const {return status_;}
   CharacterSelection::Page Screen() const {return page_;}
   int AppearancePage()const{return appearancePage_;}
+  bool Restyling()const{return restyling_;}
+  int LightPreset()const{return lightPreset_;}
+  bool Comparing()const{return comparing_;}
   CharacterSelection::CallingView CallingScreen() const {return calling_;}
   CharacterSelection::Dress PreviewDress() const {return dress_;}
   rpg::ClassId SelectedClass() const {return school_;}
@@ -88,6 +91,8 @@ public:
 private:
   struct ControlView {bool enabled=false,pressed=false;float highlight=0;};
   bool ready_=false,closeup_=false,showcasing_=false,changed_=false,preparing_=false,hasEffects_=false;
+  bool restyling_=false,comparing_=false;
+  int lightPreset_=0;
   std::uint64_t source_=0,revision_=0,publication_=0;
   localization::Language language_=localization::Language::Russian;
   HeroView hero_;

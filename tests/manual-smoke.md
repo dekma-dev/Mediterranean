@@ -1,3 +1,18 @@
+## Equipment in motion (2026-12-17)
+
+- Open C while running. Drag the figure, zoom in several steps, turn it again, then reset with the right button. Check movement, world targeting and camera distance. Interrupt a turn with right-click, focus loss and resize. Verify that the world never receives the drag.
+- Try on a second weapon, cloak and armor from I. Use both the button and a drop on the figure. Check the projected changes, sort the bag, remove one trial piece and clear the remainder. Confirm that no equipped item, reduction, cooldown or attack changed. Drop gear on the matching slot and verify that it really equips.
+- Demonstrate both attacks with a warrior, scout, mage and priest on both bodies. Inspect outstretched fingers, raised shoulder trim, eye clearance, hair inside the hood, the cloak seam and the weapon on recovery. The demonstration must finish without a world hit or a spell cast.
+- Hide the cloak and helmet. Try on a hidden piece and check that only the preview reveals it. Close C, save, load and return to the roster. Check the two preferences on another hero and on a pre-27 save. Check Russian and English at small and wide resolutions.
+- Turn sharply, jump, land and stop with a long style. Check the attachment above the braid and its moving shadow. Short styles and brows should remain fixed. View the same figure from behind in daylight and shade, then zoom in and out across the two hair detail levels.
+
+## Character stage and saved heroes (2026-12-17)
+
+- Select an established hero. Record equipment, class, level, talents, quest state and currency. Choose Change appearance. Try both sexes and all hairstyles. Test the eyes, age and both scar locations under all three lights. Inspect the hairline, neck, shoulders, silhouette and moving shadows while turning through a full rotation.
+- Drag a face slider beyond either edge. Release and undo once. Redo and compare by holding Space or the comparison button. Roll the wheel over a slider and then over the stage. Only the stage should zoom. Try Ctrl+Z and Ctrl+Y. Focus the new character name field and type a name containing a space.
+- Interrupt a drag with Escape, right click, F11, resize and Alt+Tab. The original value should return. Cancel a restyle and check the original hero. Apply changes on a test save, enter the world, check the equipment portrait, save and return. Verify the same slot and previous campaign with only the new appearance.
+- In a second instance using the same test profile, save a newer campaign before applying the first draft. Check the conflict message and cancel the draft. The newer campaign should load intact.
+
 ## Authored character creator acceptance (2026-12-04)
 
 - Create a new male and female. Use the appearance page arrows (1/4 through 4/4): inspect all four hairstyles from front, side and back, three iris patterns, eye colors, age endpoints and all twelve facial controls. The face pages zoom in; rotation and mouse-wheel zoom still work.

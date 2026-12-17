@@ -1,0 +1,38 @@
+{
+ "blend_sha256": "0c9de37339f32c4f8f3bf1f5298a67c197b8909879ac8d0084e6cab8c71eb31b",
+ "blender": "5.2.3 LTS",
+ "collections_with_previews": 27,
+ "geometry": {
+  "meshes": 162,
+  "faces": 1428056,
+  "triangles": 2570196,
+  "vertices": 1947907
+ },
+ "meshes_requiring_validation_changes": [],
+ "drivers": {
+  "Wetness": 19,
+  "Moss": 11,
+  "Autumn": 3,
+  "Lanterns": 3
+ },
+ "driver_test_profiles": [
+  {
+   "Wetness": 0.16,
+   "Moss": 0.56,
+   "Autumn": 0.11,
+   "Lanterns": 0.41
+  },
+  {
+   "Autumn": 0.93,
+   "Lanterns": 1.2,
+   "Wetness": 0.84,
+   "Moss": 0.87
+  }
+ ],
+ "texture_sha256_matches": 30,
+ "texture_nodes_connected": 30,
+ "external_libraries": 0,
+ "preserved_originals": 22,
+ "source_copies_match": true,
+ "materials_with_previews": 40
+}

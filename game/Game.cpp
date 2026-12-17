@@ -132,10 +132,11 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   if (!input.Focused()) CancelUiGesture();
   const bool uiVisible=hudVisible_ || interface_.HasPanels() || simulation_.Health()<=0;
   const bool worldGesture=orbitButtons_!=0;
+  const bool wasDragging=interface_.Dragging();
   if (uiVisible && input.Focused())
     event=interface_.Pointer(input.ClientX(),input.ClientY(),input.Width(),input.Height(),
       !worldGesture && input.Pressed(VK_LBUTTON),!worldGesture && input.Pressed(VK_RBUTTON),
-      !worldGesture && input.Held(VK_LBUTTON),!worldGesture && input.Released(VK_LBUTTON));
+      !worldGesture && input.Held(VK_LBUTTON),!worldGesture && input.Released(VK_LBUTTON),worldGesture?0.f:wheel);
   // An actor press may become a free-look drag. Commit the original actor only
   // on a stationary release; moving the camera must not silently retarget combat.
   if(event.action==ui::Action::SelectActor && input.Pressed(VK_LBUTTON)) {
@@ -255,7 +256,20 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   case ui::Action::Purchase: command.purchase=event.value; break;
   case ui::Action::Sell: command.trade={rpg::TradeAction::Sell,static_cast<ui::Item>(event.value),event.inventory.source}; break;
   case ui::Action::Buyback: command.trade={rpg::TradeAction::Buyback,static_cast<ui::Item>(event.value)}; break;
-  case ui::Action::RotatePreview: interface_.previewYaw=event.value==0?0:std::remainder(interface_.previewYaw+event.value*.45f,6.2831853f); break;
+  case ui::Action::RotatePreview:
+    if(event.value==0){interface_.previewYaw=0;interface_.fitting.Front();}
+    else interface_.previewYaw=std::remainder(interface_.previewYaw+event.value*.45f,motion::tau);
+    break;
+  case ui::Action::TryOn:
+    if(interface_.fitting.Toggle(simulation_.Items(),rpg::Item(event.value)))interface_.Show(ui::Panel::Character);
+    break;
+  case ui::Action::ClearFitting:interface_.fitting.Clear();break;
+  case ui::Action::PreviewStrike:interface_.fitting.Demonstrate(event.value!=0);break;
+  case ui::Action::ShowGear: {
+    command.toggleVisibility=rpg::GearSlot(event.value);
+    interface_.fitting.Remove(command.toggleVisibility);
+    break;
+  }
   case ui::Action::Ability: command.ability=event.value; break;
   case ui::Action::ClearWaypoint: interface_.hasWaypoint=false; break;
   case ui::Action::PlaceWaypoint:
@@ -264,7 +278,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     break;
   default: break;
   }
-  const bool pointerCaptured=uiVisible && interface_.PointerOverUi();
+  const bool pointerCaptured=uiVisible && (wasDragging || interface_.PointerOverUi());
   const unsigned priorOrbit=orbitButtons_;
   // Pointer actions above can open or close a modal panel in this very frame.
   command.haltMovement=interface_.CapturesMovement() || !input.Focused();
@@ -554,6 +568,12 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
   playerAnimation_.pose.authoredMechanicsTracked=true;
   playerAnimation_.pose.authoredReady=playerAnimation_.authoredWeapon.ready;
   playerAnimation_.pose.authoredEntryReady=playerAnimation_.authoredWeapon.entryReady;
+  const auto& body=playerAnimation_.pose;
+  const auto& player=scene_.Player();
+  if(player.health<=0 || player.outfit.helm)hairMotion_.Reset();
+  else hairMotion_.Update(dt,playerPose_.facing+body.action.yaw*.6f+body.authoredStrike.torso.y*body.authoredStrikeWeight*.45f,
+    player.movementDistance/dt,forwardAcceleration,player.verticalSpeed,body.landing,body.bank,body.hitSide);
+  playerAnimation_.pose.hair=hairMotion_.Pose();
   playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,
     scene_.Player().health>0,playerAnimation_.pose);
   const auto& enemies=scene_.Combatants();
@@ -705,6 +725,7 @@ void Game::ResetMotion() {
   sustained_.Reset();
   playerPose_.Reset(scene_.Player().facing);
   playerAnimation_.Reset();
+  hairMotion_.Reset();interface_.ResetFitting();
   for(auto& reaction:dummyAnimations_)reaction.Reset();
   playerFace_.Reset(1); keeperFace_.Reset(3); merchantFace_.Reset(2);
   worldView_.ResetResidents();

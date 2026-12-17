@@ -1,0 +1,1267 @@
+{
+  "version": 2,
+  "scope": "Blender-only player portraits, no runtime export",
+  "authoring_version": "5.2.3 LTS",
+  "coordinate_system": "original HeadSpace and HairSocket matrices",
+  "characters": [
+    {
+      "file": "male-creator.blend",
+      "sha256": "948234be44146527793519c3c5a46d01f2f44a52d0c5fd0b14afd02be3b7b546",
+      "character": "male",
+      "vertex_count": 184486,
+      "preserved_keys_including_basis": 17,
+      "shape_keys_excluding_basis": 41,
+      "custom_properties": 65,
+      "packed_maps": 38,
+      "drivers": 300,
+      "max_anchor_errors_mm": {
+        "CC_male_Beard_2_point": 7e-06,
+        "CC_male_Brow_0_level": 0.0,
+        "CC_male_Lashes_0_rims": 2e-06,
+        "CC_male_Moustache_1_trimmed": 2e-06
+      },
+      "hair": {
+        "CC_male_Beard_1_stubble": 17400,
+        "CC_male_Beard_2_point": 9000,
+        "CC_male_Beard_3_woodsman": 22700,
+        "CC_male_Brow_0_level": 2600,
+        "CC_male_Brow_1_arched": 2260,
+        "CC_male_Brow_2_notched": 2259,
+        "CC_male_Hair_4_windswept_Strands": 47300,
+        "CC_male_Hair_5_rough_crop_Strands": 47300,
+        "CC_male_Lashes_0_rims": 424,
+        "CC_male_Moustache_1_trimmed": 3900,
+        "CC_male_Moustache_2_swept": 4550
+      },
+      "control": "CC_male_CONTROLS",
+      "source": "../character-creator-v1/male-creator.blend",
+      "source_sha256": "05c665bed3e3ef645fc8242f26c691c278b925ee6e0d4cd6dc147f9136e0d011",
+      "head": "CC_male_Head",
+      "head_polygons": 184253,
+      "morphs": [
+        "nose_width",
+        "nose_projection",
+        "nose_bridge",
+        "nose_tip",
+        "chin_width",
+        "chin_projection",
+        "jaw_width",
+        "cheekbone_width",
+        "cheek_fullness",
+        "lip_fullness",
+        "mouth_width",
+        "upper_lip",
+        "age_young",
+        "age_old",
+        "scar_cheek",
+        "scar_brow",
+        "portrait_planes",
+        "lid_opening",
+        "eye_tilt",
+        "brow_height",
+        "eye_spacing",
+        "brow_arch",
+        "brow_ridge",
+        "midface",
+        "cheek_height",
+        "temple",
+        "jaw_corner",
+        "chin_length",
+        "chin_cleft",
+        "nose_length",
+        "nose_curve",
+        "nose_asymmetry",
+        "mouth_corners",
+        "lip_bow",
+        "ear_angle",
+        "face_asymmetry",
+        "heritage_1",
+        "heritage_2",
+        "heritage_3",
+        "heritage_4",
+        "heritage_5"
+      ],
+      "hair_socket": "CC_male_HairSocket",
+      "properties": {
+        "hairstyle": {
+          "subtype": "NONE",
+          "description": "Стили 0–3 из первого набора · 4 и 5 пряди · 6 без волос",
+          "min": 0,
+          "max": 6,
+          "saved_value": 4
+        },
+        "hair_color": {
+          "subtype": "COLOR",
+          "description": "Linear RGB hair tint",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.035,
+            0.011,
+            0.005
+          ]
+        },
+        "iris_color": {
+          "subtype": "COLOR",
+          "description": "Linear RGB iris tint",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.125,
+            0.158,
+            0.163
+          ]
+        },
+        "iris_pattern": {
+          "subtype": "NONE",
+          "description": "0 radial / 1 crypts / 2 rings",
+          "min": 0,
+          "max": 2,
+          "saved_value": 0
+        },
+        "age": {
+          "subtype": "NONE",
+          "description": "Adult range: young 20 / retained basis 40 / older 65; authoring weights",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.67
+        },
+        "nose_width": {
+          "subtype": "NONE",
+          "description": "Nose width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.1
+        },
+        "nose_projection": {
+          "subtype": "NONE",
+          "description": "Nose projection; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_bridge": {
+          "subtype": "NONE",
+          "description": "Nose bridge; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_tip": {
+          "subtype": "NONE",
+          "description": "Nose tip; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "chin_width": {
+          "subtype": "NONE",
+          "description": "Chin width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "chin_projection": {
+          "subtype": "NONE",
+          "description": "Chin projection; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "jaw_width": {
+          "subtype": "NONE",
+          "description": "Jaw width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheekbone_width": {
+          "subtype": "NONE",
+          "description": "Cheekbone width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheek_fullness": {
+          "subtype": "NONE",
+          "description": "Cheek fullness; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.33
+        },
+        "lip_fullness": {
+          "subtype": "NONE",
+          "description": "Lip fullness; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "mouth_width": {
+          "subtype": "NONE",
+          "description": "Mouth width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.16
+        },
+        "upper_lip": {
+          "subtype": "NONE",
+          "description": "Upper lip; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "scar_cheek": {
+          "subtype": "NONE",
+          "description": "Healed scar: geometry plus colour and relief",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "scar_brow": {
+          "subtype": "NONE",
+          "description": "Healed scar: geometry plus colour and relief",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "skin_tone": {
+          "subtype": "COLOR",
+          "description": "Основной оттенок кожи, линейный RGB",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.345,
+            0.159,
+            0.089
+          ]
+        },
+        "rouge": {
+          "subtype": "NONE",
+          "description": "Румянец на щеках, переносице и ушах",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.4
+        },
+        "freckles": {
+          "subtype": "NONE",
+          "description": "Группы веснушек на скулах и спинке носа",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.34
+        },
+        "texture": {
+          "subtype": "NONE",
+          "description": "Микрорельеф пор",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.59
+        },
+        "weathering": {
+          "subtype": "NONE",
+          "description": "Глубина мелких морщин у висков, на лбу, у рта и под глазами",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.41
+        },
+        "lip_tint": {
+          "subtype": "NONE",
+          "description": "Пигментация верхней и нижней губы",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.33
+        },
+        "other_iris": {
+          "subtype": "COLOR",
+          "description": "Второй оттенок, только левый глаз персонажа",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.32,
+            0.135,
+            0.035
+          ]
+        },
+        "heterochromia": {
+          "subtype": "NONE",
+          "description": "Примесь второго оттенка в левой радужке",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "pupil": {
+          "subtype": "NONE",
+          "description": "Размер зрачков",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.49
+        },
+        "silver": {
+          "subtype": "NONE",
+          "description": "Доля седых прядей в новых причёсках, бороде и бровях",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.091
+        },
+        "independent_brow": {
+          "subtype": "NONE",
+          "description": "Независимый оттенок бровей",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.79
+        },
+        "brow_color": {
+          "subtype": "COLOR",
+          "description": "Цвет бровей",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.029,
+            0.011,
+            0.006
+          ]
+        },
+        "brows": {
+          "subtype": "NONE",
+          "description": "0 прямые · 1 дугой · 2 с насечкой",
+          "min": 0,
+          "max": 2,
+          "saved_value": 0
+        },
+        "scar_cheek_type": {
+          "subtype": "NONE",
+          "description": "0 порез · 1 шов · 2 ветвистый · 3 ожог",
+          "min": 0,
+          "max": 3,
+          "saved_value": 0
+        },
+        "scar_brow_type": {
+          "subtype": "NONE",
+          "description": "0 порез · 1 шов · 2 ветвистый · 3 ожог",
+          "min": 0,
+          "max": 3,
+          "saved_value": 1
+        },
+        "beard": {
+          "subtype": "NONE",
+          "description": "0 выбрит · 1 щетина · 2 клин · 3 полная",
+          "min": 0,
+          "max": 3,
+          "saved_value": 2
+        },
+        "moustache": {
+          "subtype": "NONE",
+          "description": "0 без усов · 1 короткие · 2 длинные",
+          "min": 0,
+          "max": 2,
+          "saved_value": 1
+        },
+        "independent_beard": {
+          "subtype": "NONE",
+          "description": "Независимый оттенок усов и бороды",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.22
+        },
+        "beard_color": {
+          "subtype": "COLOR",
+          "description": "Цвет усов и бороды",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.071,
+            0.023,
+            0.011
+          ]
+        },
+        "portrait": {
+          "subtype": "NONE",
+          "description": "0 — свободная форма. 1 Оплот, 2 Следопыт, 3 Писарь, 4 Кормчий, 5 Вестник",
+          "min": 0,
+          "max": 5,
+          "saved_value": 1
+        },
+        "second_portrait": {
+          "subtype": "NONE",
+          "description": "Второй тип для смешивания. 0 — чистая основа",
+          "min": 0,
+          "max": 5,
+          "saved_value": 2
+        },
+        "portrait_mix": {
+          "subtype": "NONE",
+          "description": "Переход между первым и вторым портретом",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.2
+        },
+        "portrait_planes": {
+          "subtype": "NONE",
+          "description": "Объём скул, переносицы, губ и подбородка v2",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 1.0
+        },
+        "lid_opening": {
+          "subtype": "NONE",
+          "description": "Высота верхнего века",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.8
+        },
+        "eye_tilt": {
+          "subtype": "NONE",
+          "description": "Наклон наружных углов глаз",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.13
+        },
+        "brow_height": {
+          "subtype": "NONE",
+          "description": "Высота дуги бровей",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.5
+        },
+        "eye_spacing": {
+          "subtype": "NONE",
+          "description": "Расстояние между глазами и внутренними углами век",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.74
+        },
+        "brow_arch": {
+          "subtype": "NONE",
+          "description": "Подъём наружной части брови",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.02
+        },
+        "brow_ridge": {
+          "subtype": "NONE",
+          "description": "Глубина надбровных дуг",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "midface": {
+          "subtype": "NONE",
+          "description": "Ширина и рельеф средней части лица",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheek_height": {
+          "subtype": "NONE",
+          "description": "Высота скул и впадины под ними",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "temple": {
+          "subtype": "NONE",
+          "description": "Наполнение висков",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "jaw_corner": {
+          "subtype": "NONE",
+          "description": "Угол и высота нижней челюсти",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.28
+        },
+        "chin_length": {
+          "subtype": "NONE",
+          "description": "Высота подбородка",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "chin_cleft": {
+          "subtype": "NONE",
+          "description": "Короткая ямка на подбородке",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.32
+        },
+        "nose_length": {
+          "subtype": "NONE",
+          "description": "Длина носа и высота его основания",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_curve": {
+          "subtype": "NONE",
+          "description": "Изгиб спинки носа в профиль",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.19
+        },
+        "nose_asymmetry": {
+          "subtype": "NONE",
+          "description": "Отклонение носа влево или вправо",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.11
+        },
+        "mouth_corners": {
+          "subtype": "NONE",
+          "description": "Направление уголков рта",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.16
+        },
+        "lip_bow": {
+          "subtype": "NONE",
+          "description": "Дуга верхней губы и рельеф под носом",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "ear_angle": {
+          "subtype": "NONE",
+          "description": "Прилегание ушных раковин",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "face_asymmetry": {
+          "subtype": "NONE",
+          "description": "Асимметрия щёк, подбородка и уголков губ",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.2
+        },
+        "mantle": {
+          "subtype": "NONE",
+          "description": "Портретная одежда. 0 — только голова",
+          "min": 0,
+          "max": 1,
+          "saved_value": 1
+        },
+        "cloth": {
+          "subtype": "COLOR",
+          "description": "Цвет сукна и воротника",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.071,
+            0.019,
+            0.037
+          ]
+        },
+        "A_look": {
+          "subtype": "NONE",
+          "description": "0 — ручная настройка. 1 Оплот, 2 Следопыт, 3 Писарь, 4 Кормчий, 5 Вестник",
+          "min": 0,
+          "max": 5,
+          "saved_value": 0
+        },
+        "A_mix": {
+          "subtype": "NONE",
+          "description": "Доля выбранного образа поверх ручных настроек. При A_look = 0 работают только ручные значения",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 1.0
+        }
+      },
+      "looks": "male-looks.json",
+      "presets": [
+        "Оплот",
+        "Следопыт",
+        "Писарь",
+        "Кормчий",
+        "Вестник"
+      ]
+    },
+    {
+      "file": "female-creator.blend",
+      "sha256": "b0a3e9ef43d036aed81146b82af4c505b0995c6053844b3bb94e7eadb3d2763a",
+      "character": "female",
+      "vertex_count": 231211,
+      "preserved_keys_including_basis": 17,
+      "shape_keys_excluding_basis": 41,
+      "custom_properties": 61,
+      "packed_maps": 38,
+      "drivers": 268,
+      "max_anchor_errors_mm": {
+        "CC_female_Brow_1_arched": 0.0,
+        "CC_female_Lashes_0_rims": 0.0
+      },
+      "hair": {
+        "CC_female_Brow_0_level": 1800,
+        "CC_female_Brow_1_arched": 1590,
+        "CC_female_Brow_2_notched": 1646,
+        "CC_female_Hair_4_copper_bob_Strands": 55680,
+        "CC_female_Hair_5_parted_waves_Strands": 55680,
+        "CC_female_Lashes_0_rims": 424
+      },
+      "control": "CC_female_CONTROLS",
+      "source": "../character-creator-v1/female-creator.blend",
+      "source_sha256": "efb25b24c980a36151148e7779be805dd8c409b3e4c3fe6852200b9a97deaee0",
+      "head": "CC_female_Head",
+      "head_polygons": 230952,
+      "morphs": [
+        "nose_width",
+        "nose_projection",
+        "nose_bridge",
+        "nose_tip",
+        "chin_width",
+        "chin_projection",
+        "jaw_width",
+        "cheekbone_width",
+        "cheek_fullness",
+        "lip_fullness",
+        "mouth_width",
+        "upper_lip",
+        "age_young",
+        "age_old",
+        "scar_cheek",
+        "scar_brow",
+        "portrait_planes",
+        "lid_opening",
+        "eye_tilt",
+        "brow_height",
+        "eye_spacing",
+        "brow_arch",
+        "brow_ridge",
+        "midface",
+        "cheek_height",
+        "temple",
+        "jaw_corner",
+        "chin_length",
+        "chin_cleft",
+        "nose_length",
+        "nose_curve",
+        "nose_asymmetry",
+        "mouth_corners",
+        "lip_bow",
+        "ear_angle",
+        "face_asymmetry",
+        "heritage_1",
+        "heritage_2",
+        "heritage_3",
+        "heritage_4",
+        "heritage_5"
+      ],
+      "hair_socket": "CC_female_HairSocket",
+      "properties": {
+        "hairstyle": {
+          "subtype": "NONE",
+          "description": "Стили 0–3 из первого набора · 4 и 5 пряди · 6 без волос",
+          "min": 0,
+          "max": 6,
+          "saved_value": 4
+        },
+        "hair_color": {
+          "subtype": "COLOR",
+          "description": "Linear RGB hair tint",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.15,
+            0.039,
+            0.012
+          ]
+        },
+        "iris_color": {
+          "subtype": "COLOR",
+          "description": "Linear RGB iris tint",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.065,
+            0.159,
+            0.114
+          ]
+        },
+        "iris_pattern": {
+          "subtype": "NONE",
+          "description": "0 radial / 1 crypts / 2 rings",
+          "min": 0,
+          "max": 2,
+          "saved_value": 1
+        },
+        "age": {
+          "subtype": "NONE",
+          "description": "Adult range: young 20 / retained basis 40 / older 65; authoring weights",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.31
+        },
+        "nose_width": {
+          "subtype": "NONE",
+          "description": "Nose width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.19
+        },
+        "nose_projection": {
+          "subtype": "NONE",
+          "description": "Nose projection; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.19
+        },
+        "nose_bridge": {
+          "subtype": "NONE",
+          "description": "Nose bridge; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_tip": {
+          "subtype": "NONE",
+          "description": "Nose tip; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "chin_width": {
+          "subtype": "NONE",
+          "description": "Chin width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.16
+        },
+        "chin_projection": {
+          "subtype": "NONE",
+          "description": "Chin projection; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "jaw_width": {
+          "subtype": "NONE",
+          "description": "Jaw width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheekbone_width": {
+          "subtype": "NONE",
+          "description": "Cheekbone width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheek_fullness": {
+          "subtype": "NONE",
+          "description": "Cheek fullness; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "lip_fullness": {
+          "subtype": "NONE",
+          "description": "Lip fullness; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "mouth_width": {
+          "subtype": "NONE",
+          "description": "Mouth width; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "upper_lip": {
+          "subtype": "NONE",
+          "description": "Upper lip; bounded identity morph",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "scar_cheek": {
+          "subtype": "NONE",
+          "description": "Healed scar: geometry plus colour and relief",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "scar_brow": {
+          "subtype": "NONE",
+          "description": "Healed scar: geometry plus colour and relief",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "skin_tone": {
+          "subtype": "COLOR",
+          "description": "Основной оттенок кожи, линейный RGB",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.42,
+            0.212,
+            0.134
+          ]
+        },
+        "rouge": {
+          "subtype": "NONE",
+          "description": "Румянец на щеках, переносице и ушах",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.52
+        },
+        "freckles": {
+          "subtype": "NONE",
+          "description": "Группы веснушек на скулах и спинке носа",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.68
+        },
+        "texture": {
+          "subtype": "NONE",
+          "description": "Микрорельеф пор",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.59
+        },
+        "weathering": {
+          "subtype": "NONE",
+          "description": "Глубина мелких морщин у висков, на лбу, у рта и под глазами",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.16
+        },
+        "lip_tint": {
+          "subtype": "NONE",
+          "description": "Пигментация верхней и нижней губы",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.63
+        },
+        "other_iris": {
+          "subtype": "COLOR",
+          "description": "Второй оттенок, только левый глаз персонажа",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.32,
+            0.135,
+            0.035
+          ]
+        },
+        "heterochromia": {
+          "subtype": "NONE",
+          "description": "Примесь второго оттенка в левой радужке",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "pupil": {
+          "subtype": "NONE",
+          "description": "Размер зрачков",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.49
+        },
+        "silver": {
+          "subtype": "NONE",
+          "description": "Доля седых прядей в новых причёсках, бороде и бровях",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.002
+        },
+        "independent_brow": {
+          "subtype": "NONE",
+          "description": "Независимый оттенок бровей",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.79
+        },
+        "brow_color": {
+          "subtype": "COLOR",
+          "description": "Цвет бровей",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.058,
+            0.021,
+            0.01
+          ]
+        },
+        "brows": {
+          "subtype": "NONE",
+          "description": "0 прямые · 1 дугой · 2 с насечкой",
+          "min": 0,
+          "max": 2,
+          "saved_value": 1
+        },
+        "scar_cheek_type": {
+          "subtype": "NONE",
+          "description": "0 порез · 1 шов · 2 ветвистый · 3 ожог",
+          "min": 0,
+          "max": 3,
+          "saved_value": 0
+        },
+        "scar_brow_type": {
+          "subtype": "NONE",
+          "description": "0 порез · 1 шов · 2 ветвистый · 3 ожог",
+          "min": 0,
+          "max": 3,
+          "saved_value": 1
+        },
+        "portrait": {
+          "subtype": "NONE",
+          "description": "0 — свободная форма. 1 Дозорная, 2 Охотница, 3 Книжница, 4 Штурман, 5 Вестница",
+          "min": 0,
+          "max": 5,
+          "saved_value": 1
+        },
+        "second_portrait": {
+          "subtype": "NONE",
+          "description": "Второй тип для смешивания. 0 — чистая основа",
+          "min": 0,
+          "max": 5,
+          "saved_value": 5
+        },
+        "portrait_mix": {
+          "subtype": "NONE",
+          "description": "Переход между первым и вторым портретом",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 0.39
+        },
+        "portrait_planes": {
+          "subtype": "NONE",
+          "description": "Объём скул, переносицы, губ и подбородка v2",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 1.0
+        },
+        "lid_opening": {
+          "subtype": "NONE",
+          "description": "Высота верхнего века",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.55
+        },
+        "eye_tilt": {
+          "subtype": "NONE",
+          "description": "Наклон наружных углов глаз",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.44
+        },
+        "brow_height": {
+          "subtype": "NONE",
+          "description": "Высота дуги бровей",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.21
+        },
+        "eye_spacing": {
+          "subtype": "NONE",
+          "description": "Расстояние между глазами и внутренними углами век",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.85
+        },
+        "brow_arch": {
+          "subtype": "NONE",
+          "description": "Подъём наружной части брови",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.15
+        },
+        "brow_ridge": {
+          "subtype": "NONE",
+          "description": "Глубина надбровных дуг",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "midface": {
+          "subtype": "NONE",
+          "description": "Ширина и рельеф средней части лица",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "cheek_height": {
+          "subtype": "NONE",
+          "description": "Высота скул и впадины под ними",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "temple": {
+          "subtype": "NONE",
+          "description": "Наполнение висков",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "jaw_corner": {
+          "subtype": "NONE",
+          "description": "Угол и высота нижней челюсти",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.28
+        },
+        "chin_length": {
+          "subtype": "NONE",
+          "description": "Высота подбородка",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.25
+        },
+        "chin_cleft": {
+          "subtype": "NONE",
+          "description": "Короткая ямка на подбородке",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_length": {
+          "subtype": "NONE",
+          "description": "Длина носа и высота его основания",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "nose_curve": {
+          "subtype": "NONE",
+          "description": "Изгиб спинки носа в профиль",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": -0.12
+        },
+        "nose_asymmetry": {
+          "subtype": "NONE",
+          "description": "Отклонение носа влево или вправо",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.11
+        },
+        "mouth_corners": {
+          "subtype": "NONE",
+          "description": "Направление уголков рта",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.23
+        },
+        "lip_bow": {
+          "subtype": "NONE",
+          "description": "Дуга верхней губы и рельеф под носом",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "ear_angle": {
+          "subtype": "NONE",
+          "description": "Прилегание ушных раковин",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.0
+        },
+        "face_asymmetry": {
+          "subtype": "NONE",
+          "description": "Асимметрия щёк, подбородка и уголков губ",
+          "min": -1.0,
+          "max": 1.0,
+          "saved_value": 0.2
+        },
+        "mantle": {
+          "subtype": "NONE",
+          "description": "Портретная одежда. 0 — только голова",
+          "min": 0,
+          "max": 1,
+          "saved_value": 1
+        },
+        "cloth": {
+          "subtype": "COLOR",
+          "description": "Цвет сукна и воротника",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": [
+            0.011,
+            0.064,
+            0.071
+          ]
+        },
+        "A_look": {
+          "subtype": "NONE",
+          "description": "0 — ручная настройка. 1 Дозорная, 2 Охотница, 3 Книжница, 4 Штурман, 5 Вестница",
+          "min": 0,
+          "max": 5,
+          "saved_value": 0
+        },
+        "A_mix": {
+          "subtype": "NONE",
+          "description": "Доля выбранного образа поверх ручных настроек. При A_look = 0 работают только ручные значения",
+          "min": 0.0,
+          "max": 1.0,
+          "saved_value": 1.0
+        }
+      },
+      "looks": "female-looks.json",
+      "presets": [
+        "Дозорная",
+        "Охотница",
+        "Книжница",
+        "Штурман",
+        "Вестница"
+      ]
+    }
+  ],
+  "maps": [
+    {
+      "path": "textures/age_old_color.png",
+      "sha256": "df592a481884e97ea690089acde6b30fc53e51ae1dbbcce8b1c22d2f2fc72fc6"
+    },
+    {
+      "path": "textures/age_old_height.png",
+      "sha256": "c908793ece5e7ec82c85783735dc69cdcc6ccfaac0459962b5b0580c4ce2d613"
+    },
+    {
+      "path": "textures/age_old_normal_gl.png",
+      "sha256": "159503ab5473f8e0c030fd0607323ddd6d3b54241437e78a99f22299880a116f"
+    },
+    {
+      "path": "textures/age_old_roughness.png",
+      "sha256": "d4b9bd0764f41f5f3cb666ccd60c1d654172441b9370117027b20cd641f2643a"
+    },
+    {
+      "path": "textures/age_young_height.png",
+      "sha256": "f8bddf4ffe87335de39f4653b21beb0c785caa764713589b9cf710719ac477db"
+    },
+    {
+      "path": "textures/hair_normal_gl.png",
+      "sha256": "3ff2e8dd7182b96f300f88af09dd13bc00d06cdf9b1e5fc1e5c7bf210e3a2d95"
+    },
+    {
+      "path": "textures/hair_roughness.png",
+      "sha256": "a2f76bf24ce03d9dd0d679a955c16b3a0bea67806139b1ab60013930b28699df"
+    },
+    {
+      "path": "textures/hair_strands_rgba.png",
+      "sha256": "3e0a556e075c5c66df76bca625c596eefe4858621d2835df279d12af92f78164"
+    },
+    {
+      "path": "textures/II_expression.png",
+      "sha256": "7245c324180a06746c52ebd6acbd19aa21316c88fe9599dd68cdab9fed06e5cf"
+    },
+    {
+      "path": "textures/iris_crypts_gray.png",
+      "sha256": "0b4b6ed05dd158673b1393a15a56ec431704f951cb9ff6cf9b07286cc98dc2ec"
+    },
+    {
+      "path": "textures/iris_crypts_mask.png",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "path": "textures/iris_crypts_normal_gl.png",
+      "sha256": "016c6d9e3cc426c84c6a91fd8df8fe841ee73296b06ec8674510756beaa7a779"
+    },
+    {
+      "path": "textures/iris_radial_gray.png",
+      "sha256": "85eddba08e8b750c24660d25252f20b8e0ee29fe895f92788f7467b47f10f3ce"
+    },
+    {
+      "path": "textures/iris_radial_mask.png",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "path": "textures/iris_radial_normal_gl.png",
+      "sha256": "c920c96a0d976209ccd1c3f022adc4a9b5afa46d944531de8ecbabec473d3f01"
+    },
+    {
+      "path": "textures/iris_rings_gray.png",
+      "sha256": "a7cebb051be87825d4c0017e5ba5345a1136dfe7462f95b6a4840ffffdca7032"
+    },
+    {
+      "path": "textures/iris_rings_mask.png",
+      "sha256": "80a3a385529062a1915eba027ceab259def2e4b31d1e837667b8d745ade0425a"
+    },
+    {
+      "path": "textures/iris_rings_normal_gl.png",
+      "sha256": "ae9bf974853ccdea38e7eb0ff340f2e02a4c4386b9590c966ec39d2880916e3b"
+    },
+    {
+      "path": "textures/scar_branched_color.png",
+      "sha256": "25f72eff587cd2251afab7fc375b09c671a3ba9c3deab3bc388be69a9a22cd73"
+    },
+    {
+      "path": "textures/scar_branched_height.png",
+      "sha256": "83bf6dbfe1c4dbcd00524b01685b5aee747a0a4d480878ac3fafee2e9e3fc580"
+    },
+    {
+      "path": "textures/scar_branched_mask.png",
+      "sha256": "f64c7ec00efc2671d35cb80021341a7fc9f9410fcaf4d1dbf08cbff676fc2475"
+    },
+    {
+      "path": "textures/scar_branched_normal_gl.png",
+      "sha256": "ffbbf0f441f7c3b40bcb77b776fa836b291bac0e0b88b619ce4c581913636bb9"
+    },
+    {
+      "path": "textures/scar_branched_roughness.png",
+      "sha256": "a4787e4da1cb48fc130e231c47abc92ff285319c46eda9768d89a37d02f2448e"
+    },
+    {
+      "path": "textures/scar_burn_patch_color.png",
+      "sha256": "8ff50a1938225e4e171c6e1d1f60e414ddba6df2011b0e5683f777f5d1859570"
+    },
+    {
+      "path": "textures/scar_burn_patch_height.png",
+      "sha256": "88486219b911ee866ea4dc3ad513dbea5df8d0a3236ebcc590745a7c93ea91c4"
+    },
+    {
+      "path": "textures/scar_burn_patch_mask.png",
+      "sha256": "b73d003b4c955c89f0dcea5da87c2ea87ed01e4eeada2c7a30faa1ed1492d28a"
+    },
+    {
+      "path": "textures/scar_burn_patch_normal_gl.png",
+      "sha256": "c378fce4c3caec850d2ae74dcff7525c5b687ac5431c71140a4bfdd9fa6678ce"
+    },
+    {
+      "path": "textures/scar_burn_patch_roughness.png",
+      "sha256": "b10cbd3bedad8917c0a2f4a2292ab150a18ce925fd18957a5ed61df7434699b7"
+    },
+    {
+      "path": "textures/scar_healed_cut_color.png",
+      "sha256": "9df80ac5481181d3dc6e9f9fc77c6854fb8196cada8780164ce456d717bf562d"
+    },
+    {
+      "path": "textures/scar_healed_cut_height.png",
+      "sha256": "2e2b59cddaddc0e6f6ca488219ef854c0dacfd921c9400bca44c54eacf2f7dae"
+    },
+    {
+      "path": "textures/scar_healed_cut_mask.png",
+      "sha256": "93e847ba54afb5147229e356247474e9098a2657f87b0d5ee7c15fe5c405e32b"
+    },
+    {
+      "path": "textures/scar_healed_cut_normal_gl.png",
+      "sha256": "372558a52314516fe88660f67ff9cf977457bde8e82921e0fed4e82a3f276624"
+    },
+    {
+      "path": "textures/scar_healed_cut_roughness.png",
+      "sha256": "a889cd25140a1cc03c83a40fbecd6dcd421ad387d9e5b6174df63d49889bf324"
+    },
+    {
+      "path": "textures/scar_stitched_color.png",
+      "sha256": "aad566d7de36217d85fe35b74fef2298c68260c1c0fe914c77d3b48215010d9c"
+    },
+    {
+      "path": "textures/scar_stitched_height.png",
+      "sha256": "2c631472ff9707c52f3b3c1c2e1f93db527ae488932b264bcd66b18b8ff693d6"
+    },
+    {
+      "path": "textures/scar_stitched_mask.png",
+      "sha256": "8041976eb6c3c62a32912b9463824c00e7c5a6eb37b98eaae315320bc47dfa65"
+    },
+    {
+      "path": "textures/scar_stitched_normal_gl.png",
+      "sha256": "e3e7ae4bcb37d01788e6c474a19c5ae8c0e53f2c92d947fe6290ed726848cdc3"
+    },
+    {
+      "path": "textures/scar_stitched_roughness.png",
+      "sha256": "5416dc52158d0be4ec931c62efb6b6563dbbc6b632ba6d79845538ec8b5498e9"
+    }
+  ]
+}

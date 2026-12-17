@@ -6,6 +6,7 @@
 #include "game/WorldInteraction.h"
 #include "game/NavigationRoute.h"
 #include "game/QuestTracking.h"
+#include "game/FittingRoom.h"
 #include <vector>
 #include <cstdint>
 class Renderer;
@@ -13,7 +14,8 @@ namespace ui {
 enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
 enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest };
-enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot };
+enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -86,10 +88,14 @@ public:
   static Rect WindowBounds(Panel);
   bool PointerOverUi() const;
   std::size_t HitRegionCount() const {return regions_.size();}
-  Event Pointer(float x,float y,float width,float height,bool clicked,bool rightClicked,bool held=false,bool released=false);
-  void CancelDrag() { dragSpell_=dragHotbar_=-1; dragBag_=dragGear_=-1; dragItem_=Item::None; dragging_=false; }
+  Event Pointer(float x,float y,float width,float height,bool clicked,bool rightClicked,bool held=false,bool released=false,float wheel=0);
+  void CancelDrag() {
+    if(turningHero_)previewYaw=pressYaw_;
+    turningHero_=false;dragSpell_=dragHotbar_=-1; dragBag_=dragGear_=-1; dragItem_=Item::None; dragging_=false;
+  }
+  void ResetFitting(){CancelDrag();fitting={};previewYaw=0;}
   void InvalidateHitRegions() { regions_.clear(); renderedState_=~std::uint64_t(0); }
-  bool Dragging() const { return dragging_; }
+  bool Dragging() const { return dragging_ || turningHero_; }
   void Render(Renderer& renderer,const rpg::Simulation& simulation,float time,bool debug,float cameraYaw=0);
   void Render(Renderer& renderer,const HudSnapshot& snapshot,float time,bool debug,float cameraYaw=0);
   bool Draw(Renderer&,const HudSnapshot&,float time,bool debug,float cameraYaw,HudLayout&) const;
@@ -158,6 +164,7 @@ public:
   std::string merchantNotice;
   float noticeTime=0;
   float previewYaw=0;
+  FittingRoom fitting;
   int musicVolume=35,effectsVolume=70;
   bool audioAvailable=false;
   rpg::Vec2 waypoint{},pendingWaypoint{};
@@ -192,5 +199,7 @@ private:
   Item dragItem_=Item::None;
   float pressX_=0,pressY_=0;
   bool dragging_=false;
+  bool turningHero_=false;
+  float pressYaw_=0;
 };
 }
