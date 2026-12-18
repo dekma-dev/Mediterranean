@@ -18,6 +18,49 @@ bool CharacterSelection::ApplyLayout(const SelectionLayout& layout) const {
        layout.advances[i]>Bounds(Control::Name).w-20+.01f || (i && layout.advances[i]<layout.advances[i-1]))return false;
   MeasureName(layout.advances);appliedPublication_=layout.publication;return true;
 }
+void SampleCombo(const StageMotion& motion,const CharacterOutfit& outfit,
+                 DirectX::XMFLOAT3 origin,float yaw,CombatEffects& effects) {
+  using Kind=rpg::CombatVisualKind;
+  effects.Reset();
+  const auto sample=motion.Snapshot();
+  if(sample.mode!=StageMotion::Mode::Chain || !outfit.weapon)return;
+  const auto& seq=sample.sequence;
+  const float cs=std::cos(yaw),sn=std::sin(yaw),scale=visual::ModelScale(outfit.model);
+  const auto point=[&](DirectX::XMFLOAT3 p) -> DirectX::XMFLOAT3 {
+    return {origin.x+scale*(cs*p.x+sn*p.z),origin.y+scale*p.y,origin.z+scale*(cs*p.z-sn*p.x)};
+  };
+  // Replay only the short live tail, on the take's fixed clock. Pausing,
+  // orbiting or seeking never replays audio or advances an emitter.
+  int clock=-1;
+  const auto advance=[&](int to) {
+    if(clock>=0)while(clock<to) {
+      const int n=std::min(to-clock,4);
+      effects.Advance(float(n)/ComboTimeline::frequency);clock+=n;
+    }
+    clock=to;
+  };
+  for(unsigned i=0;i<seq.beats.size();++i) {
+    const auto& beat=seq.beats[i];
+    const int age=seq.tick-beat.release;
+    if(age<0 || age>=ComboTimeline::frequency)continue;
+    advance(beat.release);
+    const auto& record=motion.Release(i);
+    rpg::CombatVisualEvent e;
+    e.school=outfit.classId;e.ability=beat.ability;e.heavy=beat.Heavy();
+    e.kind=seq.ranged?Kind::SpellCast:e.heavy?Kind::HeavyStrike:Kind::Strike;
+    e.position={origin.x,origin.z};e.height=origin.y;e.facing=yaw;
+    e.destination={origin.x+sn*1.78f,origin.z+cs*1.78f};e.destinationHeight=1.18f;
+    e.flight=float(beat.hit-beat.release)/ComboTimeline::frequency;
+    const auto focus=point(record.focus);
+    effects.Emit(e,seq.ranged?&focus:nullptr);
+    if(!seq.ranged)for(int j=0;j<int(record.blade.size()) && 2*j<=age;++j) {
+      advance(beat.release+2*j);
+      effects.TrackWeapon(0,point(record.blade[j].root),point(record.blade[j].tip));
+    }
+  }
+  if(clock>=0)advance(seq.tick);
+}
+
 void SelectionFrame::Capture(const CharacterSelection& s) {
   ready_=false;
   source_=s.identity_.value;revision_=s.revision_;
@@ -52,7 +95,13 @@ void SelectionFrame::Capture(const CharacterSelection& s) {
   preparing_=action_>=0 && (hero.ClassInfo().range>3 || ability_==3) && ability_!=2;
   rate_=s.PreviewRate();recovery_=hero.RecoveryCastDuration();
   hasEffects_=bool(s.effects_.value);
-  if(hasEffects_)effects_=*s.effects_.value;
+  if(stage_.motion.mode==StageMotion::Mode::Chain) {
+    // In face close-up, the prop is deliberately hidden. Suppress its
+    // moving light and trail too so they cannot cross the portrait.
+    stage_.effects=stage_.zoom<.42f;
+    hasEffects_=stage_.effects;
+    if(hasEffects_)SampleCombo(s.study_,stage_.outfit,{},stage_.yaw,effects_);
+  } else if(hasEffects_)effects_=*s.effects_.value;
   // The outgoing dissolve can show a different outfit from the current art.
   // Preserve the current art's attachment pose independently of that stage.
   if(stage_.effects && (preparing_ || hasEffects_)) {
@@ -64,7 +113,12 @@ void SelectionFrame::Capture(const CharacterSelection& s) {
 }
 void SelectionFrame::RenderEffects(Renderer& renderer) const {
   if(!stage_.effects)return;
-  if(preparing_)castfx::PrepareAction(renderer,school_,ability_,ability_!=0 && ability_!=7 && ability_!=12,
+  if(stage_.motion.mode==StageMotion::Mode::Chain) {
+    const auto& seq=stage_.motion.sequence;
+    const auto& beat=seq.beats[seq.Index()];
+    if(seq.ranged && seq.tick>=beat.begin && seq.tick<beat.release)
+      castfx::PrepareAction(renderer,school_,beat.ability,beat.Heavy(),beat.Time(seq.tick),beat.rate,false,0,sockets_);
+  } else if(preparing_)castfx::PrepareAction(renderer,school_,ability_,ability_!=0 && ability_!=7 && ability_!=12,
     action_,rate_,ability_==3,action_/std::max(.001f,recovery_),sockets_);
   if(hasEffects_)effects_.Render(renderer,&sockets_);
 }

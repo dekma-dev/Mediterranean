@@ -6,6 +6,7 @@
 #include "game/FaceMotion.h"
 #include "game/ActionClips.h"
 #include "engine/PlayerClips.h"
+#include "engine/HeroMotion.h"
 #include "game/AuthoredWeapon.h"
 #include "game/CloakMotion.h"
 #include "game/HairMotion.h"
@@ -69,8 +70,27 @@ struct Sample {
   float flightArms=-1,armLandingSeconds=-1; // Independent contact/recovery blend.
   float armContactWeight=1,armDepartureBlend=0;
   playerclips::Frame armContact{},armDeparture{};
+  // Populated only by the four playable hero rigs. Reactions are visual
+  // consequences of accepted events, never a second combat timer.
+  int heroStyle=-1;
+  hero::Action reaction=hero::Action::Idle;
+  float reactionAge=2;
+  hero::Pose heroStroke{};
+  float heroTechnique=0;
   float extendedFall=0; // Blend to falling only after ordinary jump descent.
 };
+inline int HeroStyle(rpg::ClassId id) {
+  using Id=rpg::ClassId;
+  return id==Id::Warrior?0:id==Id::Scout?1:id==Id::Mage?2:id==Id::Priest?3:-1;
+}
+inline void ApplyWeapon(Sample& pose,const AuthoredWeaponController& weapon) {
+  pose.heroStroke=weapon.heroStroke;pose.heroTechnique=weapon.heroTechnique;
+  pose.authoredStrike=weapon.frame;pose.authoredStrikeWeight=weapon.weight;
+  pose.authoredStrikePhase=weapon.phase;pose.authoredStrikeHeavy=weapon.heavy;
+  pose.authoredAccent=weapon.accent;pose.authoredReady=weapon.ready;
+  pose.authoredMechanics=weapon.mechanics;pose.authoredMechanicsTracked=true;
+  pose.authoredEntryReady=weapon.entryReady;
+}
 // The outgoing arm frame survives early contact and a second takeoff during
 // recovery. Both blend endpoints therefore describe the last visible pose.
 inline playerclips::Frame AuthoredArmFrame(const Sample& pose) {
@@ -229,6 +249,7 @@ struct State {
     if (!std::isfinite(dt) || dt<=0) return;
     dt=std::min(dt,.05f);
     if (!alive) { Reset(); return; }
+    pose.reactionAge=std::min(2.f,pose.reactionAge+dt);
     castAge=castStarted?0:std::min(2.f,castAge+dt);
     pose.cast=Gesture(castAge,.18f,.72f);
     height=std::isfinite(height)?std::max(0.f,height):0;

@@ -1,4 +1,5 @@
 #include "game/CharacterPose.h"
+#include "game/HeroPerformance.h"
 #include "engine/PlayerClips.h"
 #include "game/CombatWeight.h"
 #include "game/WeaponGrip.h"
@@ -384,6 +385,19 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.bodyLift+=motion.lift;pose.bodyShift+=motion.side;pose.bodyForward+=motion.forward;
     pose.pelvisRotation.x+=motion.pelvisPitch;pose.pelvisRotation.y+=motion.pelvisYaw;pose.pelvisRotation.z+=motion.pelvisRoll;
   }
+  const auto performance=animation::Perform(dynamics,flight);
+  const auto& take=performance.pose;
+  const float bodyWeight=performance.weight;
+  if(bodyWeight>0) {
+    const float base=bodyWeight*(1-.52f*travel)*(1-.56f*landing);
+    pose.upperPitch+=(take.chest.x-pose.upperPitch)*bodyWeight;
+    pose.upperYaw+=(take.chest.y-pose.upperYaw)*bodyWeight;
+    pose.upperRoll+=(take.chest.z-pose.upperRoll)*bodyWeight;
+    pose.bodyShift+=(take.shift.x-pose.bodyShift)*base;
+    pose.bodyForward+=(take.shift.z-pose.bodyForward)*base;
+    pose.bodyLift+=(take.shift.y-pose.bodyLift)*base;
+    XMStoreFloat3(&pose.pelvisRotation,XMVectorLerp(XMLoadFloat3(&pose.pelvisRotation),XMLoadFloat3(&take.pelvis),base));
+  }
   // On a climb lead with the chest. On a descent lower the hips and
   // brake through the support knee. Counterbalance a side slope through
   // the pelvis while preserving the gaze and both world-space foot anchors.
@@ -401,11 +415,17 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   pose.spineWeight=animation::Unit(pose.spineWeight);
   // Archery turns the torso side-on while the eyes continue toward the shot.
   // This moves the complete head attachment; it never changes facial geometry.
-  if(bow)pose.headYaw-=pose.upperYaw*authoredBlend*(1-cast);
+  if(bow)pose.headYaw-=pose.upperYaw*authoredBlend*(1-cast)*(1-bodyWeight);
+  pose.headYaw+=take.head.y*bodyWeight;
+  pose.headPitch+=take.head.x*bodyWeight;
   const auto finalChest=XMVectorSet(pose.upperPitch,pose.upperYaw,pose.upperRoll,0);
   const auto residual=finalChest*pose.spineWeight-XMLoadFloat3(&sourceChest);
   for(unsigned i=0;i<2;++i)XMStoreFloat3(&pose.spineRotation[i],XMLoadFloat3(&pose.spineRotation[i])+
     finalChest*(1-pose.spineWeight)+residual*(i?.60f:.25f));
+  if(bodyWeight>0)for(unsigned i=0;i<2;++i) {
+    const auto segment=XMVectorLerp(XMLoadFloat3(&pose.pelvisRotation),finalChest,i?.68f:.29f);
+    XMStoreFloat3(&pose.spineRotation[i],XMVectorLerp(XMLoadFloat3(&pose.spineRotation[i]),segment,bodyWeight));
+  }
   for(int i=0;i<2;++i) {
     const XMFLOAT3 fallback{i==0?-.8f:.8f,-.2f,-1};
     auto pole=XMLoadFloat3(&fallback);
@@ -468,6 +488,21 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     if (contactWeight>0) {
       target={target.x+(contacts[i].x-target.x)*contactWeight,
         target.y+(contacts[i].y-target.y)*contactWeight,target.z+(contacts[i].z-target.z)*contactWeight};
+    }
+    if(bodyWeight>0) {
+      // A stationary guard or lunge can change the base of support on level
+      // ground. Moving, banked and stepped contacts keep their world anchors.
+      const float uneven=std::max(std::max(std::abs(grade),std::abs(cross)),std::abs(contacts[0].y-contacts[1].y)*6);
+      const float plant=bodyWeight*(1-air)*(1-animation::SmoothStep(travel/.35f))*
+        (1-animation::SmoothStep(uneven/.14f));
+      const auto& offset=performance.step[i];
+      target.x+=offset.x*plant;target.z+=offset.z*plant;
+      target.y+=std::max(0.f,offset.y)*plant;
+      const auto& tuck=performance.tuck[i];
+      const float free=performance.flight*(1-contactWeight)*bodyWeight;
+      target.x+=(tuck.x-target.x)*free;
+      target.y+=(.055f+tuck.y-target.y)*free;
+      target.z+=(tuck.z-target.z)*free;
     }
     // Fit both targets before solving either leg, including fallback/preview
     // poses without a world contact controller. With anatomical shin length,
@@ -590,7 +625,18 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // coordinates. The string constraint below owns the final bow-hand fit.
     hand.x-=side*(.305f-CharacterPose::shoulderHalfWidth);
     hand.x+=offsetShoulder.x;hand.y+=offsetShoulder.y;hand.z+=offsetShoulder.z;
-    const auto shoulder=pose.UpperPoint({side*CharacterPose::shoulderHalfWidth+offsetShoulder.x,1.43f+offsetShoulder.y,offsetShoulder.z}),wrist=pose.UpperPoint(hand);
+    const auto shoulder=pose.UpperPoint({side*CharacterPose::shoulderHalfWidth+offsetShoulder.x,1.43f+offsetShoulder.y,offsetShoulder.z});
+    auto wrist=pose.UpperPoint(hand);
+    if(performance.arms>0) {
+      const auto& limb=take.side[i];
+      auto reach=XMLoadFloat3(&limb.reach);
+      // Sceptres use the wrist as their parent instead of a fitted handle.
+      if(i==1 && form==rpg::WeaponForm::Scepter)
+        reach-=XMVector3Rotate(XMVectorSet(0,.052f,0,0),XMLoadFloat4(&take.weapon));
+      const float match=performance.arms*(i==0 && shield?.68f:1.f);
+      XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&shoulder)+reach,match));
+      XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMLoadFloat3(&limb.elbow),match));
+    }
     // Legacy procedural gestures have no authored elbow channel. Retain their
     // established bend plane; the transported solver belongs to authored clips.
     const bool sourceGrip=i==1&&(form==rpg::WeaponForm::Blade||rpg::StaffWeapon(form)||bow)&&
@@ -678,7 +724,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   pose.hasGripSocket=dynamics.authoredGait&&dynamics.authoredEquipment!=playerclips::Equipment::None;
   // The hand's bind wrist is (0,-.055,-.043) in its gripping frame. Solve
   // the forearm to that point, keeping the authored handle path as a socket.
-  const auto shaftUp=XMLoadFloat3(&pose.weaponDirection);
+  auto shaftUp=XMLoadFloat3(&pose.weaponDirection);
   const auto across=pose.UpperDirection({1,0,0});const auto lateral=XMLoadFloat3(&across);
   auto shaftRight=XMVector3Normalize(lateral-shaftUp*XMVector3Dot(lateral,shaftUp));
   auto shaftForward=XMVector3Cross(shaftRight,shaftUp);
@@ -723,6 +769,27 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     shaftForward=XMVector3Cross(shaftRight,shaftUp);
     wristOffset=-shaftRight*.055f+shaftForward*.043f;
   }
+  if(performance.arms>0) {
+    // One rotation drives the prop and the palm. Blending axes separately
+    // shears the grip when a sword changes from carry to overhead.
+    const XMMATRIX frame(shaftRight,shaftUp,shaftForward,XMVectorSet(0,0,0,1));
+    const auto q=XMQuaternionNormalize(XMQuaternionSlerp(XMQuaternionRotationMatrix(frame),
+      XMLoadFloat4(&take.weapon),performance.arms));
+    shaftUp=XMVector3Rotate(XMVectorSet(0,1,0,0),q);
+    shaftRight=XMVector3Rotate(XMVectorSet(1,0,0,0),q);
+    if(XMVectorGetY(shaftUp)<minimumY) {
+      const auto projected=XMVectorSetY(shaftUp,0);
+      const auto flat=XMVectorGetX(XMVector3LengthSq(projected))>1e-8f?XMVector3Normalize(projected):XMVectorSet(0,0,1,0);
+      const auto safe=XMVectorSetY(flat*std::sqrt(1-minimumY*minimumY),minimumY);
+      const auto correction=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(shaftUp,safe),
+        1+XMVectorGetX(XMVector3Dot(shaftUp,safe))));
+      shaftRight=XMVector3Rotate(shaftRight,correction);
+      shaftUp=safe;
+    }
+    shaftForward=XMVector3Cross(shaftRight,shaftUp);
+    wristOffset=-shaftRight*.055f+shaftForward*.043f;
+    XMStoreFloat3(&pose.weaponDirection,shaftUp);
+  }
   XMStoreFloat3(&pose.weaponRight,shaftRight);
   if(pose.fittedBladeGrip)
     wristOffset+=shaftUp*weapongrip::swordAlong-shaftForward*weapongrip::swordPalmInset;
@@ -739,7 +806,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // closing speed as the weapon accelerates. Endpoints remain exact.
     const float gripLoad=stroke.weight*(1+.65f*(1-stroke.weight));
     pose.staffGripWeight=authoredBlend*(1-burst)*(1-hit)*(1-cast)*
-      std::max(ready,gripLoad)*(1-animation::SmoothStep(action.open/.70f));
+      std::max(ready,gripLoad)*(1-animation::SmoothStep(action.open/.70f))*(1-performance.arms*performance.action);
     // A spell's open-hand gesture releases the supporting grip throughout
     // preparation as well as recovery. Full stroke weight must not repin the
     // casting palm to the shaft and erase its ability-specific choreography.
@@ -755,7 +822,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     }
     XMFLOAT3 r,l;XMStoreFloat3(&r,XMVectorLerp(XMLoadFloat3(&pose.arms[1].end),grip+wristOffset,pose.staffGripWeight));
     auto incoming=XMLoadFloat3(&pose.arms[0].end);
-    if(newStrike&&action.open<.01f){
+    if(newStrike&&action.open<.01f&&performance.arms==0){
       // Blend the final shaft constraint from the actual carrying wrist.
       // The source attack has already been blended above; starting there
       // applied the same lift twice (2*w-w*w) and accelerated the free hand.
@@ -771,7 +838,45 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.arms[0]=SolveArm(pose.arms[0].root,l,elbowPoles[0]);
     XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
   }
-  if(bow && pose.bowDraw>0) {
+  if(bow && pose.bowDraw>0 && dynamics.heroStyle==1) {
+    // The atlas already expresses both arms in the shooting plane. Preserve
+    // that armature on both sides of release. Reconstructing the old carry
+    // pose here would apply a second shoulder rotation at the nock crossing.
+    const float contact=playerclips::Collection()[unsigned(heavy?playerclips::Clip::BowPowerRelease:playerclips::Clip::BowRelease)].contact;
+    const float after=(dynamics.authoredStrikePhase-contact)/(1-contact);
+    const float fit=pose.bowDraw*performance.arms;
+    const auto cheek=pose.HeadPoint({-.066f,1.585f,.025f});
+    const auto anchor=XMLoadFloat3(&cheek);
+    const auto base=anchor-shaftUp*.035f+wristOffset;
+    const auto difference=base-XMLoadFloat3(&pose.arms[1].root);
+    const float along=XMVectorGetX(XMVector3Dot(difference,shaftForward));
+    const float acrossSq=XMVectorGetX(XMVector3LengthSq(difference))-along*along;
+    constexpr float reach=CharacterPose::upperArm+CharacterPose::forearm-.004f;
+    const float span=std::clamp(-along+std::sqrt(std::max(0.f,reach*reach-acrossSq)),.48f,.76f);
+    const auto fitArm=[&](unsigned i,XMVECTOR goal,XMVECTOR pole,float weight) {
+      XMFLOAT3 wrist,bend;XMStoreFloat3(&wrist,goal);XMStoreFloat3(&bend,pole);
+      auto& arm=pose.arms[i];
+      const auto full=Solve(arm.root,wrist,bend,CharacterPose::upperArm,CharacterPose::forearm,.004f);
+      arm=BlendArmRotations(arm,full,weight);
+    };
+    fitArm(1,base+shaftForward*span,shaftRight*.35f-shaftUp,fit);
+    XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
+    const auto hook=weapongrip::WristOffset(weapongrip::RangedPalm(shaftUp,shaftRight,true,0),true);
+    const float recoil=animation::SmoothStep(after/.15f);
+    fitArm(0,anchor+hook-shaftForward*(.075f*recoil),shaftUp*.25f-shaftForward,fit);
+    // Keep the thumb by the cheek in follow-through. The string itself is
+    // free to spring back immediately and no longer tows the wrist with it.
+    pose.bowPull=(span-.07f)*pose.bowDraw;
+    if(after<=0) {
+      pose.bowStringGrip=animation::SmoothStep(fit/.55f);
+      const auto finger=BuildHandPose(pose,0,true,false,0).Point(weapongrip::bowStringContact);
+      const auto nock=pose.BowNockPoint();
+      const auto local=XMVectorLerp(XMLoadFloat3(&nock),XMLoadFloat3(&finger),pose.bowStringGrip)-XMLoadFloat3(&pose.weaponGrip);
+      pose.bowNockShift={XMVectorGetX(XMVector3Dot(local,shaftRight)),XMVectorGetX(XMVector3Dot(local,shaftUp))-.035f};
+      pose.bowPull=-XMVectorGetX(XMVector3Dot(local,shaftForward))-.07f;
+      pose.bowArrow*=pose.bowStringGrip;
+    }
+  } else if(bow && pose.bowDraw>0) {
     // The existing character is a left-handed archer: right hand carries
     // the riser, left fingers draw. Fit the entire shooting triangle to the
     // actual shoulder span and facial anchor, rather than dragging a short

@@ -7,6 +7,7 @@
 306 RCDATA "class-garments.weights"
 307 RCDATA "female-body.skin"
 308 RCDATA "female-garments.kit"
+309 RCDATA "heroes.motion"
 340 RCDATA "../characters/creator/creator.meshes"
 341 RCDATA "../characters/creator/color.png"
 342 RCDATA "../characters/creator/normal.png"

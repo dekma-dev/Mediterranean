@@ -1,5 +1,23 @@
 # Blender collection in the native renderer
 
+## Playable Motion Atlas II (2026-12-18)
+
+The native resource `assets/authored/heroes.motion` is derived from `assets/authored/motion-atlas-v2/Heroes_Motion.blend` and its `heroes.json` catalogue. The game uses this 340,176-byte resource through `Collection.rc` (RCDATA 309). A normal build needs neither Blender nor the demonstration scene. Player meshes, face and clothing sources and NPCs remain separate.
+
+To reproduce the bank from the repository root with the author's Blender version, run
+
+```powershell
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/export-hero-motion.py
+```
+
+The exporter reads the common armature, checks that both body entries reference matching takes and samples the 64 actions at 30 Hz. Bone positions change basis once, from Blender to the upright client frame. Arm channels describe the free wrist and equipped grip relative to their respective shoulders, elbow directions and ankle positions. The pelvis and chest rotations are absolute, the head is relative to the chest and the weapon uses a unit quaternion. The editable scene is never saved.
+
+HMA2 stores four little-endian 32-bit words for magic, class count, action count and float count per sample. Each take has a class index, action index, sample count, loop flag and three zero-based marker indices, then 34 floats per key. The final key of a loop duplicates its first. The reader validates sizes, closed loops, timing, finite channels and unit rotations before use.
+
+`HeroPerformance` matches the negative-X plant marker to the native gait clock. The world controller continues to place both feet on slopes. Stationary strikes and reactions on level ground can move the lead foot. The jump uses the ballistic apex and removes vertical displacement already applied by the simulation. Release and melee contact follow the existing combat clocks. An interrupted attack carries its sampled pose into the next take. The bowstring follows the fingers before release and can return independently afterward.
+
+Run `CharacterCreatorTests --heroes` for the numerical sweep. Run `SpellMotionReview <directory> --heroes` for a 19.2-second outdoor review or `--heroes-stills` for the sampled poses. The shots play editor motions with class cues in a scripted camera. They consume no combat input or profile saves. Use `--wardrobe` to compare the same retained pose on the stage and outside.
+
 ## Dawnwatch at the warehouse (2026-12-18)
 
 The village uses four sets of the artist's material maps from the local `assets/authored/environment-atlas-v3` package. The adzed wood, sandstone, flaking plaster and fired tile use the original colour, normal and roughness maps. The warehouse keeps the existing collection cottage and lantern meshes. The deck, hoist and awnings are native geometry. The editable Blender scenes, their animation tracks and the original maps stay intact.

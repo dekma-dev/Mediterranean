@@ -5,6 +5,7 @@
 #include "game/WorldView.h"
 #include "game/TerrainSurface.h"
 #include "game/PreviewMotion.h"
+#include "game/StageMotion.h"
 #include "game/AuthoredLocomotion.h"
 #include "engine/Renderer.h"
 #include "engine/Audio.h"
@@ -111,6 +112,67 @@ public:
  }
  void Finish(){Hr(writer->Finalize());writer.Reset();}
 };
+// Play the actual editor controller outdoors. Only the camera and input
+// sequence are scripted. One retained pose drives the body and equipment.
+void HeroReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using Id=rpg::ClassId;using M=ui::StageMotion::Mode;
+ struct Take {Id id;M mode;bool female;float yaw,orbit;};
+ constexpr Take shots[]={
+   {Id::Warrior,M::Attack,false,-.66f,.28f},{Id::Warrior,M::Ward,true,.53f,-.06f},
+   {Id::Scout,M::Dodge,false,.16f,.05f},{Id::Scout,M::Attack,true,-1.05f,.28f},
+   {Id::Mage,M::Quick,false,.85f,-.18f},{Id::Mage,M::Attack,true,-.80f,.27f},
+   {Id::Priest,M::Stagger,true,-.33f,.35f},{Id::Priest,M::Attack,false,1.01f,-.19f}
+ };
+ auto map=std::make_unique<rpg::WorldMap>();
+ auto world=std::make_unique<WorldView>();
+ Check(renderer.SetTerrainSurface(BuildTerrainSurface(*map),terrainSurfaceSize),"Hero terrain");
+ constexpr int frames=72;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"heroes.mp4",30,frames*unsigned(std::size(shots)));
+ const auto p=rpg::WorldMap::spawn;
+ for(unsigned k=0;k<std::size(shots);++k) {
+   const auto shot=shots[k];
+   CharacterOutfit outfit;outfit.classId=shot.id;
+   outfit.armor=outfit.shoulders=outfit.gloves=true;
+   outfit.shield=shot.id==Id::Warrior;
+   outfit.model=shot.female?visual::BodyModel::Female:visual::BodyModel::Male;
+   outfit.appearance.sex=shot.female?rpg::Sex::Female:rpg::Sex::Male;
+   outfit.appearance.hairstyle=int(k%4);
+   outfit.appearance.hair=int(k%3);
+   const auto& color=rpg::DescribeClass(shot.id).color;
+   ui::StageMotion motion;motion.Start(shot.mode,shot.id,true,outfit.model);
+   const int moment=int(std::round(motion.Snapshot().moment*287/4));
+   for(int i=0;i<frames;++i) {
+     if(i)motion.Update(1.f/30,shot.id,true);
+     const auto view=motion.Snapshot();
+     if(movie) {
+       const bool heavy=shot.mode==M::Attack;
+       if(i==6 && (heavy || shot.mode==M::Quick))movie->Contact(shot.id==Id::Warrior?sound::Cue::WarriorEffort:sound::PreparationCue(shot.id,int(heavy)));
+       if(i==moment)movie->Contact(shot.mode==M::Dodge?sound::Cue::ScoutEvasion:
+         shot.mode==M::Ward?sound::Cue::ShieldBlock:shot.mode==M::Stagger?sound::Cue::Hurt:
+         shot.id==Id::Warrior?sound::Cue::Heavy:sound::ReleaseCue(shot.id,int(heavy),heavy));
+     }
+     const bool sample=i==moment||i==moment-3||i==moment+8||i==58;
+     if(stills && !sample)continue;
+     const float u=float(i)/(frames-1),angle=shot.orbit+(k%2?1:-1)*(u-.5f)*.39f;
+     const float distance=3.17f-.40f*u,base=rpg::WorldMap::Height(p);
+     const rpg::Vec2 at{p.x+std::cos(shot.yaw)*view.side,p.z-std::sin(shot.yaw)*view.side};
+     Check(renderer.BeginFrame(),"Hero frame");
+     renderer.SetAtmosphereTime(1+k*2.4f+i/30.f);
+     renderer.SetCamera({p.x+distance*std::sin(angle),base+1.11f+.18f*u,p.z+distance*std::cos(angle)},
+                        {p.x+.33f*(at.x-p.x),base+.98f,p.z+.33f*(at.z-p.z)});
+     renderer.SetShadowFocus({p.x,base+1,p.z});
+     world->Draw(renderer,*map,1+k*2.4f+i/30.f,false,{},{},at);
+     DrawCharacter(renderer,at,base+view.height,shot.yaw,{color[0],color[1],color[2],1},0,0,outfit,motion.Pose(),1);
+     const auto path=out/(sample?std::to_string(k)+"-"+std::to_string(i-moment)+".png":"frame.png");
+     Check(renderer.Capture(path.wstring())&&renderer.EndFrame(false),"Hero capture");
+     if(movie)movie->Write(path);
+   }
+   std::cout<<"Hero take "<<k<<std::endl;
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Hero review diagnostics");
+}
 // Walk west from the village across the trading platform. These cameras
 // are only used in the offline review. Keep the route identical for comparisons.
 void LandingReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
@@ -274,10 +336,10 @@ void FootworkReview(Renderer& renderer,const std::filesystem::path& out,bool sti
 }
 // Drive the same input, immutable selection frames and portrait pass as the
 // player. Only the offline writer sees a reduced sampling rate.
-void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fitCheck) {
+void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fitCheck,bool combo,bool stills) {
  using C=ui::CharacterSelection::Control;
  std::unique_ptr<Movie> writer;
- if(!fitCheck)writer=std::make_unique<Movie>(out/"portrait-motion.mp4",30);
+ if(!fitCheck && !combo)writer=std::make_unique<Movie>(out/"portrait-motion.mp4",30);
  auto world=fitCheck?std::make_unique<WorldView>():nullptr;
  auto map=fitCheck?std::make_unique<rpg::WorldMap>():nullptr;
  struct Take { C school,body,look,light,mode; int turns; bool helm,torso; };
@@ -289,6 +351,21 @@ void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fit
    {C::Class5,C::Female,C::Preset2,C::LightSky,C::StudyAttack,3,true,true},
    {C::Class0,C::Male,C::Preset3,C::LightFire,C::StudyAttack,1,false,false}
  };
+ const Take chain[]={
+   {C::Class0,C::Male,C::Preset0,C::LightSky,C::StudyChain,1,false,false},
+   {C::Class2,C::Female,C::Preset1,C::LightHall,C::StudyChain,2,false,false},
+   {C::Class5,C::Female,C::Preset2,C::LightHall,C::StudyChain,2,false,false},
+   {C::Class3,C::Male,C::Preset3,C::LightFire,C::StudyChain,2,false,false}
+ };
+ if(combo && !stills) {
+   unsigned total=0;
+   for(const auto& shot:chain) {
+     ui::ComboTimeline seq;
+     seq.Start(rpg::ClassId(int(shot.school)-int(C::Class0)));
+     total+=(seq.length+3)/4;
+   }
+   writer=std::make_unique<Movie>(out/"combos.mp4",30,total);
+ }
  const Take wardrobe[]={
    {C::Class5,C::Female,C::Preset1,C::LightSky,C::StudyRun,3,false,false},
    {C::Class5,C::Male,C::Preset0,C::LightHall,C::StudyJump,1,true,false},
@@ -300,8 +377,8 @@ void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fit
    {C::Class2,C::Female,C::Preset1,C::LightHall,C::StudyAttack,1,true,true}
  };
  const auto still=out/"portrait-frame.png";
- for(unsigned scene=0;scene<(fitCheck?std::size(wardrobe):std::size(takes));++scene) {
-   const auto take=fitCheck?wardrobe[scene]:takes[scene];
+ for(unsigned scene=0;scene<(combo?std::size(chain):fitCheck?std::size(wardrobe):std::size(takes));++scene) {
+   const auto take=combo?chain[scene]:fitCheck?wardrobe[scene]:takes[scene];
    auto game=std::make_unique<Game>();game->Initialize();
    game->ChooseCharacter(out/"preview-only"/"draft.save");
    Input input;Input::Frame frame;
@@ -319,6 +396,35 @@ void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fit
    for(int i=0;i<take.turns;++i){click(C::Right);for(int j=0;j<12;++j)tick();}
    click(take.mode);if(take.torso)click(C::StudyTorso);
    click(C::StudySeek,0);for(int i=0;i<40;++i)tick();
+   if(combo) {
+     const auto snapshot=[&](){return game->Selection().PreviewStage().motion;};
+     Check(snapshot().mode==ui::StageMotion::Mode::Chain,"Chain not active");
+     const auto seq=snapshot().sequence;
+     for(int n=0;n<3;++n) {
+       click(C(int(C::Beat0)+n));
+       Check(snapshot().held && snapshot().phase==seq.Marker(n),"Incorrect skill marker");
+       frame.client={960,460};tick();
+       Check(renderer.BeginFrame(),"Combo pose");game->Render(renderer);
+       const auto path=out/(std::to_string(scene)+"-"+std::to_string(n)+".png");
+       Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Combo capture");
+     }
+     if(stills)continue;
+     click(C::StudySeek,0);
+     click(C::StudyHold);frame.client={960,460};
+     const auto advance=[&]() {
+       tick();
+       const auto& sound=game->Selection().PreviewAudio();
+       for(unsigned k=0;k<sound.count;++k)writer->Contact(sound.cues[k]);
+     };
+     for(int i=0;i<seq.length;i+=4) {
+       if(i){advance();advance();}
+       Check(snapshot().sequence.tick==i,"Combo stage clock drift");
+       Check(renderer.BeginFrame(),"Combo frame");game->Render(renderer);
+       Check(renderer.Capture(still.wstring()) && renderer.EndFrame(false),"Combo frame capture");
+       writer->Write(still);
+     }
+     std::cout<<"Captured combo "<<scene<<std::endl;continue;
+   }
    click(C::StudyHold);frame.client={960,460};
    Check(!game->Selection().PreviewStage().motion.held,"Editor did not resume");
    if(fitCheck) {
@@ -363,13 +469,17 @@ rpg::Simulation Hero(rpg::ClassId id,bool major){
 }
 }
 int wmain(int argc,wchar_t** argv){try{
+ const bool heroStills=argc==3 && std::wstring(argv[2])==L"--heroes-stills";
+ const bool heroes=heroStills || (argc==3 && std::wstring(argv[2])==L"--heroes");
  const bool landingStills=argc==3 && std::wstring(argv[2])==L"--landing-stills";
  const bool landing=landingStills || (argc==3 && std::wstring(argv[2])==L"--landing");
  const bool footStills=argc==3 && std::wstring(argv[2])==L"--footwork-stills";
  const bool footwork=footStills || (argc==3 && std::wstring(argv[2])==L"--footwork");
  const bool fitCheck=argc==3 && std::wstring(argv[2])==L"--wardrobe";
- const bool portraits=fitCheck || (argc==3 && std::wstring(argv[2])==L"--portraits");
- if(argc<2 || argc>4 || (!portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
+ const bool comboStills=argc==3 && std::wstring(argv[2])==L"--combo-stills";
+ const bool combo=comboStills || (argc==3 && std::wstring(argv[2])==L"--combo");
+ const bool portraits=combo || fitCheck || (argc==3 && std::wstring(argv[2])==L"--portraits");
+ if(argc<2 || argc>4 || (!heroes && !portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--combo|--combo-stills|--heroes|--heroes-stills|--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
  const bool fields=argc>=3 && std::wstring(argv[2])==L"--fields",moving=argc>=3 && std::wstring(argv[2])==L"--moving";
  const bool farView=argc>=3 && std::wstring(argv[2])==L"--crowded-far";
  const bool crowded=farView || (argc>=3 && std::wstring(argv[2])==L"--crowded");
@@ -382,9 +492,10 @@ int wmain(int argc,wchar_t** argv){try{
  const auto out=std::filesystem::absolute(argv[1]);std::filesystem::create_directories(out);
  Win32Window window;Renderer r;if(!checkOnly){Check(window.Create(GetModuleHandleW(nullptr),width,height,L"Native spell motion review",false),"Window");
  Check(r.Initialize(window.GetHandle(),width,height),"Renderer");}
+ if(heroes){HeroReview(r,out,heroStills);MFShutdown();return 0;}
  if(landing){LandingReview(r,out,landingStills);MFShutdown();return 0;}
  if(footwork){FootworkReview(r,out,footStills);MFShutdown();return 0;}
- if(portraits){PortraitReview(r,out,fitCheck);MFShutdown();return 0;}
+ if(portraits){PortraitReview(r,out,fitCheck,combo,comboStills);MFShutdown();return 0;}
  struct Scene{rpg::ClassId school;int ability;const char* name;};
  const std::vector<Scene> scenes=chains?std::vector<Scene>{{rpg::ClassId::Warrior,14,"crossing-steel"},{rpg::ClassId::Scout,14,"crossfire"},
   {rpg::ClassId::Mage,14,"thermal-rupture"},{rpg::ClassId::Priest,14,"final-verdict"}}:

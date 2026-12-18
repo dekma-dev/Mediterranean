@@ -1,5 +1,11 @@
 # Mediterranean Roadmap
 
+## 2026-12-18 — Hero performances
+
+The warrior, scout, mage and priest now share the [Motion Atlas II import](docs/blender-assets.md) between gameplay, equipment inspection and character creation. The stage offers quick and heavy attacks, defense, hit response, key-pose seeking and quarter speed. The field controller combines those movements with existing contact, cast and movement timing.
+
+Next, review weapon clearance against shields and long sleeves when a second action interrupts recovery. Compare those transitions with the shooting and raised-weapon poses in the supplied creation footage. Keep the numerical contact checks and the field cameras for regression comparisons.
+
 ## 2026-12-18 — Characters in motion
 
 The creation and restyling stage now plays full-body runs, direction changes, jumps with recovery, equipped attacks and facial expressions. The timeline lets the player hold a pose, rotate, change lighting and inspect headgear. The [character art notes](docs/blender-assets.md) cover the shared motion path, new pigment controls and compatibility through save version 29.

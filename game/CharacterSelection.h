@@ -34,7 +34,7 @@ public:
     Restyle,RedoAppearance,Compare,LightHall,LightSky,LightFire,
     Colors,Features,Nose,Jaw,Eyes,Shape,ProfileDetail,Blend,SkinDetail,Groom,IrisDetail,
     Preset0,Preset1,Preset2,Preset3,Preset4,Neutral,
-    StudyRest,StudyRun,StudyDodge,StudyJump,StudyAttack,StudyExpression,StudyHold,StudyTorso,StudyHelm,StudySeek,Pigments,
+    StudyRest,StudyRun,StudyDodge,StudyJump,StudyAttack,StudyExpression,StudyQuick,StudyWard,StudyStagger,StudyChain,StudyHold,StudyTorso,StudyHelm,StudyMoment,StudySlow,Beat0,Beat1,Beat2,StudySeek,Pigments,
     Slider0,Slider1,Slider2,Slider3,Slider4,Slider5,None };
   enum class Action { None, Enter, Quit };
   struct Slot { Status status=Status::New; std::string name; int level=1; };

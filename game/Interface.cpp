@@ -685,7 +685,8 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
    const float follow=1-animation::SmoothStep(view.zoom/.72f);
    // Move the camera back, keeping the viewport and its clipping planes
    // intact. Scaling both aim and distance preserves the floor projection.
-   const float room=view.motion.mode==StageMotion::Mode::Jump?.66f*follow:0;
+   const float room=(view.motion.mode==StageMotion::Mode::Jump?.66f:
+     view.motion.mode==StageMotion::Mode::Chain?.14f:0.f)*follow;
    const auto p=c.P(stage.x,stage.y);
    const float scale=visual::ModelScale(view.outfit.model);
    const auto head=selection.Body().pose.HeadPoint({0,1.76f,0});
@@ -898,7 +899,13 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
      }
      if(selection.Enabled(C::StudySeek) && selection.Focus()!=C::Name) {
        c.Gradient({22,393,302,57},{.02f,.06f,.08f,.92f},{.015f,.028f,.035f,.78f});
-       c.Wrap(34,400,278,view.motion.held?"Drag the timeline or click it and step with the arrow keys. Rotate to inspect the pose.":"Drag the gold timeline to freeze a pose. Change clothes and lighting at any time.",12,muted,3);
+       if(view.motion.mode==StageMotion::Mode::Chain) {
+         const auto& seq=view.motion.sequence;
+         int selectionIndex=seq.Index();
+         for(int i=0;i<3;++i)if(selection.Hover()==C(int(C::Beat0)+i))selectionIndex=i;
+         c.FitText(34,399,278,hero.Spell(seq.beats[selectionIndex].ability).name,15,gold);
+         c.FitText(34,424,278,"Select a skill to freeze the sequence.",12,muted);
+       } else c.Wrap(34,400,278,view.motion.held?"Drag the timeline or click it and step with the arrow keys. Rotate to inspect the pose.":"Drag the gold timeline to freeze a pose. Change clothes and lighting at any time.",12,muted,3);
      }
      c.Gradient({22,453,302,130},{.018f,.052f,.066f,.93f},{.015f,.028f,.035f,.85f});
      c.Skin({22,453,302,130},16,{.68f,.72f,.68f,1},false);
@@ -914,10 +921,23 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
      };
      const char* takes[]={"At rest","Run cycle","Sidestep","Jump arc","Strike pose","Expression"};
      for(int i=0;i<6;++i)tab(C(int(C::StudyRest)+i),takes[i],int(view.motion.mode)==i);
+     if(selection.Enabled(C::StudyQuick)) {
+       tab(C::StudyQuick,"Quick strike",view.motion.mode==StageMotion::Mode::Quick);
+       tab(C::StudyWard,"Block stance",view.motion.mode==StageMotion::Mode::Ward);
+       tab(C::StudyStagger,"Hit reaction",view.motion.mode==StageMotion::Mode::Stagger);
+       tab(C::StudyChain,"Attack chain",view.motion.mode==StageMotion::Mode::Chain);
+     }
      tab(C::StudyHold,view.motion.held?"Resume take":"Hold take",view.motion.held);
      tab(C::StudyTorso,"Torso",std::abs(view.zoom-.52f)<.04f);
      tab(C::StudyHelm,"Headgear",view.outfit.helm);
      if(selection.Enabled(C::StudySeek)) {
+       const bool chain=view.motion.mode==StageMotion::Mode::Chain;
+       const auto& seq=view.motion.sequence;
+       bool atMoment=false;
+       for(int i=0;i<(chain?3:1);++i)
+         atMoment|=std::abs(view.motion.phase-(chain?seq.Marker(i):view.motion.moment))<.0001f;
+       tab(C::StudyMoment,"Key pose",view.motion.held && atMoment);
+       tab(C::StudySlow,"Speed x0.25",view.motion.slow);
        const auto track=CharacterSelection::Bounds(C::StudySeek);
        const float y=track.y+8,head=track.x+track.w*view.motion.phase;
        c.Line(track.x,y,track.x+track.w,y,4,{.014f,.019f,.021f,.95f});
@@ -925,6 +945,23 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
        for(int i=0;i<=24;++i) {
          const float x=track.x+i*track.w/24.f,d=i%4==0?4.f:2.f;
          c.Line(x,y-d,x,y+d,1,x<=head?gold:muted);
+       }
+       for(int i=0;i<(chain?3:1);++i) {
+         const float cue=track.x+track.w*(chain?seq.Marker(i):view.motion.moment);
+         c.Line(cue,y-8,cue,y+8,2,ink);
+         c.Diamond(cue,y-6,4,3,gold);
+         if(!chain)continue;
+         const auto control=C(int(C::Beat0)+i);
+         const auto r=CharacterSelection::Bounds(control);
+         const auto& beat=seq.beats[i];
+         const bool active=seq.Index()==i && seq.tick>=beat.begin && seq.tick<beat.end;
+         const float progress=animation::Unit(float(seq.tick-beat.begin)/(beat.end-beat.begin));
+         if(i<2)c.Line(r.x+29,r.y+59,r.x+29,r.y+79,2,progress>=1?gold:border);
+         c.Button(r,true,selection.Hover()==control || selection.Focus()==control,active);
+         AbilityArtwork(c,{r.x+6,r.y+6,47,47},beat.ability,hero.Class());
+         c.Diamond(r.x+4,r.y+5,11,11,active?gold:border);
+         c.Center(r.x-6,r.y-2,20,std::to_string(i+1),12,ink);
+         c.Line(r.x+4,r.y+56,r.x+4+51*progress,r.y+56,3,gold);
        }
        c.Diamond(head,y,6,6,gold);c.Diamond(head,y,3,3,view.motion.held?ink:Color{.13f,.44f,.48f,1});
      }

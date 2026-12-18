@@ -167,6 +167,7 @@ add_library(MediterraneanClient STATIC
   engine/AuthoredAssets.cpp
   engine/WolfAnimation.cpp
   engine/PlayerClips.cpp
+  engine/HeroMotion.cpp
   engine/ClassArt.cpp
   engine/CreatorArt.cpp
   engine/FemaleArt.cpp
@@ -209,7 +210,7 @@ target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets
 set_source_files_properties(assets/ui/UiArtwork.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/antique-frame.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/chapter-hall.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/equipment-icons.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/combat-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/class-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/priest-disciplines.png")
 target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/Collection.rc")
 file(GLOB SURFACE_MATERIAL_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-normal.png")
-set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
+set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/heroes.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS ${SURFACE_MATERIAL_MAPS})
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/creator.meshes" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/normal.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/character-creator-v2/textures/II_expression.png")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/class-garments.weights" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-body.skin" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-garments.kit")
@@ -557,7 +558,7 @@ if (BUILD_TESTING)
   add_test(NAME CombatHudTests COMMAND CombatHudTests combat-hud-review --controls)
   add_test(NAME CombatHudWorldTests COMMAND CombatHudTests combat-hud-world-review --world)
   set_tests_properties(CombatHudTests CombatHudWorldTests PROPERTIES TIMEOUT 60)
-  add_executable(GeometryTests tests/GeometryTests.cpp engine/CreatorArt.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp assets/authored/Collection.rc)
+  add_executable(GeometryTests tests/GeometryTests.cpp engine/CreatorArt.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp engine/HeroMotion.cpp assets/authored/Collection.rc)
   target_include_directories(GeometryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_include_directories(GeometryTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
   add_dependencies(GeometryTests EmbeddedMeshes)

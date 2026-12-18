@@ -203,8 +203,14 @@ int CharacterSelection::InspectedTalent() const {
   return pinnedTalent_;
 }
 Rect CharacterSelection::Bounds(Control control) {
+  if(control>=Control::StudyQuick && control<=Control::StudyChain)
+    return {441+102.f*(int(control)-int(Control::StudyQuick)),565,99,29};
+  if(control>=Control::Beat0 && control<=Control::Beat2)
+    return {340,209+79.f*(int(control)-int(Control::Beat0)),59,59};
   if(control>=Control::StudyRest && control<=Control::StudyHelm)
-    return {336+70.f*(int(control)-int(Control::StudyRest)),81,68,30};
+    return {336+70.f*(int(control)-int(Control::StudyRest)-(control>=Control::StudyHold?4:0)),81,68,30};
+  if(control==Control::StudyMoment)return {336,565,100,29};
+  if(control==Control::StudySlow)return {853,565,111,29};
   if(control==Control::StudySeek)return {336,112,630,16};
   if(IsSlider(control))return {1009,250+48.f*(int(control)-int(Control::Slider0)),132,24};
   if(control>=Control::LightHall && control<=Control::LightFire)return {34+94.f*(int(control)-int(Control::LightHall)),488,90,34};
@@ -266,6 +272,11 @@ Rect CharacterSelection::Bounds(Control control) {
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control>=Control::StudyQuick && control<=Control::StudyChain)
+    return page_==Page::Customize && PreviewOutfit().weapon && PreviewWeapon(class_).style>=0;
+  if(control>=Control::Beat0 && control<=Control::Beat2)
+    return page_==Page::Customize && study_.Snapshot().mode==StageMotion::Mode::Chain;
+  if(control==Control::StudyMoment || control==Control::StudySlow)return page_==Page::Customize && study_.Active();
   if(control==Control::StudyAttack)return page_==Page::Customize && PreviewOutfit().weapon;
   if(control>=Control::StudyRest && control<=Control::StudySeek)
     return page_==Page::Customize && ((control!=Control::StudyHold && control!=Control::StudySeek) || study_.Active());
@@ -339,12 +350,24 @@ void CharacterSelection::CreateProfile() {
 CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(!Enabled(control)) return Action::None;
   if(control>=Control::StudyRest && control<=Control::StudySeek) {
-    if(control<=Control::StudyExpression) {
+    if(control<=Control::StudyChain) {
       ResetPreview();
       const auto outfit=PreviewOutfit();
-      study_.Start(StageMotion::Mode(int(control)-int(Control::StudyRest)),class_,outfit.weapon,outfit.model,outfit.boots);
+      study_.Start(StageMotion::Mode(int(control)-int(Control::StudyRest)),class_,outfit.weapon,outfit.model,outfit.boots,outfit.shield);
       if(study_.Active()){closeup_=control==Control::StudyExpression;zoomGoal_=closeup_?1.f:0.f;}
     } else if(control==Control::StudyHold || control==Control::StudySeek)study_.Hold();
+    else if(control==Control::StudyMoment || (control>=Control::Beat0 && control<=Control::Beat2)) {
+      const auto v=study_.Snapshot();
+      float target=v.moment;
+      if(v.mode==StageMotion::Mode::Chain) {
+        int index=0;
+        if(control!=Control::StudyMoment)index=int(control)-int(Control::Beat0);
+        else while(index<3 && v.sequence.Marker(index)<=v.phase+.0001f)++index;
+        target=v.sequence.Marker(index%3);
+      }
+      study_.Seek(target,class_,PreviewOutfit().weapon);
+      focus_=Control::StudySeek;
+    } else if(control==Control::StudySlow)study_.Slow();
     else if(control==Control::StudyHelm)showHeadgear_=!showHeadgear_;
     else {closeup_=false;zoomGoal_=zoomGoal_==.52f?0.f:.52f;}
     stageAge_=1;audition_.Add(sound::Cue::UiClick);return Action::None;
@@ -376,7 +399,9 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(control>=Control::Dress0 && control<=Control::Dress2) {
     const bool armed=PreviewOutfit().weapon;
     dress_=Dress(int(control)-int(Control::Dress0));
-    if(!study_.Active() || armed!=PreviewOutfit().weapon)ResetPreview();
+    const auto fitted=PreviewOutfit();
+    if(!study_.Active() || armed!=fitted.weapon)ResetPreview();
+    else study_.Refit(class_,armed,fitted.boots,fitted.shield);
     audition_.Add(sound::Cue::UiClick);return Action::None;
   }
   if(control>=Control::Overview && control<=Control::Talents) {
@@ -592,7 +617,7 @@ CharacterSelection::StageView CharacterSelection::PreviewStage() const {
   if(stageAge_<.10f) {
     auto view=previousStage_;view.opacity*=1-combat::Smooth(stageAge_/.10f);return view;
   }
-  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),!study_.Active(),lighting_,study_.Snapshot()};
+  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),(!study_.Active() || study_.Snapshot().mode==StageMotion::Mode::Chain),lighting_,study_.Snapshot()};
 }
 animation::Sample CharacterSelection::PreviewBody() const {
   if(study_.Active())return study_.Pose();
@@ -626,7 +651,22 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   }
   const float dt=std::clamp(seconds,0.f,.05f);
   yaw_=std::remainder(yaw_+std::remainder(yawGoal_-yaw_,6.2831853f)*-std::expm1(-12.f*dt),6.2831853f);
-  if(study_.Active())study_.Update(dt,class_,PreviewOutfit().weapon);
+  if(study_.Active()) {
+    const auto previous=study_.Snapshot();
+    study_.Update(dt,class_,PreviewOutfit().weapon);
+    if(previous.mode==StageMotion::Mode::Chain && !previous.held) {
+      const auto sequence=study_.Snapshot().sequence;
+      for(const auto& beat:sequence.beats) {
+        if(sequence.Crossed(previous.sequence.tick,beat.begin)) {
+          if(sequence.ranged)audition_.Add(sound::PreparationCue(class_,beat.ability));
+          else if(beat.Heavy())audition_.Add(sound::Cue::WarriorEffort);
+        }
+        if(sequence.Crossed(previous.sequence.tick,beat.release))
+          audition_.Add(sequence.ranged?sound::ReleaseCue(class_,beat.ability,beat.Heavy()):
+            beat.Heavy()?sound::Cue::Heavy:sound::Cue::Strike);
+      }
+    }
+  }
   else hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.frame.torso.y*previewWeapon_.weight*.45f);
   zoom_+=(zoomGoal_-zoom_)*-std::expm1(-12.f*dt);
   const float blend=-std::expm1(-10.f*dt);

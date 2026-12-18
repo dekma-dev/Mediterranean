@@ -1,5 +1,13 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Motion Atlas II in the client
+
+The client now reads 2,488 samples in 64 authored actions. Both body sizes use the same source timing. The warrior, scout, mage and priest have individual carry, directional travel, jump, strike, defense, evasion and stagger poses. The editor offers a contact marker, quarter speed and three additional actions. The game samples the ranged launch pose at the release crossing.
+
+A first pass moved the scout's wrist by 62.8 cm across one heavy-shot update when the old draw solver handed back control. Fitting the new shooting triangle on both sides of release reduced the largest wrist displacement to 8.1 cm across the full take and 1.5 cm around release in the male stage sweep at 120 Hz. A separate late sword flip was removed by blending the returning guard from the same rig. These are model-space samples from the editor controller.
+
+Five Release checks passed covering character creation, character selection, authored locomotion, motion captures and foot placement. The creator sweep checks 16,128 solved frames across four classes, both bodies and seven motion modes. Visual Studio Debug and Ninja Debug and Release passed the hidden-window checks, including device creation, shaders, resizing, fullscreen restoration and frame capture. The offline camera produced eight takes with game audio, plus wardrobe, hillside and warehouse stills. The client keeps the existing save layout and combat timings.
+
 ## 2026-12-18 — Warehouse approaches and landings
 
 The western warehouse now has a raised timber platform with four traversable approaches, a braced hoist and a lantern that swings with its light. Shop, watch and training buildings have cloth awnings. The village uses four material sets from the supplied Dawnwatch library. See the [material and capture notes](docs/blender-assets.md).

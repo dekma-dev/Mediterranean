@@ -462,6 +462,20 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
         combat::StrokeStart(event.heavy));
       const bool shield=scene_.Player().outfit.shield;
       const auto form=rpg::WeaponFor(event.school).form;
+      // Events are timestamped inside the step. Evaluate the release socket
+      // at the crossing itself, without advancing the live controller twice.
+      const int style=animation::HeroStyle(event.school);
+      if(style>=1 && scene_.Player().outfit.weapon) {
+        auto weapon=playerAnimation_.authoredWeapon;
+        const bool archery=style==1;
+        weapon.Update(std::max(.00001f,dt-event.elapsed),combat::StrokeStart(event.heavy),
+          event.heavy,!archery,true,scene_.Player().attackRate,archery,event.ability,style);
+        launch.heroStyle=style;
+        launch.authoredGait=true;
+        launch.authoredEquipment=archery?playerclips::Equipment::Bow:
+          style==2?playerclips::Equipment::Staff:playerclips::Equipment::None;
+        animation::ApplyWeapon(launch,weapon);
+      }
       const auto releasePose=BuildCharacterPose(0,playerPose_.gait,shield,launch,form,scene_.Player().outfit.model);
       const auto local=rpg::PhysicalLauncher(form)?WeaponReleasePoint(releasePose,form):SpellReleasePoint(releasePose,shield);
       auto actor=playerPose_;
@@ -556,18 +570,27 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const auto equipment=hasWeapon&&staff?playerclips::Equipment::Staff:
     hasWeapon&&blade?playerclips::Equipment::Sword:hasWeapon&&bow?playerclips::Equipment::Bow:playerclips::Equipment::None;
   if(scene_.Player().health>0) animation::ApplyAuthoredLocomotion(playerAnimation_,dt,equipment);
+  const auto school=scene_.Player().classId;
+  const int heroStyle=animation::HeroStyle(school);
+  auto& heroPose=playerAnimation_.pose;
+  heroPose.heroStyle=hasWeapon&&scene_.Player().health>0?heroStyle:-1;
+  if(heroPose.heroStyle>=0)for(std::size_t i=0;i<step.events.count;++i) {
+    const auto& event=step.events.values[i];
+    if(event.actor!=0)continue;
+    if(event.kind==rpg::CombatVisualKind::BarrierHit) {
+      heroPose.reaction=!event.evaded?hero::Action::Ward:std::sin(event.facing-playerPose_.facing)>0?
+        hero::Action::EvadeLeft:hero::Action::EvadeRight;
+    } else if(event.kind==rpg::CombatVisualKind::Hurt) {
+      // Keep a partial block visible if some damage also got through.
+      if(heroPose.reaction==hero::Action::Ward && heroPose.reactionAge<=dt)continue;
+      heroPose.reaction=hero::Action::Stagger;
+    } else continue;
+    heroPose.reactionAge=std::clamp(event.elapsed,0.f,dt);
+  }
   playerAnimation_.authoredWeapon.Update(dt,scene_.Player().attackSeconds,scene_.Player().heavy,staff||prayer,
     scene_.Player().health>0&&hasWeapon&&(staff||blade||bow||prayer)&&!scene_.Player().dashing&&!command.haltMovement,scene_.Player().attackRate,bow,
-    scene_.Player().attackAbility,scene_.Player().classId==rpg::ClassId::Warrior?0:scene_.Player().classId==rpg::ClassId::Scout?1:scene_.Player().classId==rpg::ClassId::Mage?2:scene_.Player().classId==rpg::ClassId::Priest?3:-1);
-  playerAnimation_.pose.authoredStrike=playerAnimation_.authoredWeapon.frame;
-  playerAnimation_.pose.authoredStrikeWeight=playerAnimation_.authoredWeapon.weight;
-  playerAnimation_.pose.authoredStrikePhase=playerAnimation_.authoredWeapon.phase;
-  playerAnimation_.pose.authoredStrikeHeavy=playerAnimation_.authoredWeapon.heavy;
-  playerAnimation_.pose.authoredAccent=playerAnimation_.authoredWeapon.accent;
-  playerAnimation_.pose.authoredMechanics=playerAnimation_.authoredWeapon.mechanics;
-  playerAnimation_.pose.authoredMechanicsTracked=true;
-  playerAnimation_.pose.authoredReady=playerAnimation_.authoredWeapon.ready;
-  playerAnimation_.pose.authoredEntryReady=playerAnimation_.authoredWeapon.entryReady;
+    scene_.Player().attackAbility,heroStyle);
+  animation::ApplyWeapon(heroPose,playerAnimation_.authoredWeapon);
   const auto& body=playerAnimation_.pose;
   const auto& player=scene_.Player();
   if(player.health<=0)hairMotion_.Reset();

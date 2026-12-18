@@ -4,6 +4,10 @@
 #include "game/Localization.h"
 
 namespace ui {
+// Reconstruct the current visual sample without emitting simulation events.
+// Used by both the retained editor frame and the outdoor motion camera.
+void SampleCombo(const StageMotion& motion,const CharacterOutfit& outfit,
+                 DirectX::XMFLOAT3 origin,float yaw,CombatEffects& effects);
 // Render-consumer output, never a pointer back into the selection session.
 struct SelectionLayout {
   std::uint64_t source=0,revision=0,publication=0;

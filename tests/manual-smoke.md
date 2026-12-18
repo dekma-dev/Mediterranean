@@ -1,3 +1,10 @@
+## Hero motion and release (2026-12-18)
+
+- In the editor, equip the warrior, scout, mage and priest on both bodies. Compare quick and strong attacks, block and hit reaction. Use Key pose, step one frame each way, change the camera and light, then resume at quarter speed and let the take loop. Check that the stage never spends a cooldown or changes the save.
+- Watch a heavy shot from the side. The string hand should reach the cheek and stay there briefly when the arrow leaves. Watch the mage's staff and the priest's free hand through fast casts. Interrupt recovery with another attack. The warrior's sword should stay in the palm and settle without flipping.
+- In the world, compare an absorbed hit, a partial block, a successful evasion and a direct hit. Confirm that the reaction does not move the actor through a collision surface or trigger a second damage event. Cross a slope during a cast, jump onto the timber deck and jump again immediately after landing.
+- Unequip the weapon and switch to another class. Verify that preview actions follow the current weapon and that the last hero's reaction does not carry over.
+
 ## Western warehouse (2026-12-18)
 
 - From the village square follow the western road to the striped awning and hanging lantern near X −11.55, Z −0.98. Walk onto the platform from each of the four edges, cross a diagonal corner, stop halfway up a ramp and turn. Repeat in both body sizes. The heel and toe should roll over the crest without a visible gap, a sudden squat or a blocked path.

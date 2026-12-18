@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/PlayerClips.h"
+#include "engine/HeroMotion.h"
 #include "game/AttackMotion.h"
 #include "game/CombatWeight.h"
 #include <algorithm>
@@ -57,6 +58,8 @@ struct AuthoredWeaponController {
     return t<ramp?edge(t):t>1-ramp?1-edge(1-t):(t-ramp*.5f)/(1-ramp);
   }
   playerclips::Frame frame{},outgoing{};
+  hero::Pose heroStroke{},outgoingStroke{};
+  float heroTechnique=0,outgoingTechnique=0;
   float weight=0,phase=0,last=-1,clock=-1,blendAge=1,cancelAge=1,outgoingWeight=0,rate=1;
   float ready=0,entryReady=0,restAge=4;
   bool heavy=false,staff=false,tail=false,bow=false;
@@ -74,7 +77,7 @@ struct AuthoredWeaponController {
     const float guardTime=isStaff||isBow||targetReady<ready?.18f:.32f;
     ready+=(targetReady-ready)*(1-std::exp(-dt/guardTime));
     const bool begin=active&&(last<0||seconds<last-.001f||isHeavy!=heavy||isStaff!=staff||isBow!=bow||currentAbility!=ability||currentStyle!=style);
-    if(begin) {entryReady=previousReady;outgoing=frame;outgoingAccent=accent;outgoingMechanics=mechanics;outgoingWeight=weight;blendAge=0;heavy=isHeavy;staff=isStaff;bow=isBow;ability=currentAbility;style=currentStyle;}
+    if(begin) {outgoingStroke=heroStroke;outgoingTechnique=heroTechnique;entryReady=previousReady;outgoing=frame;outgoingAccent=accent;outgoingMechanics=mechanics;outgoingWeight=weight;blendAge=0;heavy=isHeavy;staff=isStaff;bow=isBow;ability=currentAbility;style=currentStyle;}
     if(active) {clock=seconds;tail=false;cancelAge=1;rate=std::clamp(std::isfinite(playbackRate)?playbackRate:1.f,.1f,4.f);}
     else if(last>=0) {
       tail=last>=combat::Duration(heavy)-.06f;
@@ -193,12 +196,72 @@ struct AuthoredWeaponController {
       blendAge=std::min(.10f,blendAge+dt);
       // Fade an interrupted stroke once. Multiplying two entrance envelopes
       // compressed a fresh attack's preparation into its last few frames.
-      const float blend=outgoingWeight>0?combat::Smooth(blendAge/.10f):1.f;
+      const float handoff=style>=0?std::min(.10f,contact/rate):.10f;
+      const float blend=outgoingWeight>0?combat::Smooth(blendAge/handoff):1.f;
       weight=outgoingWeight*(1-blend)+w*blend;
       // Blend weighted displacements, so a nearly invisible incoming guard does
       // not pull the still-visible outgoing hand to an unrelated position.
       const float frameBlend=weight>.00001f?w*blend/weight:1;
       frame=playerclips::Blend(outgoing,target,frameBlend);
+      if(style>=0 && style<4) {
+        // Freeze the actual outgoing performance on interruption. Sampling the
+        // old attack at the new clock would snap the elbow and the lead foot.
+        const auto& take=hero::Get(style,heavy?hero::Action::Power:hero::Action::Attack);
+        const auto& track=playerclips::Collection()[unsigned(clip)];
+        const float impact=take.Marker(1);
+        // A fast cast has just 90 ms before release. Spend more of that
+        // time on the forward thrust instead of squeezing it into the last
+        // two frames of a long demonstration wind-up.
+        const float loadTime=std::clamp(clock/contact,0.f,1.f);
+        const float wind=take.Marker(0);
+        const float lift=heavy?.50f:.33f;
+        const float launch=loadTime<lift?wind*loadTime/lift:
+          wind+(impact-wind)*(loadTime-lift)/(1-lift);
+        const float draw=impact*(.44f+.56f*loadTime);
+        const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:phase*impact/track.contact):
+          impact+(phase-track.contact)*(1-impact)/(1-track.contact);
+        auto sampled=take.At(t);
+        if(ability==12) {
+          // The alternate builder is still one committed strike. Accents
+          // travel with the sampled arms through cancellation and recovery.
+          const float follow=(t-impact)/(1-impact);
+          const float emphasis=combat::Smooth(t/(impact*.64f))*(1-combat::Smooth((follow-.15f)/.7f));
+          const auto tilt=[&](float roll) {
+            using namespace DirectX;
+            XMStoreFloat4(&sampled.weapon,XMQuaternionNormalize(XMQuaternionMultiply(
+              XMLoadFloat4(&sampled.weapon),XMQuaternionRotationZ(roll*emphasis))));
+          };
+          auto& free=sampled.side[0];auto& held=sampled.side[1];
+          if(style==1) {
+            // Cant the bow around the shooting axis for the twin release.
+            // The nock solve uses the same rolled frame for both hands.
+            tilt(-.87f);
+            sampled.chest.z-=.14f*emphasis;
+            sampled.shift.y-=.065f*emphasis;
+            sampled.pelvis.z-=.07f*emphasis;
+          } else if(style==2) {
+            // Ice travels from an elevated open palm. Keep the butt of
+            // the staff on the weapon side during the counter-rotation.
+            tilt(-.32f);
+            held.reach.x+=.14f*emphasis;held.reach.y+=.12f*emphasis;
+            free.reach.x-=.13f*emphasis;free.reach.y+=.29f*emphasis;
+            sampled.chest.x-=.14f*emphasis;
+            sampled.head.x+=.10f*emphasis;
+            sampled.chest.y+=.17f*emphasis;
+          } else if(style==3) {
+            // Bring the reliquary to the heart, then turn the palm outward.
+            tilt(.31f);
+            held.reach.x-=.25f*emphasis;held.reach.y+=.31f*emphasis;
+            held.reach.z-=.14f*emphasis;
+            free.reach.x-=.18f*emphasis;free.reach.y-=.14f*emphasis;
+            sampled.chest.y-=.36f*emphasis;sampled.head.y+=.29f*emphasis;
+            sampled.chest.x-=.13f*emphasis;
+          }
+        }
+        heroStroke=hero::Blend(outgoingStroke,sampled,outgoingWeight>0?frameBlend:1.f);
+        const bool special=style==0 && (ability==8 || ability==11 || ability==12 || ability==14);
+        heroTechnique=outgoingTechnique+(float(special)-outgoingTechnique)*frameBlend;
+      }
       // A weighted linear direction can collapse between opposing cuts. Its
       // later normalization whips the attached wrist through the zero vector.
       // Positions keep their weighted blend; orientation follows a unit arc.

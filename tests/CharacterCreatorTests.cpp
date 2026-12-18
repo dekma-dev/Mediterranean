@@ -1,5 +1,9 @@
 #include "game/Game.h"
 #include "game/Portraits.h"
+#include "game/HeroPerformance.h"
+#include "game/HandPose.h"
+#include "game/SelectionFrame.h"
+#include "game/CombatChain.h"
 #include "game/CharacterView.h"
 #include "engine/CreatorArt.h"
 #include "engine/Renderer.h"
@@ -338,10 +342,161 @@ void Inspection(Renderer& renderer,const std::filesystem::path& root) {
  d.Click(game,C::Jaw);d.Click(game,C::ResetView);d.frame.client={640,330};
  for(int j=0;j<48;++j)d.Step(game);capture("inspection-full");
 }
+void ComboChecks() {
+ using Id=rpg::ClassId;using Model=visual::BodyModel;using Motion=ui::StageMotion;
+ using namespace DirectX;
+ const auto distance=[](XMFLOAT3 a,XMFLOAT3 b){return XMVectorGetX(XMVector3Length(XMLoadFloat3(&a)-XMLoadFloat3(&b)));};
+ for(auto id:{Id::Warrior,Id::Scout,Id::Mage,Id::Priest})for(auto model:{Model::Male,Model::Female}) {
+   const bool shield=id==Id::Warrior;
+   const auto form=rpg::WeaponFor(id).form;
+   Motion take;take.Start(Motion::Mode::Chain,id,true,model,true,shield);
+   const auto seq=take.Snapshot().sequence;
+   Check(seq.length>288 && seq.length<1200,"Invalid combo clock");
+   float wrist=0,elbow=0,tip=0,sleeve=10,plate=10;
+   int wristAt=0,elbowAt=0,tipAt=0,sleeveAt=0,plateAt=0;
+   rpg::CombatChain chain;
+   CharacterPose last{};
+   for(int i=0;i<seq.length;++i) {
+     if(i)take.Update(1.f/120,id,true);
+     const auto current=take.Snapshot().sequence;
+     Check(current.tick==i,"Skipped a rehearsal tick");
+     const auto& beat=current.beats[current.Index()];
+     chain.Advance(1.f/120);
+     if(i==beat.hit)Check(chain.Contact(11,beat.ability,0)==(beat.Heavy()?2:0),"Broken combat chain");
+     const auto pose=BuildCharacterPose(0,0,shield,take.Pose(),form,model);
+     if(i) {
+       for(unsigned side=0;side<2;++side) {
+         const float d=distance(last.arms[side].end,pose.arms[side].end);
+         const float bend=distance(last.arms[side].joint,pose.arms[side].joint);
+         if(d>wrist){wrist=d;wristAt=i;}
+         if(bend>elbow){elbow=bend;elbowAt=i;}
+       }
+       const float end=distance(last.WeaponPoint(.9f),pose.WeaponPoint(.9f));
+       if(end>tip){tip=end;tipAt=i;}
+     }
+     last=pose;
+     const auto& left=pose.arms[0];
+     const auto axis=XMLoadFloat3(&pose.weaponDirection);
+     const auto socket=pose.WeaponPoint(0);
+     const auto center=XMLoadFloat3(&socket);
+     const float bottom=id==Id::Mage?-.724f:id==Id::Scout?-.57f:-.083f;
+     const float top=id==Id::Mage?.918f:id==Id::Scout?.57f:id==Id::Priest?.38f:.93f;
+     for(int j=0;j<=24;++j) {
+       const auto point=XMVectorLerp(XMLoadFloat3(&left.joint),XMLoadFloat3(&left.end),j/24.f);
+       const auto rel=point-center;
+       const float along=std::clamp(XMVectorGetX(XMVector3Dot(rel,axis)),bottom,top);
+       const float gap=XMVectorGetX(XMVector3Length(rel-axis*along));
+       if(gap<sleeve){sleeve=gap;sleeveAt=i;}
+     }
+     if(shield) {
+       auto frame=ShieldFrame(pose);
+       const auto palm=BuildHandPose(pose,0,true,true,0).Point({0,0,0});
+       frame.r[3]=XMVectorSetW(XMLoadFloat3(&palm),1);
+       const auto local=XMMatrixInverse(nullptr,frame);
+       for(int j=0;j<=100;++j) {
+         const auto p=XMVector3TransformCoord(center+axis*(-.08f+.0101f*j),local);
+         const auto outside=XMVectorMax(XMVectorAbs(p-XMVectorSet(-.035f,-.037f,.1495f,0))-
+           XMVectorSet(.276f,.377f,.0255f,0),XMVectorZero());
+         const float gap=XMVectorGetX(XMVector3Length(outside));
+         if(gap<plate){plate=gap;plateAt=i;}
+       }
+     }
+   }
+   if(model==Model::Male)std::cout<<"ID "<<int(id)<<" frames "<<seq.length<<" wrist "<<wrist<<"@"<<wristAt
+     <<" elbow "<<elbow<<"@"<<elbowAt<<" tip "<<tip<<"@"<<tipAt<<" arm "<<sleeve<<"@"<<sleeveAt<<" shield "<<plate<<"@"<<plateAt<<std::endl;
+ }
+}
+void HeroAtlas() {
+ using Id=rpg::ClassId;using M=ui::StageMotion::Mode;using A=hero::Action;
+ const auto bytes=hero::Embedded();
+ const auto rejects=[](std::string_view data) {
+   try {hero::Decode(data);}catch(const std::runtime_error&){return true;}return false;
+ };
+ Check(rejects(bytes.substr(0,bytes.size()-1)) && rejects(bytes.substr(4)),"Accepted a corrupt hero bank");
+ std::string broken(bytes);broken[24]=0;broken[25]=0;
+ Check(rejects(broken),"Accepted an empty take");
+ const auto dist=[](auto a,auto b) {return std::hypot(a.x-b.x,a.y-b.y,a.z-b.z);};
+ const DirectX::XMFLOAT3 zero{};
+ unsigned solved=0;
+ for(auto id:{Id::Warrior,Id::Scout,Id::Mage,Id::Priest}) {
+   const int style=animation::HeroStyle(id);
+   for(unsigned i=0;i<unsigned(A::Count);++i) {
+     const auto& clip=hero::Get(style,A(i));
+     if(clip.loop) {
+       Check(dist(clip.At(-.125f).side[0].reach,clip.At(.875f).side[0].reach)<1e-5f,"Loop seam");
+       if(i)Check(std::abs(clip.Marker(0)-clip.Marker(1))==.5f,"Incorrect stance offset");
+     } else Check(clip.Marker(0)<clip.Marker(1) && clip.Marker(1)<clip.Marker(2),"Event order");
+   }
+   // The event frame is shared with gameplay, independent of preview speed.
+   for(bool heavy:{true,false}) {
+     const ui::PreviewWeapon rig(id);
+     animation::AuthoredWeaponController weapon;
+     const float impact=style?combat::StrokeStart(heavy):combat::Contact(heavy);
+     rig.Advance(weapon,1.f/120,impact,heavy,true,1,int(heavy));
+     const auto& take=hero::Get(style,heavy?A::Power:A::Attack);
+     const auto expected=take.At(take.Marker(1));
+     Check(dist(weapon.heroStroke.side[1].reach,expected.side[1].reach)<.0001f,"Wrong impact frame");
+     rig.Advance(weapon,1.f/120,0,!heavy,true,1,int(!heavy));
+     Check(dist(weapon.heroStroke.side[1].reach,expected.side[1].reach)<.002f,"Interruption lost loaded hand");
+   }
+   for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})
+   for(auto mode:{M::Attack,M::Quick,M::Ward,M::Stagger,M::Dodge,M::Jump,M::Run}) {
+     ui::StageMotion study;study.Start(mode,id,true,model);
+     CharacterPose last{};
+     float peak=0,turn=0,elbow=0,release=0,settle=0;
+     int where=0,spin=0;
+     for(int frame=0;frame<288;++frame) {
+       if(frame)study.Update(1.f/120,id,true);
+       const auto& s=study.Pose();
+       Check(s.heroStyle==style,"Incorrect hero binding");
+       const auto p=BuildCharacterPose(0,0,id==Id::Warrior,s,rpg::WeaponFor(id).form,model);
+       ++solved;
+       for(int k=0;k<2;++k) {
+         const auto& arm=p.arms[k];const auto& leg=p.legs[k];
+         Check(std::abs(dist(arm.root,arm.joint)-CharacterPose::upperArm)<.0002f &&
+               std::abs(dist(arm.joint,arm.end)-CharacterPose::forearm)<.0002f,"Arm extension");
+         Check(std::abs(dist(leg.root,leg.joint)-CharacterPose::thigh)<.0002f &&
+               std::abs(dist(leg.joint,leg.end)-CharacterPose::shin)<.0002f,"Leg extension");
+         if(frame) {
+           const float speed=dist(last.arms[k].end,arm.end);
+           if(speed>peak){peak=speed;where=frame;}
+           if(std::abs(frame-study.Snapshot().moment*287)<=2)release=std::max(release,speed);
+           elbow=std::max(elbow,dist(last.arms[k].joint,arm.joint));
+         }
+       }
+       Check(std::abs(dist(p.weaponDirection,zero)-1)<.001f &&
+         std::abs(dist(p.weaponRight,zero)-1)<.001f,"Invalid grip axes");
+       if(frame) {
+         const float delta=dist(last.weaponDirection,p.weaponDirection);
+         if(delta>turn){turn=delta;spin=frame;}
+         if(frame>=245)settle=std::max(settle,delta);
+       }
+       last=p;
+     }
+     if(model==visual::BodyModel::Male)
+       std::cout<<"style "<<style<<" mode "<<int(mode)<<" wrist "<<peak<<" @"<<where<<" elbow "<<elbow<<" turn "<<turn<<" @"<<spin<<" release "<<release<<'\n';
+     Check(settle<.06f,"Weapon flipped on return to idle");
+     Check(peak<.20f && elbow<.23f && turn<.35f,"Hero joint discontinuity");
+     if(id==Id::Scout && (mode==M::Attack || mode==M::Quick))
+       Check(release<.10f,"Wrist snapped at arrow release");
+     study.Seek(study.Snapshot().moment,id,true);
+     auto s=study.Pose();
+     auto weight=animation::Perform(s,s.flightPhase);
+     if(mode==M::Attack || mode==M::Quick || mode==M::Ward || mode==M::Stagger) {
+       Check(weight.action>.95f,"Key pose missed action");
+       const auto a=BuildCharacterPose(0,0,id==Id::Warrior,s,rpg::WeaponFor(id).form,model);
+       s.heroStyle=-1;
+       const auto b=BuildCharacterPose(0,0,id==Id::Warrior,s,rpg::WeaponFor(id).form,model);
+       Check(dist(a.arms[1].end,b.arms[1].end)+dist(a.arms[0].end,b.arms[0].end)>.09f,"Hero take was invisible");
+     }
+   }
+ }
+ std::cout<<"PASS: "<<solved<<" hero frames"<<std::endl;
+}
 void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
  using C=ui::CharacterSelection::Control;using Motion=ui::StageMotion;using Mode=Motion::Mode;
  for(auto school:{rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage,rpg::ClassId::Priest}) {
-   for(auto mode:{Mode::Run,Mode::Dodge,Mode::Jump,Mode::Attack}) {
+   for(auto mode:{Mode::Run,Mode::Dodge,Mode::Jump,Mode::Attack,Mode::Quick,Mode::Ward,Mode::Stagger}) {
      Motion model;model.Start(mode,school,true);
      for(int i=0;i<90;++i)model.Update(1.f/120,school,true);
      for(int hz:{30,60,144,1000}) {
@@ -394,7 +549,18 @@ void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
    d.Point(C::StudySeek,fraction);d.frame.down[VK_LBUTTON]=true;d.Step(g);
    d.frame.down[VK_LBUTTON]=false;d.Step(g);Check(selection.PreviewStage().motion.held,"Scrub did not hold");
  };
- d.Click(g,C::Dress2);d.Click(g,C::StudyRun);seek(.33f);
+ d.Click(g,C::Dress2);
+ for(auto c:{C::StudyQuick,C::StudyWard,C::StudyStagger}) {
+   d.Click(g,c);d.Click(g,C::StudySlow);d.Click(g,C::StudyMoment);
+   const auto v=selection.PreviewStage().motion;
+   Check(v.slow && v.held && v.phase==v.moment,"Motion cue did not freeze");
+   d.Key(g,VK_LEFT);Check(selection.PreviewStage().motion.phase<v.phase,"Accent did not focus timeline");
+   d.Click(g,C::StudyHold);
+   for(int i=0;i<12;++i)d.Step(g);
+   const auto later=selection.PreviewStage().motion;
+   Check(later.slow && !later.held && later.phase>v.phase && later.phase<v.phase+.04f,"Lost slow play");
+ }
+ d.Click(g,C::StudyRun);seek(.33f);
  const auto frozen=selection.PreviewStage();
  d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::LightSky);capture("motion-run.png");
  Check(frozen.body.hair.tipBack==selection.PreviewStage().body.hair.tipBack && frozen.yaw!=selection.PreviewStage().yaw,"Orbit moved held pose");
@@ -589,6 +755,10 @@ void IsolatedChannels(Renderer& renderer,const std::filesystem::path& root) {
 }
 }
 int main(int argc,char** argv){try {
+  ComboChecks();
+  if(argc==2 && std::string_view(argv[1])=="--combo")return 0;
+  HeroAtlas();
+  if(argc==2 && std::string(argv[1])=="--heroes")return 0;
   Persistence();const auto root=std::filesystem::current_path()/"creator-review";std::filesystem::create_directories(root);
   CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Character creator verification",false),"Hidden verification window");
   Renderer renderer;if(!renderer.Initialize(window.GetHandle(),1280,720)){std::wcerr<<renderer.Error()<<'\n';return 1;}
