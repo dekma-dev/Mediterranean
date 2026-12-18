@@ -1,0 +1,116 @@
+{
+ "blend_sha256": "2f53a389fe28ea1461b5b83b14fc07fa435b248444e48b100399a66fa4cbd26f",
+ "scenes": 7,
+ "collection_previews": 12,
+ "material_previews": 51,
+ "packed_images": 48,
+ "vertices_checked_in_unique_meshes": 12521378,
+ "meshes_validated": 1793,
+ "uv_meshes": 1730,
+ "unchanged_protected_parts": 157,
+ "unchanged_files": 10,
+ "controllers": 129,
+ "clips": [
+  "Boar | Gore",
+  "Boar | Watch",
+  "Breaker | Sunder",
+  "Breaker | Watch",
+  "Captain | Gatecut",
+  "Captain | Watch",
+  "Frostfang|Gallop",
+  "Frostfang|Gallop_RootMotion",
+  "Frostfang|Idle",
+  "Frostfang|Trot",
+  "Frostfang|Trot_RootMotion",
+  "Frostfang|Walk",
+  "Frostfang|Walk_RootMotion",
+  "Hunter | Veil lance",
+  "Hunter | Watch",
+  "Matriarch | Gore",
+  "Matriarch | Watch",
+  "Overlord | Doomquake",
+  "Overlord | Watch",
+  "Raider | Pike thrust",
+  "Raider | Watch",
+  "Reaver | Reaping cleave",
+  "Reaver | Watch",
+  "Regent | Shield crush",
+  "Regent | Watch",
+  "Warden | Mist cut",
+  "Warden | Watch"
+ ],
+ "unlinked_libraries": 0,
+ "motion_sweep": {
+  "Raider": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 2.4e-07,
+   "loop_error": 0.0,
+   "amplitude": 0.92163,
+   "gear": 27
+  },
+  "Captain": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 4.8e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.01067,
+   "gear": 31
+  },
+  "Reaver": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 4.8e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.43558,
+   "gear": 30
+  },
+  "Hunter": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 1.32309,
+   "gear": 0
+  },
+  "Boar": {
+   "foot_drift_mm": 0.0002,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 0.35743,
+   "gear": 0
+  },
+  "Matriarch": {
+   "foot_drift_mm": 0.0002,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 0.35621,
+   "gear": 0
+  },
+  "Breaker": {
+   "foot_drift_mm": 0.0004,
+   "grip_matrix_max_error": 3.6e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.0923,
+   "gear": 21
+  },
+  "Overlord": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 3e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.63228,
+   "gear": 26
+  },
+  "Warden": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 3.6e-07,
+   "loop_error": 0.0,
+   "amplitude": 0.99391,
+   "gear": 32
+  },
+  "Regent": {
+   "foot_drift_mm": 0.0003,
+   "grip_matrix_max_error": 3.6e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.11791,
+   "gear": 50
+  }
+ },
+ "demo_bindings": 2405
+}

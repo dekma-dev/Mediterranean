@@ -148,7 +148,7 @@ struct CombatVisualEvent {
 
 class Simulation {
 public:
-  static constexpr int saveVersion=27; // Per-hero helmet and cloak visibility.
+  static constexpr int saveVersion=29; // Independent authored pigment sources.
   Simulation();
   bool CreateCharacter(ClassId id,const std::string& nickname,Appearance look={});
   const Appearance& Look() const { return appearance_; }

@@ -1,4 +1,5 @@
 #include "game/Localization.h"
+#include "game/Portraits.h"
 #include "engine/Utf8.h"
 #include "game/Interface.h"
 #include "game/SpellArtwork.h"
@@ -679,11 +680,25 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
    const auto& stageClass=rpg::DescribeClass(view.school);
    auto stage=CharacterSelection::StageBounds();
    stage.x-=170*view.zoom;stage.w+=340*view.zoom;stage.h+=100*view.zoom;
+   // Reserve vertical travel for the jump without cropping the landing.
+   // The camera tracks the subject increasingly tightly towards face zoom.
+   const float follow=1-animation::SmoothStep(view.zoom/.72f);
+   // Move the camera back, keeping the viewport and its clipping planes
+   // intact. Scaling both aim and distance preserves the floor projection.
+   const float room=view.motion.mode==StageMotion::Mode::Jump?.66f*follow:0;
    const auto p=c.P(stage.x,stage.y);
+   const float scale=visual::ModelScale(view.outfit.model);
+   const auto head=selection.Body().pose.HeadPoint({0,1.76f,0});
+   const float track=view.motion.mode!=StageMotion::Mode::Rest?animation::SmoothStep((view.zoom-.32f)/.62f):0;
+   const float side=view.motion.side*follow-track*head.x,depth=-track*head.z;
+   const float dx=side*std::cos(view.yaw)+depth*std::sin(view.yaw),dz=depth*std::cos(view.yaw)-side*std::sin(view.yaw);
+   const float floorX=651-dx*stage.h/(2*std::tan(.285f)*(4.5f-dz));
+   const float floorY=345+stage.h*1.05f/(2*std::tan(.285f)*(4.5f-dz));
+   const float rise=view.motion.height;
    if(view.zoom<.5f)for(int ring=5;ring>0;--ring)
-     c.Oval(651,590,ring*17.f,ring*3.f,{.015f,.012f,.01f,.07f*(1-view.zoom*2)*view.opacity});
-   if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true,visual::ModelScale(view.outfit.model),&view.lighting)) {
-     DrawPreparedCharacter(renderer,{0,0},0,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},view.outfit,selection.Body());
+     c.Oval(floorX,floorY,ring*(15.f+rise*3)/(1+room),ring*2.6f,{.015f,.012f,.01f,.16f*(1-view.zoom*2)*view.opacity/(1+rise*2)});
+   if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true,scale*(1+room),&view.lighting)) {
+     DrawPreparedCharacter(renderer,{dx*scale,dz*scale},(rise*follow-track*(head.y-1.76f))*scale,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},view.outfit,selection.Body());
      if(view.effects)selection.RenderEffects(renderer);
      renderer.EndPortrait();
    }
@@ -881,6 +896,10 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
      if(!name.empty())c.Text(34,368,nameReady?"Name is ready":"At least one letter; no spaces at the ends.",12,nameReady?Color{.60f,.79f,.66f,1}:gold);
      if(editing)c.Wrap(34,402,280,"Ctrl+A selects / Ctrl+V pastes. Arrows move the cursor; Shift selects.",12,muted,4);
      }
+     if(selection.Enabled(C::StudySeek) && selection.Focus()!=C::Name) {
+       c.Gradient({22,393,302,57},{.02f,.06f,.08f,.92f},{.015f,.028f,.035f,.78f});
+       c.Wrap(34,400,278,view.motion.held?"Drag the timeline or click it and step with the arrow keys. Rotate to inspect the pose.":"Drag the gold timeline to freeze a pose. Change clothes and lighting at any time.",12,muted,3);
+     }
      c.Gradient({22,453,302,130},{.018f,.052f,.066f,.93f},{.015f,.028f,.035f,.85f});
      c.Skin({22,453,302,130},16,{.68f,.72f,.68f,1},false);
      c.Center(34,466,278,"Preview lighting",13,gold);
@@ -893,14 +912,42 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
        c.Line(r.x,r.y+r.h-1,r.x+r.w,r.y+r.h-1,active?2.f:1.f,edge);
        c.Center(r.x+3,r.y+9+(selection.Pressed(control)?1:0),r.w-6,text,13,active || glow>.4f?ink:muted);
      };
+     const char* takes[]={"At rest","Run cycle","Sidestep","Jump arc","Strike pose","Expression"};
+     for(int i=0;i<6;++i)tab(C(int(C::StudyRest)+i),takes[i],int(view.motion.mode)==i);
+     tab(C::StudyHold,view.motion.held?"Resume take":"Hold take",view.motion.held);
+     tab(C::StudyTorso,"Torso",std::abs(view.zoom-.52f)<.04f);
+     tab(C::StudyHelm,"Headgear",view.outfit.helm);
+     if(selection.Enabled(C::StudySeek)) {
+       const auto track=CharacterSelection::Bounds(C::StudySeek);
+       const float y=track.y+8,head=track.x+track.w*view.motion.phase;
+       c.Line(track.x,y,track.x+track.w,y,4,{.014f,.019f,.021f,.95f});
+       c.Line(track.x,y,head,y,2,gold);
+       for(int i=0;i<=24;++i) {
+         const float x=track.x+i*track.w/24.f,d=i%4==0?4.f:2.f;
+         c.Line(x,y-d,x,y+d,1,x<=head?gold:muted);
+       }
+       c.Diamond(head,y,6,6,gold);c.Diamond(head,y,3,3,view.motion.held?ink:Color{.13f,.44f,.48f,1});
+     }
      const char* lights[]={"Great hall","Daylight","Firelight"};
      for(int i=0;i<3;++i)tab(C(int(C::LightHall)+i),lights[i],selection.LightPreset()==i);
      button(C::Compare,selection.Comparing()?"Original appearance":"Hold to compare");
-     const auto& look=hero.Look();
+     auto look=hero.Look();
+     c.Gradient({22,98,302,136},{.026f,.087f,.099f,.96f},{.011f,.023f,.033f,.92f});
+     c.Skin({22,98,302,136},16,{.68f,.72f,.68f,1},false);
+     c.Center(34,111,278,"Portrait collection",16,gold);
+     for(int index=0;index<6;++index) {
+       auto control=C(int(C::Preset0)+index);
+       const auto& preset=rpg::portrait::Preset(look.sex,index%5);
+       rpg::Appearance neutral;neutral.sex=look.sex;neutral.dye=look.dye;
+       neutral.hideCloak=look.hideCloak;neutral.hideHelm=look.hideHelm;
+       const bool active=(index==5?neutral:preset.Apply(look))==look;
+       tab(control,index==5?"Neutral face":preset.name,active);
+       const auto r=CharacterSelection::Bounds(control);
+       if(active)c.Diamond(r.x+r.w*.5f,r.y+r.h-5,4,3,gold);
+     }
      c.Gradient({998,99,260,539},{.013f,.034f,.043f,.80f},{.016f,.029f,.032f,.86f});
      c.Skin({998,99,260,539},16,{.72f,.75f,.65f,1},false);
-     c.Gradient({1004,108,248,76},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
-     c.Text(1012,116,"Sex",13,ink);
+     c.Gradient({1004,108,248,111},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
      for(const auto control:{C::Male,C::Female}) {
        const auto r=CharacterSelection::Bounds(control);
        const bool chosen=(look.sex==rpg::Sex::Female)==(control==C::Female);
@@ -910,53 +957,51 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
        if(chosen)c.Line(r.x+8,r.y+r.h-4,r.x+r.w-8,r.y+r.h-4,2,gold);
      }
      const auto choice=[&](float y,const char* title,const auto& palette,int chosen,C first,C left,C right) {
+       const bool authored=first==C::Skin0?look.pigments[rpg::Appearance::Skin]!=0:first==C::Hair0 && look.pigments[rpg::Appearance::Hair]!=0;
+       const auto displayed=authored?rpg::portrait::Color(look,first==C::Skin0?rpg::Appearance::Skin:rpg::Appearance::Hair):palette[chosen];
        const Rect band{1004,y-46,248,82};
        c.Gradient({band.x,band.y,band.w,76},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
        c.Line(1008,y-44,1250,y-44,1,{.44f,.64f,.63f,.7f});
        c.Line(1008,y+35,1250,y+35,1,{.44f,.38f,.25f,.7f});
        c.FitText(1012,y-29,132,title,13,ink);
        for(int index=0;index<rpg::Appearance::count;++index){const auto control=C(int(first)+index);const auto r=CharacterSelection::Bounds(control);const auto& swatch=palette[index];
-         c.Button(r,true,selection.Hover()==control || selection.Focus()==control,index==chosen);
+         c.Button(r,true,selection.Hover()==control || selection.Focus()==control,!authored && index==chosen);
          c.RectFill({r.x+5,r.y+5,r.w-10,r.h-10},swatch.r==0?Color{info.color[0],info.color[1],info.color[2],1}:Color{swatch.r,swatch.g,swatch.b,1});
          c.Gradient({r.x+5,r.y+5,r.w-10,r.h-10},{1,.94f,.83f,.15f},{0,0,0,.3f});
-         if(index==chosen)c.Line(r.x+4,r.y+r.h-3,r.x+r.w-4,r.y+r.h-3,2,gold);
+         if(!authored && index==chosen)c.Line(r.x+4,r.y+r.h-3,r.x+r.w-4,r.y+r.h-3,2,gold);
        }
        for(const auto control:{left,right}) {
          const auto r=CharacterSelection::Bounds(control);const bool hovered=selection.Hover()==control || selection.Focus()==control;
          CreationArrow(c,r,control==right,hovered?1.f:selection.Highlight(control),selection.Pressed(control));
        }
        CreationJewel(c,{1180,y-42,40,40},0,true);
-       c.Center(1180,y-33,40,std::to_string(chosen+1),20,ink);
-       c.Center(1035,y+24,184,palette[chosen].name,10,ink);
+       if(authored)c.Diamond(1200,y-22,10,10,{displayed.r,displayed.g,displayed.b,1});
+       else c.Center(1180,y-33,40,std::to_string(chosen+1),20,ink);
+       c.Center(1035,y+24,184,displayed.name,10,ink);
      };
      const int appearancePage=selection.AppearancePage();
-     const char* tabs[]={"Colors","Details","Nose","Features"};
-     for(int i=0;i<4;++i)tab(C(int(C::Colors)+i),tabs[i],appearancePage==i);
+     for(int i=0;i<10;++i)tab(C(int(C::Colors)+i),rpg::portrait::tabs[i],appearancePage==i || (appearancePage==10 && i==4) || (appearancePage==11 && i==0));
      if(!appearancePage) {
        choice(278,"COMPLEXION",rpg::skinTones,look.skin,C::Skin0,C::SkinLeft,C::SkinRight);
        choice(364,"HAIR COLOR",rpg::hairColors,look.hair,C::Hair0,C::HairLeft,C::HairRight);
        choice(450,"TUNIC DYE",rpg::tunicDyes,look.dye,C::Dye0,C::DyeLeft,C::DyeRight);
-       c.Wrap(1012,508,232,selection.Restyling()?"Apply changes to save this look. Cancel keeps your original appearance.":"Appearance is saved when you create the character.",13,muted,4);
+       c.Wrap(1012,491,232,selection.Restyling()?"Apply changes to save this look. Cancel keeps your original appearance.":"Appearance is saved when you create the character.",12,muted,3);
+       tab(C::Pigments,"Portrait pigments",false);
      }else {
-       const char* labels[]={"Hairstyle","Iris pattern","Eye color","Age","Scar pattern","Scar depth","Scar placement"};
-       const int values[]={look.hairstyle,look.iris,look.eyeColor,look.age,look.scar,look.scarSite?look.scarBrowAmount:look.scarAmount,look.scarSite};
-       const char* maleHair[]={"Swept","Crop","Side part","Tied"};
-       const char* femaleHair[]={"Bob","Braid","Waves","Short"};
-       const char* iris[]={"Radial","Crypts","Rings"};
-       const char* scar[]={"Healed cut","Stitched","Branched","Burn"};
-       for(int row=0;row<(appearancePage==1?7:6);++row) {
-         const float y=238.f+row*48;const int key=(appearancePage-2)*6+row;
+       for(int row=0;row<rpg::portrait::Rows(appearancePage,look.sex);++row) {
+         const float y=238.f+row*48;
+         auto field=rpg::portrait::Bind(look,appearancePage,row);
          c.Gradient({1004,y-9,248,45},{.025f,.11f,.14f,.84f},{.018f,.045f,.06f,.40f});
-         c.FitText(1012,y-5,130,appearancePage==1?labels[row]:rpg::faceLabels[key],13,ink);
-         const int raw=appearancePage==1?values[row]:look.face[key];
-         const bool slider=CharacterSelection::HasSlider(appearancePage,row);
-         std::string value=std::to_string(raw+(slider?0:1));
-         const char* description=appearancePage==1?(row==0?(look.sex==rpg::Sex::Female?femaleHair:maleHair)[look.hairstyle]:row==1?iris[look.iris]:row==2?rpg::eyeColors[look.eyeColor].name:row==4?scar[look.scar]:row==6?(look.scarSite?"Brow":"Cheek"):""):"";
+         c.FitText(1012,y-5,130,field.label,13,ink);
+         const int raw=field.value;
+         const bool slider=field.Slider();
+         std::string value=std::to_string(raw+(slider || appearancePage==11 || (appearancePage==7 && row<2)?0:1));
+         const char* description=field.description;
          if(slider) {
            const auto control=C(int(C::Slider0)+row);const auto r=CharacterSelection::Bounds(control);
            const float left=r.x+5,right=r.x+r.w-5,mid=r.y+r.h*.5f;
-           const float t=appearancePage==1?raw*.01f:(raw+100)*.005f;
-           const float x=left+(right-left)*t,origin=appearancePage==1?left:(left+right)*.5f;
+           const float t=field.low==0?raw*.01f:(raw+100)*.005f;
+           const float x=left+(right-left)*t,origin=field.low==0?left:(left+right)*.5f;
            c.Line(left,mid,right,mid,5,{.007f,.015f,.018f,1});
            c.Line(left,mid,right,mid,2,{.22f,.31f,.3f,1});
            if(std::abs(x-origin)>.1f)c.Line(origin,mid,x,mid,3,{.30f,.69f,.72f,1});
@@ -964,19 +1009,29 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
            const float size=5+selection.Highlight(control)*1.5f;
            c.Diamond(x,mid,size,size+2,gold);c.Diamond(x,mid,size-2,size,selection.Pressed(control)?ink:Color{.06f,.38f,.45f,1});
          } else {
-           const auto color=rpg::eyeColors[look.eyeColor];
-           if(row==2)c.Oval(1019,y+21,6,6,{color.r,color.g,color.b,1});
-           c.FitText(row==2?1031.f:1012.f,y+15,111,description,12,muted);
+           const auto area=appearancePage==11?rpg::Appearance::Pigment(row):appearancePage==10 && row==2?rpg::Appearance::SecondIris:rpg::Appearance::Iris;
+           const auto color=rpg::portrait::Color(look,area);
+           const bool eye=appearancePage==11 || (appearancePage==1 && row==2) || (appearancePage==10 && (row==1 || row==2));
+           if(eye)c.Oval(1019,y+21,6,6,{color.r,color.g,color.b,1});
+           c.FitText(eye?1031.f:1012.f,y+15,111,description,12,muted);
          }
          c.Center(1176,y+7,42,value,14,gold);
          for(int direction=0;direction<2;++direction){const auto control=C(int(C::Detail0Minus)+row*2+direction);
            CreationArrow(c,CharacterSelection::Bounds(control),direction!=0,selection.Hover()==control || selection.Focus()==control?1.f:selection.Highlight(control),selection.Pressed(control));}
        }
      }
-     if(appearancePage>=2)c.Wrap(1012,535,232,"Drag a marker to shape the face. Use the wheel for fine adjustments.",12,muted,3);
-     const char* pages[]={"Colors","Hair, eyes and age","Face: nose and chin","Face: cheeks and lips"};
-     c.FitText(1045,595,169,pages[appearancePage],13,ink);
-     c.Center(1060,619,140,std::to_string(appearancePage+1)+" / 4",10,muted);
+     if(appearancePage==11) {
+       tab(C::Pigments,"Basic colors",false);
+     }else if(appearancePage==4 || appearancePage==10) {
+       if(appearancePage==10)c.Wrap(1012,483,232,"Heterochromia blends the second color into one eye.",12,muted,3);
+       tab(C::IrisDetail,appearancePage==4?"Irises and pupils":"Eyes and brow",false);
+     }else if(appearancePage==7) {
+       c.Wrap(1012,489,232,"Blend the two faces. The second face takes over at 100%. Other edits stay in place.",13,muted,5);
+     }else if(appearancePage==9) {
+       c.Wrap(1012,500,232,"Set independent brow and beard colors under Colors, Portrait pigments.",13,muted,4);
+     }else if(appearancePage>=2)c.Wrap(1012,535,232,"Drag a marker to shape the face. Use the wheel for fine adjustments.",12,muted,3);
+     c.FitText(1045,595,169,rpg::portrait::titles[appearancePage],13,ink);
+     c.Center(1060,619,140,std::to_string(appearancePage+1)+" / "+std::to_string(rpg::portrait::pages),10,muted);
      for(const auto control:{C::AppearancePrevious,C::AppearanceNext})CreationArrow(c,CharacterSelection::Bounds(control),control==C::AppearanceNext,
        selection.Hover()==control || selection.Focus()==control?1.f:selection.Highlight(control),selection.Pressed(control));
      const auto random=CharacterSelection::Bounds(C::RandomAppearance),undo=CharacterSelection::Bounds(C::UndoAppearance);

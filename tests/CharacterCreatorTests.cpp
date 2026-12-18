@@ -1,4 +1,5 @@
 #include "game/Game.h"
+#include "game/Portraits.h"
 #include "game/CharacterView.h"
 #include "engine/CreatorArt.h"
 #include "engine/Renderer.h"
@@ -25,7 +26,16 @@ void Persistence() {
     const auto end=saved.find('\n',saved.find("IDENTITY "));
     auto invalid=saved;invalid.replace(end-1,1,"4");
     Check(!copy.Load(invalid) && copy.Save()==saved,"Unknown visibility bits committed");
-    auto legacy=saved;legacy.erase(end-2,2);legacy.replace(14,2,"26");
+    auto legacy=saved;auto cut=end-2;
+    for(unsigned i=0;i<a.pigments.size();++i)cut=legacy.rfind(' ',cut-1);
+    auto v28=saved;v28.erase(cut,end-2-cut);v28.replace(14,2,"28");
+    Check(copy.Load(v28) && copy.Look()==a,"v28 must keep original swatches");
+    auto badSource=saved;badSource.replace(cut+1,1,"6");
+    Check(!copy.Load(badSource) && copy.Save()==saved,"Invalid colour source committed");
+    for(unsigned i=0;i<a.sculpt.size()+a.portraitFields.size();++i)cut=legacy.rfind(' ',cut-1);
+    legacy.erase(cut,end-2-cut);legacy.replace(14,2,"27");
+    Check(copy.Load(legacy) && copy.Look()==a,"v27 identity or equipment changed");
+    legacy.erase(cut,2);legacy.replace(14,2,"26");
     Check(copy.Load(legacy) && !copy.Look().hideHelm && !copy.Look().hideCloak,"v26 must show equipped items");
   }
   for(auto sex:{rpg::Sex::Male,rpg::Sex::Female})for(int style=0;style<4;++style) {
@@ -47,10 +57,25 @@ void Persistence() {
       Check(!s.Load(bad) && s.Save()==saved,"Invalid identity load was not transactional");
     }
   }
+  for(int i=0;i<10;++i) {
+    rpg::Appearance a;a.sex=i<5?rpg::Sex::Male:rpg::Sex::Female;a.dye=4;a.hideHelm=true;
+    a=rpg::portrait::all[i].Apply(a);
+    Check(a.Valid() && a.hideHelm && a.dye==4,"Preset changed gear");
+    rpg::Simulation s,copy;
+    Check(s.SetAppearance(a) && copy.Load(s.Save()) && copy.Look()==a,"Portrait save round trip");
+    a.mix=100;Check(a.MorphWeights()[35+a.secondPortrait]==1,"Second parent endpoint");
+    a.mix=0;Check(a.MorphWeights()[35+a.portrait]==1,"First parent endpoint");
+    a.secondPortrait=a.portrait;a.mix=45;
+    Check(std::abs(a.MorphWeights()[35+a.portrait]-1)<.0001f,"Duplicate parent must not stack");
+    for(unsigned j=0;j<a.portraitFields.size();++j) {
+      auto invalid=a;invalid.*a.portraitFields[j]=a.limits[j]+1;
+      Check(!s.SetAppearance(invalid),"Invalid portrait field accepted");
+    }
+  }
   rpg::Appearance young,old;young.age=0;old.age=100;
   Check(young.MorphWeights()[12]==1 && young.MorphWeights()[13]==0 && old.MorphWeights()[12]==0 && old.MorphWeights()[13]==1,"Age driver endpoints");
   const auto& archive=creator::Embedded();Check(archive.deltas.size()<24*1024*1024,"Morph storage budget");
-  for(unsigned sex=0;sex<2;++sex)for(unsigned style=0;style<4;++style) {
+  for(unsigned sex=0;sex<2;++sex)for(unsigned style=0;style<6;++style) {
     const auto mesh=creator::Hair(sex!=0,style);const auto detailed=visual::BuildMesh(mesh),reduced=visual::BuildMesh(visual::AttachmentMesh(mesh,2));
     Check(reduced.indices.size()<detailed.indices.size() && !detailed.vertices.empty(),"Hair LOD does not reduce geometry");
   }
@@ -272,7 +297,7 @@ void Inspection(Renderer& renderer,const std::filesystem::path& root) {
  d.Key(game,'Y');d.frame.down[VK_CONTROL]=false;
  Check(s.Hero().Look().face[0]==100,"Redo failed");
  d.Click(game,C::UndoAppearance);d.Point(C::Slider0);d.Step(game,-1);
- Check(s.Hero().Look().face[0]==-1 && !s.Enabled(C::RedoAppearance),"Fine change did not branch history");
+ Check(s.Hero().Look().face[0]==initial.face[0]-1 && !s.Enabled(C::RedoAppearance),"Fine change did not branch history");
  d.Point(C::Slider2,.98f);d.frame.down[VK_LBUTTON]=true;d.Step(game);
  Check(s.Hero().Look().face[2]==100,"Slider did not capture near its right edge");d.Key(game,VK_ESCAPE);
  Check(s.Hero().Look().face[2]==0 && s.Screen()==ui::CharacterSelection::Page::Customize && s.AppearancePage()==2,"Escape kept transient sample or exited editor");
@@ -283,7 +308,7 @@ void Inspection(Renderer& renderer,const std::filesystem::path& root) {
    d.Point(C::Slider3,.02f);d.frame.down[VK_LBUTTON]=true;d.Step(game);
    Check(s.Hero().Look().age==0,"Scaled slider hit missed");
    d.frame.focused=false;d.Step(game);d.frame.focused=true;d.frame.down[VK_LBUTTON]=false;d.Step(game);
-   Check(s.Hero().Look().age==45,"Focus change committed an interrupted gesture");
+   Check(s.Hero().Look().age==initial.age,"Focus change committed an interrupted gesture");
    d.Point(C::Slider5,.98f);d.frame.down[VK_LBUTTON]=true;d.Step(game);
    Check(s.Hero().Look().scarAmount==100,"Scar drag did not start");d.frame.width+=2;d.Step(game);
    d.frame.down[VK_LBUTTON]=false;d.Step(game);d.frame.width-=2;d.Step(game);
@@ -313,9 +338,117 @@ void Inspection(Renderer& renderer,const std::filesystem::path& root) {
  d.Click(game,C::Jaw);d.Click(game,C::ResetView);d.frame.client={640,330};
  for(int j=0;j<48;++j)d.Step(game);capture("inspection-full");
 }
+void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
+ using C=ui::CharacterSelection::Control;using Motion=ui::StageMotion;using Mode=Motion::Mode;
+ for(auto school:{rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage,rpg::ClassId::Priest}) {
+   for(auto mode:{Mode::Run,Mode::Dodge,Mode::Jump,Mode::Attack}) {
+     Motion model;model.Start(mode,school,true);
+     for(int i=0;i<90;++i)model.Update(1.f/120,school,true);
+     for(int hz:{30,60,144,1000}) {
+       Motion playback;playback.Start(mode,school,true);
+       for(int i=0;i<hz*3/4;++i)playback.Update(1.f/hz,school,true);
+       // 750 ms ends halfway through the 23rd frame at 30 Hz.
+       playback.Update(float(hz*3%4)/(4*hz),school,true);
+       const auto same=[&]() {
+         const auto& a=playback.Pose();const auto& b=model.Pose();
+         return playback.Snapshot().phase==model.Snapshot().phase && a.hair.tipLift==b.hair.tipLift &&
+           a.authoredStrikeWeight==b.authoredStrikeWeight && a.authoredPhase==b.authoredPhase;
+       };
+       Check(same(),"Take depends on display refresh");
+       playback.Seek(.9f,school,true);playback.Seek(model.Snapshot().phase,school,true);
+       playback.Update(.05f,school,true);
+       Check(same() && playback.Snapshot().held,"Seek lost a spring or advanced while frozen");
+     }
+     if(mode==Mode::Jump) {
+       Check(model.Snapshot().height>1 && model.Pose().air>.9f,"Missing jump apex");
+       model.Seek(131.f/287,school,true);Check(model.Pose().landing>.95f && model.Snapshot().height==0,"Missing landing");
+     }
+     if(mode==Mode::Run) {
+       Check(model.Pose().travel>.7f && model.Pose().hair.tipBack>.03f,"Run without follow-through");
+       float separation=0,lift=0;
+       for(int i=0;i<70;++i) {
+         const auto& p=model.Pose();
+         Check(p.feetActive,"Lost flat-floor contacts");
+         separation=std::max(separation,std::abs(p.feet[0].z-p.feet[1].z));
+         lift=std::max(lift,std::max(p.feet[0].y,p.feet[1].y));
+         model.Update(1.f/120,school,true);
+       }
+       Check(separation>.34f && lift>.24f,"Run has no planted stride");
+     }
+     if(mode==Mode::Dodge)Check(model.Snapshot().side>.4f && std::abs(model.Pose().bank)>.1f,"Missing lateral transfer");
+     if(mode==Mode::Attack)Check(model.Pose().authoredStrikeWeight>.25f,"Class weapon take missing");
+   }
+ }
+ auto owner=std::make_unique<Game>();auto& g=*owner;g.Initialize();
+ g.ChooseCharacter(root/"profiles"/std::to_string(GetTickCount64())/"motion.save");Driver d;d.Step(g);
+ d.Click(g,C::Create);d.Click(g,C::Class5);d.Click(g,C::Next);d.Click(g,C::Female);d.Click(g,C::Preset1);
+ const auto& selection=g.Selection();
+ const auto before=selection.Hero().Save();
+ const auto capture=[&](const char* file) {
+   d.frame.client={961,443};
+   for(int i=0;i<36;++i)d.Step(g);
+   Check(renderer.BeginFrame(),"Motion frame");g.Render(renderer);
+   Check(renderer.Capture((root/file).wstring()) && renderer.EndFrame(false),"Motion capture");
+ };
+ const auto seek=[&](float fraction) {
+   d.Point(C::StudySeek,fraction);d.frame.down[VK_LBUTTON]=true;d.Step(g);
+   d.frame.down[VK_LBUTTON]=false;d.Step(g);Check(selection.PreviewStage().motion.held,"Scrub did not hold");
+ };
+ d.Click(g,C::Dress2);d.Click(g,C::StudyRun);seek(.33f);
+ const auto frozen=selection.PreviewStage();
+ d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::LightSky);capture("motion-run.png");
+ Check(frozen.body.hair.tipBack==selection.PreviewStage().body.hair.tipBack && frozen.yaw!=selection.PreviewStage().yaw,"Orbit moved held pose");
+ d.Click(g,C::StudyJump);seek(.29f);capture("motion-flight.png");
+ Check(selection.PreviewStage().motion.height>1,"Flight seek");
+ d.Key(g,VK_RIGHT);const auto after=selection.PreviewStage().motion.phase;
+ d.Key(g,VK_LEFT);Check(selection.PreviewStage().motion.phase<after,"Frame backward");
+ seek(.46f);capture("motion-brace.png");
+ d.Click(g,C::StudyDodge);seek(.36f);capture("motion-dodge.png");
+ d.Click(g,C::StudyAttack);seek(.26f);d.Click(g,C::StudyTorso);d.Click(g,C::StudyHelm);
+ capture("motion-cowl.png");
+ Check(selection.PreviewStage().outfit.helm && selection.PreviewStage().motion.held && !selection.PreviewStage().effects &&
+       selection.Hero().Save()==before,"Stage study dirtied a draft or emitted effects");
+ d.Click(g,C::StudyHold);Check(!selection.PreviewStage().motion.held,"Could not resume");
+ d.frame.focused=false;d.Step(g);d.frame.focused=true;d.Step(g);
+ Check(selection.PreviewStage().motion.mode==Mode::Rest && !selection.Enabled(C::StudySeek),"Suspended take survived focus loss");
+ d.Click(g,C::Male);d.Click(g,C::Preset3);d.Click(g,C::StudyAttack);seek(.28f);
+ d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Closeup);capture("motion-beard.png");
+ d.Click(g,C::ResetView);
+ Check(!selection.PreviewStage().outfit.helm && selection.PreviewStage().motion.mode==Mode::Rest,"Reset left a preview helmet");
+ d.Click(g,C::Preset0);d.Click(g,C::StudyExpression);seek(.26f);
+ const auto smile=selection.PreviewStage();
+ Check(smile.body.face.smile>.85f && smile.body.face.yaw>.25f,"Missing smile or eye pursuit");
+ capture("motion-smile.png");
+ seek(.68f);Check(selection.PreviewStage().body.face.focus>.8f && selection.PreviewStage().body.face.yaw<-.2f,"Missing expression transition");
+ capture("motion-focus.png");
+ d.Click(g,C::Colors);d.Click(g,C::Pigments);
+ const auto base=selection.Hero().Look();
+ Check(selection.AppearancePage()==11 && selection.Enabled(C::Detail5Plus),"Missing male pigment controls");
+ for(int row=0;row<6;++row) {
+   d.Click(g,C(int(C::Detail0Plus)+2*row));auto changed=base;changed.pigments[row]++;
+   Check(selection.Hero().Look()==changed,"Pigment changed a different field");
+   d.Click(g,C::UndoAppearance);Check(selection.Hero().Look()==base,"Pigment did not undo");
+ }
+ d.Click(g,C::Detail5Plus);d.Click(g,C::Detail4Minus);d.Click(g,C::LightFire);
+ capture("motion-pigments.png");
+ d.Click(g,C::Pigments);d.Click(g,C::Hair3);const auto recolored=selection.Hero().Look();
+ Check(recolored.hair==3 && !recolored.pigments[rpg::Appearance::Hair] && recolored.pigments[rpg::Appearance::Beard]==2,"Base hair swatch erased independent tint");
+ d.Click(g,C::Female);d.Click(g,C::Pigments);
+ Check(!selection.Enabled(C::Detail5Plus) && selection.Enabled(C::Detail4Plus),"Inapplicable pigment controls");
+ d.Click(g,C::Cancel);Check(!selection.Enabled(C::StudyHelm) && !selection.Enabled(C::Pigments),"Editor controls leaked");
+}
 void Wizard(Renderer& renderer,const std::filesystem::path& root) {
  using C=ui::CharacterSelection::Control;auto owner=std::make_unique<Game>();auto& g=*owner;g.Initialize();g.ChooseCharacter(root/"profiles"/std::to_string(GetTickCount64())/"patrol.save");Driver d;d.Step(g);
- d.Click(g,C::Create);d.Click(g,C::Next);d.Click(g,C::Female);d.Click(g,C::AppearanceNext);
+ d.Click(g,C::Create);d.Click(g,C::Next);
+ Check(g.Selection().Hero().Look()==rpg::portrait::all[0].Apply({}),"New character did not start from Portraits II");
+ d.Click(g,C::Female);
+ Check(g.Selection().Hero().Look()==rpg::portrait::all[5].Apply(g.Selection().Hero().Look()),"Paired female portrait missing");
+ for(int i=0;i<40;++i)d.Step(g);
+ d.Click(g,C::Eyes);d.Click(g,C::IrisDetail);
+ for(int i=0;i<40;++i)d.Step(g);
+ Check(renderer.BeginFrame(),"Eye inspector frame");g.Render(renderer);
+ Check(renderer.Capture((root/"editor-10.png").wstring()) && renderer.EndFrame(false),"Eye inspector capture");
+ d.Click(g,C::Neutral);d.Click(g,C::Colors);d.Click(g,C::AppearanceNext);
  Check(g.Selection().AppearancePage()==1 && !g.Selection().Enabled(C::SkinRight),"Appearance page input isolation");
  d.Click(g,C::Detail0Plus);d.Click(g,C::Detail1Plus);d.Click(g,C::Detail2Plus);d.Click(g,C::Detail3Plus);d.Click(g,C::Detail4Plus);d.Click(g,C::Detail5Plus);d.Click(g,C::Detail6Plus);
  const auto look=g.Selection().Hero().Look();Check(look.hairstyle==1 && look.iris==1 && look.eyeColor==1 && look.age==50 && look.scar==1 && look.scarAmount==5 && look.scarSite==1,"Detail controls did not update preview");
@@ -328,6 +461,24 @@ void Wizard(Renderer& renderer,const std::filesystem::path& root) {
  for(int v:g.Selection().Hero().Look().face)Check(v==10,"Face control range/index mismatch");
  d.Click(g,C::UndoAppearance);Check(g.Selection().Hero().Look().face[11]==0,"Morph undo lost history");
  d.Click(g,C::Male);Check(g.Selection().Hero().Look().face[0]==10 && g.Selection().Hero().Look().hairstyle==1,"Sex change erased customization");
+ d.Click(g,C::Preset0);
+ Check(g.Selection().Hero().Look()==rpg::portrait::all[0].Apply({}) && g.Selection().AppearancePage()==7,"Named look was not applied");
+ d.Click(g,C::Detail2Plus);Check(g.Selection().Hero().Look().mix==25,"Blend step");
+ d.Click(g,C::UndoAppearance);Check(g.Selection().Hero().Look().mix==20,"Blend undo");
+ for(int i=4;i<=9;++i) {
+   d.Click(g,C(int(C::Colors)+i));
+   Check(g.Selection().AppearancePage()==i,"Portrait tab not reachable");
+   for(int j=0;j<24;++j)d.Step(g);
+   Check(renderer.BeginFrame(),"Portrait editor begin");g.Render(renderer);
+   Check(renderer.Capture((root/("editor-"+std::to_string(i)+".png")).wstring()) && renderer.EndFrame(false),"Portrait editor capture");
+ }
+ d.Click(g,C::Detail4Plus);Check(g.Selection().Hero().Look().moustache==2,"Groom edit");
+ d.Click(g,C::Eyes);d.Click(g,C::IrisDetail);d.Click(g,C::Detail4Plus);
+ Check(g.Selection().AppearancePage()==10 && g.Selection().Hero().Look().pupil==54,"Iris detail subpage");
+ d.Click(g,C::IrisDetail);d.Click(g,C::Groom);
+ d.Click(g,C::Female);Check(!g.Selection().Enabled(C::Detail4Plus),"Hidden facial hair control still active");
+ d.Click(g,C::Preset0);Check(g.Selection().Hero().Look().beard==0,"Preset inherited beard");
+ d.Click(g,C::Male);d.Click(g,C::Preset1);
  const auto expected=g.Selection().Hero().Look();
  d.Click(g,C::Name);d.frame.nativeText=true;d.frame.text="Мирослав";d.Step(g);d.frame.text.clear();
  d.Click(g,C::Confirm);Check(g.Selection().State()==ui::CharacterSelection::Status::Saved && g.Selection().Hero().Look()==expected,"Wizard confirmation lost identity");
@@ -403,12 +554,32 @@ void IsolatedChannels(Renderer& renderer,const std::filesystem::path& root) {
   auto dyed=neutral;dyed.hair=(dyed.hair+2)%rpg::Appearance::count;
   Check(draw(neutral,"helm-daylight",true,false,&sky)!=draw(dyed,"helm-dyed",true,false,&sky),"Brows missing under headgear");
   Check(renderer.StageDraws().strands==1,"Headgear must hide the scalp only");
-  for(unsigned k=0;k<16;++k) {
+  std::string last;
+  for(int i=0;i<5;++i) {
+    auto a=rpg::portrait::Preset(neutral.sex,i).Apply(neutral);
+    const auto pixels=draw(a,"portrait-"+std::to_string(i+1),false,false,&hall);
+    Check(pixels!=warm && pixels!=last,"Named portrait rendered as default or previous look");
+    last=pixels;
+  }
+  auto shaved=neutral;shaved.hairstyle=6;
+  Check(draw(shaved,"shaved",false,false,&hall)!=warm && renderer.StageDraws().strands==1,"Shaved head lost brows or retained hair");
+  for(unsigned k=0;k<41;++k) {
    auto look=neutral;if(k<12)look.face[k]=100;else if(k==12)look.age=0;else if(k==13)look.age=100;
-   else if(k==14)look.scarAmount=100;else look.scarBrowAmount=100;
+   else if(k==14)look.scarAmount=100;else if(k==15)look.scarBrowAmount=100;
+   else if(k==16)look.planes=100;else if(k<=35)look.sculpt[k-17]=100;else look.portrait=k-35;
    Check(draw(look,"channel-"+std::to_string(k))!=baseline,"Authored morph channel has no rendered effect");
   }
   for(int k=1;k<3;++k){auto look=neutral;look.iris=k;Check(draw(look,"iris-"+std::to_string(k))!=baseline,"Iris selection has no rendered effect");}
+  for(auto member:{&rpg::Appearance::pupil,&rpg::Appearance::heterochromia,&rpg::Appearance::weathering,
+                   &rpg::Appearance::freckles,&rpg::Appearance::lipTint,&rpg::Appearance::rouge,&rpg::Appearance::skinGrain}) {
+    auto a=neutral;a.otherEye=2;a.*member=100;
+    Check(draw(a,"material")!=baseline,"Inactive eye or complexion control");
+  }
+  for(int offset:{-100,100}) {
+    auto a=neutral;a.sculpt[3]=offset;
+    const auto key=offset<0?"narrow":"wide";
+    Check(draw(a,std::string(key)+"-blink",false,true)!=draw(a,key),"Eye spacing broke eyelid animation");
+  }
   auto changed=neutral;changed.face[0]=100;changed.age=100;changed.scarAmount=100;changed.scarBrowAmount=100;
   Check(draw(changed,"blink",false,true)!=draw(changed,"open"),"Morphed face lost eyelid animation");
   draw(changed,"helmet",true);Check(draw(neutral,"restored")==baseline,"Appearance leaked into the next portrait");
@@ -426,6 +597,6 @@ int main(int argc,char** argv){try {
     CoUninitialize();return 0;
   }
   Backdrop(renderer,root);Wardrobe(renderer,root);GearPoses(renderer,root);HairResponse(renderer,root);
-  Wizard(renderer,root);Inspection(renderer,root);Portraits(renderer,root);IsolatedChannels(renderer,root);Check(renderer.ValidateDebugMessages(),"Final creator debug validation");CoUninitialize();
-  std::cout<<"PASS: creator archive, 16 individually rendered channels per sex, hair LODs, iris patterns, blink/helmet/portrait isolation, save migration/rejection, wizard/undo\n";return 0;
+  Wizard(renderer,root);MotionReview(renderer,root);Inspection(renderer,root);Portraits(renderer,root);IsolatedChannels(renderer,root);Check(renderer.ValidateDebugMessages(),"Final creator debug validation");CoUninitialize();
+  std::cout<<"PASS: creator archive, 41 individually rendered channels per sex, hair LODs, iris patterns, blink/helmet/portrait isolation, save migration/rejection, wizard/undo\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

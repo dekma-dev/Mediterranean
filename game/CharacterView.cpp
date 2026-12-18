@@ -1,5 +1,6 @@
 #include "engine/CreatorArt.h"
 #include "game/CharacterView.h"
+#include "game/Portraits.h"
 #include "game/CharacterPose.h"
 #include "game/CharacterRig.h"
 #include "game/HandPose.h"
@@ -45,9 +46,15 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     const auto classPaint=oldstyle::Paint(outfit.classId,outfit.appearance);
     const auto& pose=prepared.pose;
     const auto& dynamics=prepared.dynamics;
-    const auto& tone=rpg::skinTones[outfit.appearance.skin];
-    const auto& hair=rpg::hairColors[outfit.appearance.hair];
-    const XMFLOAT4 hairTint{hair.r,hair.g,hair.b,1};
+    const bool playerFace=outfit.face==HumanFace::Player;
+    const auto& look=outfit.appearance;
+    const auto tone=playerFace?rpg::portrait::Color(look,rpg::Appearance::Skin):rpg::skinTones[look.skin];
+    const auto hairColor=[&](rpg::Appearance::Pigment area) {
+      const auto hair=playerFace?rpg::portrait::Color(look,area):rpg::hairColors[look.hair];
+      const float silver=playerFace?look.silver*.01f:0;
+      return XMFLOAT4{hair.r+(.62f-hair.r)*silver,hair.g+(.63f-hair.g)*silver,hair.b+(.61f-hair.b)*silver,1};
+    };
+    const auto hairTint=hairColor(rpg::Appearance::Hair);
     const XMFLOAT4 skin{tone.r,tone.g,tone.b,1},leather{.20f,.14f,.095f,1},steel{.52f,.59f,.61f,1};
     const XMFLOAT4 blade=outfit.rewardWeapon?XMFLOAT4{.76f,.67f,.42f,1}:steel;
     const auto point=[&](float x,float h,float z) -> XMFLOAT3 {
@@ -67,7 +74,6 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixRotationZ(roll)*
         XMMatrixTranslation(x,h,z)*headTransform,tint,material,mesh==M::Feature?visual::ShadowMode::None:visual::ShadowMode::Cast,detail);
     };
-    const bool playerFace=outfit.face==HumanFace::Player;
     const auto body=renderer.DrawBody({p.x,base,p.z},yaw,BuildCharacterRig(pose,outfit,color),actor,outfit.model,playerFace);
     const auto attachments=renderer.AttachToBody(body);
     if(oldStyle && outfit.tunic) {
@@ -166,22 +172,29 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       // The brow cards have their own socket in head space. They stay on
       // under helmets and follow the small lift / knit of the expression.
       const float lift=.0012f*smile-.0016f*focus+.0014f*pain;
-      renderer.DrawMeshTransformed(femaleFace?M::CreatorBrows2:M::CreatorBrows0,
-        XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f+lift,.012f)*headTransform,hairTint,S::Hair);
+      const auto socket=[&](float dy){return XMMatrixScaling(.265f,.42f,.26f)*XMMatrixTranslation(0,1.71f+dy,.012f)*headTransform;};
+      const auto browTint=hairColor(rpg::Appearance::Brow),beardTint=hairColor(rpg::Appearance::Beard);
+      if(look.brows)
+        renderer.DrawFacialHair(M(unsigned(M::Brow0)+(femaleFace?6:0)+2*(look.brows-1)),socket(lift),browTint);
+      else renderer.DrawMeshTransformed(femaleFace?M::CreatorBrows2:M::CreatorBrows0,socket(lift),browTint,S::Hair);
+      if(!femaleFace && look.beard)
+        renderer.DrawFacialHair(M(unsigned(M::Beard0)+2*(look.beard-1)),socket(0),beardTint,smile-pain);
+      if(!femaleFace && look.moustache)
+        renderer.DrawFacialHair(M(unsigned(M::Moustache0)+2*(look.moustache-1)),socket(0),beardTint,smile-pain);
     }
     const bool hood=playerFace && outfit.helm && oldStyle && !guard;
-    if(!outfit.helm || hood) {
+    if((!outfit.helm || hood) && (!playerFace || look.hairstyle!=6)) {
       if(playerFace) {
         // Measured free lengths below the common attachment, in source metres.
-        constexpr float lengths[2][4]={{0,0,0,.088f},{.117f,.198f,.215f,0}};
-        const auto style=std::clamp(outfit.appearance.hairstyle,0,3);const auto& h=dynamics.hair;
+        constexpr float lengths[2][6]={{0,0,0,.088f,0,0},{.117f,.198f,.215f,0,.145f,.175f}};
+        const auto style=std::clamp(outfit.appearance.hairstyle,0,5);const auto& h=dynamics.hair;
         // An open cowl still exposes the temples. Retain the chosen hair,
         // contained inside the lining instead of displaying a bald skull.
         const auto scale=XMMatrixScaling(.265f,.42f,.26f);
         renderer.DrawHair(creator::Hair(femaleFace,style),
           scale*XMMatrixTranslation(0,1.71f,.012f)*headTransform,hairTint,
-          lengths[femaleFace][style],hood?XMFLOAT3{}:XMFLOAT3{h.side,h.lift,-h.back},
-          hood?XMFLOAT3{}:XMFLOAT3{h.tipSide,h.tipLift,-h.tipBack});
+          lengths[femaleFace][style],XMFLOAT3{h.side,h.lift,-h.back},
+          XMFLOAT3{h.tipSide,h.tipLift,-h.tipBack},hood);
       }
       else head(FaceHair(outfit.face),0,playerFace?1.73f:1.71f,.012f,{.265f,playerFace?.48f:.42f,.26f},hairTint,S::Hair);
     }
@@ -191,13 +204,16 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const bool feminine=outfit.face>=HumanFace::Young && outfit.face<=HumanFace::Elder;
       const XMFLOAT4 irises[]={{.19f,.27f,.25f,1},{.22f,.15f,.07f,1},{.20f,.22f,.23f,1},
         {.15f,.24f,.30f,1},{.27f,.16f,.08f,1},{.23f,.22f,.14f,1}};
-      const auto& eyeColor=rpg::eyeColors[outfit.appearance.eyeColor];
+      const auto eyeColor=rpg::portrait::Color(look,rpg::Appearance::Iris);
         const auto iris=playerFace?XMFLOAT4{eyeColor.r,eyeColor.g,eyeColor.b,1}:irises[unsigned(outfit.face)<unsigned(HumanFace::Count)?unsigned(outfit.face):0];
     for(float side : {-1.f,1.f}) {
-      const float x=side*.04205f,y=1.78241f,z=.09406f;
+      const float x=side*(.04205f+(playerFace?look.EyeOffset():0)),y=1.78241f,z=.09406f;
       if(playerFace) {
+        const auto other=rpg::portrait::Color(look,rpg::Appearance::SecondIris);
+        const float mix=side>0?look.heterochromia*.01f:0;
         renderer.DrawEye(XMMatrixScaling(.0307f,.02775f,.0266f)*XMMatrixTranslation(x,y,z)*headTransform,
-          {iris.x,iris.y,iris.z},{eyeX,eyeY},outfit.appearance.iris);
+          {iris.x+(other.r-iris.x)*mix,iris.y+(other.g-iris.y)*mix,iris.z+(other.b-iris.z)*mix},
+          {eyeX,eyeY},look.iris,look.pupil);
         continue;
       }
       head(M::Sphere,x,y,z,{.0307f,.02775f,.0266f},{.55f,.56f,.51f,1},S::Plain,0,1);

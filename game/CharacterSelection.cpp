@@ -1,4 +1,5 @@
 #include "game/CharacterSelection.h"
+#include "game/Portraits.h"
 #include "game/PreviewMotion.h"
 #include "game/ProfileStorage.h"
 #include "game/CastEffects.h"
@@ -60,7 +61,7 @@ void CharacterSelection::BeginAppearance(rpg::Appearance look,bool existing) {
   CancelGesture();
   original_=look_=lookHistory_[0]=look;
   lookCursor_=lookLast_=0;
-  appearancePage_=0;restyling_=existing;
+  appearancePage_=0;restyling_=existing;showHeadgear_=false;
   lightPreset_=0;lighting_={};
   notice_.clear();
 }
@@ -77,28 +78,23 @@ void CharacterSelection::ApplyLook(rpg::Appearance look) {
 }
 void CharacterSelection::SelectAppearancePage(int page) {
   appearancePage_=page;
-  if(page) {
+  if(page && !study_.Active()) {
     if(showcase_ || actionTime_>=0 || PreviewEffectCount())ResetPreview();
     closeup_=true;zoomGoal_=1;
   }
-}
-namespace {
-int& SliderValue(rpg::Appearance& look,int page,int row) {
-  if(page==1)return row==3?look.age:look.scarSite?look.scarBrowAmount:look.scarAmount;
-  return look.face[(page-2)*6+row];
-}
 }
 void CharacterSelection::PreviewSlider(float x) {
   const auto r=Bounds(pressed_);const int row=int(pressed_)-int(Control::Slider0);
   const float fraction=std::clamp((x-r.x-5)/(r.w-10),0.f,1.f);
   auto next=look_;
-  SliderValue(next,appearancePage_,row)=int(std::lround(appearancePage_==1?fraction*100:fraction*200-100));
+  auto field=rpg::portrait::Bind(next,appearancePage_,row);
+  field.value=int(std::lround(field.low+fraction*(field.high-field.low)));
   hero_.SetAppearance(next);
 }
 void CharacterSelection::StepSlider(Control control,int direction) {
   auto next=look_;
-  auto& value=SliderValue(next,appearancePage_,int(control)-int(Control::Slider0));
-  value=std::clamp(value+direction,appearancePage_==1?0:-100,100);
+  auto field=rpg::portrait::Bind(next,appearancePage_,int(control)-int(Control::Slider0));
+  field.value=std::clamp(field.value+direction,field.low,field.high);
   ApplyLook(next);
 }
 void CharacterSelection::SaveAppearance() {
@@ -207,9 +203,20 @@ int CharacterSelection::InspectedTalent() const {
   return pinnedTalent_;
 }
 Rect CharacterSelection::Bounds(Control control) {
+  if(control>=Control::StudyRest && control<=Control::StudyHelm)
+    return {336+70.f*(int(control)-int(Control::StudyRest)),81,68,30};
+  if(control==Control::StudySeek)return {336,112,630,16};
   if(IsSlider(control))return {1009,250+48.f*(int(control)-int(Control::Slider0)),132,24};
   if(control>=Control::LightHall && control<=Control::LightFire)return {34+94.f*(int(control)-int(Control::LightHall)),488,90,34};
-  if(control>=Control::Colors && control<=Control::Jaw)return {1007+61.f*(int(control)-int(Control::Colors)),187,59,32};
+  if(control==Control::IrisDetail || control==Control::Pigments)return {1009,537,238,36};
+  if(control>=Control::Colors && control<=Control::Groom) {
+    int i=int(control)-int(Control::Colors);
+    return {1007+49.f*(i%5),151+35.f*(i/5),47,32};
+  }
+  if(control>=Control::Preset0 && control<=Control::Neutral) {
+    int i=int(control)-int(Control::Preset0);
+    return {34+94.f*(i%3),140+43.f*(i/3),90,38};
+  }
   if(control>=Control::Detail0Minus && control<=Control::Detail6Plus) {
     const int n=int(control)-int(Control::Detail0Minus);return {n%2?1220.f:1144.f,238.f+(n/2)*48,30,30};
   }
@@ -235,7 +242,7 @@ Rect CharacterSelection::Bounds(Control control) {
   case Control::Restyle:return {34,468,280,42};
   case Control::Compare:return {34,534,278,35};
   case Control::RedoAppearance:return {436,650,44,44};
-  case Control::Male:return {1008,140,116,38};case Control::Female:return {1132,140,116,38};
+  case Control::Male:return {1008,108,116,38};case Control::Female:return {1132,108,116,38};
   case Control::PreviousProfiles:return {1004,578,38,32};case Control::NextProfiles:return {1210,578,38,32};
   case Control::RandomAppearance:return {332,650,44,44};case Control::UndoAppearance:return {384,650,44,44};
   case Control::Name:return {34,316,280,40};
@@ -259,14 +266,23 @@ Rect CharacterSelection::Bounds(Control control) {
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control>=Control::StudyRest && control<=Control::StudySeek)
+    return page_==Page::Customize && ((control!=Control::StudyHold && control!=Control::StudySeek) || study_.Active());
   if(control==Control::Restyle)return page_==Page::Roster && status_==Status::Saved && !snapshot_.empty();
   if(control==Control::Compare)return page_==Page::Customize && look_!=original_;
   if(control==Control::RedoAppearance)return page_==Page::Customize && lookCursor_<lookLast_;
-  if(control>=Control::LightHall && control<=Control::Jaw)return page_==Page::Customize;
-  if(IsSlider(control))return page_==Page::Customize && HasSlider(appearancePage_,int(control)-int(Control::Slider0));
+  if(control==Control::Pigments)return page_==Page::Customize && (appearancePage_==0 || appearancePage_==11);
+  if(control==Control::IrisDetail)return page_==Page::Customize && (appearancePage_==4 || appearancePage_==10);
+  if(control>=Control::LightHall && control<=Control::Neutral)return page_==Page::Customize;
+  if(IsSlider(control)) {
+    const int row=int(control)-int(Control::Slider0);
+    if(page_!=Page::Customize || row>=rpg::portrait::Rows(appearancePage_,look_.sex))return false;
+    auto current=look_;
+    return rpg::portrait::Bind(current,appearancePage_,row).Slider();
+  }
   if(control==Control::AppearancePrevious || control==Control::AppearanceNext)return page_==Page::Customize;
   if(control>=Control::Detail0Minus && control<=Control::Detail6Plus)return page_==Page::Customize && appearancePage_>0 &&
-    (appearancePage_==1 || int(control)-int(Control::Detail0Minus)<12);
+    (int(control)-int(Control::Detail0Minus))/2<rpg::portrait::Rows(appearancePage_,look_.sex);
   if((control>=Control::Skin0 && control<=Control::Dye4) || (control>=Control::SkinLeft && control<=Control::DyeRight))
     return page_==Page::Customize && appearancePage_==0;
   if(control==Control::Male || control==Control::Female)return page_==Page::Customize;
@@ -321,11 +337,33 @@ void CharacterSelection::CreateProfile() {
 }
 CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(!Enabled(control)) return Action::None;
+  if(control>=Control::StudyRest && control<=Control::StudySeek) {
+    if(control<=Control::StudyExpression) {
+      ResetPreview();
+      study_.Start(StageMotion::Mode(int(control)-int(Control::StudyRest)),class_,PreviewOutfit().weapon);
+      if(study_.Active()){closeup_=control==Control::StudyExpression;zoomGoal_=closeup_?1.f:0.f;}
+    } else if(control==Control::StudyHold || control==Control::StudySeek)study_.Hold();
+    else if(control==Control::StudyHelm)showHeadgear_=!showHeadgear_;
+    else {closeup_=false;zoomGoal_=zoomGoal_==.52f?0.f:.52f;}
+    stageAge_=1;audition_.Add(sound::Cue::UiClick);return Action::None;
+  }
   if(control>=Control::LightHall && control<=Control::LightFire) {
     lightPreset_=int(control)-int(Control::LightHall);audition_.Add(sound::Cue::UiClick);return Action::None;
   }
-  if(control>=Control::Colors && control<=Control::Jaw) {
+  if(control>=Control::Preset0 && control<=Control::Neutral) {
+    auto next=rpg::Appearance{};
+    next.sex=look_.sex;next.dye=look_.dye;next.hideHelm=look_.hideHelm;next.hideCloak=look_.hideCloak;
+    if(control!=Control::Neutral)next=rpg::portrait::Preset(next.sex,int(control)-int(Control::Preset0)).Apply(next);
+    ApplyLook(next);SelectAppearancePage(7);return Action::None;
+  }
+  if(control>=Control::Colors && control<=Control::Groom) {
     SelectAppearancePage(int(control)-int(Control::Colors));return Action::None;
+  }
+  if(control==Control::Pigments) {
+    SelectAppearancePage(appearancePage_==11?0:11);return Action::None;
+  }
+  if(control==Control::IrisDetail) {
+    SelectAppearancePage(appearancePage_==4?10:4);return Action::None;
   }
   if(control>=Control::Profile0 && control<=Control::Profile7){SelectProfile(profileOffset_+int(control)-int(Control::Profile0));return Action::None;}
   if(control==Control::PreviousProfiles || control==Control::NextProfiles) {
@@ -334,7 +372,10 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(control==Control::Left || control==Control::Right || control==Control::Closeup || control==Control::ResetView ||
      (control>=Control::Dress0 && control<=Control::Dress2))stageAge_=1;
   if(control>=Control::Dress0 && control<=Control::Dress2) {
-    dress_=Dress(int(control)-int(Control::Dress0));ResetPreview();audition_.Add(sound::Cue::UiClick);return Action::None;
+    const bool armed=PreviewOutfit().weapon;
+    dress_=Dress(int(control)-int(Control::Dress0));
+    if(!study_.Active() || armed!=PreviewOutfit().weapon)ResetPreview();
+    audition_.Add(sound::Cue::UiClick);return Action::None;
   }
   if(control>=Control::Overview && control<=Control::Talents) {
     callingView_=CallingView(int(control)-int(Control::Overview));pinnedTalent_=-1;CancelGesture();return Action::None;
@@ -366,15 +407,30 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     constexpr int n=rpg::Appearance::count,combinations=n*n*n;
     const int current=look_.skin*n*n+look_.hair*n+look_.dye;
     const int next=(current+1+int(appearanceSeed_%(combinations-1)))%combinations;
-    auto look=look_;look.skin=next/(n*n);look.hair=(next/n)%n;look.dye=next%n;
+    auto look=look_;look.pigments.fill(0);look.skin=next/(n*n);look.hair=(next/n)%n;look.dye=next%n;
     const auto random=[&](unsigned n){appearanceSeed_=appearanceSeed_*1664525u+1013904223u;return int((appearanceSeed_>>8)%n);};
-    look.hairstyle=random(4);look.iris=random(3);look.eyeColor=random(5);look.age=20+random(61);
+    look.hairstyle=random(7);look.iris=random(3);look.eyeColor=random(5);look.age=20+random(61);
     for(int& v:look.face)v=(random(13)-6)*10;
+    for(int& v:look.sculpt)v=(random(11)-5)*9;
+    look.portrait=1+random(5);look.secondPortrait=1+(look.portrait+random(4))%5;
+    look.mix=random(51);look.planes=65+random(36);look.brows=1+random(3);
+    look.beard=look.sex==rpg::Sex::Male?random(4):0;
+    look.moustache=look.sex==rpg::Sex::Male?random(3):0;
+    look.freckles=random(71);look.weathering=random(66);look.rouge=random(51);look.lipTint=random(60);
     ApplyLook(look);break;
   }
-  case Control::Male:case Control::Female:{auto next=look_;next.sex=control==Control::Female?rpg::Sex::Female:rpg::Sex::Male;ApplyLook(next);break;}
+  case Control::Male:case Control::Female: {
+    auto next=look_;next.sex=control==Control::Female?rpg::Sex::Female:rpg::Sex::Male;
+    // Keep a named portrait paired across both models. Once any manual edit
+    // changes its likeness, carry the actual edits through the switch.
+    if(next.sex!=look_.sex)for(int i=0;i<5;++i)
+      if(rpg::portrait::Preset(look_.sex,i).Apply(look_)==look_){
+        next=rpg::portrait::Preset(next.sex,i).Apply(next);break;
+      }
+    ApplyLook(next);break;
+  }
   case Control::AppearancePrevious:case Control::AppearanceNext:
-    SelectAppearancePage((appearancePage_+(control==Control::AppearanceNext?1:3))%4);
+    SelectAppearancePage((appearancePage_+(control==Control::AppearanceNext?1:rpg::portrait::pages-1))%rpg::portrait::pages);
     break;
   case Control::UndoAppearance:
     RestoreLook(lookHistory_[--lookCursor_]);break;
@@ -395,7 +451,7 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     if(showcase_)ResetPreview();
     else {showcase_=true;showcaseStep_=0;showcaseRest_=0;StartPreview(0);}
     break;
-  case Control::ResetView:closeup_=false;zoomGoal_=0;yaw_=yawGoal_=0;dress_=Dress::Equipped;ResetPreview();break;
+  case Control::ResetView:showHeadgear_=false;closeup_=false;zoomGoal_=0;yaw_=yawGoal_=0;dress_=Dress::Equipped;ResetPreview();break;
   case Control::Name:break;
   case Control::Hero:focus_=Control::Enter;break;
   case Control::Enter: {
@@ -407,7 +463,7 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     ReadSlots();
     if(ProfileCount()>=maxProfiles){notice_="The character roster is full. Your draft is kept.";break;}
     rosterClass_=class_;draftFile_.clear();callingView_=CallingView::Overview;
-    BeginAppearance({},false);draftName_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
+    BeginAppearance(rpg::portrait::all[0].Apply({}),false);draftName_.clear();PreviewDraft();status_=Status::New;SetPage(Page::Class,Control::Next);QueueIntroduction();break;
   case Control::Restyle:
     rosterClass_=class_;draftFile_.clear();draftName_=hero_.Nickname();
     BeginAppearance(hero_.Look(),true);SetPage(Page::Customize,Control::Features);
@@ -430,23 +486,24 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   default:
     if(control>=Control::Skin0 && control<=Control::Dye4) {
       const int n=int(control)-int(Control::Skin0);
-      auto next=look_;(n<5?next.skin:n<10?next.hair:next.dye)=n%5;ApplyLook(next);
+      auto next=look_;(n<5?next.skin:n<10?next.hair:next.dye)=n%5;
+      if(n<10)next.pigments[n/5]=0;
+      ApplyLook(next);
     }
     if(control>=Control::Detail0Minus && control<=Control::Detail6Plus) {
       const int n=int(control)-int(Control::Detail0Minus),row=n/2,dir=n%2?1:-1;
       auto next=look_;
-      if(appearancePage_==1) {
-        int* values[]={&next.hairstyle,&next.iris,&next.eyeColor,&next.age,&next.scar,next.scarSite?&next.scarBrowAmount:&next.scarAmount,&next.scarSite};
-        const int maximum[]={3,2,4,100,3,100,1};const int step=(row==3 || row==5)?5:1;
-        *values[row]=std::clamp(*values[row]+dir*step,0,maximum[row]);
-      }else if(appearancePage_>=2 && row<6) {
-        auto& v=next.face[(appearancePage_-2)*6+row];v=std::clamp(v+dir*10,-100,100);
-      }
+      auto field=rpg::portrait::Bind(next,appearancePage_,row);
+      const int step=field.low<0?10:field.Slider()?5:1;
+      field.value=std::clamp(field.value+dir*step,field.low,field.high);
+      if(&field.value==&next.eyeColor)next.pigments[rpg::Appearance::Iris]=0;
+      if(&field.value==&next.otherEye)next.pigments[rpg::Appearance::SecondIris]=0;
       ApplyLook(next);
     }
     if(control>=Control::SkinLeft && control<=Control::DyeRight) {
       const int offset=int(control)-int(Control::SkinLeft);
       auto next=look_;int& choice=offset<2?next.skin:offset<4?next.hair:next.dye;
+      if(offset<4)next.pigments[offset/2]=0;
       choice=(choice+(offset%2?1:-1)+rpg::Appearance::count)%rpg::Appearance::count;ApplyLook(next);
     }
     break;
@@ -454,6 +511,7 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   return Action::None;
 }
 void CharacterSelection::ResetPreview() {
+  study_.Reset();
   hairMotion_.Reset();
   contactRemaining_=-1;previewContacts_=0;previewContact_={};
   previewFinished_=false;
@@ -468,6 +526,7 @@ void CharacterSelection::QueueIntroduction() {
      class_==rpg::ClassId::Mage || class_==rpg::ClassId::Priest) introduction_=.55f;
 }
 void CharacterSelection::StartPreview(int ability) {
+  study_.Reset();
   contactRemaining_=-1;previewContacts_=0;previewContact_={};
   previewFinished_=false;
   stageAge_=1;
@@ -515,13 +574,13 @@ CharacterSelection::ArtTiming CharacterSelection::PreviewTiming() const {
 }
 CharacterOutfit CharacterSelection::PreviewOutfit() const {
   auto outfit=CharacterOutfit::From(hero_.Items(),class_,comparing_?original_:hero_.Look());
-  if(page_==Page::Customize)outfit.helm=false;
+  if(page_==Page::Customize)outfit.helm=showHeadgear_;
   if(dress_==Dress::Equipped)return outfit;
   // Reuse real interchangeable pieces without granting items or modifying a save.
   const bool veteran=dress_==Dress::Veteran;
   outfit.weapon=outfit.tunic=outfit.trousers=outfit.boots=outfit.belt=true;
   outfit.armor=outfit.rewardWeapon=outfit.shoulders=outfit.gloves=outfit.cloak=veteran;
-  outfit.helm=false;
+  outfit.helm=page_==Page::Customize && showHeadgear_;
   outfit.shield=veteran && (class_==rpg::ClassId::Warrior || class_==rpg::ClassId::Paladin);
   return outfit;
 }
@@ -531,9 +590,10 @@ CharacterSelection::StageView CharacterSelection::PreviewStage() const {
   if(stageAge_<.10f) {
     auto view=previousStage_;view.opacity*=1-combat::Smooth(stageAge_/.10f);return view;
   }
-  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),true,lighting_};
+  return {class_,PreviewOutfit(),PreviewBody(),yaw_,zoom_,combat::Smooth((stageAge_-.10f)/.22f),!study_.Active(),lighting_,study_.Snapshot()};
 }
 animation::Sample CharacterSelection::PreviewBody() const {
+  if(study_.Active())return study_.Pose();
   auto pose=animation::Idle(time_);pose.action=previewController_.pose;
   pose.hair=hairMotion_.Pose();
   PreviewWeapon(class_).Apply(pose,previewWeapon_,time_,PreviewOutfit().weapon);
@@ -564,7 +624,8 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   }
   const float dt=std::clamp(seconds,0.f,.05f);
   yaw_=std::remainder(yaw_+std::remainder(yawGoal_-yaw_,6.2831853f)*-std::expm1(-12.f*dt),6.2831853f);
-  hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.frame.torso.y*previewWeapon_.weight*.45f);
+  if(study_.Active())study_.Update(dt,class_,PreviewOutfit().weapon);
+  else hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.frame.torso.y*previewWeapon_.weight*.45f);
   zoom_+=(zoomGoal_-zoom_)*-std::expm1(-12.f*dt);
   const float blend=-std::expm1(-10.f*dt);
   lighting_.sky+=((lightPreset_==1?1.f:0.f)-lighting_.sky)*blend;
@@ -671,6 +732,20 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   const auto nextHint=keyboardHints_?focus_:hover_;
   if(nextHint!=hint_) {hint_=nextHint;hintAge_=0;}
   else hintAge_=std::min(1.f,hintAge_+dt);
+  if(pressed_==Control::StudySeek || (pressed_==Control::None && hover_==Control::StudySeek && input.Pressed(VK_LBUTTON))) {
+    const auto track=Bounds(Control::StudySeek);
+    focus_=pressed_=Control::StudySeek;keyboardHints_=false;
+    if(input.Pressed(VK_ESCAPE) || input.Pressed(VK_RBUTTON))CancelGesture();
+    else {
+      study_.Seek((localX-track.x)/track.w,class_,PreviewOutfit().weapon);
+      if(!input.Held(VK_LBUTTON))CancelGesture();
+    }
+    return Action::None;
+  }
+  if(focus_==Control::StudySeek && Enabled(focus_) && (input.Pressed(VK_LEFT) || input.Pressed(VK_RIGHT))) {
+    study_.Step(input.Pressed(VK_LEFT)?-1:1,class_,PreviewOutfit().weapon);
+    return Action::None;
+  }
   // A captured drag is a single reversible edit. Ignore competing keyboard
   // commands and wheel input until release, even outside the panel bounds.
   if(IsSlider(pressed_)) {

@@ -6,6 +6,7 @@
 #include "game/CharacterView.h"
 #include "game/CombatEffects.h"
 #include "game/NameEditor.h"
+#include "game/StageMotion.h"
 #include "engine/Audio.h"
 #include <filesystem>
 #include <memory>
@@ -31,7 +32,10 @@ public:
     AppearancePrevious,AppearanceNext,Detail0Minus,Detail0Plus,Detail1Minus,Detail1Plus,Detail2Minus,Detail2Plus,
     Detail3Minus,Detail3Plus,Detail4Minus,Detail4Plus,Detail5Minus,Detail5Plus,Detail6Minus,Detail6Plus,
     Restyle,RedoAppearance,Compare,LightHall,LightSky,LightFire,
-    Colors,Features,Nose,Jaw,Slider0,Slider1,Slider2,Slider3,Slider4,Slider5,None };
+    Colors,Features,Nose,Jaw,Eyes,Shape,ProfileDetail,Blend,SkinDetail,Groom,IrisDetail,
+    Preset0,Preset1,Preset2,Preset3,Preset4,Neutral,
+    StudyRest,StudyRun,StudyDodge,StudyJump,StudyAttack,StudyExpression,StudyHold,StudyTorso,StudyHelm,StudySeek,Pigments,
+    Slider0,Slider1,Slider2,Slider3,Slider4,Slider5,None };
   enum class Action { None, Enter, Quit };
   struct Slot { Status status=Status::New; std::string name; int level=1; };
   struct Profile {std::filesystem::path file;std::string name;rpg::ClassId school=rpg::ClassId::Count;int level=1;Status status=Status::Unreadable;};
@@ -43,6 +47,7 @@ public:
     float yaw=0,zoom=0,opacity=1;
     bool effects=true;
     visual::StageLighting lighting{};
+    StageMotion::View motion{};
   };
   void Open(const std::filesystem::path& file,rpg::ClassId selected=rpg::ClassId::Warrior,const std::filesystem::path& preferred={});
   void Refresh(bool rescan=true);
@@ -63,7 +68,6 @@ public:
   int LightPreset()const{return lightPreset_;}
   bool Comparing()const{return comparing_;}
   static bool IsSlider(Control c){return c>=Control::Slider0 && c<=Control::Slider5;}
-  static bool HasSlider(int page,int row){return page==1?(row==3 || row==5):page>=2 && page<=3 && row>=0 && row<6;}
   CallingView CallingScreen() const { return callingView_; }
   int CallingBranch() const { return branch_; }
   int InspectedTalent() const;
@@ -169,6 +173,8 @@ private:
   bool closeup_=false;
   bool rotating_=false,released_=false;
   Dress dress_=Dress::Equipped;
+  StageMotion study_;
+  bool showHeadgear_=false;
   bool showcase_=false;
   bool automaticPreview_=false;
   float introduction_=-1;

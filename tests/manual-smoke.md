@@ -1,3 +1,19 @@
+## Motion stage and pigment sets (2026-12-18)
+
+- Open the editor for a new hero and for a saved hero. Try a running turn, a lateral dodge, the jump and a heavy attack. Check the push, foot clearance and recovery from the front and side. Confirm that the jump keeps the crown and staff visible in the wide shot.
+- Freeze a take with the timeline. Step both ways with the arrow keys. Drag outside the track and release. Orbit, try the torso framing, change outfits and toggle a helmet or hood. The pose must stay fixed. Inspect the temple, beard, collar and the shadow on the forehead. Resume and lose focus. Check that the take stops.
+- Select Expression on both bodies. Inspect the eye lead, neck turn, smile, cheeks, moustache and return to rest. Change lighting. Compare the brow scar under a hood and in the open.
+- In Colors, open Portrait pigments. Mix skin, hair, brows, beard and two iris sources from different looks. Change heterochromia to 100%. Select a basic hair swatch and confirm the independent beard remains. Undo, redo, save and reopen. Check the same colors in the world and in C. Load a v28 profile and verify its original colors and visibility settings.
+
+## Portraits II (2026-12-18)
+
+- Choose Create and inspect Bulwark. Switch to the female body to see Sentinel. Select each of the five looks on each body, then Neutral face. Check undo, redo and hold-to-compare. Edit one feature and switch bodies. The manual change must survive.
+- In Blend, choose two faces, move the second influence through 0%, 50% and 100%, then pick the same face twice. Verify that the matching pair holds the same shape. Check the controls for facial planes and asymmetry. Cancel an active drag with Escape.
+- In Eyes, move the spacing to both ends and watch a blink. Open Irises and pupils. Select two contrasting colors and check heterochromia at both ends. Vary pupil size, switch to daylight and firelight and rotate the head. The catchlights should follow the eyes.
+- Select the cheek and brow separately under Details. Set a deep scar for each and give the brow a different pattern on Skin. Check freckles and expression lines at different distances. Change age independently of silver.
+- Try each haircut and the shaved option with a helmet, a hood and no headgear. Inspect eyebrows, the three beards and the two moustaches during changes to the chin, during movement and in the gear window. Switch bodies with a beard selected and check for floating strands.
+- Save the portrait, return to the roster, enter the world, open C and return to edit the hero. Verify identity, dye, class, equipment visibility and progress. Cancel a change and compare the original profile. On a copy of an older save, check the legacy haircut and both v27 visibility flags.
+
 ## Equipment in motion (2026-12-17)
 
 - Open C while running. Drag the figure, zoom in several steps, turn it again, then reset with the right button. Check movement, world targeting and camera distance. Interrupt a turn with right-click, focus loss and resize. Verify that the world never receives the drag.

@@ -116,7 +116,6 @@ data=bytearray(struct.pack('<4I',0x31524343,1,len(meshes),vertex_offset))
 for name,v,ix in meshes:
     data+=struct.pack('<2I',len(v),len(ix));data+=v.astype('<f4').tobytes();data+=ix.astype('<u4').tobytes()
 data+=b''.join(delta_blocks)
-(OUT/'creator.meshes').write_bytes(data)
-report['bytes']=len(data);report['morph_bytes']=vertex_offset*16*12;report['sha256']=sha(OUT/'creator.meshes')
-(OUT/'export.json').write_text(json.dumps(report,indent=2)+'\n')
-print('DONE',len(data),'bytes; authoring files unchanged',flush=True)
+# Do not leave a v1-only payload in a v2 game, even if a source is missing.
+import runpy
+runpy.run_path(str(ROOT/'tools/export_portraits.py'))['convert'](data,report)

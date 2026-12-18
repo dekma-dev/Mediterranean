@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "sources": [
     {
       "file": "male-creator.blend",
@@ -146,9 +146,243 @@
       "name": "female-hair-4-1",
       "vertices": 7200,
       "triangles": 7680
+    },
+    {
+      "name": "portrait-26",
+      "vertices": 87481,
+      "triangles": 88736,
+      "min_y_m": -0.0190016757696867
+    },
+    {
+      "name": "portrait-27",
+      "vertices": 12049,
+      "triangles": 11128,
+      "min_y_m": -0.015630505979061127
+    },
+    {
+      "name": "portrait-28",
+      "vertices": 87481,
+      "triangles": 88736,
+      "min_y_m": -0.030696138739585876
+    },
+    {
+      "name": "portrait-29",
+      "vertices": 12049,
+      "triangles": 11128,
+      "min_y_m": -0.02144455723464489
+    },
+    {
+      "name": "portrait-30",
+      "vertices": 93601,
+      "triangles": 94176,
+      "min_y_m": -0.08776732534170151
+    },
+    {
+      "name": "portrait-31",
+      "vertices": 12889,
+      "triangles": 11800,
+      "min_y_m": -0.08731149882078171
+    },
+    {
+      "name": "portrait-32",
+      "vertices": 93601,
+      "triangles": 94176,
+      "min_y_m": -0.11868130415678024
+    },
+    {
+      "name": "portrait-33",
+      "vertices": 12889,
+      "triangles": 11800,
+      "min_y_m": -0.11870086193084717
+    },
+    {
+      "name": "portrait-34",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.08137694001197815
+    },
+    {
+      "name": "portrait-35",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.08169543743133545
+    },
+    {
+      "name": "portrait-36",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.08281762897968292
+    },
+    {
+      "name": "portrait-37",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.082730732858181
+    },
+    {
+      "name": "portrait-38",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.0811728835105896
+    },
+    {
+      "name": "portrait-39",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.08142539113759995
+    },
+    {
+      "name": "portrait-40",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.08409136533737183
+    },
+    {
+      "name": "portrait-41",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.08400655537843704
+    },
+    {
+      "name": "portrait-42",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.08505350351333618
+    },
+    {
+      "name": "portrait-43",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.08519494533538818
+    },
+    {
+      "name": "portrait-44",
+      "vertices": 8200,
+      "triangles": 6560,
+      "min_y_m": 0.08387331664562225
+    },
+    {
+      "name": "portrait-45",
+      "vertices": 1644,
+      "triangles": 1096,
+      "min_y_m": 0.08457673341035843
+    },
+    {
+      "name": "portrait-46",
+      "vertices": 36000,
+      "triangles": 28800,
+      "min_y_m": -0.06455594301223755
+    },
+    {
+      "name": "portrait-47",
+      "vertices": 7200,
+      "triangles": 4800,
+      "min_y_m": -0.06459704786539078
+    },
+    {
+      "name": "portrait-48",
+      "vertices": 36000,
+      "triangles": 28800,
+      "min_y_m": -0.10052717477083206
+    },
+    {
+      "name": "portrait-49",
+      "vertices": 7200,
+      "triangles": 4800,
+      "min_y_m": -0.09963977336883545
+    },
+    {
+      "name": "portrait-50",
+      "vertices": 36000,
+      "triangles": 28800,
+      "min_y_m": -0.09436929225921631
+    },
+    {
+      "name": "portrait-51",
+      "vertices": 7200,
+      "triangles": 4800,
+      "min_y_m": -0.09185265749692917
+    },
+    {
+      "name": "portrait-52",
+      "vertices": 13200,
+      "triangles": 10560,
+      "min_y_m": -0.013695375062525272
+    },
+    {
+      "name": "portrait-53",
+      "vertices": 2640,
+      "triangles": 1760,
+      "min_y_m": -0.012902705930173397
+    },
+    {
+      "name": "portrait-54",
+      "vertices": 13200,
+      "triangles": 10560,
+      "min_y_m": -0.022273018956184387
+    },
+    {
+      "name": "portrait-55",
+      "vertices": 2640,
+      "triangles": 1760,
+      "min_y_m": -0.02236560545861721
     }
   ],
-  "bytes": 56689000,
-  "morph_bytes": 20825472,
-  "sha256": "fad782f89842ccd2163f90622fad1853e92e99b87d4d10453b6de6e96868d08d"
+  "bytes": 86658148,
+  "morph_bytes": 18502344,
+  "sha256": "2f67d9568f8dc5fc3986faa3d7853440db2cd11f87d5e416ecdb2024f030a4d5",
+  "keys": [
+    "nose_width",
+    "nose_projection",
+    "nose_bridge",
+    "nose_tip",
+    "chin_width",
+    "chin_projection",
+    "jaw_width",
+    "cheekbone_width",
+    "cheek_fullness",
+    "lip_fullness",
+    "mouth_width",
+    "upper_lip",
+    "age_young",
+    "age_old",
+    "scar_cheek",
+    "scar_brow",
+    "portrait_planes",
+    "lid_opening",
+    "eye_tilt",
+    "brow_height",
+    "eye_spacing",
+    "brow_arch",
+    "brow_ridge",
+    "midface",
+    "cheek_height",
+    "temple",
+    "jaw_corner",
+    "chin_length",
+    "chin_cleft",
+    "nose_length",
+    "nose_curve",
+    "nose_asymmetry",
+    "mouth_corners",
+    "lip_bow",
+    "ear_angle",
+    "face_asymmetry",
+    "heritage_1",
+    "heritage_2",
+    "heritage_3",
+    "heritage_4",
+    "heritage_5"
+  ],
+  "rows": 117646,
+  "portraits": [
+    {
+      "file": "male-creator.blend",
+      "sha256": "948234be44146527793519c3c5a46d01f2f44a52d0c5fd0b14afd02be3b7b546"
+    },
+    {
+      "file": "female-creator.blend",
+      "sha256": "b0a3e9ef43d036aed81146b82af4c505b0995c6053844b3bb94e7eadb3d2763a"
+    }
+  ]
 }

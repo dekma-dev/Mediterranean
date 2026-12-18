@@ -8,7 +8,14 @@ namespace animation {
 // Heightfield presentation controller. Contacts are stored in world space and
 // only change during a step; turning the body does not rotate a planted boot.
 // No raycasts, simulation writes, allocations or render-time updates.
-class FootPlacement {
+// The editor follows the same support, heel-roll and recovery logic as
+// the terrain solver, with a level floor and a virtual path under the feet.
+template<bool levelFloor>
+class FootSolver {
+  static float Floor(rpg::Vec2 p) {
+    if constexpr(levelFloor)return 0;
+    else return rpg::WorldMap::Height(p);
+  }
 public:
   void Reset(rpg::Vec2 position,float yaw) {
     previous_=position; heading_=yaw; pending_=0; ready_=true;
@@ -90,14 +97,14 @@ public:
         const float shift=(i?1.f:-1.f)*correction*mobility[i]/free;
         visible[i].x+=tc*shift;visible[i].z-=ts*shift;
         const float pitch=visible[i].pitch;
-        visible[i].y=std::max(visible[i].y,rpg::WorldMap::Height({visible[i].x,visible[i].z})+
+        visible[i].y=std::max(visible[i].y,Floor({visible[i].x,visible[i].z})+
           SoleHeight(pitch));
       }
     }
     for (int i=0;i<2;++i) {
       const auto& p=visible[i];
       const float dx=p.x-position.x,dz=p.z-position.z;
-      sample.feet[i]={c*dx-s*dz,p.y-rpg::WorldMap::Height(position),s*dx+c*dz,motion::AngleDelta(yaw,p.yaw)};
+      sample.feet[i]={c*dx-s*dz,p.y-Floor(position),s*dx+c*dz,motion::AngleDelta(yaw,p.yaw)};
       sample.feet[i].pitch=p.pitch;
       sample.feetReachWeight[i]=reachWeight[i];
     }
@@ -170,7 +177,7 @@ private:
   static Foot Neutral(rpg::Vec2 position,float yaw,int side,float width=CharacterPose::standingHalfWidth) {
     const float offset=side==0?-width:width;
     const float x=position.x+std::cos(yaw)*offset,z=position.z-std::sin(yaw)*offset;
-    return {x,rpg::WorldMap::Height({x,z})+.17f,z,yaw};
+    return {x,Floor({x,z})+.17f,z,yaw};
   }
   static float TravelWidth(const Sample& sample) {
     // Keep separate boot lanes while reducing the wide standing stance.
@@ -248,7 +255,7 @@ private:
     // foot almost 30 cm behind its intended contact at sprint speed.
     foot.goal.x=motion::Ease(foot.goal.x+goalVelocity.x*dt,desired.x,24,dt);
     foot.goal.z=motion::Ease(foot.goal.z+goalVelocity.z*dt,desired.z,24,dt);
-    foot.goal.y=rpg::WorldMap::Height({foot.goal.x,foot.goal.z})+.17f;
+    foot.goal.y=Floor({foot.goal.x,foot.goal.z})+.17f;
     foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,trackYaw,24,dt);
     foot.goal.pitch=motion::Ease(foot.goal.pitch,HeelLanding(sample),16,dt);
     const float t=foot.age/foot.duration;
@@ -285,7 +292,7 @@ private:
     foot.point.z+=std::cos(foot.goal.yaw)*landingZ*approach;
     foot.point.y+=(-.115f*std::sin(landPitch)-.17f*(1-std::cos(landPitch)))*approach;
     // The ankle must also clear the rotated sole's front and heel corners.
-    const float floor=rpg::WorldMap::Height({foot.point.x,foot.point.z});
+    const float floor=Floor({foot.point.x,foot.point.z});
     foot.point.y=std::max(foot.point.y,floor+SoleHeight(foot.point.pitch));
     if(foot.age>=foot.duration){PivotSole(foot,foot.goal.pitch);foot.stepping=false;}
   }
@@ -413,4 +420,6 @@ private:
     firstStep_=false;
   }
 };
+using FootPlacement=FootSolver<false>;
+using StageFootPlacement=FootSolver<true>;
 }

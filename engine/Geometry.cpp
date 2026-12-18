@@ -365,6 +365,7 @@ float Hash(int x,int y) {
 
 Geometry BuildMesh(Mesh mesh) {
   if(IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).mesh;
+  if(mesh>=Mesh::PortraitHair0 && mesh<=Mesh::Moustache3)return creator::Geometry(26+unsigned(mesh)-unsigned(Mesh::PortraitHair0));
   if(IsCreatorHair(mesh)){const unsigned i=unsigned(mesh)-unsigned(Mesh::CreatorHair0);return creator::Geometry(i<8?3+i:i<16?16+i-8:i<18?11+i-16:24+i-18);}
   if(mesh==Mesh::FemaleHead)return creator::Geometry(13);
   if(mesh==Mesh::FemaleHeadMedium)return creator::Geometry(14);

@@ -10,6 +10,7 @@
 340 RCDATA "../characters/creator/creator.meshes"
 341 RCDATA "../characters/creator/color.png"
 342 RCDATA "../characters/creator/normal.png"
+343 RCDATA "character-creator-v2/textures/II_expression.png"
 320 RCDATA "../materials/stone-color.png"
 321 RCDATA "../materials/stone-normal.png"
 322 RCDATA "../materials/wood-color.png"

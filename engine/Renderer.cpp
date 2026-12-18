@@ -333,10 +333,11 @@ bool Renderer::CreateCreatorResources(resources::TexturePreparation& preparation
  meshBytes_+=b.ByteWidth;
  b={};b.ByteWidth=sizeof(creatorWeights_);b.Usage=D3D11_USAGE_DEFAULT;b.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
  if(!Check(device_->CreateBuffer(&b,nullptr,creatorWeightBuffer_.GetAddressOf()),L"Create facial weights"))return false;
- for(unsigned i=0;i<2;++i) {
+ for(unsigned i=0;i<creatorTextures_.size();++i) {
+   const unsigned height=i==2?2048:1024;
    resources::PreparedTexture pixels;
-   if(!TakeTexture(preparation,{resources::TextureKind::Creator,i,0,341+i,2048,1024,false},pixels,keepLoading))return false;
-   D3D11_TEXTURE2D_DESC desc{};desc.Width=2048;desc.Height=1024;desc.ArraySize=1;desc.SampleDesc.Count=1;
+   if(!TakeTexture(preparation,{resources::TextureKind::Creator,i,0,341+i,2048,height,false},pixels,keepLoading))return false;
+   D3D11_TEXTURE2D_DESC desc{};desc.Width=2048;desc.Height=height;desc.ArraySize=1;desc.SampleDesc.Count=1;
    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM; // Scene material path performs its own sRGB conversion.
    desc.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET;desc.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
    ComPtr<ID3D11Texture2D> texture;
@@ -681,7 +682,7 @@ void Renderer::DrawCoatPanel(visual::Mesh mesh,XMFLOAT3 hem,XMFLOAT3 waist,XMFLO
  item.instance.normal._43=std::max(0.f,local.z-clearance);
  item.radius+=.4f;
 }
-void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze,int pattern) {
+void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 gaze,int pattern,int pupil) {
  const float x=std::isfinite(gaze.x)?std::clamp(gaze.x,-.003f,.003f):0;
  const float y=std::isfinite(gaze.y)?std::clamp(gaze.y,-.002f,.002f):0;
  // Rotate the authored cornea with the gaze. Sliding only the iris across a
@@ -691,15 +692,34 @@ void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 g
  auto& item=world_[unsigned(visual::Mesh::Eye)].back();
  item.instance.surface.w=-15;
  item.instance.normal._14=float(std::clamp(pattern,0,2)+1);
+ item.instance.normal._24=.16f+.0032f*std::clamp(pupil,0,100);
  item.instance.normal._41=item.instance.normal._42=0;
 }
+// Called immediately after DrawHead. Only follicle rows in the archive
+// carry root offsets. Copy the same identity to both shadow and colour draws.
+void Renderer::DrawFacialHair(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4& tint,float expression) {
+ if(mesh<visual::Mesh::Brow0 || mesh>visual::Mesh::Moustache3 || !creatorCount_ || !FrameActive())return;
+ auto& batch=world_[unsigned(mesh)];
+ auto start=batch.size();
+ DrawMeshTransformed(mesh,transform,tint,visual::Material::Hair);
+ if(batch.size()==start)return;
+ auto& item=batch.back();
+ item.instance.surface.z=-1;
+ item.instance.normal._14=float(creatorCount_);
+ item.instance.normal._24=std::isfinite(expression)?std::clamp(expression,-1.f,1.f):0;
+ item.instance.normal._44=creatorWeights_[creatorCount_*12-2].w;
+ item.radius+=.035f;
+}
 void Renderer::DrawHair(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4& tint,
-                        float length,XMFLOAT3 mid,XMFLOAT3 tip) {
- if(!visual::IsCreatorHair(mesh) || mesh>=visual::Mesh::CreatorBrows0 || !FrameActive())return;
+                        float length,XMFLOAT3 mid,XMFLOAT3 tip,bool hood) {
+ if(!visual::IsCreatorHair(mesh) || mesh>visual::Mesh::PortraitHair7 || (mesh>=visual::Mesh::CreatorBrows0 && mesh<=visual::Mesh::CreatorBrows3) || !FrameActive())return;
  auto& batch=world_[unsigned(mesh)];
  const auto start=batch.size();
  DrawMeshTransformed(mesh,transform,tint,visual::Material::Hair);
- if(batch.size()==start || !std::isfinite(length) || length<=0)return;
+ if(batch.size()==start)return;
+ // Sign selects the volume normal field. Magnitude selects cowl clearance.
+ batch.back().instance.normal._44=(mesh>=visual::Mesh::PortraitHair0?-1.f:1.f)*(hood?2.f:1.f);
+ if(!std::isfinite(length) || length<=0)return;
  // The spare translation column/row are ignored by the 3x3 normal transform.
  // Use the same instance data for both shadow cascades and color.
  auto& item=batch.back();auto& n=item.instance.normal;
@@ -720,13 +740,18 @@ void Renderer::DrawHead(const XMMATRIX& transform,const XMFLOAT4& color,float bl
  item.radius+=.012f;
  if(player && appearance && appearance->Valid()) {
    if(creatorCount_>=32){error_=L"Facial identity palette exceeded";frameFailed_=true;return;}
-   const auto weights=appearance->MorphWeights();std::array<float,16> active{};unsigned count=0;
-   for(unsigned k=0;k<16;++k)if(std::abs(weights[k])>.00001f)active[count++]=float(k*4+2)+weights[k];
-   std::memcpy(creatorWeights_.data()+creatorCount_*4,active.data(),sizeof(active));
+   const auto weights=appearance->MorphWeights();std::array<float,44> active{};unsigned count=0;
+   for(unsigned k=0;k<weights.size();++k)if(std::abs(weights[k])>.00001f)active[count++]=float(k*4+2)+weights[k];
+   active[41]=float(appearance->browPattern);
+   active[42]=appearance->skinGrain*.01f;
+   active[43]=float(count);
+   std::memcpy(creatorWeights_.data()+creatorCount_*12,active.data(),sizeof(active));
+   creatorWeights_[creatorCount_*12+11]={appearance->weathering*.01f,appearance->freckles*.01f,appearance->rouge*.01f,appearance->lipTint*.01f};
    item.instance.normal._14=float(++creatorCount_);
    item.instance.normal._44=float(count);
    item.instance.normal._24=appearance->age*.01f;item.instance.normal._34=float(appearance->scar+1);
    item.instance.normal._41=appearance->scarAmount*.01f;item.instance.normal._42=appearance->scarBrowAmount*.01f;
+   item.instance.normal._43=appearance->EyeOffset();
    item.radius+=.03f;
  }
 }
@@ -1021,8 +1046,8 @@ bool Renderer::FlushWorld() {
  if(creatorCount_)context_->UpdateSubresource(creatorWeightBuffer_.Get(),0,nullptr,creatorWeights_.data(),0,0);
  context_->VSSetConstantBuffers(shader::slot::creator,1,creatorWeightBuffer_.GetAddressOf());
  BindResources(RenderBindings::Stage::Vertex,shader::texture::creatorDeltas,1,creatorDeltaView_.GetAddressOf());
- ID3D11ShaderResourceView* creatorMaps[]={creatorTextures_[0].Get(),creatorTextures_[1].Get()};
- BindResources(RenderBindings::Stage::Pixel,shader::texture::creatorColor,2,creatorMaps);
+ ID3D11ShaderResourceView* creatorMaps[]={creatorTextures_[0].Get(),creatorTextures_[1].Get(),creatorTextures_[2].Get()};
+ BindResources(RenderBindings::Stage::Pixel,shader::texture::creatorColor,3,creatorMaps);
  BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::font,1,fontSampler_.GetAddressOf());
  if(handCount_) {
   D3D11_MAPPED_SUBRESOURCE mapped{};

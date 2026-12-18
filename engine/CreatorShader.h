@@ -3,14 +3,19 @@ R"(
 StructuredBuffer<uint3> creatorDeltas : register(t21);
 Texture2D<float4> creatorColor : register(t22);
 Texture2D<float4> creatorNormal : register(t23);
-cbuffer CreatorWeights : register(b1) { float4 creatorWeights[128]; };
+Texture2D<float4> creatorExpression : register(t24);
+cbuffer CreatorWeights : register(b1) { float4 creatorWeights[384]; };
 void MorphIdentity(inout float3 p,inout float3 n,float vertex,float slot,float count) {
  if(slot<1 || slot>32 || vertex<1)return;
- uint base=((uint)vertex-1)*16,identity=((uint)slot-1)*4;
- [loop] for(uint j=0;j<(uint)clamp(count,0,16);++j) {
+ uint3 row=creatorDeltas[(uint)vertex-1];
+ uint identity=((uint)slot-1)*12;
+ [loop] for(uint j=0;j<(uint)clamp(count,0,41);++j) {
    float encoded=creatorWeights[identity+j/4][j%4];
    uint k=(uint)(encoded*.25);float weight=encoded-k*4-2;
-     uint3 packed=creatorDeltas[base+k];
+   uint bits=k<32?row.y:row.z,flag=1u<<(k&31);
+   if((bits&flag)==0)continue;
+   uint offset=row.x+countbits(bits&(flag-1u))+(k>=32?countbits(row.y):0u);
+   uint3 packed=creatorDeltas[offset];
      float3 d=float3(f16tof32(packed.x&65535),f16tof32(packed.x>>16),f16tof32(packed.y&65535));
      float3 dn=float3(f16tof32(packed.y>>16),f16tof32(packed.z&65535),f16tof32(packed.z>>16));
      p+=d*weight;n+=dn*weight;

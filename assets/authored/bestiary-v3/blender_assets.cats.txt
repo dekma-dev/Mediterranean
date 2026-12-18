@@ -1,0 +1,8 @@
+# Blender Asset Catalog Definition File
+VERSION 1
+
+66c91cf8-81dd-57bd-a616-743235ece786:Frontier III:Frontier III
+912b7cac-bfdb-552f-a6dc-bb569e899743:Frontier III/Патруль:Патруль
+a9457a39-fa05-5610-b7f8-db93a12c838a:Frontier III/Дикие звери:Дикие звери
+2dc22f32-ac53-5a27-b6c1-4bfe0717b07c:Frontier III/Боссы:Боссы
+9702d772-67fe-5451-99a6-c262e4b4a4a8:Frontier III/Материалы:Материалы

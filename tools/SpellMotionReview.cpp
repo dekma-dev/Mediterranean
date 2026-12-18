@@ -20,18 +20,19 @@ void Check(bool value,const char* message){if(!value)throw std::runtime_error(me
 void Hr(HRESULT value){if(FAILED(value)){std::cerr<<"HRESULT 0x"<<std::hex<<value<<std::dec<<'\n';throw std::runtime_error("Video encoder/decoder operation failed");}}
 class Movie {
  ComPtr<IMFSinkWriter> writer;ComPtr<IWICImagingFactory> images;DWORD stream=0;unsigned frame=0;
+ const unsigned rate;
 public:
- explicit Movie(const std::filesystem::path& path){
+ explicit Movie(const std::filesystem::path& path,unsigned fpsOut=fps):rate(fpsOut){
   ComPtr<IMFAttributes> options;Hr(MFCreateAttributes(&options,1));Hr(options->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING,TRUE));
   Hr(MFCreateSinkWriterFromURL(path.c_str(),nullptr,options.Get(),&writer));
   ComPtr<IMFMediaType> output,input;Hr(MFCreateMediaType(&output));Hr(output->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));
   Hr(output->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_H264));Hr(output->SetUINT32(MF_MT_AVG_BITRATE,8000000));
   Hr(output->SetUINT32(MF_MT_INTERLACE_MODE,MFVideoInterlace_Progressive));
-  Hr(MFSetAttributeSize(output.Get(),MF_MT_FRAME_SIZE,width,height));Hr(MFSetAttributeRatio(output.Get(),MF_MT_FRAME_RATE,fps,1));
+  Hr(MFSetAttributeSize(output.Get(),MF_MT_FRAME_SIZE,width,height));Hr(MFSetAttributeRatio(output.Get(),MF_MT_FRAME_RATE,rate,1));
   Hr(MFSetAttributeRatio(output.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));Hr(writer->AddStream(output.Get(),&stream));
   Hr(MFCreateMediaType(&input));Hr(input->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));Hr(input->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32));
   Hr(input->SetUINT32(MF_MT_INTERLACE_MODE,MFVideoInterlace_Progressive));Hr(input->SetUINT32(MF_MT_DEFAULT_STRIDE,width*4));
-  Hr(MFSetAttributeSize(input.Get(),MF_MT_FRAME_SIZE,width,height));Hr(MFSetAttributeRatio(input.Get(),MF_MT_FRAME_RATE,fps,1));
+  Hr(MFSetAttributeSize(input.Get(),MF_MT_FRAME_SIZE,width,height));Hr(MFSetAttributeRatio(input.Get(),MF_MT_FRAME_RATE,rate,1));
   Hr(MFSetAttributeRatio(input.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));Hr(writer->SetInputMediaType(stream,input.Get(),nullptr));Hr(writer->BeginWriting());
   Hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&images)));
  }
@@ -43,11 +44,55 @@ public:
   BYTE* bytes=nullptr;Hr(buffer->Lock(&bytes,nullptr,nullptr));
   const HRESULT copied=converter->CopyPixels(nullptr,width*4,width*height*4,bytes);Hr(buffer->Unlock());Hr(copied);
   Hr(buffer->SetCurrentLength(width*height*4));Hr(MFCreateSample(&sample));Hr(sample->AddBuffer(buffer.Get()));
-  const LONGLONG time=LONGLONG(frame)*10000000/fps,next=LONGLONG(frame+1)*10000000/fps;
+  const LONGLONG time=LONGLONG(frame)*10000000/rate,next=LONGLONG(frame+1)*10000000/rate;
   Hr(sample->SetSampleTime(time));Hr(sample->SetSampleDuration(next-time));Hr(writer->WriteSample(stream,sample.Get()));++frame;
  }
  void Finish(){Hr(writer->Finalize());writer.Reset();}
 };
+// Drive the same input, immutable selection frames and portrait pass as the
+// player. Only the offline writer sees a reduced sampling rate.
+void PortraitReview(Renderer& renderer,const std::filesystem::path& out) {
+ using C=ui::CharacterSelection::Control;
+ Movie writer(out/"portrait-motion.mp4",30);
+ struct Take { C school,body,look,light,mode; int turns; bool helm,torso; };
+ const Take takes[]={
+   {C::Class0,C::Male,C::Preset0,C::LightHall,C::StudyExpression,0,false,false},
+   {C::Class5,C::Female,C::Preset1,C::LightSky,C::StudyRun,3,false,false},
+   {C::Class2,C::Male,C::Preset1,C::LightHall,C::StudyDodge,1,true,false},
+   {C::Class3,C::Female,C::Preset4,C::LightSky,C::StudyJump,2,false,false},
+   {C::Class5,C::Female,C::Preset2,C::LightSky,C::StudyAttack,3,true,true},
+   {C::Class0,C::Male,C::Preset3,C::LightFire,C::StudyAttack,1,false,false}
+ };
+ const auto still=out/"portrait-frame.png";
+ for(auto take:takes) {
+   auto game=std::make_unique<Game>();game->Initialize();
+   game->ChooseCharacter(out/"preview-only"/"draft.save");
+   Input input;Input::Frame frame;
+   frame.focused=true;frame.width=width;frame.height=height;
+   const auto tick=[&](){input.Update(frame);game->Update(1./fps,input,0);};
+   const auto click=[&](C control,float fraction=.5f) {
+     const auto rect=ui::CharacterSelection::Bounds(control);
+     Check(game->Selection().Enabled(control),"Missing editor control");
+     frame.client={LONG(rect.x+rect.w*fraction),LONG(rect.y+rect.h*.5f)};
+     frame.down[VK_LBUTTON]=true;tick();frame.down[VK_LBUTTON]=false;tick();
+   };
+   tick();click(C::Create);click(take.school);click(C::Next);click(take.body);
+   click(take.look);click(take.light);click(C::Dress2);
+   if(take.helm)click(C::StudyHelm);
+   for(int i=0;i<take.turns;++i){click(C::Right);for(int j=0;j<12;++j)tick();}
+   click(take.mode);if(take.torso)click(C::StudyTorso);
+   click(C::StudySeek,0);for(int i=0;i<40;++i)tick();
+   click(C::StudyHold);frame.client={960,460};
+   Check(!game->Selection().PreviewStage().motion.held,"Editor did not resume");
+   for(int i=0;i<72;++i) {
+     Check(renderer.BeginFrame(),"Portrait frame");game->Render(renderer);
+     Check(renderer.Capture(still.wstring()) && renderer.EndFrame(false),"Portrait capture");
+     writer.Write(still);tick();tick();
+   }
+   std::cout<<"Captured editor mode "<<int(take.mode)-int(C::StudyRest)<<std::endl;
+ }
+ writer.Finish();Check(renderer.ValidateDebugMessages(),"Portrait review warnings");
+}
 rpg::Simulation Hero(rpg::ClassId id,bool major){
  rpg::Simulation s;Check(s.Load("MEDITERRANEAN 3\n-4 5.2 50 0 3 90\n5 1 1 0\n4\n0 0 0 0\n"
  "100 -4 7 0 0 1 3 0 0\n101 4 9 0 0 1 3 0 0\n102 0 12 0 0 1 3 0 0\n"),"Review hero");
@@ -56,7 +101,8 @@ rpg::Simulation Hero(rpg::ClassId id,bool major){
 }
 }
 int wmain(int argc,wchar_t** argv){try{
- if(argc<2 || argc>4 || (argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
+ const bool portraits=argc==3 && std::wstring(argv[2])==L"--portraits";
+ if(argc<2 || argc>4 || (!portraits && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--portraits|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
  const bool fields=argc>=3 && std::wstring(argv[2])==L"--fields",moving=argc>=3 && std::wstring(argv[2])==L"--moving";
  const bool farView=argc>=3 && std::wstring(argv[2])==L"--crowded-far";
  const bool crowded=farView || (argc>=3 && std::wstring(argv[2])==L"--crowded");
@@ -69,6 +115,7 @@ int wmain(int argc,wchar_t** argv){try{
  const auto out=std::filesystem::absolute(argv[1]);std::filesystem::create_directories(out);
  Win32Window window;Renderer r;if(!checkOnly){Check(window.Create(GetModuleHandleW(nullptr),width,height,L"Native spell motion review",false),"Window");
  Check(r.Initialize(window.GetHandle(),width,height),"Renderer");}
+ if(portraits){PortraitReview(r,out);MFShutdown();return 0;}
  struct Scene{rpg::ClassId school;int ability;const char* name;};
  const std::vector<Scene> scenes=chains?std::vector<Scene>{{rpg::ClassId::Warrior,14,"crossing-steel"},{rpg::ClassId::Scout,14,"crossfire"},
   {rpg::ClassId::Mage,14,"thermal-rupture"},{rpg::ClassId::Priest,14,"final-verdict"}}:

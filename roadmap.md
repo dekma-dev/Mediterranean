@@ -1,5 +1,15 @@
 # Mediterranean Roadmap
 
+## 2026-12-18 — Characters in motion
+
+The creation and restyling stage now plays full-body runs, direction changes, jumps with recovery, equipped attacks and facial expressions. The timeline lets the player hold a pose, rotate, change lighting and inspect headgear. The [character art notes](docs/blender-assets.md) cover the shared motion path, new pigment controls and compatibility through save version 29.
+
+Next, work through the remaining visible joins on the body. Inspect the line below the jaw, open collar edges, shoulder overlap and robe panels when a knee rises. Use the same poses in the hall and in the world before changing the clothing or adding more hairstyles. Keep the source models and NPC identities intact.
+
+## 2026-12-18 — Portraits II
+
+The native player editor now includes ten authored looks, two-parent facial blending, 41 shape channels, independent facial hair, iris and complexion details. These settings follow the hero into the wardrobe and world. The [export and save notes](docs/blender-assets.md) explain the new asset and version 28 compatibility.
+
 ## 2026-12-17 — Equipment, motion and inspection
 
 The character window supports multi-slot fitting, turn and zoom controls, per-hero equipment visibility and attack previews. Both player bodies have been reviewed in four classes. Long hair now follows movement, including its cast shadow. The [wardrobe report](docs/wardrobe-motion-2026-12-17.md) records controls, remaining limits and short and extended DirectX measurements.

@@ -7,7 +7,8 @@ namespace creator {
 struct Archive {
   struct Mesh {unsigned vertices=0,indices=0;std::size_t offset=0;};
   std::string_view bytes,deltas;
-  std::array<Mesh,26> meshes{};
+  unsigned rows=0;
+  std::array<Mesh,56> meshes{};
 };
 Archive Decode(std::string_view);
 const Archive& Embedded();

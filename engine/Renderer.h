@@ -81,9 +81,10 @@ public:
   void DrawHead(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float blink,float expression,
     visual::Mesh mesh=visual::Mesh::Head,const rpg::Appearance* appearance=nullptr);
   // Player cornea/iris share one globe, so gaze and eyelid occlusion agree.
-  void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze,int pattern=0);
+  void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze,int pattern=0,int pupil=50);
+  void DrawFacialHair(visual::Mesh mesh,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& tint,float expression=0);
   void DrawHair(visual::Mesh mesh,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& tint,
-                float length,DirectX::XMFLOAT3 mid,DirectX::XMFLOAT3 tip);
+                float length,DirectX::XMFLOAT3 mid,DirectX::XMFLOAT3 tip,bool hood=false);
   void DrawMeshTransformed(visual::Mesh mesh,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
@@ -272,7 +273,7 @@ private:
   bool CreateCreatorResources(resources::TexturePreparation&,const std::function<bool()>&);
   Microsoft::WRL::ComPtr<ID3D11Buffer> creatorDeltaBuffer_,creatorWeightBuffer_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> creatorDeltaView_;
-  std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>,2> creatorTextures_;
+  std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>,3> creatorTextures_;
   shader::CreatorWeights creatorWeights_{};
   unsigned creatorCount_=0;
   void DrawSky();

@@ -69,11 +69,13 @@ struct VOut {
  float3 hairDirection : TEXCOORD10;
  nointerpolation float4 creator : TEXCOORD11;
  nointerpolation uint hero : TEXCOORD12;
+ nointerpolation float4 complexion : TEXCOORD13;
+ nointerpolation float2 portraitDetail : TEXCOORD14;
 };
 float CloudSunlight(float3 position);
 float SurfaceCloudSunlight(float3 position);
 VOut VSMain(VIn i) {
- VOut o; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
+ VOut o; o.portraitDetail=0; o.complexion=0; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
  o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
 float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
@@ -108,11 +110,26 @@ float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
  p.z=lerp(p.z,outside,smoothstep(0,.20,t)*(1-smoothstep(.18,.34,abs(p.x))));
  return p;
 }
-float3 FaceDisplacement(float3 p,float blink,float expression,float player) {
+// Player-specific motion in head metres. Moustache and beard sample
+// the same patch after identity morphs, including in the depth pass.
+float3 MouthMotion(float3 q,float expression) {
+ float2 d=(float2(abs(q.x),q.y)-float2(.026,1.700))/float2(.019,.019);
+ float corner=exp(-dot(d,d));
+ float2 c=(float2(abs(q.x),q.y)-float2(.046,1.737))/float2(.028,.026);
+ float cheek=exp(-dot(c,c));
+ float jaw=(1-smoothstep(1.672,1.701,q.y))*(1-smoothstep(.040,.092,abs(q.x)));
+ float smile=max(0,expression),pain=max(0,-expression);
+ float side=clamp(q.x/.013,-1,1);
+ return smoothstep(.054,.091,q.z)*float3(
+   side*(corner*.0042*expression+cheek*.0016*smile),
+   corner*.0068*expression+cheek*.0048*smile-jaw*.004*pain,
+   cheek*.003*smile-corner*.002*smile+jaw*.001*pain);
+}
+float3 FaceDisplacement(float3 p,float blink,float expression,float player,float eyeOffset) {
  // Express the fitted facial regions in metres, independent of the taller
  // normalized neck envelope used by the exported mesh.
  float3 q=p*float3(.265,.42,.26)+float3(0,1.71,.012);
- float ex=(abs(q.x)-.04203)/.017225,ey=(q.y-1.78325)/.0279;
+ float ex=(abs(q.x)-eyeOffset-.04203)/.017225,ey=(q.y-1.78325)/.0279;
  float mx=(abs(q.x)-.019875)/.0212,my=(q.y-1.699)/.020;
  // Explicit products avoid pow's undefined negative-base case on SM5 GPUs.
  float eye=exp(-(ex*ex)*(ex*ex))*smoothstep(.0744,.1004,q.z);
@@ -123,16 +140,18 @@ float3 FaceDisplacement(float3 p,float blink,float expression,float player) {
  // derivatives. Preserve the established NPC expression field exactly.
  lid*=lerp(1,1-smoothstep(.032,.050,abs(q.y-1.78325)),player);
  float mouth=exp(-mx*mx-my*my)*smoothstep(.0744,.0952,q.z);
- float dy=blink*eye*lid+expression*.00372*mouth;
+ float dy=blink*eye*lid+(1-player)*expression*.00372*mouth;
  // Follow the eyeball surface as the upper lid closes. A purely vertical
  // translation leaves the iris sticking through the skin at full closure.
- float2 orbital=float2((abs(q.x)-.04205)/.01535,(q.y+dy-1.78241)/.013875);
+ float2 orbital=float2((abs(q.x)-eyeOffset-.04205)/.01535,(q.y+dy-1.78241)/.013875);
  float sphere=sqrt(saturate(1-dot(orbital,orbital)));
  float cover=.09406+.0133*sphere+.0025;
- float closure=(abs(q.x)-.04205)/.023;
+ float closure=(abs(q.x)-eyeOffset-.04205)/.023;
  float orbitMask=1-smoothstep(1.0,1.35,dot(orbital,orbital));
  float dz=blink*orbitMask*exp(-closure*closure*closure*closure)*smoothstep(.075,.085,q.z)*max(0,cover-q.z);
- return float3(0,dy/.42,dz/.26);
+ float3 delta=float3(0,dy,dz);
+ if(player>0 && expression!=0)delta+=MouthMotion(q,expression);
+ return delta/float3(.265,.42,.26);
 }
 void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float3 ripple) {
  [branch] if(surface.w==-6) {
@@ -174,11 +193,13 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  [branch] if((surface.w<=-3 && surface.w>=-5)||(surface.w<=-11 && surface.w>=-13)) {
   float blink=saturate(surface.z),expression=clamp(-surface.w-(surface.w<-10?12:4),-1,1);
   float e=.001,player=surface.w<-10?1:0;
-  float3 dx=float3(1,0,0)+(FaceDisplacement(p+float3(e,0,0),blink,expression,player)-FaceDisplacement(p-float3(e,0,0),blink,expression,player))/(2*e);
-  float3 dy=float3(0,1,0)+(FaceDisplacement(p+float3(0,e,0),blink,expression,player)-FaceDisplacement(p-float3(0,e,0),blink,expression,player))/(2*e);
-  float3 dz=float3(0,0,1)+(FaceDisplacement(p+float3(0,0,e),blink,expression,player)-FaceDisplacement(p-float3(0,0,e),blink,expression,player))/(2*e);
+  // Follow the same socket as the cornea, including the shadow pass.
+  float eyeOffset=player>0 && ripple.x>0?bend.z:0;
+  float3 dx=float3(1,0,0)+(FaceDisplacement(p+float3(e,0,0),blink,expression,player,eyeOffset)-FaceDisplacement(p-float3(e,0,0),blink,expression,player,eyeOffset))/(2*e);
+  float3 dy=float3(0,1,0)+(FaceDisplacement(p+float3(0,e,0),blink,expression,player,eyeOffset)-FaceDisplacement(p-float3(0,e,0),blink,expression,player,eyeOffset))/(2*e);
+  float3 dz=float3(0,0,1)+(FaceDisplacement(p+float3(0,0,e),blink,expression,player,eyeOffset)-FaceDisplacement(p-float3(0,0,e),blink,expression,player,eyeOffset))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p+=FaceDisplacement(p,blink,expression,player);
+  p+=FaceDisplacement(p,blink,expression,player,eyeOffset);
  }
  [branch] if (surface.w>0) {
   float e=.0005;
@@ -198,10 +219,29 @@ float4 VSShadow(InstanceIn i) : SV_POSITION {
 // Player hair stores card UV and a constant clump seed in vertex RGB. The
 // under-scalp uses seed 1. NPC hair keeps its original albedo vertex colors.
 struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; nointerpolation float creator:TEXCOORD11; };
+)" R"(
 void BendHair(inout InstanceIn i) {
- if(i.surface.w!=-16 || i.surface.z<=0 || i.tint.z>.999)return;
+ if(i.surface.w==-16 && i.surface.z<0) {
+   MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
+   float3 scale=float3(.265,.42,.26);
+   if(i.n1.w!=0)i.p+=MouthMotion(i.p*scale+float3(0,1.71,.012),i.n1.w)/scale;
+   return;
+ }
+ if(i.surface.w!=-16)return;
  const float3 metric=float3(.265,.42,.26);
  float3 local=i.p*metric;
+ // Compress the outer volume behind the temples, keeping the fringe
+ // forward of the lining. Both shadow passes use this same deformation.
+ bool hood=abs(i.n3.w)>1.5;
+ float opening=smoothstep(-.015,.062,local.z);
+ if(hood) {
+   float crown=smoothstep(.084,.133,local.y);
+   float3 fit=lerp(float3(.87,1,.81),float3(1,1,1),max(opening,crown));
+   local=(local-float3(0,.07,0))*fit+float3(0,.07,0);
+   i.p=local/metric;
+   i.n/=fit;
+ }
+ if(i.surface.z<=0 || i.tint.z>.999)return;
  // Both exported plaits stop a few millimetres short of the gathered
  // locks. Tuck the first crossing under the socket on both LODs. The
  // derivative of the same offset corrects the normals around the join.
@@ -222,6 +262,9 @@ void BendHair(inout InstanceIn i) {
  // Loose side locks have less inward clearance than the rear braid.
  float flank=smoothstep(.035,.085,abs(local.x));
  float3 freedom=float3(1-.70*flank,1,1-.40*flank);
+ // Fabric traps the back of the hair. Ends beside the cheeks can
+ // swing, but with much less travel than in an uncovered hairstyle.
+ if(hood)freedom*=lerp(float3(.08,.16,.05),float3(.42,.64,.36),opening);
  float3 movement=freedom/metric*(extent/.215);
  i.p+=movement*offset;
  i.n.y+=dot(i.n,movement*slope)*metric.y/extent;
@@ -255,10 +298,14 @@ VOut VSWorld(InstanceIn i) {
  VOut o;
  o.hero=i.surface.y>1.5?1:0;
  o.hair=(i.surface.w==-14 || i.surface.w==-16)?i.tint.rgb:float3(0,0,0);
- o.hairDirection=0;o.creator=0;
- if(i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0)o.creator=float4(i.n1.w,i.n2.w,i.n3.xy);
- if(i.surface.w==-15)o.creator.x=i.n0.w;
- if(i.surface.w==-16)o.creator.x=1;
+ o.hairDirection=0;o.creator=0;o.complexion=0;o.portraitDetail=0;
+ if(i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0 && i.n0.w<=32) {
+   o.creator=float4(i.n1.w,i.n2.w,i.n3.xy);
+   o.complexion=creatorWeights[(uint)i.n0.w*12-1];
+   o.portraitDetail=creatorWeights[(uint)i.n0.w*12-2].yz;
+ }
+ if(i.surface.w==-15)o.creator.xy=float2(i.n0.w,i.n1.w);
+ if(i.surface.w==-16)o.creator.xy=float2(1,i.surface.z<0?2:i.n3.w<0?1:0);
  o.bodyStyle=i.surface.w<=-3 && i.surface.w>=-5?0xffffffff:i.surface.w==-7?0xfffffffe:
    i.surface.w<=-11 && i.surface.w>=-13?0xfffffffd:(i.surface.w==-14 || i.surface.w==-16)?0xfffffffc:i.surface.w==-15?0xfffffffb:0;
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
@@ -277,9 +324,15 @@ VOut VSWorld(InstanceIn i) {
   // Blend the roots into the fitted cap's normal field. Leave the free ends
   // and braid on their authored normals, and exclude the eyebrow strips.
   float3 radial=i.p*float3(.265,.42,.26)-float3(0,.088,-.008);
+  // New locks have differently oriented sheets on top of each other. A
+  // continuous ellipsoidal normal field prevents alternating black/white facets.
+  if(o.creator.y==1)radial.y=max(-.015,radial.y*.70);
   float strength=smoothstep(.116,.153,i.p.y*.42)*(1-smoothstep(.15,.24,length(radial)));
   float3 volume=normalize(mul(float4(radial/float3(.265,.42,.26),0),object).xyz);
-  o.n=normalize(lerp(o.n,volume,.78*strength));
+  if(o.creator.y==1) {
+    if(dot(o.n,volume)<0)o.n=-o.n;
+    o.n=normalize(lerp(o.n,volume,.89));
+  }else if(o.creator.y==0)o.n=normalize(lerp(o.n,volume,.78*strength));
  }
  o.receiverPlane=i.surface.w<0?0:1;
  float4 receiver=position;
@@ -775,6 +828,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   float mottling=Noise(q.xy*73+q.z*17);
   albedo*=.96+.08*mottling;roughness=max(roughness,.70+.06*grain);
  }
+)" R"(
  [branch] if(i.material==9 && i.bodyStyle!=0xffffffff) {
   // The player's adult sculpt has its own skin treatment. NPC identities keep
   // their existing complexion, microdetail and expression shading unchanged.
@@ -800,6 +854,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   if(portraitSkin && i.creator.y>0) {
     float2 uv=float2(q.x/.24+.5,(q.y-1.607)/.303);
     float old=saturate((i.creator.x-.45)/.55),young=saturate((.45-i.creator.x)/.45);
+    albedo*=1+(pore-.5)*i.portraitDetail.y*.14*resolved;
+    roughness=clamp(roughness+(creaseGrain-.4)*.13*i.portraitDetail.y*resolved,.38,.82);
     if(old>0) {
       float4 tone=creatorColor.Sample(fontSampler,CreatorUV(uv,0)),relief=creatorNormal.Sample(fontSampler,CreatorUV(uv,0));
       albedo=lerp(albedo,tone.rgb,old*tone.a*front*.75);roughness=lerp(roughness,relief.a,old*front);
@@ -809,12 +865,39 @@ float4 PSMain(VOut i) : SV_TARGET {
       float3 yn=creatorNormal.Sample(fontSampler,CreatorUV(uv,9)).rgb;
       n=CreatorMappedNormal(n,i.wp,uv,yn,young*front*.22);
     }
+    // The authored relief map is in bind space. Keep the pigment and
+    // fine furrows attached while expressions, ancestry and jaw shape change.
+    [branch] if(any(i.complexion>0)) {
+      float2 st=float2(q.x/.224+.5,1-(q.y-1.662)/.224);
+      float3 relief=creatorExpression.Sample(fontSampler,saturate(st)).rgb;
+      float gate=front*smoothstep(.0,.035,min(st.y,1-st.y));
+      float lines=i.complexion.x*gate*(.33+.67*old);
+      float lips=exp(-pow(abs(q.x)/.036,4)-pow(abs(q.y-1.703)/.010,2))*gate;
+      float warm=saturate(cheek+.52*nose);
+      // Jitter one sun spot inside each cell in face space. The filter covers
+      // its projected edge and fades subpixel marks without a square grid.
+      float2 freckleUV=q.xy*163+float2(31,17),cell=floor(freckleUV);
+      float seed=Hash(cell+26);
+      float2 center=.28+.44*float2(Hash(cell),Hash(cell-7));
+      float r=.046+.115*seed;
+      float aa=clamp(length(fwidth(freckleUV))*.42,.026,.16);
+      float spots=1-smoothstep(r-aa,r+aa,length(frac(freckleUV)-center));
+      float specks=spots*smoothstep(.28,.76,seed)*warm*resolved;
+      albedo*=1-relief.g*lines*.48-specks*i.complexion.y*.50;
+      albedo*=lerp(1,float3(1.07,.68,.60),warm*i.complexion.z);
+      albedo*=lerp(1,float3(1.02,.41,.44)*(.91+.16*relief.b),lips*i.complexion.w);
+      float height=(relief.r-.48)*lines*.00065+relief.b*lips*i.complexion.w*.000045;
+      float3 dx=ddx(i.wp),dy=ddy(i.wp),sx=cross(dy,n),sy=cross(n,dx);
+      float det=dot(dx,sx);
+      n=normalize(n-sign(det)*(ddx(height)*sx+ddy(height)*sy)/max(abs(det),1e-10));
+      roughness=clamp(roughness+lines*.09-lips*i.complexion.w*.10,.36,.82);
+    }
     [unroll] for(uint site=0;site<2;++site) {
       float strength=site==0?i.creator.z:i.creator.w;
       [branch] if(strength>0) {
         float2 scarUV=site==0?float2((q.x-.055)/.034+.5,(q.y-1.730)/.065+.5):float2((q.x+.044)/.035+.5,(q.y-1.830)/.047+.5);
         float inside=all(scarUV>=0) && all(scarUV<=1)?1:0;
-        uint scar=(uint)clamp(i.creator.y,1,4);
+        uint scar=(uint)clamp(site==1 && i.portraitDetail.x>0?i.portraitDetail.x:i.creator.y,1,4);
         float4 sc=creatorColor.Sample(fontSampler,CreatorUV(scarUV,scar)),sn=creatorNormal.Sample(fontSampler,CreatorUV(scarUV,scar));
         float amount=strength*sc.a*front*inside;
         albedo=lerp(albedo,sc.rgb,amount);roughness=lerp(roughness,sn.a,amount);
@@ -859,7 +942,17 @@ float4 PSMain(VOut i) : SV_TARGET {
     float lightness=lerp(.64+.36*c.r+.10*fiber,.78+.12*groove,root);
     albedo=i.tint.rgb*pow(max(.001,lightness),1/2.2);
     roughness=lerp(clamp(nm.a+.17,.45,.96),.70,root);
-    if(root<.5)n=CreatorMappedNormal(n,i.wp,i.hair.xy,nm.rgb,.10);
+    if(i.creator.y>0) {
+      // Sample along the actual comb rather than the projected screen.
+      // Atlas X measures distance across a lock. The fine band rolls
+      // off at one pixel, keeping the roots quiet while the head moves.
+      float comb=i.hair.x*890+sin(i.hair.y*12+i.hair.z*8)*.38;
+      float detailBand=sin(comb)*(1-smoothstep(.65,3.1,fwidth(comb)));
+      float variation=.24*(clump-.5)+.085*detailBand;
+      albedo*=1+(1-root)*variation;
+      if(i.creator.y==2)albedo*=.86;
+    }
+    if(root<.5 && i.creator.y==0)n=CreatorMappedNormal(n,i.wp,i.hair.xy,nm.rgb,.10);
   }
   hairTangent=i.hairDirection;
   hairTangent=dot(hairTangent,hairTangent)>1e-20?normalize(hairTangent):normalize(cross(geometric,float3(1,.001,0)));
@@ -875,7 +968,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   float radius=length(irisPoint)/.0060,angle=atan2(irisPoint.y,irisPoint.x);
   float iris=(1-smoothstep(.96,1.04,radius))*smoothstep(.005,.010,i.tp.z);
   float edge=max(.006,fwidth(radius)*.8);
-  float pupil=1-smoothstep(.32-edge,.32+edge,radius);
+  float pupilSize=i.creator.y>0?i.creator.y:.32;
+  float pupil=1-smoothstep(pupilSize-edge,pupilSize+edge,radius);
   float phase=angle*109+3*sin(radius*24+angle*11);
   float filtered=1-smoothstep(.8,3.5,fwidth(phase));
   float fibers=.81+.23*sin(phase)*filtered+.19*Noise(float2(angle*13,radius*24));
@@ -1018,6 +1112,10 @@ float4 PSMain(VOut i) : SV_TARGET {
   visibility=lerp(1,shade,smoothstep(.005,.06,margin));
  } else if(eyeAndHud.w>=0)visibility=Shadow(i.shadow,i.detailShadow,saturate(dot(geometric,lightDir)),i.receiverPlane);
  if (eyeAndHud.w>=0) visibility*=saturate(i.cloudLight);
+ // Within the groom, neighbouring fibres transmit and scatter light into
+ // a shadowed strand. Keep the projected fringe shadow on skin untouched.
+ if(stage && i.bodyStyle==0xfffffffc && i.creator.x>0)
+   visibility=lerp(visibility,1,i.creator.y==2?.38:.54);
  float hemisphere=lerp(.20,.58,n.y*.5+.5);
  // A small transmitted-light term keeps the backs of opaque leaves readable.
  if (i.material==8) { hemisphere=max(hemisphere,.48); diffuse+=saturate(dot(-n,lightDir))*.32; }
@@ -1057,6 +1155,10 @@ float4 PSMain(VOut i) : SV_TARGET {
   // Confine the rim to the silhouette and let pigment absorb transmitted light.
   if(i.bodyStyle==0xfffffffc)
    stageRim=rimColor*rim*smoothstep(-.18,.22,dot(n,view))*(.095+.42*sqrt(base));
+  if(i.bodyStyle==0xfffffffc && i.creator.y==1) {
+   float rimBand=pow(saturate(1-abs(dot(n,view))),2.1);
+   stageRim+=rimColor*rimBand*(.022+.32*sqrt(base))*smoothstep(-.26,.63,n.y);
+  }
  }
  float3 specular=fresnel*distribution*masking/max(.004,4*nv*max(diffuse,.001));
  if(i.material==9 && (i.bodyStyle==0xfffffffd || (i.bodyStyle>0 && i.bodyStyle<0xfffffffb))) {
@@ -1076,6 +1178,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   float secondary=pow(saturate(1-(th-.18)*(th-.18)),14);
   float root=i.hair.z>.999?1:0;
   float sheen=i.creator.x>0?lerp(.80,.62,root):1-.94*root;
+  if(i.creator.y>0)sheen=i.creator.y==2?.20:.46;
   specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*sheen;
  }
  float3 diffuseWeight=(1-fresnel)*(1-metal);

@@ -1604,6 +1604,9 @@ std::string Simulation::Save() const {
   out<<"IDENTITY "<<appearance_.hairstyle<<' '<<appearance_.iris<<' '<<appearance_.eyeColor<<' '<<appearance_.age<<' '
     <<appearance_.scar<<' '<<appearance_.scarAmount<<' '<<appearance_.scarSite<<' '<<appearance_.scarBrowAmount;
   for(int value:appearance_.face)out<<' '<<value;
+  for(int value:appearance_.sculpt)out<<' '<<value;
+  for(auto field:Appearance::portraitFields)out<<' '<<(appearance_.*field);
+  for(int source:appearance_.pigments)out<<' '<<source;
   out<<' '<<(int(appearance_.hideHelm)+2*int(appearance_.hideCloak))<<'\n';
   out<<"SURVEY "<<surveyMask_<<'\n';
   out<<"TECHNIQUE "<<cooldowns_[5]<<'\n';
@@ -1732,6 +1735,11 @@ bool Simulation::Load(const std::string& data) {
     if(version>=26) {
       if(!(input>>tag>>look.hairstyle>>look.iris>>look.eyeColor>>look.age>>look.scar>>look.scarAmount>>look.scarSite>>look.scarBrowAmount) || tag!="IDENTITY")return false;
       for(int& value:look.face)if(!(input>>value))return false;
+      if(version>=28) {
+        for(int& value:look.sculpt)if(!(input>>value))return false;
+        for(auto field:Appearance::portraitFields)if(!(input>>(look.*field)))return false;
+        if(version>=29)for(int& source:look.pigments)if(!(input>>source))return false;
+      }else if(look.hairstyle>3)return false;
       if(version>=27) {
         int hidden=0;
         if(!(input>>hidden) || hidden<0 || hidden>3)return false;

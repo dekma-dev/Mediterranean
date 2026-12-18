@@ -1,5 +1,15 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Portraits II
+
+Added five named looks per body to character creation and restyling. A new draft starts as Bulwark and switches to Sentinel on the female body. Selecting a portrait changes the appearance in one history entry. Two face types can be blended independently of 31 signed controls, relief, age and scars. The editor also exposes eyebrows, facial hair, the two new haircuts per body, a shaved head, silver, freckles, weathering, skin grain, flush, lip tint, iris asymmetry, pupil size and a separate brow scar pattern. The original palette is still used for color choices.
+
+The native player path uses the same sparse 41-channel archive in the editor, wardrobe and world. Both the cornea and the blink respond to eye spacing. Facial hair follows 9,180 sampled roots. The supplied expression relief map is projected in the original head coordinates. Version 28 saves extend the identity record and keep older visibility flags. The [source and export notes](docs/blender-assets.md) describe projection, data format and the differences from Blender.
+
+Repeated the portrait export into an independent directory. The runtime archive and JSON report matched byte for byte. Verified all 38 source texture hashes, all 117,646 sparse row offsets and the archive checksum. Maximum projection distances were 1.94 mm for the male source and 2.58 mm for the female source. The [manual checks](tests/manual-smoke.md) cover portrait selection, editing, gear and migration.
+
+Validation passed in the native Ninja builds. Release passed 15 targeted CTest suites covering the creator, selection, frame publication, texture decoding, shaders, shadows, equipment, LODs, localization, UI, simulation and input commands. Debug passed CharacterCreatorTests, ShaderContractTests and SimulationTests. The Release client and the Debug executable in the Visual Studio output directory both passed the hidden fullscreen, device, resize, world and UI smoke run. Native portrait captures still show fine strand aliasing and a visible jaw-to-neck transition at some angles.
+
 ## 2026-12-17 — Equipment in motion
 
 Added a fitting room to C. Drop bag gear on the figure or use Try on, combine multiple slots, inspect projected damage and armor differences, then play basic or heavy weapon movements. Turning, wheel zoom and cancellation are local to the portrait. The campaign still owns the equipped items. Save version 27 adds independently replayable helmet and cloak visibility and reads earlier characters with both visible.
