@@ -266,6 +266,7 @@ Rect CharacterSelection::Bounds(Control control) {
   }
 }
 bool CharacterSelection::Enabled(Control control) const {
+  if(control==Control::StudyAttack)return page_==Page::Customize && PreviewOutfit().weapon;
   if(control>=Control::StudyRest && control<=Control::StudySeek)
     return page_==Page::Customize && ((control!=Control::StudyHold && control!=Control::StudySeek) || study_.Active());
   if(control==Control::Restyle)return page_==Page::Roster && status_==Status::Saved && !snapshot_.empty();
@@ -827,7 +828,7 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   if(input.Released(VK_LBUTTON)) {
     const auto clicked=pressed_;const bool heldTurn=rotateRepeated_ && rotateControl_==clicked;
     const bool dragged=rotating_ || nameDragging_;const float heldGoal=yawGoal_;CancelGesture();
-    if(heldTurn)yawGoal_=heldGoal;
+    if(heldTurn || clicked==Control::Right || clicked==Control::Left)yawGoal_=heldGoal;
     if(!dragged && !heldTurn && clicked==hover_) return Activate(clicked);
   }
   if(heldRotation==Control::None){rotateControl_=Control::None;rotateHold_=0;rotateRepeated_=false;}

@@ -25,6 +25,7 @@ void DrawCharacter(Renderer& renderer,rpg::Vec2 position,float base,float yaw,Di
 struct PreparedCharacter {
   CharacterPose pose;
   animation::Sample dynamics;
+  bool showHeldItems=true;
 };
 PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics);
 void DrawPreparedCharacter(Renderer&,rpg::Vec2 position,float base,float yaw,DirectX::XMFLOAT4 color,

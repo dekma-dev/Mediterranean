@@ -1,0 +1,8 @@
+# Blender Asset Catalog Definition File
+VERSION 1
+
+c645bfa1-f00f-55fb-aa26-554ebd43e87f:Frontier IV:Frontier IV
+3a488af9-37cb-53b7-9ab0-f302a2b779a1:Frontier IV/Патруль:Патруль
+c376d25f-17e6-5c7a-ae4d-b16c24983f22:Frontier IV/Дикие звери:Дикие звери
+722655fa-2ca4-5e52-a9f1-7d6a54fdd4c2:Frontier IV/Боссы:Боссы
+662c5110-787a-5782-b411-0b0ea47a3631:Frontier IV/Материалы:Материалы

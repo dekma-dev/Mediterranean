@@ -263,8 +263,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto waist=world(leg.root);
         // Split panels follow the solved thighs: walking/jumping retains a
         // leg opening instead of stretching one rigid skirt across both legs.
-        for(float side:{-1.f,1.f}) {
-          const XMFLOAT3 facing{side*std::sin(yaw),0,side*std::cos(yaw)};
+        for(float panelSide:{-1.f,1.f}) {
+          const XMFLOAT3 facing{panelSide*std::sin(yaw),0,panelSide*std::cos(yaw)};
           renderer.DrawMeshBetween(M::CoatPanel,hem,waist,.33f,.23f,cloth,S::Cloth,facing);
         }
       }
@@ -326,7 +326,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         renderer.DrawMesh(M::Torso,{knee.x+std::sin(yaw)*.105f,knee.y,knee.z+std::cos(yaw)*.105f},
           {.22f,.24f,.075f},steel,S::Metal,yaw);
       }
-      if (side>0 && outfit.weapon) {
+      if (prepared.showHeldItems && side>0 && outfit.weapon) {
         const auto weaponFrame=WeaponFrame(pose)*actorTransform;
         const auto weaponPart=[&](M mesh,float offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(0,offset,0)*weaponFrame,tint,material);
@@ -350,7 +350,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         } else renderer.DrawMeshTransformed(WeaponMesh(form),weaponFrame,
           outfit.rewardWeapon?XMFLOAT4{1,.92f,.70f,1}:XMFLOAT4{.88f,.91f,.94f,1},S::Metal);
       }
-      if (side<0 && outfit.shield && !bow) {
+      if (prepared.showHeldItems && side<0 && outfit.shield && !bow) {
         auto shieldFrame=ShieldFrame(pose);const auto grip=fingers.Point({0,0,0});shieldFrame.r[3]=XMVectorSetW(XMLoadFloat3(&grip),1);
         const auto shieldPart=[&](M mesh,XMFLOAT3 offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(offset.x,offset.y,offset.z)*shieldFrame*actorTransform,tint,material);

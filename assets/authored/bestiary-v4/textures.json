@@ -1,0 +1,506 @@
+[
+ {
+  "material": "plate",
+  "file": "plate_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "69698aacdb8a5f37dd9a4d8e097f7535b9633872847a6e5ac479e735fa1f2a61"
+ },
+ {
+  "material": "plate",
+  "file": "plate_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "3d6dc4c869f911767ddbabc61a98f6e4c725f0cdaa0684d80dc54ccde59f9a5d"
+ },
+ {
+  "material": "plate",
+  "file": "plate_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "8d7679589885168792b5369f071dcea57394120a71de09204075eb0516af5710"
+ },
+ {
+  "material": "hide",
+  "file": "hide_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "7af48139759879a5a870a06020fef9130b826f70e42696b1da71ace4f8ccd290"
+ },
+ {
+  "material": "hide",
+  "file": "hide_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "2de7851508fa8209de3b0776b5bb560b24d9dc51b73f75d89b04f324ec42ea0f"
+ },
+ {
+  "material": "hide",
+  "file": "hide_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "1c380815ea16a58b2b8b0d12e3e95e5f34c796808f12ad25608bb874958de16e"
+ },
+ {
+  "material": "linen",
+  "file": "linen_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "f0d0e67800fde02bba6b9e0f977a8b5de83d35bbcd00ef49e2b0ed167bde7732"
+ },
+ {
+  "material": "linen",
+  "file": "linen_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "a7d14f0f6145a853540c37129a8546da9c92949e39a03332ca1ac7a863e3ce07"
+ },
+ {
+  "material": "linen",
+  "file": "linen_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "4d342d4978be29c9aef0dbef01b8f08315cf6367d7d2fe7c6b6749fc6eda2762"
+ },
+ {
+  "material": "ivory",
+  "file": "ivory_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "b3a970b5f9c44927335bb1a8a3ce0457a572d7b26ffb754a49d44007679c812e"
+ },
+ {
+  "material": "ivory",
+  "file": "ivory_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "1823cdb8c39d58fa36e3d5f9c3a2d1a65cbe3752aed7f94f1464687b7130000f"
+ },
+ {
+  "material": "ivory",
+  "file": "ivory_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "0355b5097e9f9a142756b39b6c9c2e2c199881f3ede65d30010f035914a526d8"
+ },
+ {
+  "material": "fur",
+  "file": "fur_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "e26541b6a6e061b2befd25cac4fabaf08f082ae9c9cefce0e7a4ae00590e1f86"
+ },
+ {
+  "material": "fur",
+  "file": "fur_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "fa4e3f47a6b42308c8f3b89acad68d0b41023c7c1828dfc25919081da65193e2"
+ },
+ {
+  "material": "fur",
+  "file": "fur_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "191193ef6e26e2f53f9c892d276cdf29e4e86089aaf8f659c8eb5c5732cac5f0"
+ },
+ {
+  "material": "chased",
+  "file": "chased_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "9de3a2ac5bc864804c7245de1644907f249c26d029ee89afdd08a7e79d1252e7"
+ },
+ {
+  "material": "chased",
+  "file": "chased_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "41ea124b0df79fefc04799ae7e2f283556a46adcbf536ea49c31473928bd04fb"
+ },
+ {
+  "material": "chased",
+  "file": "chased_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "43fe4baa33667a520ac89c51bdb0a46c6b96a53b4d6717eacb0f5766cf040c5b"
+ },
+ {
+  "material": "horn",
+  "file": "horn_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "d0fffaab59a86fe820564243be98d4553782d6edc8621c6e78f6f72e835e638c"
+ },
+ {
+  "material": "horn",
+  "file": "horn_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "732f26cb1523c15f18252abc0543b6c6034a2e3d5ab21b77bd87aeb8eb604bd6"
+ },
+ {
+  "material": "horn",
+  "file": "horn_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "69b40abcad5f13a77cb4abcdfa982ab29e3048eba7adf1ed4626e5297bd04521"
+ },
+ {
+  "material": "cinder",
+  "file": "cinder_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier • Blender procedural",
+  "sha256": "e2e4291e2f4e8c91b5b180ec7043c85c777f1fa2ed51627813ba3934b418f46b"
+ },
+ {
+  "material": "cinder",
+  "file": "cinder_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier • Blender procedural",
+  "sha256": "681300cd79eaa6ee1530a9ff7c5b72cb4984e09f0d3cfaf40c42261c9c9307a1"
+ },
+ {
+  "material": "cinder",
+  "file": "cinder_color_2k.png",
+  "slot": "color",
+  "source": "Frontier • Blender procedural",
+  "sha256": "f1b96ce21f670a67174f411bc6bbfaf7653fb3f90db020da87f243f2397e5867"
+ },
+ {
+  "material": "rivetmail",
+  "file": "rivetmail_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "c681fcdf99f630be1fb93bc65c9168bc37295608ca9585609c1d03faf21fda35"
+ },
+ {
+  "material": "rivetmail",
+  "file": "rivetmail_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "0c9486ef336fb0f158ba443db531d09f4cf7df6a51fdcf1312384fd49c9b3c2b"
+ },
+ {
+  "material": "rivetmail",
+  "file": "rivetmail_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "fa5ddd485b8814664b841aee7941764cf0257c3990397ac42255ec94d82168fa"
+ },
+ {
+  "material": "planished",
+  "file": "planished_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "e34f3eee696f9c8f9824bbd003071a2b2801752522d8b34697f955ae0e54b559"
+ },
+ {
+  "material": "planished",
+  "file": "planished_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "1ca8b2ab89b19868dd7a3ece558a26e91b5e07a3200d8821d2232262d0968edf"
+ },
+ {
+  "material": "planished",
+  "file": "planished_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "838dbf894c50d398599c6d2e4526f36ce591215fbb04e0862db2b731a9f26a44"
+ },
+ {
+  "material": "verdigris",
+  "file": "verdigris_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "88171952ebee5feb6e27b418b518d30b5f7871e42789fb3df47bc95fd62c9fb7"
+ },
+ {
+  "material": "verdigris",
+  "file": "verdigris_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "b7024fa90113e21d70946cfac94731aafcc2bed4826758e8574411bce59cc118"
+ },
+ {
+  "material": "verdigris",
+  "file": "verdigris_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "fed7e7fb4bed9f47048a7a4754aa442317c732e459c9b2e6ff74b66141608c54"
+ },
+ {
+  "material": "quilt",
+  "file": "quilt_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "0e61932c33b7e25f0114bbf1249088075270c3b8f5a21601a4426e1437765a0e"
+ },
+ {
+  "material": "quilt",
+  "file": "quilt_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "3a776ee5b98c592620e2f9d0417d9280980d3e2a42c5a96658d507ae1cf86af7"
+ },
+ {
+  "material": "quilt",
+  "file": "quilt_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "1b61d51dbdbb8a7776b60afacd8af6a1678d2a1353c8a9fcf950e3bb37b2e1b3"
+ },
+ {
+  "material": "saddle",
+  "file": "saddle_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "770ba4d3dea2981da0ea80cac436455aa83a290054f93064398d706c81cb4e5d"
+ },
+ {
+  "material": "saddle",
+  "file": "saddle_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "1444c16721e46a01a2974e9b81ba8b95b76cbcf2214bc5496177db9a864a4cc9"
+ },
+ {
+  "material": "saddle",
+  "file": "saddle_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "08f065a769f2a3e9b37197f0b09c42e9ca3aa85379ee256976861415fd5a56ba"
+ },
+ {
+  "material": "damask",
+  "file": "damask_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "4df5b589363e5afe20e22fa40afb2cefd55289ca51875760dc2815575c5bf367"
+ },
+ {
+  "material": "damask",
+  "file": "damask_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "2d27517b83f63c4218332eb503610ccd914616ada8e5196b75465c963ba36783"
+ },
+ {
+  "material": "damask",
+  "file": "damask_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "7f0c11f168a16d5b59030f799cf23615ecc0bee4ee9d5e078b3f680ffd041b1c"
+ },
+ {
+  "material": "clay",
+  "file": "clay_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "7c95938aa56a881ea6627e864e8101d8eed4b9f5a2492f031c568dd40bca1605"
+ },
+ {
+  "material": "clay",
+  "file": "clay_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "cf6c60832630c9cb2a7499a8100c1702b48214891344782c62b74dcd1289cdde"
+ },
+ {
+  "material": "clay",
+  "file": "clay_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "efeb368d8a515cebb2a8a5fbb3d5fec2b5869cd06cb7241a9ef882b0c4a27176"
+ },
+ {
+  "material": "walnut",
+  "file": "walnut_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "1362b0f3889dc28d9e50ccc377c5d75f34c7795430c9b88b34fc39e9236ba582"
+ },
+ {
+  "material": "walnut",
+  "file": "walnut_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "a4f505ac176842eab2e742fc1fdf57ea06551a5fc303c4974fd9110cbc9f8531"
+ },
+ {
+  "material": "walnut",
+  "file": "walnut_color_2k.png",
+  "slot": "color",
+  "source": "Frontier III • Blender procedural",
+  "sha256": "cb2e5f0b5c09d7582a70f63595ee797f0cda4f67eda208455e436f2ba932ae45"
+ },
+ {
+  "material": "weld",
+  "file": "weld_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "47b10a6d35649f383579656062dc708f138c189683aa275362bbb4197ead0c7b"
+ },
+ {
+  "material": "weld",
+  "file": "weld_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "9cb1f072afea3a0541f3a190d9bfea252c5b1809019f8dbbf3bcde834bc3ea24"
+ },
+ {
+  "material": "weld",
+  "file": "weld_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "6db59fa1895b173e035f51f3298e2d9ff8c16886127bca36416e3ea7d93380c8"
+ },
+ {
+  "material": "twill",
+  "file": "twill_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "9f9cb258e59c3b1129e129636417f866bb21b38b32fec6fcaad46aecb12f5625"
+ },
+ {
+  "material": "twill",
+  "file": "twill_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "5f1cfe558be4fbf24e5af91d76a47e49f475b7fed5b867403eecbd5d41a667d6"
+ },
+ {
+  "material": "twill",
+  "file": "twill_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "0b11350fa9680c657739bc4f3d2bff93d36aaf8d1412da40456b8bc519289c24"
+ },
+ {
+  "material": "knotwork",
+  "file": "knotwork_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "92a6c1f8512e63c242e40ddbdafd5394df9831a20f8dda8a177d92c9923937b2"
+ },
+ {
+  "material": "knotwork",
+  "file": "knotwork_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "018cd151887f48c2fa7eef0f820504b2b5bfb2221c5eeebf903fb96bb67d8431"
+ },
+ {
+  "material": "knotwork",
+  "file": "knotwork_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "8eeafd6b0c283ef94e2cbcd91b8795be3fbb42524fd1371f1d336abff784ab2e"
+ },
+ {
+  "material": "cloisonne",
+  "file": "cloisonne_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "3ff791760e06f71742a35f5ca4eceab5bb5da208e335cc6bef91d92fecd57ea8"
+ },
+ {
+  "material": "cloisonne",
+  "file": "cloisonne_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "c7be4eef14e8399eb56eeb8c6559c19724453fec46b335cb44be2fb7b8936c16"
+ },
+ {
+  "material": "cloisonne",
+  "file": "cloisonne_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "c17d44c7cb0d68a290402628540d45e0d53fc4ef88a1bfe1b08f557a377e601b"
+ },
+ {
+  "material": "antler",
+  "file": "antler_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "2e37641be59d77f753f49aa29098318bcbe5ef07f70bc1742a983256470aee00"
+ },
+ {
+  "material": "antler",
+  "file": "antler_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "7b960095624675a20bfc0e45ecbc6e0e7c278adb626fe93fd234b0d0517e125b"
+ },
+ {
+  "material": "antler",
+  "file": "antler_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "ce2637314218ba5295abfbad4bddb5df0787f137b5c7aacbe24d0815dc0af65b"
+ },
+ {
+  "material": "scale",
+  "file": "scale_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "8e7eb3f0870d73ad502820254f3c78196c01c85862b814ad2565f5724571dbef"
+ },
+ {
+  "material": "scale",
+  "file": "scale_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "e9d718d04c74ff0a2b7cfd92bdf90936af6f39aa035a1c7b8784a3694c325c98"
+ },
+ {
+  "material": "scale",
+  "file": "scale_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "58e74c3dcd670e6d39c343a184a88334926cf41ed21fcb31ce6ed2de87b42ef2"
+ },
+ {
+  "material": "slag",
+  "file": "slag_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "dcf41f5f5e2877e4a0e9dcdc7a1b7e2551f0b5e79540aaa1839b5d6f57156d89"
+ },
+ {
+  "material": "slag",
+  "file": "slag_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "91866bc32977a3ca96d162178c9857091c1989fad77e8a0ee2151720a504553b"
+ },
+ {
+  "material": "slag",
+  "file": "slag_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "d426c1f21d40e35fdbfef547108ba83109f79b59c8c2ad968e9dcfd070f81e11"
+ },
+ {
+  "material": "damascene",
+  "file": "damascene_normal_2k.png",
+  "slot": "normal",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "56320ba77d5ff3adcf4c41aa75ffca2412e64f4462fd3656b2574e4a6183d61d"
+ },
+ {
+  "material": "damascene",
+  "file": "damascene_rough_2k.png",
+  "slot": "rough",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "2332e5092a72a99c7e0aba14e6b2fb889ec2cad9ea2a024e5e840cb22e50e40c"
+ },
+ {
+  "material": "damascene",
+  "file": "damascene_color_2k.png",
+  "slot": "color",
+  "source": "Frontier IV • Blender procedural",
+  "sha256": "d31e231a70cafc37a529f33cfbcdf4b40fab8002afdb692cad0fa2e1ce0bbf59"
+ }
+]

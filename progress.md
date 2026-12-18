@@ -1,5 +1,17 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Animated character inspection
+
+Creation and restyling now have five interactive takes. The run and dodge share the world contact solver on a flat floor. Jump and landing use the movement constants and actual impact timing. The attack uses the equipped class rig. Expression leads with the eyes, follows with the head, then blends a smile into a focused look. Brows, moustache and beard move with the player. The timeline supports held poses, backwards seeking and single steps while the user changes the outfit, lighting or view.
+
+DirectX review caught a cropped jump apex, stationary feet under a running torso and a staff obscuring the face. The jump camera now pulls back while keeping the projected floor stable. The gait follows a virtual path. At face distance the motion inspector omits hand-held props after solving the equipped pose. Normal play and the wider framing retain the equipment. An open cowl constrains the groom with a shared color and shadow deformation.
+
+The six pigment channels now read the authored look sheets. Standard swatches remain available. Version 29 keeps older colors and equipment flags intact. No Blender edits or NPC identity changes were needed. See the [motion controls and export instructions](docs/blender-assets.md) for the native six-shot recording and [manual checks](tests/manual-smoke.md) for the editor.
+
+The motion tests compare four weapon styles at 30, 60, 144 and 1000 Hz at the same elapsed time. They also check reverse seeking, planted stride, jump height, compression, expression, independent pigments, held orbit, loss of focus and save isolation. Native captures still show a fine line at the lower neck from some angles, occasional robe overlap during a high step and coarse hair edges at close range.
+
+Validation on Windows used the native Debug and Release Ninja builds. All nine selected Release suites passed. Debug passed the creator and simulation checks. Its shader contract check timed out during concurrent builds and passed in isolation. The hidden smoke test passed in both configurations. MSBuild reported MSB6003 when ZERO_CHECK launched cmd.exe. The verified Ninja Debug executable and symbols were copied to the ignored solution output directory, hash checked and smoke tested there. The offline review produced 432 H.264 samples over 14.4 seconds. One decoded frame from each of the six scenes was inspected.
+
 ## 2026-12-18 — Portraits II
 
 Added five named looks per body to character creation and restyling. A new draft starts as Bulwark and switches to Sentinel on the female body. Selecting a portrait changes the appearance in one history entry. Two face types can be blended independently of 31 signed controls, relief, age and scars. The editor also exposes eyebrows, facial hair, the two new haircuts per body, a shaved head, silver, freckles, weathering, skin grain, flush, lip tint, iris asymmetry, pupil size and a separate brow scar pattern. The original palette is still used for color choices.

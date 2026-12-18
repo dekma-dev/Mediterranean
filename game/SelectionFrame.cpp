@@ -28,6 +28,10 @@ void SelectionFrame::Capture(const CharacterSelection& s) {
     hero_.spells[i]=hero.Spell(i);hero_.cooldowns[i]=hero.AbilityCooldown(i);arts_[i]=s.InspectArt(i);
   }
   stage_=s.PreviewStage();body_=PrepareCharacter(0,0,stage_.outfit,stage_.body);
+  // Keep grips, arm targets and the equipped animation. At portrait
+  // distance a casting staff or shield can occupy the entire viewport.
+  if(s.Screen()==CharacterSelection::Page::Customize && stage_.zoom>.82f &&
+     stage_.motion.mode!=StageMotion::Mode::Rest)body_.showHeldItems=false;
   appearancePage_=s.AppearancePage();
   restyling_=s.Restyling();lightPreset_=s.LightPreset();comparing_=s.Comparing();
   status_=s.State();page_=s.Screen();calling_=s.CallingScreen();dress_=s.PreviewDress();school_=s.SelectedClass();

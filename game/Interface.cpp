@@ -698,7 +698,7 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
    if(view.zoom<.5f)for(int ring=5;ring>0;--ring)
      c.Oval(floorX,floorY,ring*(15.f+rise*3)/(1+room),ring*2.6f,{.015f,.012f,.01f,.16f*(1-view.zoom*2)*view.opacity/(1+rise*2)});
    if(view.opacity>.001f && renderer.BeginPortrait(p.x,p.y,stage.w*c.layout.scale/renderer.Width(),stage.h*c.layout.scale/renderer.Height(),view.zoom,true,scale*(1+room),&view.lighting)) {
-     DrawPreparedCharacter(renderer,{dx*scale,dz*scale},(rise*follow-track*(head.y-1.76f))*scale,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},view.outfit,selection.Body());
+     DrawPreparedCharacter(renderer,{dx*scale,dz*scale},(rise*follow-track*(head.y-1.74f))*scale,view.yaw,{stageClass.color[0],stageClass.color[1],stageClass.color[2],1},view.outfit,selection.Body());
      if(view.effects)selection.RenderEffects(renderer);
      renderer.EndPortrait();
    }

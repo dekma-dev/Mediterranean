@@ -412,7 +412,7 @@ void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
  d.frame.focused=false;d.Step(g);d.frame.focused=true;d.Step(g);
  Check(selection.PreviewStage().motion.mode==Mode::Rest && !selection.Enabled(C::StudySeek),"Suspended take survived focus loss");
  d.Click(g,C::Male);d.Click(g,C::Preset3);d.Click(g,C::StudyAttack);seek(.28f);
- d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Closeup);capture("motion-beard.png");
+ d.Click(g,C::Closeup);capture("motion-beard.png");
  d.Click(g,C::ResetView);
  Check(!selection.PreviewStage().outfit.helm && selection.PreviewStage().motion.mode==Mode::Rest,"Reset left a preview helmet");
  d.Click(g,C::Preset0);d.Click(g,C::StudyExpression);seek(.26f);
