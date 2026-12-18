@@ -7,7 +7,7 @@ namespace animation {
 struct HeroPerformance {
   hero::Pose pose{};
   std::array<DirectX::XMFLOAT3,2> step{},tuck{};
-  float weight=0,action=0,arms=0,flight=0;
+  float weight=0,action=0,arms=0,flight=0,cover=0,counter=0;
 };
 
 inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
@@ -61,12 +61,22 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
   // A raised guard comes from the same hero rig as the returning cut.
   // Blending to a second rig's upside-down carry crossed the quaternion
   // half-turn and flipped the sword near the end of a quiet recovery.
+  const auto stride=pose;
   const float ready=Unit(s.authoredReady)*(1-Unit(s.authoredStrikeWeight));
   if(ready>0) {
     const auto& guard=take(A::Ward);
+    const auto attention=pose.expression;
     pose=hero::Blend(pose,guard.At(guard.Marker(1)),.55f*ready*(1-upperFlight)*(1-.55f*Unit(moving)));
+    // A held shield borrows the stance, never a frozen mid-blink.
+    pose.expression=attention;
   }
-  const float stroke=Unit(s.authoredStrikeWeight);
+  // Do not interpolate between the ordinary backhand and the paired
+  // return. Their weapon bases turn in opposite directions at entry.
+  const bool returning=s.heroStyle==0 && s.clash.counter>=0;
+  // Rejoin the shared recovery under the fully weighted contact pose,
+  // before the weapon controller continues its follow-through past the hit.
+  const float stroke=Unit(s.authoredStrikeWeight)*(returning?
+    SmoothStep((s.clash.counter-combat::Contact(false))/.06f):1.f);
   const auto& neutral=idle.keys.front();
   const auto advance=[&](const hero::Pose& next,float w) {
     pose=hero::Blend(pose,next,w);
@@ -86,11 +96,54 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
       advance(response.At(t),envelope*(1-.85f*stroke)*(1-air));
     }
   }
+  if(s.heroStyle==0 && (s.clash.guard>0 || s.clash.blockAge<.52f || s.clash.counter>=0)) {
+    using C=hero::Cue;
+    const auto& pair=hero::Pair();
+    const auto between=[&](C from,C to,float t) {
+      return pair.Frame(from)+(pair.Frame(to)-pair.Frame(from))*Unit(t);
+    };
+    const float g=Unit(s.clash.guard);
+    const float rebound=1-SmoothStep((s.clash.blockAge-.16f)/.36f);
+    result.cover=std::max(g,rebound)*(1-stroke)*(1-air)*
+      (returning?1-SmoothStep(s.clash.counter/.12f):1.f);
+    if(result.cover>0) {
+      // Stop immediately before contact while waiting. Only an absorbed
+      // frontal hit may play the stored block and the recoil past it.
+      const float raised=between(C::Raise,C::Block,.78f);
+      const float frame=rebound>0?between(C::Block,C::Rebound,s.clash.blockAge/.18f)+
+        SmoothStep((s.clash.blockAge-.18f)/.34f)*6:raised;
+      advance(pair.Intercept(frame),result.cover);
+    }
+    if(s.clash.counter>=0) {
+      const float age=s.clash.counter;
+      const float hit=combat::Contact(false),length=combat::Duration(false);
+      const float t=Unit(age/hit);
+      const float frame=age<hit?between(C::Rebound,C::Counter,.40f+.60f*(t+.42f*t*t*t*(1-t))):
+        between(C::Counter,C::Recover,(age-hit)/(length-hit));
+      result.counter=SmoothStep(age/.105f)*(1-SmoothStep((age-hit-.055f)/(length-hit-.055f)))*(1-air);
+      advance(pair.Intercept(frame),result.counter);
+    }
+  }
+  // Keep the planted half of a lateral or retreating gait in charge of
+  // the pelvis. A loaded bow or raised staff can hold its aim without
+  // suppressing the weight transfer and bounce of the next footfall.
+  const float travel=Unit(moving)*(1-air);
+  if(travel>0 && result.action>0) {
+    using namespace DirectX;
+    const auto mix=[&](XMFLOAT3& value,const XMFLOAT3& gait,float w) {
+      XMStoreFloat3(&value,XMVectorLerp(XMLoadFloat3(&value),XMLoadFloat3(&gait),travel*result.action*w));
+    };
+    mix(pose.shift,stride.shift,.86f);
+    mix(pose.pelvis,stride.pelvis,.90f);
+    mix(pose.drape[0],stride.drape[0],.18f);
+    mix(pose.drape[1],stride.drape[1],.37f);
+    mix(pose.drape[2],stride.drape[2],.54f);
+  }
   const float priority=Unit(s.authoredBlend)*(1-Unit(std::max(s.dash,s.dashBrake)))*
-    (1-Unit(std::max(s.cast,s.action.open))*(1-stroke));
+    (1-Unit(std::max(s.cast,s.action.open))*(1-stroke)*(1-result.cover)*(1-result.counter));
   result.weight=priority*(.72f+.21f*result.action-.16f*Unit(moving)*(1-result.action)-.10f*ready);
   // Preserve the cross-body paths of backhands, sweeps and return cuts.
-  result.arms=priority*(1-.88f*Unit(s.heroTechnique)*stroke);
+  result.arms=priority*(1-.88f*Unit(s.heroTechnique)*stroke*(1-result.counter));
   return result;
 }
 }

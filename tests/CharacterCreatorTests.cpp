@@ -452,7 +452,38 @@ void HeroAtlas() {
  Check(rejects(bytes.substr(0,bytes.size()-1)) && rejects(bytes.substr(4)),"Accepted a corrupt hero bank");
  std::string broken(bytes);broken[24]=0;broken[25]=0;
  Check(rejects(broken),"Accepted an empty take");
+ Check(bytes.substr(0,4)=="HMA5","Client still bundles the old motion atlas");
+ // Damage an interior sample. The loop seam must remain intact so that
+ // only per-channel validation can reject the corrupted frame.
+ constexpr auto key=16+28+sizeof(hero::Pose);
+ for(auto channel:{offsetof(hero::Pose,nock),offsetof(hero::Pose,guard)}) {
+   broken.assign(bytes);
+   const auto length=channel==offsetof(hero::Pose,nock)?sizeof(float):4*sizeof(float);
+   broken.replace(key+channel,length,length,'\0');
+   Check(rejects(broken),"Invalid guard or bow accepted");
+ }
+ broken.assign(bytes);
+ const float invalid=1.6f;
+ broken.replace(key+offsetof(hero::Pose,expression),sizeof(float),reinterpret_cast<const char*>(&invalid),sizeof(float));
+ Check(rejects(broken),"Accepted invalid eyelid closure");
+ const auto& pair=hero::Pair();
+ using Cue=hero::Cue;
+ Check(pair.hero.keys.size()==116 && pair.Frame(Cue::Block)==39 && pair.Frame(Cue::Counter)==77 &&
+       pair.Descend(pair.Frame(Cue::Reaction))[1]<-.3f,"Lost paired clash tracks");
+ const auto trailer=8*sizeof(unsigned)+pair.hero.keys.size()*(sizeof(hero::Pose)+sizeof(hero::Clash::Response));
+ broken.assign(bytes);broken.replace(bytes.size()-trailer+sizeof(unsigned),sizeof(unsigned),sizeof(unsigned),'\0');
+ Check(rejects(broken),"Accepted a disordered clash cue");
+ broken.assign(bytes);broken.replace(bytes.size()-sizeof(float),sizeof(float),sizeof(float),'\xff');
+ Check(rejects(broken),"Accepted nonfinite opponent animation");
+ const auto& shot=hero::Get(animation::HeroStyle(Id::Scout),A::Attack);
+ const auto& ward=hero::Get(animation::HeroStyle(Id::Warrior),A::Ward);
+ Check(shot.At(shot.Marker(1)).nock-shot.At(0).nock>.36f &&
+       shot.At(shot.Marker(2)).nock<.25f,"Draw or release missing from scout take");
+ const auto a=ward.At(0),b=ward.At(ward.Marker(1));
+ Check(std::abs(a.guard.x*b.guard.x+a.guard.y*b.guard.y+a.guard.z*b.guard.z+a.guard.w*b.guard.w)<.998f,
+       "Shield does not turn during Ward");
  const auto dist=[](auto a,auto b) {return std::hypot(a.x-b.x,a.y-b.y,a.z-b.z);};
+ Check(dist(a.drape[2],b.drape[2])>.03f,"Ward lost its authored mantle");
  const DirectX::XMFLOAT3 zero{};
  unsigned solved=0;
  for(auto id:{Id::Warrior,Id::Scout,Id::Mage,Id::Priest}) {
@@ -464,6 +495,23 @@ void HeroAtlas() {
        if(i)Check(std::abs(clip.Marker(0)-clip.Marker(1))==.5f,"Incorrect stance offset");
      } else Check(clip.Marker(0)<clip.Marker(1) && clip.Marker(1)<clip.Marker(2),"Event order");
    }
+   const auto& idle=hero::Get(style,A::Idle);
+   auto body=animation::Idle(0);
+   ui::PreviewWeapon(id).Apply(body,animation::AuthoredWeaponController{},0,true);
+   body.face={};body.authoredBlend=1;
+   float blink=0,glance=0;
+   for(unsigned f=0;f<idle.keys.size();++f) {
+     body.authoredClock=f/idle.Frames()*motion::tau/1.8f;
+     body.lookAuthority=0;
+     const auto face=BuildCharacterPose(0,0,!style,body,rpg::WeaponFor(id).form).expression;
+     blink=std::max(blink,face.blink);glance=std::max(glance,std::abs(face.eyeYaw));
+     body.lookAuthority=1;
+     const auto tracking=BuildCharacterPose(0,0,!style,body,rpg::WeaponFor(id).form).expression;
+     Check(std::abs(tracking.eyeYaw)<1e-5f && tracking.blink==face.blink,"Authored eyes overrode a live target");
+   }
+   Check(blink>.99f && glance>.085f,"Missing idle eye performance");
+   body.expressionMix=0;body.lookAuthority=0;body.face.blink=.25f;
+   Check(BuildCharacterPose(0,0,!style,body,rpg::WeaponFor(id).form).expression.blink==.25f,"Expression inspector overrides lost");
    // The event frame is shared with gameplay, independent of preview speed.
    for(bool heavy:{true,false}) {
      const ui::PreviewWeapon rig(id);
@@ -516,7 +564,15 @@ void HeroAtlas() {
      Check(peak<.20f && elbow<.23f && turn<.35f,"Hero joint discontinuity");
      if(id==Id::Scout && (mode==M::Attack || mode==M::Quick))
        Check(release<.10f,"Wrist snapped at arrow release");
-     study.Seek(study.Snapshot().moment,id,true);
+     const auto view=study.Snapshot();
+     const bool duel=mode==M::Ward && id==Id::Warrior;
+     Check(view.MarkerCount()==(duel?2:1),"Unrelated action received a reply cue");
+     if(duel) {
+       Check(view.reply>view.moment && view.reply<1,"Reply cue out of order");
+       study.Seek(view.reply,id,true);
+       Check(animation::Perform(study.Pose(),0).counter>.95f,"Reply cue missed the swing");
+     }
+     study.Seek(view.moment,id,true);
      auto s=study.Pose();
      auto weight=animation::Perform(s,s.flightPhase);
      if(mode==M::Attack || mode==M::Quick || mode==M::Ward || mode==M::Stagger) {
@@ -650,6 +706,28 @@ void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
  d.Click(g,C::Female);d.Click(g,C::Pigments);
  Check(!selection.Enabled(C::Detail5Plus) && selection.Enabled(C::Detail4Plus),"Inapplicable pigment controls");
  d.Click(g,C::Cancel);Check(!selection.Enabled(C::StudyHelm) && !selection.Enabled(C::Pigments),"Editor controls leaked");
+}
+void ShieldStudy(Renderer& renderer,const std::filesystem::path& root) {
+ using C=ui::CharacterSelection::Control;
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ game.ChooseCharacter(root/"profiles"/std::to_string(GetTickCount64())/"shield.save");
+ Driver d;d.Step(game);
+ for(auto c:{C::Create,C::Class0,C::Next,C::Preset3,C::Dress2,C::StudyWard,C::StudyMoment})d.Click(game,c);
+ const auto& selection=game.Selection();
+ const auto first=selection.PreviewStage();
+ Check(first.outfit.shield && first.motion.held && first.motion.phase==first.motion.moment && first.motion.reply>0,
+       "Warrior editor did not hold shield contact");
+ const auto profile=selection.Hero().Save();
+ for(int i=0;i<2;++i) {
+   d.frame.client={961,443};for(int j=0;j<36;++j)d.Step(game);
+   const auto stage=selection.PreviewStage();
+   Check(stage.motion.held && stage.motion.phase==first.motion.Marker(i),"Incorrect shield accent");
+   Check(renderer.BeginFrame(),"Shield study frame");game.Render(renderer);
+   Check(renderer.Capture((root/(i?"reply.png":"block.png")).wstring()) && renderer.EndFrame(false),"Shield study capture");
+   d.Click(game,C::StudyMoment);
+ }
+ Check(selection.PreviewStage().motion.phase==first.motion.moment && selection.Hero().Save()==profile,
+       "Shield study failed to wrap or changed profile");
 }
 void Wizard(Renderer& renderer,const std::filesystem::path& root) {
  using C=ui::CharacterSelection::Control;auto owner=std::make_unique<Game>();auto& g=*owner;g.Initialize();g.ChooseCharacter(root/"profiles"/std::to_string(GetTickCount64())/"patrol.save");Driver d;d.Step(g);
@@ -814,6 +892,7 @@ int main(int argc,char** argv){try {
     CharacterProfile(renderer,root,std::string(argv[1])=="--character-profile"?360:3600);
     CoUninitialize();return 0;
   }
+  ShieldStudy(renderer,root);
   Backdrop(renderer,root);Wardrobe(renderer,root);GearPoses(renderer,root);HairResponse(renderer,root);
   Wizard(renderer,root);MotionReview(renderer,root);Inspection(renderer,root);Portraits(renderer,root);IsolatedChannels(renderer,root);Check(renderer.ValidateDebugMessages(),"Final creator debug validation");CoUninitialize();
   std::cout<<"PASS: creator archive, 41 individually rendered channels per sex, hair LODs, iris patterns, blink/helmet/portrait isolation, save migration/rejection, wizard/undo\n";return 0;

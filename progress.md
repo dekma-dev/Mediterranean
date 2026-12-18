@@ -1,5 +1,29 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Motion Atlas V, guard and return
+
+The new hero bank contains 2,512 poses across the warrior, scout, mage and priest plus 116 paired samples from the supplied Clash performance. Walk, run and reverse gaits follow their plant markers. The local lid controller adds glances, blinks and tension to player faces, with live targeting, speech and expression inspection still in control. The editor's armed warrior can study the two beats of a block and return using the existing timeline, half speed, seeking and Key pose control.
+
+An absorbed frontal hit during Iron guard identifies the actual attacker even across a selection change. A subsequent Strike or Reverse cut can land on a different opponent. The hero and opponent use separate event clocks so lost targets, misses, interruption and defeat cannot award a response from a nearby bystander. The shield, cape and sword follow the sampled action while locomotion remains active. The five-second opportunity, protection, damage and save version are unchanged.
+
+The orc axe and skeleton spear now move as rigid parts in all three reductions of the original collection. The shared contact solver uses the defender's fitted shield, body scale, ground height and the attacker's reach. Directional warnings gate the approach. An actual block drives recoil. Hostile trails use the rendered weapon instead of a surrogate sword, and the initial impact sparks stay at the shield contact as the hero moves away.
+
+Validation covered 16,128 editor poses and 48 gameplay exchanges on both body models at 30, 60 and 144 Hz. In the six frontal trials the axe contact marker reached the shield marker within 1 mm. This measures the fitted sockets at the fixture distance, not mesh collision detection. At 144 Hz the largest observed one-step movement of the axe edge was 7.42 cm. The return blade remained at least 12 cm from the sampled shield vertices in these trials. The native review recorded 448 frames at 30 Hz with game audio. Blocks landed on frames 17 and 89 and returns on 35 and 107. Both the Visual Studio Debug and Ninja Release clients passed the hidden startup and rendering check, and all 22 selected CTest suites passed across this iteration.
+
+Limits remain on off-axis and distant contacts. The correction preserves arm reach, and the paired humanoid pose does not replace the sparring trainer, beasts, wraiths or bespoke area attacks. The separate Frontier action library still needs its own bindings.
+
+## 2026-12-18 — Motion Atlas IV in moving combat
+
+The warrior, scout, mage and priest now use 64 takes and 2,488 keys from the supplied hero atlas. The native export includes shield orientation, string extension and three cloak controls. The runtime keeps the gait in the hips during a cast and lets the hem trail a direction change. The revised wind-up reduced peak sword tip travel in the first IV rehearsal from 53.3 to 41.3 cm per 120 Hz step while preserving the original gameplay contact.
+
+A moving attack keeps its hands, head and gaze on the accepted actor through a selection change. Attention returns to the selected actor after recovery. The aim calculation uses the visible body heading, body scale, terrain and victim contact height. The bow keeps its roll as the archer draws to the cheek. Projectiles sample the pose at the release event. No changes were made to damage, cooldowns, character saves or Blender scenes.
+
+The hillside fixture covers 96 trials across two bodies, four classes, three frame rates, two lateral routes, retreat and a stationary control. A continuously loaded contact moved at most 0.21 mm between consecutive samples with the same pivot. The closest shield vertex was 7.6 cm from the sword axis in the equipped 144 Hz sweep. These samples do not establish collision-free geometry at every point. The two 14.4-second native movies have the same 18 release and impact markers. The opponent is held in place for this comparison. See the [reproduction instructions](docs/blender-assets.md).
+
+The original 266-frame capture exceeded the 60-second CTest limit but finished in a standalone run. The same 98 gait, 84 sword and 84 staff captures now run separately, each with its own graphics diagnostics and the original timeout.
+
+Twenty distinct Release tests passed across the main run and targeted reruns. Selection, equipment, spell chains and sword capture exceeded time limits during the first combined run. The equipment check passed all 101 views directly and took 13.25 seconds on the final CTest run. Visual Studio Debug and Ninja Release both passed startup, shader, resize and world/UI capture checks after the gaze change. The two comparison movies were recorded before the final gaze fix and keep the same target throughout. The selection change is covered separately by the field test.
+
 ## 2026-12-18 — Attack rehearsal and dummy coaching
 
 Warriors, scouts, mages and priests can rehearse a three-hit sequence in the creator, then repeat it against a training dummy. The editor uses class-specific timing and three selectable cues. The yard reads primary hit events and the player's real key assignments. A heavy hit must spend a valid chain to complete the exercise. The new priest default includes the alternate builder. Previously saved hotbars are unchanged.

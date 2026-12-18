@@ -21,14 +21,28 @@ XMFLOAT3 Mix(const XMFLOAT3& a,const XMFLOAT3& b,float t) {
 }
 }
 Bank Decode(std::string_view bytes) {
-  static_assert(sizeof(Pose)==34*sizeof(float));
+  static constexpr unsigned channels=51;
+  static_assert(sizeof(Pose)==channels*sizeof(float));
   Reader r{bytes};
-  Check(bytes.size()<1024*1024 && r.Read<unsigned>()==0x32414d48 && r.Read<unsigned>()==4 &&
-        r.Read<unsigned>()==unsigned(Action::Count) && r.Read<unsigned>()==34);
+  Check(bytes.size()<1024*1024 && r.Read<unsigned>()==0x35414d48 && r.Read<unsigned>()==4 &&
+        r.Read<unsigned>()==unsigned(Action::Count) && r.Read<unsigned>()==channels);
   Bank result;
-  for(unsigned s=0;s<result.size();++s)for(unsigned i=0;i<result[s].size();++i) {
+  const auto readKey=[&r]() {
+    const auto p=r.Read<Pose>();
+    std::array<float,channels> values;std::memcpy(values.data(),&p,sizeof(p));
+    for(float v:values)Check(std::isfinite(v)&&std::abs(v)<3.21f);
+    Check(std::abs(XMVectorGetX(XMVector4LengthSq(XMLoadFloat4(&p.weapon)))-1)<.001f);
+    Check(std::abs(XMVectorGetX(XMVector4LengthSq(XMLoadFloat4(&p.guard)))-1)<.001f);
+    Check(p.nock>=.05f && p.nock<=.75f);
+    for(const auto& d:p.drape)Check(XMVectorGetX(XMVector3LengthSq(XMLoadFloat3(&d)))<.36f);
+    for(auto& a:p.side)Check(std::abs(XMVectorGetX(XMVector3LengthSq(XMLoadFloat3(&a.elbow)))-1)<.001f);
+    const auto& face=p.expression;
+    Check(face.x>=0 && face.x<=1.001f && face.y>=0 && face.y<=1.001f && std::abs(face.z)<=1.001f);
+    return p;
+  };
+  for(unsigned s=0;s<result.styles.size();++s)for(unsigned i=0;i<result.styles[s].size();++i) {
     Check(r.Read<unsigned>()==s && r.Read<unsigned>()==i);
-    auto& clip=result[s][i];
+    auto& clip=result.styles[s][i];
     const unsigned n=r.Read<unsigned>(),loop=r.Read<unsigned>();
     Check(n>=4 && n<=150 && loop==unsigned(i<unsigned(Action::Jump)));
     clip.loop=loop!=0;
@@ -38,14 +52,27 @@ Bank Decode(std::string_view bytes) {
     else if(i)Check(m[0]+m[1]==(n-1)/2 && std::min(m[0],m[1])==0);
     clip.keys.reserve(n);
     for(unsigned f=0;f<n;++f) {
-      const auto p=r.Read<Pose>();
-      std::array<float,34> values;std::memcpy(values.data(),&p,sizeof(p));
-      for(float v:values)Check(std::isfinite(v)&&std::abs(v)<3.21f);
-      Check(std::abs(XMVectorGetX(XMVector4LengthSq(XMLoadFloat4(&p.weapon)))-1)<.001f);
-      for(auto& a:p.side)Check(std::abs(XMVectorGetX(XMVector3LengthSq(XMLoadFloat3(&a.elbow)))-1)<.001f);
+      const auto p=readKey();
       clip.keys.push_back(p);
     }
     if(loop)Check(std::memcmp(&clip.keys.front(),&clip.keys.back(),sizeof(Pose))==0);
+  }
+  auto& pair=result.clash;
+  const unsigned count=r.Read<unsigned>();
+  Check(count>=9 && count<=300);
+  unsigned previous=0;
+  for(auto& mark:pair.marks) {
+    mark=r.Read<unsigned>();
+    Check(mark>previous && mark<count-1);
+    previous=mark;
+  }
+  pair.hero.keys.reserve(count);
+  pair.opponent.reserve(count);
+  for(unsigned i=0;i<count;++i) {
+    pair.hero.keys.push_back(readKey());
+    const auto response=r.Read<Clash::Response>();
+    for(float v:response)Check(std::isfinite(v) && std::abs(v)<2.5f);
+    pair.opponent.push_back(response);
   }
   Check(r.input.empty());return result;
 }
@@ -57,9 +84,21 @@ std::string_view Embedded() {
   auto data=static_cast<const char*>(LockResource(handle));Check(data!=nullptr);
   return {data,SizeofResource(module,res)};
 }
-const Clip& Get(int style,Action action) {
+static const Bank& Library() {
   static const Bank library=Decode(Embedded());
-  return library.at(style).at(unsigned(action));
+  return library;
+}
+const Clip& Get(int style,Action action) {
+  return Library().styles.at(style).at(unsigned(action));
+}
+const Clash& Pair(){return Library().clash;}
+Clash::Response Clash::Descend(float frame)const {
+  const float f=std::isfinite(frame)?std::clamp(frame,0.f,hero.Frames()):0.f;
+  const auto i=std::min(unsigned(f),unsigned(opponent.size()-2));
+  Response result{};
+  for(unsigned j=0;j<result.size();++j)
+    result[j]=opponent[i][j]+(opponent[i+1][j]-opponent[i][j])*(f-i);
+  return result;
 }
 Pose Blend(const Pose& a,const Pose& b,float t) {
   if(t<=0)return a;
@@ -73,6 +112,10 @@ Pose Blend(const Pose& a,const Pose& b,float t) {
     p.side[i].foot=Mix(a.side[i].foot,b.side[i].foot,t);
   }
   XMStoreFloat4(&p.weapon,XMQuaternionNormalize(XMQuaternionSlerp(XMLoadFloat4(&a.weapon),XMLoadFloat4(&b.weapon),t)));
+  for(unsigned i=0;i<p.drape.size();++i)p.drape[i]=Mix(a.drape[i],b.drape[i],t);
+  XMStoreFloat4(&p.guard,XMQuaternionNormalize(XMQuaternionSlerp(XMLoadFloat4(&a.guard),XMLoadFloat4(&b.guard),t)));
+  p.nock=a.nock+(b.nock-a.nock)*t;
+  p.expression=Mix(a.expression,b.expression,t);
   return p;
 }
 Pose Clip::At(float phase)const {

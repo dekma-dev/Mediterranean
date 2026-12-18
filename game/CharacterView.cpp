@@ -168,8 +168,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
       renderer.DrawCloak(upper({0,1.49f,seam}),yaw+pose.upperYaw,pose.upperPitch+(playerFace?.068f:0.f),pose.upperRoll,
         dynamics.clothSide,dynamics.clothBack,guard,oldStyle?(guard?XMFLOAT4{.62f,.52f,.45f,1}:outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.48f,.68f,.46f,1}:XMFLOAT4{.67f,.48f,.67f,1}):XMFLOAT4{1,1,1,1},
-        {dynamics.cloak.midSide,dynamics.cloak.midBack,dynamics.cloak.hemSide,dynamics.cloak.hemBack},
-        dynamics.cloak.active?XMFLOAT3{dynamics.cloak.flutter,dynamics.cloak.phase,dynamics.cloak.twist}:XMFLOAT3{});
+        {pose.mantle.midSide,pose.mantle.midBack,pose.mantle.hemSide,pose.mantle.hemBack},
+        pose.mantle.active?XMFLOAT3{pose.mantle.flutter,pose.mantle.phase,pose.mantle.twist}:XMFLOAT3{});
       if(!tailored)for (float side : {-1.f,1.f})
         part(M::Torso,side*.13f,1.49f,.015f,{.12f,.09f,.39f},{.12f,.24f,.36f,1},S::Cloth);
       if(!tailored)part(M::Sphere,0,1.48f,.195f,{.09f,.065f,.03f},{.72f,.54f,.24f,1},S::Metal);
@@ -196,7 +196,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       part(M::GuardFauld,0,1.03f,0,{1,1,1},{.8f,.86f,.93f,1},S::Metal);
       part(M::Torso,0,1.51f,-.005f,{.25f,.085f,.25f},{.24f,.22f,.17f,1},S::Leather);
     }
-    const auto face=dynamics.face;
+    const auto& face=playerFace?pose.expression:dynamics.face;
     const float pain=facial::Unit(face.pain),focus=facial::Unit(face.focus),smile=facial::Unit(face.smile)*(1-pain);
     const bool femaleFace=playerFace && outfit.model==visual::BodyModel::Female;
     const float expressionClosed=std::max(facial::Unit(face.blink),pain*.68f+focus*.16f);

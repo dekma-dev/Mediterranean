@@ -1,4 +1,5 @@
 #include "engine/AuthoredAssets.h"
+#include "engine/Polearm.h"
 #include "engine/WolfAnimation.h"
 #include "engine/BeastMotion.h"
 #include "engine/QuadrupedRig.h"
@@ -95,6 +96,7 @@ visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float tr
    XMStoreFloat4x4(&palette.normals[child],XMMatrixRotationX(bend)*XMLoadFloat4x4(&palette.normals[parent]));
   }
  }
+ polearm::Articulate(palette,asset,attack,gesture,torsoRotation*fallRotation);
  if(asset==Asset::Boar) {ApplyBeastCombat(palette,asset,attack,gesture);quadruped::Apply(palette,asset,gesture);ApplyBeastCollapse(palette,asset,gesture);}
  return palette;
 }

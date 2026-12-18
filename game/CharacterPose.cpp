@@ -386,7 +386,54 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.pelvisRotation.x+=motion.pelvisPitch;pose.pelvisRotation.y+=motion.pelvisYaw;pose.pelvisRotation.z+=motion.pelvisRoll;
   }
   const auto performance=animation::Perform(dynamics,flight);
-  const auto& take=performance.pose;
+  auto take=performance.pose;
+  pose.expression=dynamics.face;
+  if(performance.weight>0 && dynamics.expressionMix>0) {
+    auto& face=pose.expression;
+    const float w=animation::Unit(dynamics.authoredBlend)*animation::Unit(dynamics.expressionMix);
+    const auto authored=take.expression;
+    // Preserve procedural blinks, flinches, speech and explicit gaze.
+    // Only use the lateral glance in the portion the live target leaves free.
+    const float attention=std::max(animation::Unit(dynamics.lookAuthority),animation::Unit(dynamics.focusWeight));
+    face.blink=std::max(face.blink,animation::Unit(authored.x)*w);
+    face.focus=animation::Unit(face.focus+(1-face.focus)*authored.y*w);
+    face.eyeYaw=std::clamp(face.eyeYaw+authored.z*.19f*w*(1-attention),-.22f,.22f);
+  }
+  pose.mantle=dynamics.cloak;
+  if(performance.weight>0 && pose.mantle.active) {
+    // Layer authored folds over inertial drag. Front/back and lateral
+    // motion use the same pinned curve for the shadow and colour passes.
+    const auto& top=take.drape[0];
+    const auto& mid=take.drape[1];
+    const auto& hem=take.drape[2];
+    auto& cloth=pose.mantle;
+    const float w=performance.weight;
+    const float strafe=animation::Signed(dynamics.gaitWeights[3]-dynamics.gaitWeights[2]);
+    const float reverse=animation::Unit(dynamics.gaitWeights[1]);
+    cloth.midSide=std::clamp(cloth.midSide+w*(.57f*mid.x+.26f*top.x-.044f*strafe),-.10f,.10f);
+    cloth.hemSide=std::clamp(cloth.hemSide+w*(.65f*hem.x-.119f*strafe),-.20f,.20f);
+    cloth.midBack=std::clamp(cloth.midBack*(1-.28f*w)-w*(mid.z*.58f+top.z*.23f),0.f,.16f);
+    cloth.hemBack=std::clamp(cloth.hemBack*(1-.28f*w-.42f*reverse*w)-w*hem.z*.71f,0.f,.39f);
+    cloth.twist=std::clamp(cloth.twist+w*(hem.x-2*mid.x+top.x)*.50f,-.055f,.055f);
+  }
+  const auto aim=dynamics.focusPoint;
+  const float range=std::hypot(aim.x,aim.z);
+  const float aimWeight=range>.25f && std::isfinite(range+aim.y) && newStrike?
+    animation::Unit(dynamics.focusWeight)*animation::SmoothStep((range-.25f)/.35f)*
+    animation::SmoothStep(aim.z/range/.40f):0.f;
+  if(aimWeight>0) {
+    const float load=performance.arms*stroke.weight*aimWeight;
+    const float pitch=std::clamp(std::atan2(1.43f-aim.y,range),-.54f,.54f)*load;
+    const float yaw=std::clamp(std::atan2(aim.x,aim.z),-.76f,.76f)*load;
+    const auto correction=XMQuaternionRotationRollPitchYaw(pitch,yaw,0);
+    for(auto& limb:take.side) {
+      XMStoreFloat3(&limb.reach,XMVector3Rotate(XMLoadFloat3(&limb.reach),correction));
+      XMStoreFloat3(&limb.elbow,XMVector3Rotate(XMLoadFloat3(&limb.elbow),correction));
+    }
+    XMStoreFloat4(&take.weapon,XMQuaternionMultiply(XMLoadFloat4(&take.weapon),correction));
+    take.chest.y+=yaw*.70f;take.chest.x+=pitch*.54f;
+    take.head.y+=yaw*.30f;take.head.x+=pitch*.46f;
+  }
   const float bodyWeight=performance.weight;
   if(bodyWeight>0) {
     const float base=bodyWeight*(1-.52f*travel)*(1-.56f*landing);
@@ -642,9 +689,11 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       // a ward and fold it against the flank for a cross-body cut.
       const float guard=dynamics.reaction==hero::Action::Ward?
         std::max(0.f,performance.action-stroke.weight):0.f;
-      pose.shieldCover=performance.arms*guard;
+      pose.shieldCover=performance.arms*std::max(guard,.82f*performance.cover);
+      pose.guardOrientation=take.guard;
+      pose.guardBlend=performance.arms*(.78f-.50f*stroke.weight);
       pose.shieldOpen=animation::Unit(dynamics.authoredBlend)*stroke.weight*
-        (.38f+.62f*animation::Unit(dynamics.heroTechnique))*(1-burst)*(1-hit);
+        (.38f+.62f*std::max(performance.counter,animation::Unit(dynamics.heroTechnique)))*(1-burst)*(1-hit);
       const auto cover=pose.UpperPoint({-.165f,1.275f,.365f});
       const auto open=pose.UpperPoint({-.505f,1.08f,.155f});
       auto target=XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&cover),pose.shieldCover);
@@ -710,8 +759,8 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   }
   if(rpg::StaffWeapon(form)&&!newStrike&&dynamics.authoredEquipment!=playerclips::Equipment::Staff)weapon={.10f,.99f,.04f+dash*.18f};
   if(rpg::PhysicalLauncher(form)&&!bow) {
-    const float aim=animation::Unit(action.aim);
-    weapon={0,.75f+.25f*aim,.66f*(1-aim)};
+    const float raised=animation::Unit(action.aim);
+    weapon={0,.75f+.25f*raised,.66f*(1-raised)};
   } else if(form==rpg::WeaponForm::Scepter || form==rpg::WeaponForm::Focus || form==rpg::WeaponForm::Baton)
     weapon={.08f,.93f,.32f+dash*.15f};
   // Retain Blender's complete gripping frame. Reconstructing its transverse
@@ -884,12 +933,30 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const float fit=pose.bowDraw*performance.arms;
     const auto cheek=pose.HeadPoint({-.066f,1.585f,.025f});
     const auto anchor=XMLoadFloat3(&cheek);
+    if(aimWeight>0) {
+      // Preserve authored roll, including Twin Shot, and move the shooting
+      // plane as a unit. The string anchor remains at the cheek.
+      const auto toward=XMVector3Normalize(XMLoadFloat3(&aim)-anchor);
+      const float dot=XMVectorGetX(XMVector3Dot(shaftForward,toward));
+      if(dot>-.95f) {
+        const auto arc=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(shaftForward,toward),1+dot));
+        const auto align=XMQuaternionSlerp(XMQuaternionIdentity(),arc,aimWeight*animation::SmoothStep(fit));
+        shaftForward=XMVector3Rotate(shaftForward,align);
+        shaftUp=XMVector3Rotate(shaftUp,align);
+        shaftRight=XMVector3Cross(shaftUp,shaftForward);
+        XMStoreFloat3(&pose.weaponDirection,shaftUp);
+        XMStoreFloat3(&pose.weaponRight,shaftRight);
+        wristOffset=weapongrip::WristOffset(weapongrip::RangedPalm(shaftUp,shaftRight,true,1));
+      }
+    }
     const auto base=anchor-shaftUp*.035f+wristOffset;
     const auto difference=base-XMLoadFloat3(&pose.arms[1].root);
     const float along=XMVectorGetX(XMVector3Dot(difference,shaftForward));
     const float acrossSq=XMVectorGetX(XMVector3LengthSq(difference))-along*along;
     constexpr float reach=CharacterPose::upperArm+CharacterPose::forearm-.004f;
-    const float span=std::clamp(-along+std::sqrt(std::max(0.f,reach*reach-acrossSq)),.48f,.76f);
+    const float limit=std::clamp(-along+std::sqrt(std::max(0.f,reach*reach-acrossSq)),.48f,.76f);
+    const float draw=animation::Unit((take.nock-.178f)/.419f);
+    const float span=limit-(limit-.46f)*(1-draw)*.62f;
     const auto fitArm=[&](unsigned i,XMVECTOR goal,XMVECTOR pole,float weight) {
       XMFLOAT3 wrist,bend;XMStoreFloat3(&wrist,goal);XMStoreFloat3(&bend,pole);
       auto& arm=pose.arms[i];

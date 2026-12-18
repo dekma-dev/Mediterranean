@@ -1438,7 +1438,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
         // Circular and annular attacks can land beside or behind the caster.
         // Damage presentation follows the actual incoming direction, while
         // the committed warning/attack orientation remains unchanged.
-        DamagePlayer(enemy.Damage(),distance>.001f?std::atan2(delta.x,delta.z):enemy.facing,elapsed);
+        DamagePlayer(enemy.Damage(),distance>.001f?std::atan2(delta.x,delta.z):enemy.facing,elapsed,enemy.id);
         if(frost) enemy.snared=std::max(enemy.snared,2.f);
       }
       else Emit(FeedbackKind::Miss,enemy.position);

@@ -17,8 +17,10 @@ public:
     bool held=false;
     float phase=0,height=0,side=0;
     bool slow=false;
-    float moment=0;
+    float moment=0,reply=0;
     ComboTimeline sequence{};
+    int MarkerCount()const{return mode==Mode::Chain?3:reply>0?2:1;}
+    float Marker(int index)const{return mode==Mode::Chain?sequence.Marker(index):index==1?reply:moment;}
   };
   struct Trace {
     struct Point {DirectX::XMFLOAT3 root,tip;};
@@ -38,6 +40,8 @@ public:
         view_.sequence.Start(id);
         view_.moment=view_.sequence.Marker(0);
       } else view_.moment=std::round(Moment(mode,id)*hz)/(Length()-1);
+      if(mode==Mode::Ward && id==rpg::ClassId::Warrior && armed)
+        view_.reply=std::round((answerStart+combat::Contact(false)/answerRate)*hz)/(Length()-1);
       Advance(id,armed);
     }
   }
@@ -89,6 +93,7 @@ private:
   bool boots_=true,shield_=false;
   std::array<Trace,3> release_{};
 
+  static constexpr float answerStart=1.2f,answerRate=.5f;
   static constexpr float strikeStart=.28f,rate=.8f,reactStart=.35f;
   static float Moment(Mode mode,rpg::ClassId id) {
     const bool heavy=mode==Mode::Attack;
@@ -164,6 +169,19 @@ private:
     case Mode::Ward:case Mode::Stagger:
       body.reaction=view_.mode==Mode::Ward?hero::Action::Ward:hero::Action::Stagger;
       body.reactionAge=t-reactStart;
+      if(view_.reply>0) {
+        // A rehearsal has no simulation events. Derive its two decisions
+        // from the scrub clock and feed the same pose graph as combat.
+        const float age=t-view_.moment*(Length()-1)*step;
+        body.clash.guard=smooth((age+.55f)/.39f)*(1-smooth(age/.24f));
+        body.clash.blockAge=age>=0?std::min(1.f,age):1.f;
+        const float swing=(t-answerStart)*answerRate;
+        if(swing>=0 && swing<combat::Duration(false)) {
+          strike=swing;
+          playbackRate=answerRate;
+        }
+        body.clash.counter=strike;
+      }
       break;
     case Mode::Quick:case Mode::Attack: {
       const float attack=(t-strikeStart)*rate;
@@ -204,6 +222,8 @@ private:
                    pulse(1.21f,1.45f,1.86f,2.09f),0,pulse(.18f,.42f,.83f,1.16f));
     } else face_.Update(step,{.07f*lateral,-.013f*vertical},strike>=0?1.f:speed*.08f,0,0);
     body.face=face_.pose;
+    // Explicit expression inspection owns the eyes, including scrubbed poses.
+    body.expressionMix=view_.mode==Mode::Expression?0.f:1.f;
     hair_.Update(step,body.action.yaw*.6f+body.strikeYaw*.45f,
                  speed,acceleration,vertical,body.landing,body.bank);
     body.hair=hair_.Pose();

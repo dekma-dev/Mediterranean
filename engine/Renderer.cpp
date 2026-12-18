@@ -1,6 +1,7 @@
 #include "game/Localization.h"
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
+#include "engine/Polearm.h"
 #include "engine/Sole.h"
 #include "engine/FemaleArt.h"
 #include "engine/CreatorArt.h"
@@ -247,7 +248,10 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
     const auto& weights=visual::CharacterHand(index/2,index%2!=0).influences;
     influences.insert(influences.end(),weights.begin(),weights.end());
   } else if(authored::Animated(i)) {
-    for(const auto& vertex:mesh.vertices) influences.push_back(authored::Influence(authored::Asset((i-authored::firstMesh)/authored::lodCount),vertex.position));
+    const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
+    const auto start=influences.size();
+    for(const auto& vertex:mesh.vertices)influences.push_back(authored::Influence(asset,vertex.position));
+    authored::polearm::Attach(asset,mesh,influences.data()+start);
   }
  }
  // A LOD swap must retain a conservative bound for every reduction level.

@@ -117,7 +117,7 @@ void Simulation::RestoreForLevel(int previousLevel) {
   Emit(FeedbackKind::LevelUp,player_,Level());
 }
 
-void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElapsed) {
+void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker) {
   if (health_<=0) return;
   if(class_==ClassId::Scout && evasion_>0) {
     evasion_=0;Emit(FeedbackKind::Miss,player_);
@@ -128,10 +128,14 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   const float incoming=std::max(1.f,damage-DamageReduction());
   const float absorbed=std::min(barrier_,incoming);barrier_-=absorbed;
-  if(class_==ClassId::Warrior && absorbed>0 && discipline_.guard+visualElapsed>0 &&
-      -std::cos(incomingFacing-facing_)>=.25f) {
+  const bool guarded=class_==ClassId::Warrior && absorbed>0 && discipline_.guard+visualElapsed>0 &&
+    -std::cos(incomingFacing-facing_)>=.25f;
+  if(guarded) {
     discipline_.guard=-1;discipline_.Prime(5,visualElapsed);
+    const auto before=visualEventCount_;
     EmitVisual(CombatVisualKind::DisciplineReady,player_,height_+1.f,facing_,0,visualElapsed);
+    // Bind the rebound to the attacker even if another foe is selected.
+    if(visualEventCount_>before)visualEvents_[before].target=attacker;
   }
   if(absorbed>0 && class_==ClassId::Warrior) classResource_=std::min(CombatStyleInfo().capacity,classResource_+1);
   const float applied=std::min(sparring_?std::max(0.f,health_-1):health_,incoming-absorbed);
@@ -142,7 +146,11 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if (sparring_) sparringTaken_+=int(applied);
   if(applied>0) Emit(FeedbackKind::Hurt,player_,static_cast<int>(applied));
   if(absorbed>0) Emit(FeedbackKind::Absorb,player_,static_cast<int>(absorbed));
-  if(absorbed>0) EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
+  if(absorbed>0) {
+    const auto before=visualEventCount_;
+    EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
+    if(guarded && visualEventCount_>before)visualEvents_[before].target=attacker;
+  }
   if (applied>0) EmitVisual(CombatVisualKind::Hurt,player_,height_+1.2f,incomingFacing,0,visualElapsed);
   if (Channeling()) { channelRemaining_=0; message_="Damage interrupted stabilization."; }
   if (health_==0) {

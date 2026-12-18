@@ -534,10 +534,14 @@ if (BUILD_TESTING)
   add_executable(AuthoredLocomotionTests tests/AuthoredLocomotionTests.cpp)
   target_link_libraries(AuthoredLocomotionTests PRIVATE MediterraneanClient)
   add_test(NAME AuthoredLocomotionTests COMMAND AuthoredLocomotionTests --motion-only)
-  add_test(NAME AuthoredLocomotionCaptureTests COMMAND AuthoredLocomotionTests --capture-only)
-  # Thousands of IK/grip samples at up to 1000 Hz are materially slower in
-  # unoptimized Debug builds; keep the Release limit and all assertions intact.
-  set_tests_properties(AuthoredLocomotionTests AuthoredLocomotionCaptureTests PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,180,60>")
+  # Keep the 98 gait and 84 + 84 weapon frames, with independent GPU diagnostics.
+  # The combined --capture-only command is still available for manual review.
+  add_test(NAME AuthoredLocomotionCaptureTests COMMAND AuthoredLocomotionTests --capture-gait)
+  add_test(NAME AuthoredSwordCaptureTests COMMAND AuthoredLocomotionTests --capture-sword)
+  add_test(NAME AuthoredStaffCaptureTests COMMAND AuthoredLocomotionTests --capture-staff)
+  set_tests_properties(AuthoredLocomotionCaptureTests AuthoredSwordCaptureTests AuthoredStaffCaptureTests
+    PROPERTIES RUN_SERIAL TRUE TIMEOUT "$<IF:$<CONFIG:Debug>,180,60>")
+  set_tests_properties(AuthoredLocomotionTests PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,180,60>")
   target_link_libraries(AnimationTests PRIVATE MediterraneanClient)
   add_test(NAME AnimationTests COMMAND AnimationTests)
   add_executable(ShadowTests tests/ShadowTests.cpp)

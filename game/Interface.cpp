@@ -905,6 +905,10 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
          for(int i=0;i<3;++i)if(selection.Hover()==C(int(C::Beat0)+i))selectionIndex=i;
          c.FitText(34,399,278,hero.Spell(seq.beats[selectionIndex].ability).name,15,gold);
          c.FitText(34,424,278,"Select a skill to freeze the sequence.",12,muted);
+       } else if(view.motion.reply>0) {
+         c.FitText(34,399,278,view.motion.phase<(view.motion.moment+view.motion.reply)*.5f?
+           "I   Intercept":"II   Riposte",15,gold);
+         c.FitText(34,424,278,"Key pose switches between the two contacts.",12,muted);
        } else c.Wrap(34,400,278,view.motion.held?"Drag the timeline or click it and step with the arrow keys. Rotate to inspect the pose.":"Drag the gold timeline to freeze a pose. Change clothes and lighting at any time.",12,muted,3);
      }
      c.Gradient({22,453,302,130},{.018f,.052f,.066f,.93f},{.015f,.028f,.035f,.85f});
@@ -923,7 +927,7 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
      for(int i=0;i<6;++i)tab(C(int(C::StudyRest)+i),takes[i],int(view.motion.mode)==i);
      if(selection.Enabled(C::StudyQuick)) {
        tab(C::StudyQuick,"Quick strike",view.motion.mode==StageMotion::Mode::Quick);
-       tab(C::StudyWard,"Block stance",view.motion.mode==StageMotion::Mode::Ward);
+       tab(C::StudyWard,view.outfit.classId==rpg::ClassId::Warrior?"Block & return":"Block stance",view.motion.mode==StageMotion::Mode::Ward);
        tab(C::StudyStagger,"Hit reaction",view.motion.mode==StageMotion::Mode::Stagger);
        tab(C::StudyChain,"Attack chain",view.motion.mode==StageMotion::Mode::Chain);
      }
@@ -934,8 +938,8 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
        const bool chain=view.motion.mode==StageMotion::Mode::Chain;
        const auto& seq=view.motion.sequence;
        bool atMoment=false;
-       for(int i=0;i<(chain?3:1);++i)
-         atMoment|=std::abs(view.motion.phase-(chain?seq.Marker(i):view.motion.moment))<.0001f;
+       for(int i=0;i<view.motion.MarkerCount();++i)
+         atMoment|=std::abs(view.motion.phase-view.motion.Marker(i))<.0001f;
        tab(C::StudyMoment,"Key pose",view.motion.held && atMoment);
        tab(C::StudySlow,"Speed x0.25",view.motion.slow);
        const auto track=CharacterSelection::Bounds(C::StudySeek);
@@ -946,8 +950,8 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
          const float x=track.x+i*track.w/24.f,d=i%4==0?4.f:2.f;
          c.Line(x,y-d,x,y+d,1,x<=head?gold:muted);
        }
-       for(int i=0;i<(chain?3:1);++i) {
-         const float cue=track.x+track.w*(chain?seq.Marker(i):view.motion.moment);
+       for(int i=0;i<view.motion.MarkerCount();++i) {
+         const float cue=track.x+track.w*view.motion.Marker(i);
          c.Line(cue,y-8,cue,y+8,2,ink);
          c.Diamond(cue,y-6,4,3,gold);
          if(!chain)continue;

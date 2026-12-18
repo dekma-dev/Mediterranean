@@ -232,6 +232,7 @@ public:
   float RecoveryProgress() const { return CastingRecovery()?1-recoveryCast_/RecoveryCastDuration():0; }
   bool Attacking() const { return attackAbility_>=0; }
   int AttackAbility() const { return attackAbility_; }
+  EntityId AttackTargetId() const { return attackTarget_; }
   bool OpeningAttack() const { return attackAbility_==7; }
   bool SignatureAttack() const { return attackAbility_==6; }
   bool TechniqueAttack() const { return attackAbility_==5; }
@@ -451,7 +452,7 @@ private:
   void Emit(FeedbackKind kind,Vec2 position,int amount = 0);
   void RestoreForLevel(int previousLevel);
   void Respawn();
-  void DamagePlayer(float damage,float incomingFacing,float visualElapsed);
+  void DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker);
   void EmitVisual(CombatVisualKind kind,Vec2 position,float height,float facing,EntityId actor=0,float elapsed=0);
   void StartSparring();
   void EndSparring(const char* result);

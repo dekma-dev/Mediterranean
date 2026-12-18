@@ -1,14 +1,24 @@
 # Mediterranean Roadmap
 
+## 2026-12-18 — Shield contact and the fifth motion atlas
+
+The warrior can rehearse a guard and return in the creator. In a fight the defender raises the shield during the short guard window. The attacker's recoil needs a real absorption. Only a connected return can drive the second reaction. The native axe and spear use rigid grips and their own blade paths. See [the motion notes](docs/blender-assets.md) for the capture and verification tools.
+
+Warrior, scout, mage and priest movement now uses the V foot markers and authored eye performance. Live tracking and deliberate expression inspection retain priority. The next animation work is to evaluate the separate patrol and boss actions in `Frontier_Motion.blend`. Start with an armed opponent's change from pursuit to wind-up. Match its plants and grip spacing on both sides of the transition. Keep enemy telegraphs and hit footprints authoritative. Review short and long reaches, an interrupted approach and several attackers in one guard window before extending this to beasts.
+
+## 2026-12-18 — Attacks while moving on slopes
+
+Motion Atlas IV introduced the four playable styles in the field and the editor. The feet and pelvis keep their gait under the attack. The weapon follows the committed target across elevation changes and the cloak follows the shoulders during reversals. The [field review](docs/blender-assets.md) pairs each mobile attack with a stationary control.
+
 ## 2026-12-18 — Practice the attack sequence
 
 The creator and training yard now share the same three skills for the warrior, scout, mage and priest. Inspect a release in the editor, then target a practice dummy and repeat the sequence using the current action bar. The timing aid reads primary contacts from combat and only awards a completed repetition when the heavy attack consumes the chain. Existing alternate routes retain their usual chain display.
 
-Next, review strafing and retreat during a moving release on an incline. Compare the lead foot, string hand and camera-side silhouette with a stationary release. Reuse the field camera tests and measure clearance on the actual equipped garments in addition to the current shaft and shield bounds.
+The field review above covers strafing, retreat and stationary attacks on a slope, including shield and cuff vertex checks.
 
 ## 2026-12-18 — Hero performances
 
-The warrior, scout, mage and priest now share the [Motion Atlas II import](docs/blender-assets.md) between gameplay, equipment inspection and character creation. The stage offers quick and heavy attacks, defense, hit response, key-pose seeking and quarter speed. The field controller combines those movements with existing contact, cast and movement timing.
+The warrior, scout, mage and priest now share the [hero motion import](docs/blender-assets.md) between gameplay, equipment inspection and character creation. The stage offers quick and heavy attacks, defense, hit response, key-pose seeking and quarter speed. The field controller combines those movements with existing contact, cast and movement timing.
 
 The follow-up review covers shield and sleeve clearance during interrupted recovery. See the attack sequence and practice notes above.
 

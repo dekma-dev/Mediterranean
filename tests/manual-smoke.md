@@ -1,3 +1,17 @@
+## Shield study, paired contact and attention (2026-12-18)
+
+- In the warrior creator, choose the veteran outfit and Block & return. Click Key pose three times. Verify block, return, block in that order. Advance one frame, play at half speed and resume. The two sounds should follow the two contacts only in forward playback. Try both body models. Change class and confirm the regular Ward study has one accent. Cancel without saving.
+- Equip the warrior's shield. Face an axe wielder and activate Iron guard less than 0.8 seconds before the blow lands. Switch selection during the wind-up. Look for the blade meeting the raised shield, sparks staying at the impact, recoil on the attacker and a short chance to return. Within five seconds use Strike or Reverse cut. Repeat on a slope with a spear wielder. Watch both the near and distant weapon silhouettes.
+- Step out of the cone, let a guard expire, take a rear hit, stun a wind-up and lose the target before a return. Check that no false contact or victim reaction plays. A lethal return should lead to defeat. Switch to a second victim before the return and check only that actor responds.
+- Inspect a warrior, scout, mage and priest at rest for at least two breaths. Check the eyes close briefly, reopen and glance. Aim at a live target, speak with a resident and inspect an expression in the editor. Check attention follows the intended subject, that holding guard does not lock the eyelids and that NPC faces remain unchanged.
+
+## Moving attacks and slope aim (2026-12-18)
+
+- Equip a shield on a warrior. Start above a target, sidestep and alternate the first two attacks. Repeat at rest and backing away within melee range. Look across the shield rim and watch the lead boot as the sword returns. Repeat without the shield.
+- As a scout, aim uphill and downhill at a tall foe and a wolf. Check the string reaches the cheek, the second shot retains its cant, the shaft lines up with the victim and the projectile starts at the weapon. Swap selection during the draw. Only the next action should pick up the new selection.
+- Alternate fire and frost as a mage and cast with a priest. Compare both body types from the side. Check the cuff clears the staff, the casting hand follows the target height and the feet continue stepping under the cast.
+- Change strafe direction, backpedal and stop. Watch the shoulders, lower folds and hem of the cloak during the change. Remove the cloak, interrupt recovery, turn the camera, load a save and switch characters. Check for stale aim, sudden flips or a detached trail. Compare at 30, 60 and high refresh rates.
+
 ## Combo rehearsal and dummy practice (2026-12-18)
 
 - Choose a warrior, scout, mage or priest, equip the class weapon and open **Attack chain**. Inspect all three icons and each gold cue. Cycle Key pose through all three and back. Seek backwards, rotate, change lighting and refit the outfit at quarter speed. Check the sword ribbon and projectiles move with the hero and scrubbing remains silent apart from button feedback.

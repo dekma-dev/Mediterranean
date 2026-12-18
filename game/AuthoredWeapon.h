@@ -229,7 +229,11 @@ struct AuthoredWeaponController {
         const float launch=loadTime<lift?wind*loadTime/lift:
           wind+(impact-wind)*(loadTime-lift)/(1-lift);
         const float draw=impact*(.44f+.56f*loadTime);
-        const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:phase*impact/track.contact):
+        // IV's final cut covers almost half a metre in the last source
+        // frame. Spend more of the existing wind-up there, keeping the
+        // first derivative at entry and hitting the same contact marker.
+        const float blade=impact*(loadTime+.46f*loadTime*loadTime*loadTime*(1-loadTime));
+        const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:style==0?blade:phase*impact/track.contact):
           impact+(phase-track.contact)*(1-impact)/(1-track.contact);
         auto sampled=take.At(t);
         if(ability==12) {

@@ -8,9 +8,25 @@ The scout cants the second shot, the mage raises the casting palm and the priest
 
 Use `CharacterCreatorTests --combo` for the deterministic pose and contact sweep. `SpellMotionReview <directory> --combo-stills` writes three marker images per class. `--combo` also records the editor in real time at 30 frames per second with game sound. These checks use model-space proxies for the shaft, opposite forearm and oriented shield bounds. Garment triangles still need visual review.
 
-## Playable Motion Atlas II (2026-12-18)
+## Playing attacks on a slope (2026-12-18)
 
-The native resource `assets/authored/heroes.motion` is derived from `assets/authored/motion-atlas-v2/Heroes_Motion.blend` and its `heroes.json` catalogue. The game uses this 340,176-byte resource through `Collection.rc` (RCDATA 309). A normal build needs neither Blender nor the demonstration scene. Player meshes, face and clothing sources and NPCs remain separate.
+The field controller keeps the ID accepted by the attack until recovery. The target's height includes terrain and the actor's contact point. Transform it through the displayed yaw and body scale each step. The bow rotates about the cheek with its authored roll intact. A shot samples the weapon at the event time. The gait retains the pelvis and part of the mantle motion during a strike. The shoulder stays pinned while the lower folds trail a sidestep.
+
+Run the following from the build directory with a fresh output directory for each take.
+
+```powershell
+.\SpellMotionReview.exe review/moving --hillside
+.\SpellMotionReview.exe review/standing --hillside-standing
+.\SpellMotionReview.exe review/stills --hillside-stills
+```
+
+The two 14.4-second movies use the same fixed enemy, camera path, attack commands and equipment. Only the moving take adds movement input. Each records 30 frames per second from a 120 Hz game, including game audio cues. Each directory gets marker PNGs and a `contacts.csv` with zero-based frame numbers. Stills mode skips movie encoding. The offline fixture equips the warrior's shield and keeps the opponent in place without touching player saves.
+
+`MovingCombatTests` checks the held attack through selection changes, full-draw alignment and repeated samples of the same planted toe or heel. At 144 Hz it measures the nearest sampled shield or mage cuff vertex to the opposite weapon axis in model space. This is a proximity check. Inspect edge intersections and cloth between frames in the captures.
+
+## Playable Motion Atlas V (2026-12-18)
+
+The native resource `assets/authored/heroes.motion` is derived from `Heroes_Motion.blend`, `heroes.json` and `Clash.blend` in `assets/authored/motion-atlas-v5/`. The game uses this 541,664-byte resource through `Collection.rc` (RCDATA 309). A normal build needs neither Blender nor the demonstration scene. Player meshes, face and clothing sources and NPCs remain separate.
 
 To reproduce the bank from the repository root with the author's Blender version, run
 
@@ -20,7 +36,15 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python to
 
 The exporter reads the common armature, checks that both body entries reference matching takes and samples the 64 actions at 30 Hz. Bone positions change basis once, from Blender to the upright client frame. Arm channels describe the free wrist and equipped grip relative to their respective shoulders, elbow directions and ankle positions. The pelvis and chest rotations are absolute, the head is relative to the chest and the weapon uses a unit quaternion. The editable scene is never saved.
 
-HMA2 stores four little-endian 32-bit words for magic, class count, action count and float count per sample. Each take has a class index, action index, sample count, loop flag and three zero-based marker indices, then 34 floats per key. The final key of a loop duplicates its first. The reader validates sizes, closed loops, timing, finite channels and unit rotations before use.
+HMA5 stores four little-endian 32-bit words for magic, class count, action count and float count per sample. Each take has a class index, action index, sample count, loop flag and three zero-based marker indices, then 51 floats per key. The original 34 channels are followed by three chest-relative tail offsets (`Drape`, `Train`, `Selvedge`), the shield quaternion, the distance from the nock to the weapon grip and three expression controls. The four styles share 64 clips with 2,512 keys. The final key of a loop duplicates its first. The reader validates sizes, closed loops, timing, finite channels, nock travel, cloth bounds and unit rotations before use.
+
+The local X, Y and Z offsets of `atlas.lids` carry blink, tension and signed eye direction in centimetres. The player keeps procedural pain and speech, and a live point of interest takes precedence over a glance. Explicit expression inspection can mute all three channels. Holding the shield does not hold the impact squint. The NPC face path still reads its own facial state.
+
+The trailer contains a sample count, seven ordered zero-based cue indices and 116 pairs of 59 floats each. The first 51 values use the hero format. The other eight are the opponent's chest rotation, pelvis height and upper arm elevations and spreads relative to the first pose. The source actions are `Warrior | Pair • Intercept` and `Breaker | Pair • Descend`. The block, return and victim reaction are at Blender frames 40, 78 and 82. Never infer a hit from these markers. Gameplay retimes the poses to accepted guard and attack events, using actor IDs across changes of selection.
+
+The original collection packs the orc axe and skeleton spear into the body geometry. `engine/Polearm.h` finds complete connected pieces using the bind-space materials and bounds during mesh upload. On these two rigs bone 10 owns the rigid weapon. Its grip follows forearm 9. The solved shield position in the published render frame drives a bounded shoulder and wrist correction during frontal contact. A contact beyond arm reach can leave a gap. For these two enemies the visible trail samples the same rigid weapon transform. A confirmed guard anchors sparks to the shield face for that frame, so moving after a block leaves them behind. The solver leaves root movement, hit tests, damage and source geometry intact. After a collection re-export check all three levels with `AuthoredAssetTests`, including the weapon island counts.
+
+Run `SpellMotionReview <directory> --clash` for two gameplay exchanges followed by the four isolated idle performances at 30 Hz. The camera and inputs are scripted. The capture uses no profile save. `--clash-stills` emits just the key frames. The portrait shots suppress the extra procedural blink to make the authored lids easy to inspect.
 
 `HeroPerformance` matches the negative-X plant marker to the native gait clock. The world controller continues to place both feet on slopes. Stationary strikes and reactions on level ground can move the lead foot. The jump uses the ballistic apex and removes vertical displacement already applied by the simulation. Release and melee contact follow the existing combat clocks. An interrupted attack carries its sampled pose into the next take. The bowstring follows the fingers before release and can return independently afterward.
 

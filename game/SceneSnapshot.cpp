@@ -37,7 +37,7 @@ PlayerFrame CapturePlayer(const rpg::Simulation& s) {
   p.movementDistance=s.MovementDistance();p.groundMovementDistance=s.GroundMovementDistance();
   p.landingSpeed=s.LandingSpeed();p.landingElapsed=s.LandingElapsed();p.dashPhase=s.DashPhase();
   p.attackFlash=s.AttackFlash();p.hurtFlash=s.HurtFlash();p.attackSeconds=s.AttackSeconds();
-  p.attackRate=s.AttackRate();p.recoveryProgress=s.RecoveryProgress();p.attackAbility=s.AttackAbility();
+  p.attackRate=s.AttackRate();p.recoveryProgress=s.RecoveryProgress();p.attackAbility=s.AttackAbility();p.attackTarget=s.AttackTargetId();
   p.classId=s.Class();p.grounded=s.Grounded();p.dashing=s.Dashing();p.dashed=s.DashedThisUpdate();
   p.jumped=s.JumpedThisUpdate();
   p.attacking=s.Attacking();p.heavy=s.HeavyAttack();p.technique=s.TechniqueAttack();

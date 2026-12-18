@@ -840,10 +840,7 @@ void EquippedFlightChecks(){
   Check(XMVectorGetX(XMVector3Length(XMVector3TransformNormal(from,after)-target))<.0001f,"Shield ignored the solved forearm rotation");
   Check(XMVectorGetX(XMVector3Length(before.r[2]-after.r[2]))>.05f,"Shield stayed rigid on the chest");
 }
-void Captures(){
-  const auto root=std::filesystem::current_path()/"authored-locomotion-check";std::filesystem::create_directories(root);
-  Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Authored locomotion comparison",false),"Hidden comparison window");
-  Renderer renderer;Check(renderer.Initialize(window.GetHandle(),1280,720),"Comparison renderer");
+void CaptureGaits(Renderer& renderer,const std::filesystem::path& root) {
   Walker before,after;auto outfit=CharacterOutfit::From(rpg::Inventory{},rpg::ClassId::Warrior);outfit.helm=false;outfit.shield=false;
   for(int frame=0;frame<90;++frame){
     const float speed=frame<18?2.f:frame<60?6.f:0.f;
@@ -867,7 +864,9 @@ void Captures(){
     Check(renderer.Capture((root/("direction-"+std::to_string(direction)+"-"+std::to_string(pace)+".png")).wstring())&&renderer.EndFrame(false),"Directional native gait capture");
   }
   Check(renderer.ValidateDebugMessages(),"Authored locomotion GPU diagnostics");
-  for(bool staff:{false,true})for(bool heavy:{false,true}) {
+}
+void CaptureWeapon(Renderer& renderer,const std::filesystem::path& root,bool staff) {
+  for(bool heavy:{false,true}) {
     animation::AuthoredWeaponController controller;
     auto kit=CharacterOutfit::From(rpg::Inventory{},staff?rpg::ClassId::Mage:rpg::ClassId::Warrior);
     kit.helm=false;kit.shield=false;
@@ -881,12 +880,28 @@ void Captures(){
       Check(renderer.Capture((root/(std::string(staff?"staff-":"sword-")+(heavy?"heavy-":"basic-")+std::to_string(frame)+".png")).wstring())&&renderer.EndFrame(false),"V2 weapon capture");
     }
   }
+  Check(renderer.ValidateDebugMessages(),"Weapon capture GPU diagnostics");
+}
+enum class CaptureSet { All, Gait, Sword, Staff };
+void Captures(CaptureSet set=CaptureSet::All) {
+  const auto root=std::filesystem::current_path()/"authored-locomotion-check";std::filesystem::create_directories(root);
+  Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Authored locomotion comparison",false),"Hidden comparison window");
+  Renderer renderer;Check(renderer.Initialize(window.GetHandle(),1280,720),"Comparison renderer");
+  if(set==CaptureSet::All || set==CaptureSet::Gait)CaptureGaits(renderer,root);
+  if(set==CaptureSet::All || set==CaptureSet::Sword)CaptureWeapon(renderer,root,false);
+  if(set==CaptureSet::All || set==CaptureSet::Staff)CaptureWeapon(renderer,root,true);
 }
 }
 int main(int argc,char** argv){try{
   if(argc==2&&std::string_view(argv[1])=="--grounded-only") {LibraryChecks();GroundedMotionChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--weapons-only") {WeaponMotionChecks();std::cout<<"PASS: v2 weapon motion\n";return 0;}
-  if(argc==2&&std::string_view(argv[1])=="--capture-only") {Captures();return 0;}
+  if(argc==2) {
+    const std::string_view mode=argv[1];
+    if(mode=="--capture-only") {Captures();return 0;}
+    if(mode=="--capture-gait") {Captures(CaptureSet::Gait);return 0;}
+    if(mode=="--capture-sword") {Captures(CaptureSet::Sword);return 0;}
+    if(mode=="--capture-staff") {Captures(CaptureSet::Staff);return 0;}
+  }
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
   LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();

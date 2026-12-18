@@ -18,7 +18,16 @@ inline float Unit(float value) { return std::isfinite(value)?std::clamp(value,0.
 inline float Signed(float value) { return std::isfinite(value)?std::clamp(value,-1.f,1.f):0; }
 inline float SmoothStep(float value) { const float t=Unit(value); return t*t*(3-2*t); }
 struct Foot { float x=0,y=.17f,z=0,yaw=0,pitch=0; };
+// Event ages live on the actor so a render pass, a camera change or a
+// second observer cannot advance a block or borrow another enemy's recoil.
+struct ClashMotion {
+  float guard=0,blockAge=1,returnAge=1;
+  float counter=-1; // Accepted basic attack clock, through its recovery.
+  float approach=-1,approachWeight=0; // Opponent wind-up and release blend.
+};
 struct Sample {
+  ClashMotion clash{};
+  float expressionMix=1,lookAuthority=0;
   float breath=0,sway=0,air=0,rise=0,landing=0,hit=0,travel=0;
   float hitSide=0;
   float hitForward=0;
@@ -76,6 +85,9 @@ struct Sample {
   hero::Action reaction=hero::Action::Idle;
   float reactionAge=2;
   hero::Pose heroStroke{};
+  // Committed target in unscaled actor space. Length zero means no aim.
+  DirectX::XMFLOAT3 focusPoint{};
+  float focusWeight=0;
   float heroTechnique=0,heroSupport=1,strikeYaw=0;
   float extendedFall=0; // Blend to falling only after ordinary jump descent.
 };

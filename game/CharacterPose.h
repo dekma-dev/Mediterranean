@@ -9,6 +9,7 @@
 // the final IK-corrected pose into the shared body/attachment skinning palette.
 struct LimbPose { DirectX::XMFLOAT3 root,joint,end; };
 struct CharacterPose {
+  facial::Pose expression{};
   float bodyLift=0,upperPitch=0,upperYaw=0,upperRoll=0,bodyShift=0;
   float bodyForward=0;
   // Authored vertical motion before world-contact reach correction.
@@ -20,6 +21,9 @@ struct CharacterPose {
   float handCast=0;
   float freeHandCurl=.32f;
   float shieldCover=0,shieldOpen=0;
+  float guardBlend=0;
+  DirectX::XMFLOAT4 guardOrientation{0,0,0,1};
+  animation::CloakSample mantle{};
   float staffGripWeight=0;
   float bowDraw=0,bowArrow=1;
   float bowStringGrip=0;

@@ -16,6 +16,11 @@ struct Pose {
   DirectX::XMFLOAT3 shift,pelvis,chest,head;
   std::array<Arm,2> side;
   DirectX::XMFLOAT4 weapon;
+  // Tail displacements from the authored chest-space bind, in metres.
+  std::array<DirectX::XMFLOAT3,3> drape;
+  DirectX::XMFLOAT4 guard{0,0,0,1};
+  float nock=0;
+  DirectX::XMFLOAT3 expression{}; // blink, brace, signed horizontal gaze
 };
 struct Clip {
   bool loop=false;
@@ -27,7 +32,21 @@ struct Clip {
   Pose At(float phase)const;
 };
 using Set=std::array<Clip,unsigned(Action::Count)>;
-using Bank=std::array<Set,4>;
+enum class Cue : unsigned { Gather, Raise, Block, Rebound, Counter, Reaction, Recover, Count };
+struct Clash {
+  using Response=std::array<float,8>;
+  std::array<unsigned,unsigned(Cue::Count)> marks{};
+  Clip hero;
+  std::vector<Response> opponent;
+  float Frame(Cue cue)const{return float(marks.at(unsigned(cue)));}
+  Pose Intercept(float frame)const{return hero.At(frame/hero.Frames());}
+  Response Descend(float frame)const;
+};
+struct Bank {
+  std::array<Set,4> styles;
+  Clash clash;
+};
+const Clash& Pair();
 Bank Decode(std::string_view bytes);
 std::string_view Embedded();
 const Clip& Get(int style,Action action);

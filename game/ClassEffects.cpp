@@ -432,7 +432,10 @@ void BarrierContact(Renderer& r,const rpg::CombatVisualEvent& e,float age) {
   if(!std::isfinite(age) || age<0 || age>=.38f || !std::isfinite(e.facing) ||
      !std::isfinite(e.position.x) || !std::isfinite(e.position.z) || !std::isfinite(e.height))return;
   const float t=Unit(age/.38f),alpha=(1-t)*(1-t);
-  const XMFLOAT3 p{e.position.x-std::sin(e.facing)*.45f,e.height,e.position.z-std::cos(e.facing)*.45f};
+  const bool guarded=e.school==C::Warrior && e.actor==0 && e.target && e.discipline &&
+    std::isfinite(e.source.x) && std::isfinite(e.sourceHeight) && std::isfinite(e.source.z);
+  const XMFLOAT3 p=guarded?XMFLOAT3{e.source.x,e.sourceHeight,e.source.z}:
+    XMFLOAT3{e.position.x-std::sin(e.facing)*.45f,e.height,e.position.z-std::cos(e.facing)*.45f};
   // Incoming-facing coordinates: every fracture and spark fan stays on the
   // struck side when the victim or camera turns. The old XY ring went edge-on.
   const auto at=[&](float x,float y,float z=0.f){return Add(p,{std::cos(e.facing)*x+std::sin(e.facing)*z,y,-std::sin(e.facing)*x+std::cos(e.facing)*z});};

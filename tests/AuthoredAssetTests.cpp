@@ -1,4 +1,5 @@
 #include "engine/AuthoredAssets.h"
+#include "engine/Polearm.h"
 #include "engine/WolfAnimation.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
@@ -15,11 +16,45 @@
 void Check(bool ok,const char* message) {if(!ok)throw std::runtime_error(message);}
 template<class T> void Put(std::string& bytes,std::size_t offset,T value) {std::memcpy(bytes.data()+offset,&value,sizeof(value));}
 void Reject(const std::string& bytes) {bool rejected=false;try{authored::Decode(bytes);}catch(const std::runtime_error&){rejected=true;}Check(rejected,"Malformed authored archive accepted");}
+void WeaponRig(const authored::Library& library) {
+ using namespace authored::polearm;
+ using namespace DirectX;
+ using A=authored::Asset;
+ constexpr unsigned expected[][3]={{992,439,274},{31,19,12}};
+ for(auto asset:{A::Orc,A::Skeleton}) {
+   const auto& bind=asset==A::Orc?axe:spear;
+   for(unsigned lod=0;lod<authored::lodCount;++lod) {
+     const auto& mesh=library[unsigned(asset)*authored::lodCount+lod].geometry;
+     std::vector<visual::SkinInfluence> weights(mesh.vertices.size());
+     Attach(asset,mesh,weights.data());
+     unsigned count=0;
+     for(const auto& v:weights)if(v.bones[0]==authored::polearm::socket && v.weights.x==1)++count;
+     Check(count==expected[asset==A::Skeleton][lod],"Lost a weapon island or attached clothing");
+     for(std::size_t i=0;i<mesh.indices.size();i+=3) {
+       const auto bone=weights[mesh.indices[i]].bones[0];
+       for(int j=1;j<3;++j)Check(weights[mesh.indices[i+j]].bones[0]==bone,"Tear across weapon surface");
+     }
+   }
+   for(float force:{0.f,.5f,1.f})for(float w:{0.f,.5f,1.f}) {
+     authored::Gesture gesture;gesture.braceWeight=w;gesture.braceTarget={.12f,1.21f,1.22f};
+     const auto rig=authored::Pose(asset,.63f,.7f,force,.4f,gesture);
+     const auto grip=XMLoadFloat3(&bind.grip),edge=XMLoadFloat3(&bind.edge);
+     const auto transform=XMLoadFloat4x4(&rig.joints[authored::polearm::socket]);
+     const auto wrist=XMVector3TransformCoord(grip,XMLoadFloat4x4(&rig.joints[9]));
+     const auto tip=XMVector3TransformCoord(edge,transform);
+     const auto distance=[](FXMVECTOR a,FXMVECTOR b){return XMVectorGetX(XMVector3Length(a-b));};
+     Check(distance(wrist,XMVector3TransformCoord(grip,transform))<.0001f,"Detached hostile weapon");
+     Check(std::abs(distance(wrist,tip)-distance(grip,edge))<.0001f,"Deformed hostile weapon");
+     if(w==1)Check(distance(tip,XMLoadFloat3(&gesture.braceTarget))<.01f,"Missed reachable contact");
+   }
+ }
+}
 int main() {
  try {
   CoInitializeEx(nullptr,COINIT_MULTITHREADED);
   const auto source=std::string(authored::EmbeddedBytes());
   const auto& library=authored::Collection();std::size_t triangles=0,bytes=0;
+  WeaponRig(library);
   const auto catalog=authored::Inspect(source);
   for(unsigned i=0;i<authored::meshCount;++i){
     const auto single=authored::DecodeMesh(authored::Asset(i/authored::lodCount),i%authored::lodCount);

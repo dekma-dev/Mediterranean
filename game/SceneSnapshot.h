@@ -47,6 +47,7 @@ struct PlayerFrame {
   float movementDistance=0,groundMovementDistance=0,landingSpeed=0,landingElapsed=0;
   float dashPhase=0,attackFlash=0,hurtFlash=0,attackSeconds=-1,attackRate=1,recoveryProgress=0;
   int attackAbility=-1;
+  rpg::EntityId attackTarget=0;
   rpg::ClassId classId=rpg::ClassId::Warrior;
   bool grounded=true,dashing=false,dashed=false,jumped=false,attacking=false,heavy=false;
   bool technique=false,signature=false,opening=false,recovery=false,retreat=false;

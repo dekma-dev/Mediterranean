@@ -359,11 +359,11 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
     else if(control==Control::StudyMoment || (control>=Control::Beat0 && control<=Control::Beat2)) {
       const auto v=study_.Snapshot();
       float target=v.moment;
-      if(v.mode==StageMotion::Mode::Chain) {
+      if(v.MarkerCount()>1) {
         int index=0;
         if(control!=Control::StudyMoment)index=int(control)-int(Control::Beat0);
-        else while(index<3 && v.sequence.Marker(index)<=v.phase+.0001f)++index;
-        target=v.sequence.Marker(index%3);
+        else while(index<v.MarkerCount() && v.Marker(index)<=v.phase+.0001f)++index;
+        target=v.Marker(index%v.MarkerCount());
       }
       study_.Seek(target,class_,PreviewOutfit().weapon);
       focus_=Control::StudySeek;
@@ -632,8 +632,10 @@ animation::Sample CharacterSelection::PreviewBody() const {
     pose.dashBrake=animation::DashBrake(pose.dashPhase)*(1-animation::SmoothStep((actionTime_-.34f)/.16f));
     pose.retreat=hero_.RetreatMobility();
   }
-  if(actionTime_>=0 && previewAbility_==3 && class_==rpg::ClassId::Warrior)
+  if(actionTime_>=0 && previewAbility_==3 && class_==rpg::ClassId::Warrior) {
     pose.cast=animation::Gesture(actionTime_,.18f,.72f);
+    pose.clash.guard=animation::SmoothStep(actionTime_/.18f)*(1-animation::SmoothStep((actionTime_-.42f)/.26f));
+  }
   return pose;
 }
 CharacterSelection::Action CharacterSelection::Update(float seconds,const Input& input,float wheel) {
@@ -654,6 +656,11 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
   if(study_.Active()) {
     const auto previous=study_.Snapshot();
     study_.Update(dt,class_,PreviewOutfit().weapon);
+    if(previous.reply>0 && !previous.held) {
+      const float phase=study_.Snapshot().phase;
+      if(previous.phase<previous.moment && phase>=previous.moment)audition_.Add(sound::Cue::ShieldBlock);
+      if(previous.phase<previous.reply && phase>=previous.reply)audition_.Add(sound::Cue::Strike);
+    }
     if(previous.mode==StageMotion::Mode::Chain && !previous.held) {
       const auto sequence=study_.Snapshot().sequence;
       for(const auto& beat:sequence.beats) {
