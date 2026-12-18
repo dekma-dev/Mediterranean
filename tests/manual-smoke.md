@@ -1,3 +1,24 @@
+## Western warehouse (2026-12-18)
+
+- From the village square follow the western road to the striped awning and hanging lantern near X −11.55, Z −0.98. Walk onto the platform from each of the four edges, cross a diagonal corner, stop halfway up a ramp and turn. Repeat in both body sizes. The heel and toe should roll over the crest without a visible gap, a sudden squat or a blocked path.
+- Cross the seam slowly with one foot on the road and one on wood. Listen for the material under the foot taking weight. Jump from the road onto the deck and back, then request a second jump just before touchdown. Watch from the side for a smooth flight arc and one landing sound per impact. Save and reload on the slope.
+- Inspect the timber grain, fasteners, plaster, foundation and tile rows close up and from the far side of the square. Check for coloured seams at glancing angles. Watch the lantern, cord and glow move together. Check the awning corners stay fixed while the middle moves and inspect its shadow.
+
+## Boots on uneven ground (2026-12-18)
+
+- Find the grade near X −40, Z 25. Walk along X in both directions and then across it. Use both body types. Turn the camera to ankle height. Check the heel touching down, the toe folding on push-off and the cuff staying with the shin. Look for a sideways slide, a floating heel or an abrupt squat. Check the shadow at the same instant.
+- Run across the bank, slow down, turn in place, reverse and stop. Look for both soles settling without a last sideways shift. Jump while moving, land across the slope and jump again before recovery ends. Check that the feet release together with the body in the air.
+- Listen at the edge of the stone road, in grass and on the wooden dock. Check that each footfall matches the foot accepting weight, even when a foot lands on another material. Repeat during a dash, jump, immediate takeoff after landing, load and return from the menu. Check for missing contacts and double sounds. Turn in place and wait for the stance to settle.
+- Remove the boots, walk and land, then equip them again. Verify that only the boots show the curved toe. In character creation pause the run, rotate to either side, switch bodies and advance one frame at a time. Inspect the heel and toe on the flat floor.
+- Compare against the [controlled footwork shots](../docs/blender-assets.md). The shots cover terrain. Check transitions onto buildings, piers and other raised surfaces separately.
+
+## Player garments in motion (2026-12-18)
+
+- In creation or restyling, try both bodies. Freeze a mage at the forward knee lift and a priest near the jump apex. Orbit past the side slit. Inspect the knee, embroidery and shadow. Step back and forward over the same instant. The belt should stay level with the waist and the same folds should return.
+- Draw the bow and inspect both the extended and the drawing arm. Check the trim above the sleeves, then follow the warrior through a strike and a head turn. Inspect the lining from below the chin. Check that the head, helmet and collar can move independently.
+- Repeat in the world with and without the cloak. Run uphill, land, turn and change viewing distance. Remove the chest, belt and shoulders one at a time. Check that the remaining slots keep their own visibility. Dye a tunic and check that the belt and weapon retain their own finish. Re-equip it and inspect the same outfit in C.
+- Use the [paired capture procedure](../docs/blender-assets.md) to distinguish a pose issue from a lighting or camera issue. Check nearby NPCs and their shadows for changes.
+
 ## Motion stage and pigment sets (2026-12-18)
 
 - Open the editor for a new hero and for a saved hero. Try a running turn, a lateral dodge, the jump and a heavy attack. Check the push, foot clearance and recovery from the front and side. Confirm that the jump keeps the crown and staff visible in the wide shot.

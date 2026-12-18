@@ -345,7 +345,10 @@ void ContinuousCycleChecks(){
     }
   }
   for(int hz:{30,60,144})for(float speed:{1.4f,6.f}){
-    Walker walker;float previous=0,minRate=10,maxRate=0;bool planted[2]={true,true};
+    // The northern ramp begins near Z 28. Keep the constant-rate
+    // measurement on level ground even for the 30 m run.
+    Walker walker;walker.position.z=-6;walker.feet.Reset(walker.position,0);
+    float previous=0,minRate=10,maxRate=0;bool planted[2]={true,true};
     std::array<std::vector<float>,2> contacts;
     for(int tick=0;tick<hz*5;++tick){
       walker.Update(1.f/hz,speed,1,0);
@@ -363,6 +366,22 @@ void ContinuousCycleChecks(){
       Check(contacts[side].size()>=2,"Both legs must complete repeated support phases");
       for(float p:contacts[side])Check(std::abs(std::remainder(p-side*.5f,1.f))<expected/hz+.015f,"Opposite contact drifted away from the half-cycle");
     }
+  }
+  for(int hz:{30,60,144}) {
+    Walker climb;float previous=0;
+    const float base=1/animation::TravelGait(6.f).period;
+    for(int tick=0;tick<6*hz;++tick) {
+      climb.Update(1.f/hz,6,1,0);
+      const float phase=climb.state.pose.authoredPhase;
+      const float rate=std::remainder(phase-previous,1.f)*hz;
+      if(tick>=2*hz) {
+        Check(rate>base-.003f && rate<base*1.15f,"Cycle jumped or reversed at the northern ramp");
+        if(climb.position.z<27)Check(std::abs(rate-base)<.003f,"Level approach changed the authored clock");
+        if(climb.position.z>33)Check(rate>base*1.08f,"Steep ascent retained the level stride");
+      }
+      previous=phase;
+    }
+    Check(std::abs(climb.position.z-36)<.002f,"Uphill cadence displaced the root");
   }
   Walker walker;float previous=0;
   for(int tick=0;tick<480;++tick){

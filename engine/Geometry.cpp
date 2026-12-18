@@ -49,6 +49,7 @@
 #include "ShoulderLeftLow.generated.h"
 #include "ShoulderLeft.generated.h"
 #include "engine/Geometry.h"
+#include "game/TradingPlatform.h"
 #include "engine/ClassArt.h"
 #include "engine/FemaleArt.h"
 #include "engine/CreatorArt.h"
@@ -113,6 +114,118 @@ void Normals(Geometry& g) {
     const auto n=XMLoadFloat3(&v.normal);
     XMStoreFloat3(&v.normal,XMVectorGetX(XMVector3LengthSq(n))>1e-20f?XMVector3Normalize(n):XMVectorSet(0,1,0,0));
   }
+}
+// Turned collar in metres around the neck socket. The outer stand, two cords
+// and folded lining share a profile, including the dip under the chin.
+// Shared, metre-scale platform with mitred ramps, rounded plank shoulders,
+// dark joint recesses and square-headed fasteners. The walking envelope
+// ignores millimetre-scale seams so the ankles never chatter on the planks.
+Geometry TradingPlatform() {
+  using namespace rpg::platform;
+  Geometry g;
+  const auto point=[](float u,float v) {
+    return XMFLOAT3{u,Floor(x+u,z+v,0.f),v};
+  };
+  using Corners=std::array<XMFLOAT3,4>;
+  const auto face=[&](XMFLOAT3 a,XMFLOAT3 b,XMFLOAT3 c,XMFLOAT3 d,XMFLOAT4 color) {
+    Quad(g,a,b,c,d);
+    for(size_t i=g.vertices.size()-4;i<g.vertices.size();++i)g.vertices[i].color=color;
+  };
+  const auto plank=[&](Corners rim,unsigned index) {
+    const float warm=.87f+.18f*std::sin(index*13.72f);
+    const XMFLOAT4 grain{warm,.76f*warm,.51f*warm,float(Material::Wood)};
+    const XMFLOAT4 edge{warm*.74f,warm*.61f,warm*.42f,float(Material::Wood)};
+    Corners top=rim;
+    for(unsigned i=0;i<4;++i) {
+      auto& p=top[i];
+      for(const auto& q:{rim[(i+1)%4],rim[(i+3)%4]}) {
+        const float dx=q.x-rim[i].x,dz=q.z-rim[i].z;
+        const float amount=.006f/std::hypot(dx,dz);
+        p.x+=dx*amount;p.z+=dz*amount;
+      }
+      p=point(p.x,p.z);rim[i].y-=.009f;
+    }
+    face(top[0],top[1],top[2],top[3],grain);
+    for(unsigned i=0;i<4;++i) {
+      const auto j=(i+1)%4;
+      face(rim[i],rim[j],top[j],top[i],edge);
+    }
+  };
+  const auto ring=[&](float d) {
+    const float u=halfX-d,v=halfZ-d;
+    return Corners{point(-u,-v),point(-u,v),point(u,v),point(u,-v)};
+  };
+  for(int course=0;course<3;++course) {
+    const auto outer=ring(run*course/3),inner=ring(run*(course+1)/3);
+    for(unsigned i=0;i<4;++i) {
+      const auto j=(i+1)%4;
+      plank({outer[i],outer[j],inner[j],inner[i]},4*course+i);
+    }
+  }
+  constexpr float width=halfX-run,depth=halfZ-run;
+  constexpr int boards=16;
+  for(int i=0;i<boards;++i) {
+    const float a=depth*(2.f*i/boards-1),b=depth*(2.f*(i+1)/boards-1);
+    plank({point(-width,a),point(-width,b),point(width,b),point(width,a)},i+12);
+    for(float side:{-1.f,1.f}) {
+      const float u=side*(width-.092f),v=(a+b)*.5f+.013f*(i%2?1.f:-1.f);
+      const auto stud=[&](float r,float h) {
+        return Corners{{{u-r,h,v-r},{u-r,h,v+r},{u+r,h,v+r},{u+r,h,v-r}}};
+      };
+      const auto base=stud(.022f,rise),cap=stud(.014f,rise+.007f);
+      const XMFLOAT4 iron{.19f,.15f,.12f,float(Material::Metal)};
+      face(cap[0],cap[1],cap[2],cap[3],{.36f,.31f,.23f,float(Material::Metal)});
+      for(unsigned k=0;k<4;++k)face(base[k],base[(k+1)%4],cap[(k+1)%4],cap[k],iron);
+    }
+  }
+  Normals(g);
+  return g;
+}
+
+Geometry StandingCollar() {
+  Geometry g;
+  constexpr unsigned segments=96;
+  constexpr XMFLOAT4 wool{.42f,.41f,.39f,float(Material::ArmingCloth)};
+  constexpr XMFLOAT4 welt{.16f,.088f,.045f,float(Material::SaddleLeather)};
+  constexpr XMFLOAT4 wire{.76f,.49f,.19f,float(Material::ForgedSteel)};
+  constexpr XMFLOAT4 lining{.065f,.04f,.024f,float(Material::WornLeather)};
+  struct Roll { float y,x,z;XMFLOAT4 fabric; };
+  constexpr Roll rows[]={
+    {-.074f,.164f,.136f,lining},{-.073f,.193f,.175f,welt},
+    {-.071f,.194f,.177f,wire},{-.067f,.192f,.176f,wire},
+    {-.064f,.190f,.173f,welt},{-.052f,.183f,.168f,wool},
+    {-.032f,.164f,.151f,wool},{-.019f,.141f,.135f,welt},
+    {-.013f,.132f,.129f,wire},{-.010f,.131f,.128f,wire},
+    {-.008f,.126f,.124f,welt},{.002f,.117f,.117f,wool},
+    {.020f,.109f,.109f,wool},{.028f,.108f,.107f,wool},
+    {.030f,.109f,.108f,wire},{.033f,.109f,.108f,wire},
+    {.035f,.107f,.106f,welt},{.041f,.106f,.105f,welt},
+    {.044f,.104f,.103f,wire},{.045f,.101f,.100f,wire},
+    {.044f,.096f,.095f,lining},{.037f,.084f,.083f,lining},
+    {.022f,.075f,.073f,lining},{-.022f,.073f,.073f,lining}};
+  // Split material boundaries so an interpolated material ID cannot select
+  // another material at the piping. Every strip has its own rolled edge.
+  for(unsigned row=1;row<std::size(rows);++row) {
+    const auto first=unsigned(g.vertices.size());
+    for(unsigned i=0;i<segments;++i) {
+      const float a=XM_2PI*i/segments,x=std::sin(a),z=std::cos(a);
+      for(unsigned edge:{row-1,row}) {
+        const auto& ring=rows[edge];
+        const float front=std::max(0.f,z);
+        const float bib=std::clamp((-ring.y-.018f)/.05f,0.f,1.f);
+        const float dip=front*front*(.018f+(.009f+.031f*bib)*std::exp(-x*x*36));
+        const float gather=.0013f*std::sin(12*a+ring.y*22);
+        auto color=rows[row].fabric;
+        if(row==7 && i%4==0) {color.x*=.81f;color.y*=.78f;color.z*=.76f;}
+        g.vertices.push_back({{x*(ring.x+gather),ring.y-dip,z*(ring.z+gather)}, {},color});
+      }
+    }
+    for(unsigned i=0;i<segments;++i) {
+      const auto a=first+2*i,b=first+2*((i+1)%segments);
+      Triangle(g,a,b,b+1);Triangle(g,a,b+1,a+1);
+    }
+  }
+  Normals(g);return g;
 }
 // Each row is height, horizontal radius, depth radius. Shared ring vertices give
 // smooth curved surfaces without storing a separate model for every body part.
@@ -386,6 +499,8 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh>=Mesh::WeaponMace && mesh<=Mesh::WeaponCleaver) return Equipment(mesh);
   if (IsBodyMesh(mesh)) return CharacterBody(BodyMeshLevel(mesh),MeshBodyModel(mesh)).mesh;
   if (IsHandMesh(mesh)) return CharacterHand((unsigned(mesh)-unsigned(Mesh::Hand))/2,(unsigned(mesh)-unsigned(Mesh::Hand))%2!=0).mesh;
+  if (mesh==Mesh::TradingPlatform)return TradingPlatform();
+  if (mesh==Mesh::StandingCollar)return StandingCollar();
   if (mesh==Mesh::CoatPanel) {
     Geometry g;
     constexpr unsigned rows=10,columns=8,stride=columns+1,sideVertices=(rows+1)*stride;

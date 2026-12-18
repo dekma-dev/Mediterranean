@@ -8,3 +8,6 @@
 #define RPG_SKIN_VOLUME_ROW 263
 #define RPG_SKIN_VOLUME_ROWS 2
 #define RPG_SKIN_DEFORMATION_ROW 301
+// Human slots 19 and 20 hold the solved leg envelopes, in actor metres.
+// Other actor types own all 32 slots and never select the wardrobe shader.
+#define RPG_SKIN_CONTACT_ROW 76

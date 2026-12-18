@@ -239,12 +239,56 @@ void ClothingContracts() {
     silhouettes.insert(signature);
     outfit.tunic=false;outfit.shoulders=false;outfit.belt=false;
     Check(clothing::Build(outfit).count==0,"Unequipped fittings remain visible");
-    const unsigned shoulderParts=oldstyle::Focused(ClassId(i))?2u:8u;
-      outfit.shoulders=true;Check(clothing::Build(outfit).count==shoulderParts,"Shoulder ownership depends on chest equipment");
+    const unsigned shoulderParts=(oldstyle::Focused(ClassId(i)) || ClassId(i)==ClassId::Priest)?2u:8u;
+    outfit.shoulders=true;Check(clothing::Build(outfit).count==shoulderParts,"Shoulder ownership depends on chest equipment");
     outfit.appearance.dye=2;const auto dyed=clothing::Build(outfit);
     Check(dyed.count==shoulderParts,"Dye changed garment topology");
   }
   Check(silhouettes.size()==std::size_t(ClassId::Count),"Class clothing shares identical geometry");
+  CharacterOutfit priest;
+  priest.classId=ClassId::Priest;
+  for(bool veteran:{false,true}) {
+    priest.armor=veteran;
+    auto vestment=clothing::Build(priest);
+    Check(vestment.count==2 && vestment.parts[0].mesh==oldstyle::Mesh(ClassId::Mage,veteran?1:0)
+          && vestment.parts[1].mesh==visual::Mesh::OldMageBelt,"Priest chest and sash must use skinned garments");
+    priest.appearance.dye=2;
+    const auto dyed=clothing::Build(priest);
+    Check(dyed.parts[0].color.w<0 && dyed.parts[0].color.x!=vestment.parts[0].color.x &&
+          dyed.parts[1].color.x==vestment.parts[1].color.x,"Priest dye changed belt or missed robe");
+    priest.appearance.dye=0;
+  }
+  priest.face=HumanFace::Mature;
+  Check(!clothing::Vestments(priest),"Wardrobe replaced a resident's outfit");
+}
+void MantleChecks() {
+  for(unsigned arm=0;arm<2;++arm)for(bool plate:{false,true}) {
+    XMFLOAT3 previous{};
+    for(int i=-120;i<=120;++i) {
+      CharacterPose pose{};
+      const float a=XM_PI*i/120,side=arm?1.f:-1.f;
+      auto& chain=pose.arms[arm];
+      chain.root={side*.225f,1.43f,0};
+      chain.joint={chain.root.x-side*.12f*std::sin(a),1.43f-.28f*std::cos(a),.25f*std::sin(a)};
+      auto tip=XMVectorSet(side*.08f,-.056f,.012f,1);
+      XMFLOAT3 socket,rotated;
+      XMStoreFloat3(&socket,XMVector3TransformCoord(tip,MantleSocket(pose,arm,plate)));
+      Check(std::isfinite(socket.x) && side*socket.x>.20f && socket.y>1.32f && socket.y<1.65f,
+            "Shoulder tipped through the chest during overhead recovery");
+      if(!plate && std::abs(i)==60) {
+        XMFLOAT3 crown;
+        XMStoreFloat3(&crown,XMVector3TransformCoord(XMVectorSet(0,.024f,0,1),MantleSocket(pose,arm,false)));
+        Check(crown.y-chain.root.y>.092f && (crown.z-chain.root.z)*chain.joint.z>0,
+              "The shallow bow mantle no longer clears the raised sleeve");
+      }
+      if(i>-120)Check(Distance(socket,previous)<.006f,"Mantle snapped across a reach pole");
+      previous=socket;
+      pose.upperPitch=.19f;pose.upperYaw=-.72f;pose.upperRoll=.28f;pose.bodyLift=.13f;
+      chain.root=pose.UpperPoint(chain.root);chain.joint=pose.UpperPoint(chain.joint);
+      XMStoreFloat3(&rotated,XMVector3TransformCoord(tip,MantleSocket(pose,arm,plate)));
+      Check(Distance(rotated,pose.UpperPoint(socket))<.00002f,"Mantle applied chest rotation twice");
+    }
+  }
 }
 void ShoulderArticulation() {
   CharacterPose pose{};
@@ -282,6 +326,6 @@ void ShoulderArticulation() {
 }
 }
 int main() {
-  CatalogAndPersistence();LaunchContracts();ShapesAndSockets();ClothingContracts();ShoulderArticulation();Captures();
+  CatalogAndPersistence();LaunchContracts();ShapesAndSockets();ClothingContracts();ShoulderArticulation();MantleChecks();Captures();
   std::cout<<"PASS: class equipment identity, migration/trade, timed launcher release, fitted geometry, grips, clothing ownership and 101 GPU views\n";
 }

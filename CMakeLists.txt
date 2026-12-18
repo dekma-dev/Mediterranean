@@ -43,7 +43,8 @@ set(scene_shader_header "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/SceneBy
 add_custom_command(OUTPUT "${scene_shader_header}"
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
   COMMAND $<TARGET_FILE:SceneShaderCompiler> "${scene_shader_header}"
-  DEPENDS SceneShaderCompiler engine/SceneShader.h engine/SpellVolumeShader.inc engine/SpellGlowShader.inc engine/SpellFieldShader.inc engine/PressureShader.inc
+  DEPENDS SceneShaderCompiler engine/SceneShader.h engine/SkinPaletteLayout.h engine/WardrobeShader.inc engine/DawnwatchShader.inc
+    engine/SpellVolumeShader.inc engine/SpellGlowShader.inc engine/SpellFieldShader.inc engine/PressureShader.inc
   COMMENT "Compiling embedded DirectX 11 shaders"
   VERBATIM)
 

@@ -89,6 +89,23 @@ int main() {
       }
       else if(visual::IsFemaleGarmentMesh(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Female garment exceeds per-mesh budget");femaleWardrobeBytes+=cost;}
       else if(visual::IsClassArt(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Class attachment exceeds per-mesh budget");}
+      else if(mesh==unsigned(visual::Mesh::TradingPlatform)) {
+        Check(cost<96*1024 && g.indices.size()/3<800,"Trading platform exceeds shared prop budget");
+        unsigned wood=0,iron=0;
+        for(const auto& v:g.vertices) {
+          const auto& p=v.position;
+          const float floor=rpg::WorldMap::Height({rpg::platform::x+p.x,rpg::platform::z+p.z});
+          Check(std::abs(floor-p.y)<.0091f,"Landing mesh diverged from the walking surface");
+          wood+=v.color.w==float(visual::Material::Wood);
+          iron+=v.color.w==float(visual::Material::Metal);
+        }
+        Check(wood && iron,"Missing boards or iron fittings");
+      }
+      else if(mesh==unsigned(visual::Mesh::StandingCollar)) {
+        // One shared procedural lining across all outfits, independent of
+        // the authored shoulder and fauld collection below.
+        Check(cost<=225*1024 && g.indices.size()/3<=4416,"Collar exceeded its shared geometry budget");
+      }
       else if(mesh>=unsigned(visual::Mesh::GuardShoulderLeft)) {authoredGearBytes+=cost;authoredGearTriangles+=g.indices.size()/3;}
       else if(mesh==unsigned(visual::Mesh::Ridge)) {ridgeBytes+=cost;ridgeTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::GuardCuirass) && mesh<=unsigned(visual::Mesh::GuardCloak)) {armorBytes+=cost;armorTriangles+=g.indices.size()/3;}
@@ -103,6 +120,8 @@ int main() {
     for (auto index : g.indices) Check(index<g.vertices.size(),"GPU index exceeds the vertex buffer.");
     for (std::size_t i=0;i<g.indices.size();i+=3) {
       const auto& a=g.vertices[g.indices[i]]; const auto& b=g.vertices[g.indices[i+1]]; const auto& c=g.vertices[g.indices[i+2]];
+      if(mesh==unsigned(visual::Mesh::StandingCollar))
+        Check(a.color.w==b.color.w && a.color.w==c.color.w,"Collar material changed inside a triangle");
       const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
       // Skin, garments and fitted footwear use metre coordinates; normalized
       // props retain their larger area threshold. Hands include fine creases.
@@ -207,13 +226,22 @@ int main() {
   }
   for(int x=-120;x<=120;x+=6) for(int z=-128;z<=128;z+=8)
     Check(Covers(terrain,{float(x),0,float(z)}),"Hole in playable heightfield");
+  // Ground triangles remain under the elevated boards. Check the soil at
+  // every sample and the exposed walking surface everywhere outside them.
+  const auto terrainError=[](XMFLOAT3 p) {
+    const float ground=rpg::terrain::Height(p.x,p.z);
+    const float floor=rpg::WorldMap::Height({p.x,p.z});
+    Check(floor>=ground && (floor==ground || rpg::platform::Contains(p.x,p.z)),
+          "Unexpected height outside raised structure");
+    return std::abs(p.y-ground);
+  };
   for(const auto& v:terrain.vertices)
-    Check(std::abs(v.position.y-rpg::WorldMap::Height({v.position.x,v.position.z}))<.0001f && v.normal.y>0,"Terrain vertex differs from physical floor");
+    Check(terrainError(v.position)<.0001f && v.normal.y>0,"Terrain vertex differs from physical soil");
   float maximumFloorError=0;
   for(std::size_t i=0;i<terrain.indices.size();i+=3) {
     const auto a=terrain.vertices[terrain.indices[i]].position,b=terrain.vertices[terrain.indices[i+1]].position,c=terrain.vertices[terrain.indices[i+2]].position;
     const XMFLOAT3 p{a.x*.2f+b.x*.3f+c.x*.5f,a.y*.2f+b.y*.3f+c.y*.5f,a.z*.2f+b.z*.3f+c.z*.5f};
-    maximumFloorError=std::max(maximumFloorError,std::abs(p.y-rpg::WorldMap::Height({p.x,p.z})));
+    maximumFloorError=std::max(maximumFloorError,terrainError(p));
   }
   std::cout<<"Maximum triangulated floor error (m): "<<maximumFloorError<<'\n';
   Check(maximumFloorError<.0001f,"Physics must interpolate the actual rendered triangle within 0.1 mm at province-scale coordinates");

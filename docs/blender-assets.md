@@ -1,5 +1,35 @@
 # Blender collection in the native renderer
 
+## Dawnwatch at the warehouse (2026-12-18)
+
+The village uses four sets of the artist's material maps from the local `assets/authored/environment-atlas-v3` package. The adzed wood, sandstone, flaking plaster and fired tile use the original colour, normal and roughness maps. The warehouse keeps the existing collection cottage and lantern meshes. The deck, hoist and awnings are native geometry. The editable Blender scenes, their animation tracks and the original maps stay intact.
+
+Run `./tools/CookDawnwatch.ps1` from PowerShell in the repository root when updating these maps. The optional `-Source` argument points to a directory with `textures.json` and `textures/`. The cooker verifies the SHA-256 digests of the twelve inputs and packs two runtime files, `assets/materials/dawnwatch-color.png` and `assets/materials/dawnwatch-normal.png`. Both files belong with the code. Ordinary builds need only the cooked pair. Keep the original authoring package separate.
+
+Each 512-pixel quadrant has a 480-pixel repeating interior and a wrapped 16-pixel border. The colour alpha channel carries roughness. The second texture contains renormalized normals. The pair occupies layer 2 in the small surface arrays and adds about 10.67 MiB including mip levels. The shader measures derivatives before wrapping, limits the last sampled level to 4 and fades back to the underlying surface at distance. The four materials apply to the existing village buildings and deck. The Blender weather and season controls remain in the authoring scene.
+
+### Review
+
+Build `SpellMotionReview` and run `./build-ninja-release/SpellMotionReview.exe build-quay/review --landing` from the root. Use `--landing-stills` for four selected frames per shot. Both modes upload the gameplay terrain mask and draw the native map with scripted cameras. The first shot holds at the warehouse, the next two follow a controlled walk at two speeds, and the final one drives an isolated simulation with movement and jump commands. The review fails if the hero misses the landing on wood. The sound track contains contact cues only. No player saves are written.
+
+## Foot placement and boot roll (2026-12-18)
+
+The foot planner records anchors in body units. Convert world displacement and ground height to those units once, using the same body scale that draws the character. The editor uses a level floor and the world uses the terrain height field. For a planted foot, fit the longitudinal and lateral angles, check 33 points across the rolled and bent sole and turn the ankle around the loaded heel or toe. On release, reduce the ground tilt and carry clearance over dips. Speed along the route stays in the simulation.
+
+The fitted boots retain the original ankle weights. The shaft follows the shin and the lower part turns with the ankle. The first 52 mm ahead of the ankle stay straight. The next 104 mm curve into a toe pad that stays flat through push-off. Keep the dimensions in `engine/Sole.h` and `BendBoot` in `engine/WardrobeShader.inc` in sync. The CPU places the contact and the vertex shader bends the original mesh before skinning in the color and shadow passes. Bare feet tilt without boot flex. No Blender export, texture download or save migration is required.
+
+Player footfalls in the live client come from a swing completing on the support clock. Each step uses the terrain material under the heel or ball of the foot and leaves the source at that world position. A jump, landing or dash retains its own sound. The simulation-only audio adapter still uses distance because it has no animation state.
+
+Run `SpellMotionReview.exe <output-directory> --footwork` for a twelve-second review at 1280 × 720 and 30 fps. The controlled paths use the world renderer and player motion code. Each take lasts three seconds. The warrior climbs and the scout descends at half speed. The mage crosses the slope and the priest jumps at normal speed. The jump uses a scripted preparation and the game's ballistic constants. The camera follows the jump for this recording only. The dry audio track places the game's step, jump and landing samples on the first frame showing each contact. Music, surroundings and the live spatial mix are excluded. Use `--footwork-stills` to skip video encoding and keep just frames 7, 24, 39 and 65 per take.
+
+## Garment fit in motion (2026-12-18)
+
+The player's warrior, scout, mage and priest outfits use the solved pose in the editor and the world. The priest uses the long mage cut with separate colors, cuffs, shoulders, stole and embroidery. A tunic controls the lining, chest and skirt. Belt, shoulder and cloak visibility follow their own equipment slots. Removing the cloak leaves the cloth motion intact. The new trim is generated on the existing garments in bind space. No source export or save conversion is needed.
+
+The human skin palette reserves two unused joint entries starting at row 76. Each carries the leg's final hip, knee and ankle positions plus contact radii in actor space. The last row of the first entry carries flutter amplitude, phase as sine and cosine, and twist. These entries bypass matrix transposition. Never write them into an imported creature palette. The color and shadow vertex paths apply the same outward support after skinning. The correction is bounded and anchored at the waist. It models leg contact only. It does not solve collisions between folds, weapons and other clothing.
+
+Run `SpellMotionReview.exe <output-directory> --wardrobe` from a native build. The tool advances the real editor controls, captures the preview pose once and renders it again at the world spawn without another tick. The numbered `-stage.png` and `-road.png` pairs cover the mage run and jump, priest run and jump, warrior expression and strike, then scout dodge and bow draw. The outdoor view uses a closer camera and world lighting. It reuses the editor pose, so use gameplay for terrain and movement checks. The tool never confirms the draft.
+
 ## Motion and pigment inspection (2026-12-18)
 
 On the identity page, the top rail starts a run, a lateral dodge, a jump, an equipped attack or a facial performance. Select At rest to end a take. Hold the take or drag the timeline to inspect an instant. Click the timeline and use Left or Right for a single 1/120 s step. Drag on the stage to rotate, use the wheel to zoom, or switch to Torso. Headgear, outfit, camera, lighting and the selected pose are temporary. The action preview does not spend a resource, produce a hit or grant items.

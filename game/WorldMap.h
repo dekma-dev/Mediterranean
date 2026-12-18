@@ -3,6 +3,7 @@
 #include <array>
 #include <vector>
 #include "game/Terrain.h"
+#include "game/TradingPlatform.h"
 
 namespace rpg {
 using EntityId = std::uint32_t;
@@ -65,14 +66,14 @@ public:
   static constexpr Vec2 ritualSite{-86,-91};
   // Ground-mounted plates do not add new collision to existing saves.
   static constexpr std::array<Vec2,3> courtSeals{{{86,-96},{63,-116},{94,-122}}};
-  static constexpr Vec2 dockMin{-13.35f,-3.2f},dockMax{-9.75f,1.25f};
+  static constexpr Vec2 dockMin{platform::minX,platform::minZ},dockMax{platform::maxX,platform::maxZ};
   const std::vector<Obstacle>& Obstacles() const { return obstacles_; }
   const std::vector<Trail>& Trails() const { return trails_; }
   const std::vector<GroundCover>& Cover() const { return cover_; }
   const std::vector<LandscapeDetail>& Details() const {return details_;}
   GroundSurface SurfaceAt(Vec2 position) const;
   float GroundTraction(Vec2 position) const;
-  static float Height(Vec2 p) {return terrain::Height(p.x,p.z);}
+  static float Height(Vec2 p) {return platform::Floor(p.x,p.z,terrain::Height(p.x,p.z));}
   bool CanStand(Vec2 position, float radius) const;
   bool CanTravel(Vec2 from, Vec2 to, float radius) const;
   Vec2 MoveAndSlide(Vec2 from,Vec2 displacement,float radius) const;

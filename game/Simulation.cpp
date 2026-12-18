@@ -987,11 +987,6 @@ void Simulation::Update(float seconds,const Command& command) {
   };
   if (jumpBuffer_>0 && Grounded()) launch();
   const bool inFlight=!Grounded();
-  float contact=0,impact=0;
-  if (inFlight) {
-    impact=std::sqrt(velocityY_*velocityY_+2*motion::gravity*height_);
-    contact=velocityY_>=0?(velocityY_+impact)/motion::gravity:2*height_/(impact-velocityY_);
-  }
   const auto integrateHorizontal=[&](float interval,bool airborne) {
     if (interval<=0) return;
     const auto intervalStart=player_;
@@ -1057,50 +1052,52 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   const bool dashMotion=Dashing() || (command.ability==2 && !Attacking() && cooldowns_[2]==0 &&
     !command.haltMovement && CheckDashTarget()==DashCheck::Ready);
-  if (command.haltMovement || dashMotion) movementVelocity_={};
-  else if (inFlight && (std::abs(player_.x)>28 || std::abs(player_.z)>30)) {
-    // Integrate altitude in world space. A jumping actor must not ride the
-    // heightfield upwards or downwards as its horizontal position changes.
+  const bool locked=command.haltMovement || dashMotion;
+  if(locked)movementVelocity_={};
+  if(!inFlight) {
+    if(!locked)integrateHorizontal(dt,false);
+  } else {
+    // All zones, including the village banks and warehouse approaches, share
+    // one ballistic trajectory. Height in a save remains relative to support.
     const int steps=std::max(1,int(std::ceil(dt*120)));
     const float step=dt/steps;
+    const float launchY=map_.Height(player_)+height_,initialSpeed=velocityY_;
+    const auto altitude=[&](float t){return launchY+t*(initialSpeed-.5f*motion::gravity*t);};
     for(int i=0;i<steps;++i) {
-      const bool airborne=!Grounded();
-      const Vec2 before=player_;const float floor=map_.Height(before),worldY=floor+height_,vy=velocityY_;
-      integrateHorizontal(step,airborne);
-      const float nextFloor=map_.Height(player_);
-      if(!airborne) continue;
-      const float nextY=worldY+vy*step-.5f*motion::gravity*step*step;
-      if(nextY>nextFloor) {height_=nextY-nextFloor;velocityY_=vy-motion::gravity*step;continue;}
-      float low=0,high=step;
-      for(int n=0;n<12;++n) {
-        const float t=(low+high)*.5f,u=t/step;
-        const Vec2 p{before.x+(player_.x-before.x)*u,before.z+(player_.z-before.z)*u};
-        if(worldY+vy*t-.5f*motion::gravity*t*t>map_.Height(p)) low=t;else high=t;
+      const auto before=player_,velocity=movementVelocity_;
+      const float distance=movementDistance_,angle=facing_;
+      if(!locked)integrateHorizontal(step,true);
+      const float elapsed=(i+1)*step,clearance=altitude(elapsed)-map_.Height(player_);
+      if(clearance>0) {
+        height_=clearance;velocityY_=initialSpeed-motion::gravity*elapsed;
+        continue;
       }
-      landingSpeed_=std::max(0.f,motion::gravity*high-vy);
-      landingElapsed_=std::max(0.f,dt-i*step-high);height_=velocityY_=0;
-      if(jumpBuffer_>i*step+high) launch();
-    }
-    contact=-1; // Terrain contact has already been resolved above.
-  }
-  else if (inFlight) integrateHorizontal(std::min(dt,contact),true);
-  else integrateHorizontal(dt,false);
-  // Solve contact inside the step, retaining its speed and elapsed time for
-  // presentation. End-of-frame velocity has already been zeroed at the floor.
-  if (inFlight && contact>=0) {
-    if (contact<=dt+1e-6f) {
-      landingSpeed_=impact; landingElapsed_=std::max(0.f,dt-contact);
+
+      // Find first contact within this short sweep. The first air slice
+      // starts on the floor, so equality at t=0 does not imply a landing.
+      const auto after=player_;
+      float low=0,high=step;
+      for(int n=0;n<15;++n) {
+        const float t=(low+high)*.5f,u=t/step;
+        const Vec2 p{before.x+(after.x-before.x)*u,before.z+(after.z-before.z)*u};
+        if(altitude(i*step+t)>map_.Height(p))low=t;else high=t;
+      }
+      const float contact=i*step+high;
+      landingSpeed_=std::max(0.f,motion::gravity*contact-initialSpeed);
+      landingElapsed_=std::max(0.f,dt-contact);
+      // Replace the trial segment with just its airborne part. Apply the
+      // actual time left in this frame to the rebound or grounded traction.
+      player_=before;movementVelocity_=velocity;movementDistance_=distance;facing_=angle;
+      if(!locked)integrateHorizontal(high,true);
       height_=velocityY_=0;
-      // Consume a recent press at the exact contact time, not one frame later.
-      // A rebound gets air steering for the remainder, never ground traction.
-      if (jumpBuffer_>0 && contact<=jumpBuffer_) {
+      if(jumpBuffer_>0 && contact<=jumpBuffer_) {
+        const float base=map_.Height(player_);
         launch();
-        integrateHorizontal(landingElapsed_,true);
-        height_=velocityY_*landingElapsed_-.5f*motion::gravity*landingElapsed_*landingElapsed_;
+        if(!locked)integrateHorizontal(landingElapsed_,true);
+        height_=std::max(0.f,base-map_.Height(player_)+landingElapsed_*(velocityY_-.5f*motion::gravity*landingElapsed_));
         velocityY_-=motion::gravity*landingElapsed_;
-      } else if (!command.haltMovement && !dashMotion) integrateHorizontal(landingElapsed_,false);
-    } else {
-      height_+=velocityY_*dt-.5f*motion::gravity*dt*dt; velocityY_-=motion::gravity*dt;
+      } else if(!locked)integrateHorizontal(landingElapsed_,false);
+      break;
     }
   }
   jumpBuffer_=std::max(0.f,jumpBuffer_-dt);

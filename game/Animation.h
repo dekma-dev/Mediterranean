@@ -1,5 +1,6 @@
 #pragma once
 #include "game/Motion.h"
+#include "engine/Sole.h"
 #include "game/AttackMotion.h"
 #include "game/LocomotionClips.h"
 #include "game/FaceMotion.h"
@@ -22,6 +23,8 @@ struct Sample {
   float hitForward=0;
   bool directedHit=false;
   std::array<Foot,2> feet{};
+  std::array<visual::Sole,2> soles{},departureSoles{};
+  float grade=0,crossfall=0; // body support under the root, independent of swing height
   std::array<float,2> feetReachWeight{1,1}; // Support or anticipated touchdown.
   bool feetActive=false;
   bool pelvisStabilized=false;
@@ -240,7 +243,7 @@ struct State {
       flightAge=0; hasDeparture=pose.feetActive;
       departureLanding=pose.landing;
       departureLandingSeconds=pose.landingSeconds;
-      pose.departureFeet=pose.feet; pose.departureSupport=pose.support;
+      pose.departureFeet=pose.feet; pose.departureSoles=pose.soles; pose.departureSupport=pose.support;
       pose.departureReachWeight=pose.feetReachWeight;
       pose.departurePelvisLimit=pose.pelvisLimit;
       pose.departurePelvisStabilized=pose.pelvisStabilized;

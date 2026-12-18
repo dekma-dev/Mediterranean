@@ -1,0 +1,359 @@
+[
+ {
+  "material": "bark",
+  "file": "bark_brown_01_diff_2k.jpg",
+  "slot": "color",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_01/bark_brown_01_diff_2k.jpg",
+  "sha256": "0cdd066f34d357fdbf7eb99159e668a6dc346bb7fd093a9e27058eb827d09b9a"
+ },
+ {
+  "material": "bark",
+  "file": "bark_brown_01_nor_gl_2k.jpg",
+  "slot": "normal",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_01/bark_brown_01_nor_gl_2k.jpg",
+  "sha256": "971289c90963ef6a3eaf988662f2bce71dbb1024f5382a7dfe9e51e3cd127030"
+ },
+ {
+  "material": "bark",
+  "file": "bark_brown_01_rough_2k.jpg",
+  "slot": "rough",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_01/bark_brown_01_rough_2k.jpg",
+  "sha256": "8ce13f1be85940fcb9a3dc78afd1529755c6aec6b52e683656bffa92820887d8"
+ },
+ {
+  "material": "oak",
+  "file": "wood_planks_dirt_diff_2k.jpg",
+  "slot": "color",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_planks_dirt/wood_planks_dirt_diff_2k.jpg",
+  "sha256": "8ec1517a3f7089486d75baf624a293bcbad69626a1e6e29615fe304897c390ec"
+ },
+ {
+  "material": "oak",
+  "file": "wood_planks_dirt_nor_gl_2k.jpg",
+  "slot": "normal",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_planks_dirt/wood_planks_dirt_nor_gl_2k.jpg",
+  "sha256": "08ac9e2dfe774b1f18934116eacab1b3ab6b09fc0be0f8cbcff2ef9bc68acf22"
+ },
+ {
+  "material": "oak",
+  "file": "wood_planks_dirt_rough_2k.jpg",
+  "slot": "rough",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_planks_dirt/wood_planks_dirt_rough_2k.jpg",
+  "sha256": "d35e8d9b20eab4da8036d98ca38f4fb4dee47ce2b4b0b1e7ab6cd006b0e351ac"
+ },
+ {
+  "material": "stone",
+  "file": "rock_boulder_dry_diff_2k.jpg",
+  "slot": "color",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_boulder_dry/rock_boulder_dry_diff_2k.jpg",
+  "sha256": "c66de7f7b48ef1ba542c17af780787ca6d43da2160a46ff3544dd9fcdf65ca30"
+ },
+ {
+  "material": "stone",
+  "file": "rock_boulder_dry_nor_gl_2k.jpg",
+  "slot": "normal",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_boulder_dry/rock_boulder_dry_nor_gl_2k.jpg",
+  "sha256": "72a3c96d563fc17ac36c568802e106222e6480512d98e07318e1f431cea33dd6"
+ },
+ {
+  "material": "stone",
+  "file": "rock_boulder_dry_rough_2k.jpg",
+  "slot": "rough",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_boulder_dry/rock_boulder_dry_rough_2k.jpg",
+  "sha256": "63bb4105e6f60b5968da785afc292b94026a5afa6f18388e98b00232e9e2c433"
+ },
+ {
+  "material": "lime",
+  "file": "painted_plaster_wall_diff_2k.jpg",
+  "slot": "color",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_diff_2k.jpg",
+  "sha256": "6fd812ed8dd5be1873c29aeef38ce9bf1fb30a22c6d4b3a12db725e98c26a1be"
+ },
+ {
+  "material": "lime",
+  "file": "painted_plaster_wall_nor_gl_2k.jpg",
+  "slot": "normal",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_nor_gl_2k.jpg",
+  "sha256": "2d601a46ed5ce2af866741c53cafa3cba472620c272e633b6484d4de16a80eb1"
+ },
+ {
+  "material": "lime",
+  "file": "painted_plaster_wall_rough_2k.jpg",
+  "slot": "rough",
+  "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_rough_2k.jpg",
+  "sha256": "35aad595469533cc3b7cc209cc6c7e065d660211f02c867f4492d3b371b1fee1"
+ },
+ {
+  "material": "slate",
+  "file": "slate_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "cb6204fc6781742c8041b0467342d4fbeb930e3c7c16ea3d02a95dd0eaa7d762"
+ },
+ {
+  "material": "slate",
+  "file": "slate_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "b4d45808b2a052bb19a693d631e50eb1bd6ec083af41a46b94a1c1b800594b8a"
+ },
+ {
+  "material": "slate",
+  "file": "slate_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "c89fc630602395af8bc381f0898d8b835777694a2793b51cc2b61e1847faaa75"
+ },
+ {
+  "material": "iron",
+  "file": "iron_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "af796ab3fdfcdd5897d4687dc7a4496016cf1b006e5407e87d8ae36e324c9dda"
+ },
+ {
+  "material": "iron",
+  "file": "iron_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "0361da2662e559ffd3ed4d5606c007835ade51887224338e084ea8867450db1b"
+ },
+ {
+  "material": "iron",
+  "file": "iron_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "35a21cd8417b109db2096b9bc375ce916c548d5309f8490b3bd6caf3b01259ba"
+ },
+ {
+  "material": "rings",
+  "file": "rings_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "41865e3e31ed480213a3560bea697b35fd8eca0de10c3bc799862459b1487b17"
+ },
+ {
+  "material": "rings",
+  "file": "rings_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "5170ddcff6477227a4edd7741c06f7aefdbf2a72b37bd1efcf6833beb69c631d"
+ },
+ {
+  "material": "rings",
+  "file": "rings_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "03973878b213e868bc8a1b61ef5be9589702e593f96888ad4e9a20eac90b47ea"
+ },
+ {
+  "material": "canvas",
+  "file": "canvas_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "0d336c280143f4ac4db6a46a356dcddc82ae1f2e00cc9959002e49dcff1266f5"
+ },
+ {
+  "material": "canvas",
+  "file": "canvas_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "8fb86efefc9ea312530fad5e2b0218e6fb363c3b530e8d99f286637b55f0e3cb"
+ },
+ {
+  "material": "canvas",
+  "file": "canvas_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "5782d2a9371c0144d79a90dcad8211da847f5af2bf64cb2abf6cdb9645cbe8f7"
+ },
+ {
+  "material": "leaf",
+  "file": "leaf_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "bc1579a2444feb1dda0ae81aff601bb2d0ee08392da7132234cc931bba902979"
+ },
+ {
+  "material": "leaf",
+  "file": "leaf_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "80089f3c3d45fb4a167e0b8e48f1f147d03b16a59a33184f5cac12831b290bbd"
+ },
+ {
+  "material": "leaf",
+  "file": "leaf_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "5542d35e3974ad3f686392999c4799704b8706ab69746089107999166f6ad30a"
+ },
+ {
+  "material": "moss",
+  "file": "moss_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "ee3924835150665b84a72d38566480f7782284f6c4fca28a0bddef48d4feee38"
+ },
+ {
+  "material": "moss",
+  "file": "moss_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "ec278f53a052d8352a2884f6dcc951f246c1d1d36c988c1496fd5b54d6fe806c"
+ },
+ {
+  "material": "moss",
+  "file": "moss_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "9a105c610bf39980b976d5eaa77490af4aaa4a1f645d98f430866f89bedf8fe2"
+ },
+ {
+  "material": "fired",
+  "file": "fired_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "bc64e7195b6c50629cf6327b633b449bcb0e47727825fa7d4fdf2dd643fbca6b"
+ },
+ {
+  "material": "fired",
+  "file": "fired_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "2ef944bc5f2ca670abcf77b55140348c5294406db062efba308cf8e85eb5ca1f"
+ },
+ {
+  "material": "fired",
+  "file": "fired_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "1bf755ec9da8b3b51073b4af44c53310a3a8623b72d731b3075d21fc953fbdff"
+ },
+ {
+  "material": "flaking",
+  "file": "flaking_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "4ec7e80d59492d1214f52c005cf175b53d9a1fad6d48ad804daf6fa05986912b"
+ },
+ {
+  "material": "flaking",
+  "file": "flaking_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "47c633286192df46427a7e5377f941dfa30f44e428662cf2d1a0b2f4ce072d7a"
+ },
+ {
+  "material": "flaking",
+  "file": "flaking_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "c3156c7fbf62b31856df794aed5cd35ccd0ace0d9a8a8a28d5040f983c939766"
+ },
+ {
+  "material": "sandstone",
+  "file": "sandstone_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "14b128189a47c11efb5b7f1d7ac08957697496537ef05883fb6d24ab405d8671"
+ },
+ {
+  "material": "sandstone",
+  "file": "sandstone_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "c61f1ca4f5a601068220fcf5bbc6c7ca6d26a433b45eaeb6a888f2df7c9cdfe2"
+ },
+ {
+  "material": "sandstone",
+  "file": "sandstone_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "f9a79dc900c5dc2b9b97acce7463ffd76362b5f91e8399a11b19b9e634137a43"
+ },
+ {
+  "material": "adze",
+  "file": "adze_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "8c260361300b9ef98fda04cb6783a47a6a16d8b6da833605d59d3c49af30872f"
+ },
+ {
+  "material": "adze",
+  "file": "adze_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "dfa2a445023d85c15e7c1eb9c98b6af7ef2b83a0d29dfeade60a9169bfbaaae2"
+ },
+ {
+  "material": "adze",
+  "file": "adze_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "7a98b3c5294d534e4ca3e061c409ac7facc6ce08b880c8d05cfab7f2a40d125b"
+ },
+ {
+  "material": "fir",
+  "file": "fir_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "16fc7192c32b0d3b05ac9e70f8ca0909d42f2c9689beb5376d238c57544fc76c"
+ },
+ {
+  "material": "fir",
+  "file": "fir_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "d8b6b49e6b4e92dea4e0c891b0f206f971029af1c1caeb1b5f3edc93e3e60a91"
+ },
+ {
+  "material": "fir",
+  "file": "fir_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "921c077f77299da30aec867f8b747922540db828a769c9dcfc6f9f619b9f9166"
+ },
+ {
+  "material": "scots",
+  "file": "scots_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "aa57f937030cfee48337188fc9f92b14b53feb70fb709b1d8d32f7dc04c7646a"
+ },
+ {
+  "material": "scots",
+  "file": "scots_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "a2eaa666c8eacb7bc7c88ac124a849732250ce0c0615b0ba449fe0f0c4541f7b"
+ },
+ {
+  "material": "scots",
+  "file": "scots_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "c6b0cb1a1cebee9d5421a3ae6a99bfbe73a956a9bc63f68c4f9e8ce64d49e0c5"
+ },
+ {
+  "material": "snag",
+  "file": "snag_normal_2k.png",
+  "slot": "normal",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "8d3e8614f27a84776611f774a5f916c782a97e3081a8ed67b96ea6b044e8e8c7"
+ },
+ {
+  "material": "snag",
+  "file": "snag_rough_2k.png",
+  "slot": "rough",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "741b4ec9d6316c56df6c416c6638cc7b026ecac0eee5ffd3b1e924315d50427e"
+ },
+ {
+  "material": "snag",
+  "file": "snag_color_2k.png",
+  "slot": "color",
+  "source": "Dawnwatch • Blender procedural",
+  "sha256": "e87a82da580ba93d045768d2226ed9c8848c79a770f29906b2f1bd5592db7e88"
+ }
+]

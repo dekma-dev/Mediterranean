@@ -11,6 +11,60 @@ const XMFLOAT4 stone{.48f,.46f,.41f,1},wood{.29f,.19f,.105f,1},brass{.65f,.47f,.
 void Box(Renderer& r,XMFLOAT3 p,XMFLOAT3 size,XMFLOAT4 color,S material) {
   r.DrawMesh(M::Box,p,size,color,material);
 }
+// Keep the low ends of brackets against the existing wall. All projecting
+// spars are overhead, so the approach and the doorway still share one path.
+void GuildAwning(Renderer& r,const rpg::Obstacle& o) {
+  if(o.role==rpg::BuildingRole::Homestead)return;
+  const bool stores=o.role==rpg::BuildingRole::Storehouse;
+  const bool training=o.role==rpg::BuildingRole::TrainingHall;
+  const float x=o.center.x,z=o.center.z-o.halfZ-.14f;
+  const float w=std::min(1.72f,o.halfX*.93f),h=std::max(3.21f,o.height*.93f);
+  const float reach=stores?1.26f:1.04f;
+  const XMFLOAT4 cloth=stores?XMFLOAT4{.57f,.20f,.105f,1}:training?
+    XMFLOAT4{.27f,.37f,.23f,1}:XMFLOAT4{.19f,.32f,.45f,1};
+  const XMFLOAT4 dark{.15f,.12f,.09f,1};
+  const auto timber=[&](XMFLOAT3 a,XMFLOAT3 b,float size){
+    r.DrawMeshBetween(M::Box,a,b,size,size,wood,S::Wood);
+  };
+  r.DrawMesh(M::Canopy,{x,h,z-reach*.5f},{2*w+.22f,1.52f,reach},cloth,S::Cloth,0,-.27f);
+  for(float sign:{-1.f,1.f}) {
+    const float u=x+sign*w;
+    timber({u,h-.50f,z+.08f},{u,h+.23f,z+.08f},.116f);
+    timber({u,h+.07f,z+.12f},{u,h-.135f,z-reach-.055f},.084f);
+    timber({u,h-.43f,z+.05f},{u,h-.09f,z-reach*.72f},.072f);
+    for(float level:{h-.42f,h+.01f})
+      Box(r,{u,level,z+.004f},{.16f,.076f,.07f},dark,S::Metal);
+    r.DrawMesh(M::SphereLow,{u,h-.117f,z-reach-.083f},{.116f,.116f,.116f},brass,S::Metal);
+  }
+  Box(r,{x,h-.116f,z-reach},{2*w+.20f,.048f,.047f},dark,S::Metal);
+  Box(r,{x,h-.206f,z-reach-.041f},{2*w+.21f,.028f,.018f},brass,S::WornCloth);
+}
+
+// Braced cantilever on the western gable. The sheave, cheek plates and
+// bindings are rigid. The suspended lantern is drawn by the live scene.
+void WarehouseHoist(Renderer& r) {
+  using namespace rpg::platform;
+  const XMFLOAT4 steel{.17f,.145f,.108f,1},fibre{.43f,.31f,.17f,1};
+  const auto beam=[&](XMFLOAT3 a,XMFLOAT3 b,float w,float h) {
+    r.DrawMeshBetween(M::Box,a,b,w,h,wood,S::Wood);
+  };
+  const XMFLOAT3 axle{x,4.26f,z};
+  const XMFLOAT3 root{-10,3.98f,1.60f};
+  Box(r,{-10,3.89f,1.40f},{.225f,.94f,.26f},wood,S::Wood);
+  beam(root,axle,.21f,.22f);
+  beam({-10.68f,3.39f,1.54f},{x+.20f,4.12f,z+.33f},.13f,.13f);
+  beam({-9.32f,3.39f,1.54f},{-10.81f,4.08f,.21f},.13f,.13f);
+  for(float y:{3.57f,4.12f,4.26f})Box(r,{-10,y,1.36f},{.256f,.068f,.32f},steel,S::Metal);
+  for(float side:{-1.f,1.f}) {
+    const float u=x+side*.157f;
+    Box(r,{u,axle.y,z},{.055f,.44f,.24f},steel,S::Metal);
+    r.DrawMesh(M::SphereLow,{u+side*.045f,axle.y,z},{.116f,.116f,.116f},brass,S::Metal);
+    r.DrawMeshBetween(M::Barrel,{x+.06f*side,axle.y,z},{x+.126f*side,axle.y,z},.37f,.37f,wood,S::Wood);
+  }
+  r.DrawMeshBetween(M::Barrel,{x-.062f,axle.y,z},{x+.062f,axle.y,z},.32f,.32f,fibre,S::WornCloth);
+  r.DrawSegment({-10,4.34f,1.44f},{x,4.42f,z},.034f,.034f,fibre,S::WornCloth);
+}
+
 void Lantern(Renderer& r,float x,float y,float z) {
   r.DrawAuthoredAsset(authored::Asset::Lantern,{x,y-.27f,z},{1,1,1});
 }
@@ -26,6 +80,8 @@ void DrawBuilding(Renderer& r,const rpg::Obstacle& o) {
   const float height=std::min(o.height/(wide?2.55f:1.8f),(o.CameraHeight()-.05f)/bounds.maximum.y);
   const float depth=std::min(o.halfZ/.95f,(o.CameraHalfZ()-.03f)/std::max(std::abs(bounds.minimum.z),std::abs(bounds.maximum.z)));
   r.DrawAuthoredAsset(asset,{o.center.x,0,o.center.z},{width,height,depth},DirectX::XM_PI);
+  GuildAwning(r,o);
+  if(o.role==rpg::BuildingRole::Storehouse && o.center.x==-10 && o.center.z==3)WarehouseHoist(r);
   Lantern(r,o.center.x+o.halfX*.55f,std::min(1.75f,o.height*.68f),o.center.z-o.halfZ-.13f);
 }
 

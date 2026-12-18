@@ -21,8 +21,12 @@ struct BodyPalette {
   // RGB tint, W material index. Chest, sleeve, forearm, thigh, shin, neck, undershorts.
   std::array<DirectX::XMFLOAT4,bodyRegions> colors;
   std::array<DualQuaternion,bodyBones> volume{};
-  DirectX::XMFLOAT4 deformation{}; // X: preserve volume; Y: fitted warrior under-layer.
+  DirectX::XMFLOAT4 deformation{}; // X: volume, Y: underlayer, Z: tailoring, W: female cut
 };
+inline constexpr unsigned contactSlot=RPG_SKIN_CONTACT_ROW/RPG_SKIN_JOINT_ROWS;
+static_assert(contactSlot>=bodyBones && contactSlot+2<=paletteBones &&
+              contactSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_CONTACT_ROW);
+enum class Tailoring : unsigned { None, Guard, Ranger, Magus, Celebrant };
 inline constexpr unsigned bodyPaletteRows=RPG_SKIN_ROWS;
 static_assert(sizeof(BodyPalette)==bodyPaletteRows*sizeof(DirectX::XMFLOAT4));
 static_assert(std::is_standard_layout_v<BodyPalette> && offsetof(BodyPalette,joints)==0);

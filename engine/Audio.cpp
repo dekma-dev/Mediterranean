@@ -32,8 +32,7 @@ bool IsStep(Cue cue) {return cue==Cue::Step || (cue>=Cue::StepGrass && cue<=Cue:
 bool IsLanding(Cue cue) {return cue==Cue::Land || (cue>=Cue::LandGrass && cue<=Cue::LandWood);}
 Cue GroundCue(const rpg::WorldMap& map,rpg::Vec2 p,bool landing) {
   if(!std::isfinite(p.x) || !std::isfinite(p.z)) return landing?Cue::LandGrass:Cue::StepGrass;
-  if(p.x>=rpg::WorldMap::dockMin.x && p.x<=rpg::WorldMap::dockMax.x &&
-     p.z>=rpg::WorldMap::dockMin.z && p.z<=rpg::WorldMap::dockMax.z)
+  if(rpg::platform::Contains(p.x,p.z))
     return landing?Cue::LandWood:Cue::StepWood;
   const auto surface=map.SurfaceAt(p);
   if(surface.paving>=.5f) return landing?Cue::Land:Cue::Step;
@@ -493,9 +492,18 @@ void Events::Update(const rpg::Simulation& state,const presentation::CreatureCon
     events.count=std::min(state.VisualEventCount(),events.values.size());
     std::copy_n(state.VisualEvents().begin(),events.count,events.values.begin());
   }
-  Update(scene,state.Map(),contacts,events);
+  // Simulation-only callers have no presentation rig. Keep their distance
+  // clock separate so it can never double a live ankle contact.
+  const auto& p=scene.Player();
+  std::optional<rpg::Vec2> footfall;
+  if(p.health>0 && p.grounded && p.groundMovementDistance>0) {
+    stepDistance+=p.groundMovementDistance;
+    if(stepDistance>=1.35f){stepDistance=std::fmod(stepDistance,1.35f);footfall=p.position;}
+  } else stepDistance=0;
+  Update(scene,state.Map(),contacts,events,footfall);
 }
-void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap& map,const presentation::CreatureContacts* contacts,const rpg::StepEvents& accepted) {
+void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap& map,const presentation::CreatureContacts* contacts,const rpg::StepEvents& accepted,
+                    std::optional<rpg::Vec2> footfall) {
   count=dropped=0;
   rpg::Vec2 origin=state.Player().position;bool placed=false;float height=state.Player().worldHeight+1.25f;
   rpg::EntityId attached=0;
@@ -579,12 +587,14 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(state.Player().jumped) add(Cue::Jump);
     if(state.Player().landingSpeed>0) add(GroundCue(map,state.Player().position,true));
     if(state.Player().dashed) add(Cue::Dash);
-    if(state.Player().grounded) {
-      stepDistance+=state.Player().groundMovementDistance;
-      if(stepDistance>=1.35f) { stepDistance=std::fmod(stepDistance,1.35f); add(GroundCue(map,state.Player().position)); }
-    } else stepDistance=0;
-    if(state.Player().groundMovementDistance==0) stepDistance=0;
-  } else stepDistance=0;
+    const auto& p=state.Player();
+    if(footfall && p.grounded && p.groundMovementDistance>0 && !p.jumped &&
+       !p.dashed && !p.dashing && p.landingSpeed<=0) {
+      // Leave the sound at the plant, including on a material boundary.
+      origin=*footfall;height=map.Height(origin)+.03f;placed=true;attached=~0u;
+      add(GroundCue(map,origin));
+    }
+  }
   if(contacts && state.Player().health>0) {
     // At most three nearby ground sounds per frame; combat/player cues already
     // occupy their slots. Stable nearest-first selection avoids distant spam.

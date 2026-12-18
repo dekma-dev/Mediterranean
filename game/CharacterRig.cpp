@@ -85,7 +85,7 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     store(visual::wristBone+side,wrist,XMMatrixTranspose(XMMatrixInverse(nullptr,wrist)));
     const auto& ankle=visual::BodyBindPose()[3+side*2].to;
     const auto foot=XMMatrixTranslation(-ankle.x,-ankle.y,-ankle.z)*
-      XMMatrixRotationX(pose.footPitch[side])*XMMatrixRotationY(pose.footYaw[side])*
+      pose.soles[side].Frame(pose.footPitch[side],pose.footYaw[side])*
       XMMatrixTranslation(pose.legs[side].end.x,pose.legs[side].end.y,pose.legs[side].end.z);
     store(visual::ankleBone+side,foot,XMMatrixTranspose(XMMatrixInverse(nullptr,foot)));
   }
@@ -108,8 +108,9 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     if(outfit.trousers) result.colors[3]={.13f,.15f,.16f,float(visual::Material::Cloth)};
   }
   if(outfit.trousers) result.colors[6]=result.colors[3];
-  if(oldstyle::Focused(outfit.classId)) {
-    auto fabric=oldstyle::Cloth(outfit.classId);
+  const bool vestments=outfit.face==HumanFace::Player && outfit.classId==rpg::ClassId::Priest;
+  if(oldstyle::Focused(outfit.classId) || vestments) {
+    auto fabric=vestments?XMFLOAT4{.64f,.57f,.43f,1}:oldstyle::Cloth(outfit.classId);
     if(outfit.appearance.dye){const auto& dye=rpg::tunicDyes[outfit.appearance.dye];fabric={dye.r,dye.g,dye.b,1};}
     fabric.w=float(visual::Material::WornCloth);
     if(outfit.tunic)result.colors[0]=result.colors[1]=result.colors[2]=fabric;
@@ -124,5 +125,26 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
   // The previous collar workaround shrank and lowered it, opening a gap when
   // the head tilted. Keep the normal covered-torso fit, but no neck shrink.
   result.deformation.y=0.f;
+  if(outfit.face==HumanFace::Player && outfit.tunic &&
+     (oldstyle::Focused(outfit.classId) || outfit.classId==rpg::ClassId::Priest)) {
+    using Cut=visual::Tailoring;
+    const auto cut=outfit.classId==rpg::ClassId::Priest?Cut::Celebrant:
+      outfit.classId==rpg::ClassId::Scout?Cut::Ranger:outfit.classId==rpg::ClassId::Warrior?Cut::Guard:Cut::Magus;
+    const bool petite=outfit.model==visual::BodyModel::Female;
+    result.deformation.z=float(cut);
+    result.deformation.w=petite?1.f:0.f;
+    // Pack the actual post-IK segments. The garment may be viewed at any
+    // scale or yaw, so the solver must operate before the actor transform.
+    for(unsigned side=0;side<2;++side) {
+      const auto& leg=pose.legs[side];
+      const auto hip=leg.root,knee=leg.joint,foot=leg.end;
+      const float plate=cut==Cut::Guard && outfit.armor && outfit.trousers?.018f:0.f;
+      result.joints[visual::contactSlot+side]={
+        hip.x,hip.y,hip.z,(petite?.111f:.131f)+plate,
+        knee.x,knee.y,knee.z,(petite?.082f:.096f)+plate,
+        foot.x,foot.y,foot.z,(petite?.065f:.078f)+(outfit.boots?.009f:0.f),
+        0,0,0,0};
+    }
+  }
   return result;
 }

@@ -1,0 +1,61 @@
+{
+ "blend_sha256": "c2cf991dade0532fa5be8978a2af9a74dc7b5dca17c3eea0f2cbad3edd126831",
+ "blender": "5.2.3 LTS",
+ "collections_with_previews": 27,
+ "geometry": {
+  "meshes": 162,
+  "faces": 1428056,
+  "triangles": 2570196,
+  "vertices": 1947907
+ },
+ "meshes_requiring_validation_changes": [],
+ "drivers": {
+  "Wetness": 19,
+  "Moss": 11,
+  "Weathering": 7,
+  "Autumn": 3,
+  "Lanterns": 3
+ },
+ "driver_test_profiles": [
+  {
+   "Wetness": 0.16,
+   "Moss": 0.56,
+   "Autumn": 0.11,
+   "Lanterns": 0.41,
+   "Weathering": 1.0
+  },
+  {
+   "Weathering": 0.0,
+   "Autumn": 0.93,
+   "Lanterns": 1.2,
+   "Wetness": 0.84,
+   "Moss": 0.87
+  }
+ ],
+ "texture_sha256_matches": 51,
+ "texture_nodes_connected": 51,
+ "external_libraries": 0,
+ "preserved_originals": 4,
+ "source_copies_match": true,
+ "materials_with_previews": 40,
+ "updated_collections": [
+  "Pine",
+  "Elder",
+  "Cottage",
+  "Inn",
+  "Storehouse",
+  "TrainingHall",
+  "Tower",
+  "Well",
+  "SupplyStall",
+  "Crate",
+  "Chest",
+  "Bench",
+  "TrainingDummy",
+  "Fence",
+  "LogPile",
+  "Signpost",
+  "Gravestone"
+ ],
+ "new_maps": 21
+}

@@ -4,7 +4,13 @@
 
 The creation and restyling stage now plays full-body runs, direction changes, jumps with recovery, equipped attacks and facial expressions. The timeline lets the player hold a pose, rotate, change lighting and inspect headgear. The [character art notes](docs/blender-assets.md) cover the shared motion path, new pigment controls and compatibility through save version 29.
 
-Next, work through the remaining visible joins on the body. Inspect the line below the jaw, open collar edges, shoulder overlap and robe panels when a knee rises. Use the same poses in the hall and in the world before changing the clothing or adding more hairstyles. Keep the source models and NPC identities intact.
+The player wardrobe now follows the final leg and arm poses. Mage and priest hems lift around the knees, shoulder pieces hinge during an attack and the lining meets the neck under the jaw. The [wardrobe review](docs/blender-assets.md) captures eight identical poses in the editor and outdoors for comparison.
+
+Boots now roll from heel to toe and bend through the forefoot. Foot placement follows both slopes of the ground, and the player takes shorter steps uphill and downhill. Step sounds now follow the loaded foot and sample its ground material. The [footwork review](docs/blender-assets.md) includes close views of the climb, descent, traverse and landing. The skirt lining reduces the embroidery on steeply stretched faces.
+
+The western warehouse now has a walkable raised deck. Its four approaches share support, traction and contact sounds. The landing review exercises a running jump from soil to boards. The [Dawnwatch notes](docs/blender-assets.md) describe the village surface maps and the capture command.
+
+Next, inspect the backs of the knees and the inner hem on sharp reversals and at the edge of a ridge. Check the transition from a cross-slope to stairs with each body size and a long robe. At portrait distance check the hairline and hood against a bright sky. Keep the editable models and NPC identities intact.
 
 ## 2026-12-18 — Portraits II
 

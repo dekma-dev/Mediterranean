@@ -1,0 +1,8 @@
+# Blender Asset Catalog Definition File
+VERSION 1
+
+e61a5f89-4010-5060-91f3-0d8b5f263a39:Frontier V:Frontier V
+ab09a1e4-c615-5c65-bcbd-d145548455f2:Frontier V/Патруль:Патруль
+20e26076-1752-5c5e-9deb-ba79400f742d:Frontier V/Дикие звери:Дикие звери
+c7bfa930-8106-5fb0-bf4c-0457feaa5d6b:Frontier V/Боссы:Боссы
+ca46827a-4e34-5b7e-b86c-f1de16d92857:Frontier V/Материалы:Материалы

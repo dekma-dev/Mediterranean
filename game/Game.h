@@ -122,7 +122,7 @@ private:
   sound::Events soundEvents_;
   sound::DeliveryQueue soundDelivery_;
   sound::Frame audioFrame_;
-  void PresentStep(const rpg::StepReceipt& step);
+  std::optional<rpg::Vec2> PresentStep(const rpg::StepReceipt& step);
   void Notify(const std::string& message){execution_.InvalidateTrace();simulation_.Notify(message);}
   WorldView worldView_;
   std::unique_ptr<presentation::RenderFrame> renderFrame_;

@@ -1,5 +1,41 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Warehouse approaches and landings
+
+The western warehouse now has a raised timber platform with four traversable approaches, a braced hoist and a lantern that swings with its light. Shop, watch and training buildings have cloth awnings. The village uses four material sets from the supplied Dawnwatch library. See the [material and capture notes](docs/blender-assets.md).
+
+The same footprint defines board height, traction and wood sounds. A jump follows a world-space arc across changing ground, including the village. Landing resolves within the movement tick and leaves the remaining time for traction or another buffered jump. Saves still store height relative to support. The location test now creates real version 23 and 24 records for both player and wildlife migration checks.
+
+The original plane fit left up to 20.34 mm below the nearest sampled point of the supporting boot on the ramp crest. Measuring the bent shoe reduced this to 0.79 mm or less over 3,091 sampled support frames across both bodies, all four approaches and 30, 60 and 144 Hz. This measures the fitted sole against the support surface. Board seams and bolt heads are visual detail.
+
+Nine Release checks passed covering geometry, foot placement, motion, highland jumps, navigation, locations, shader contracts, surface storage and texture preparation. The Debug foot placement and highland checks also passed. Both clients passed hidden window, resize, renderer and capture smoke tests.
+
+## 2026-12-18 — Climbing, descent and footfalls
+
+The player takes shorter strides on steep grades. On a climb the rear heel starts rising before the hip passes the ankle. On descent the leg prepares to accept weight earlier. The torso leans into the slope while the pelvis moves over the supporting leg. These changes leave the player speed, jump trajectory and save data alone.
+
+Both body sizes now place the ankle in model units from the start of the step. On uneven ground the sole follows the grade and crossfall. The heel or toe stays anchored as the boot rolls, and the curved forefoot releases into the swing. Fitted boots have leather folds, a stitched edge and a reinforced toe. Bare feet use the slope angles without the boot deformation. The same boot shape casts the shadow.
+
+Each accepted step samples the surface under its loaded pad. Ground position, material, timing and audio queue delivery have regression checks. The [footwork recording procedure](docs/blender-assets.md) covers the four classes. The controlled close views supplement the wider combat references where effects often obscure the feet.
+
+On the test slope near X −40, Z 25 the male uphill walk at 1.4 m/s and 60 Hz reached 0.147 m of pelvis compression after adapting stride and heel release. The same route reached 0.241 m with the initial terrain fit and level-ground timing. Across both body types and 30, 60 and 144 Hz, repeated samples of the same supporting pad drifted by less than 0.01 mm per frame in this test. This measures the solved contact on one terrain route. Inspect actual mesh clearances at crests, sharp direction changes and raised structures separately.
+
+The first audio review exposed a missed support phase in the female mage's jog. The blended stride put the incoming foot beyond its release distance, starting another swing immediately. A model-space limit on the predicted landing restores six alternating steps in that three-second take, including the stop. The regression covers both body sizes at 2.8, 3.55 and 4.2 m/s at 30, 120 and 144 Hz. It also checks the level approach and the climb separately at the northern ramp.
+
+The final Ninja Release rerun passed FootPlacement, Highlands, CommandExecution and AuthoredLocomotion. Debug passed FootPlacement. Earlier runs in this pass covered animation, audio, skinning, character creation, selection, female characters, shaders and creature motion. Both final clients and the matching Ninja Debug executable placed in the local solution output passed hidden startup and world/UI capture. Native solution generation still needs a separate MSBuild check. The 360-frame H.264 review decoded at 1280 × 720. Its stereo track had signal in all four takes and zero clipped samples. Live speaker balance and transitions over raised meshes still need playtesting.
+
+## 2026-12-18 — Garments in motion
+
+The earlier side view of the running mage showed a knee crossing the front panel. The long robes now follow the thigh and shin after the leg solve, with a fixed waist and room at the split hem. Turn and flutter still reach the skirt when the cloak is hidden. The same calculation moves the shadow. The priest now wears a lined ivory and blue vestment with a gold stole built from the long garment cut. Armor, weapon choice, dyes and slot visibility still come from the outfit.
+
+The wardrobe adds a raised collar with a folded lining, a closer join under the jaw and distinct chest and hem stitching for four classes. Shoulder pieces follow the final elbow direction during a bow draw, strike or cast. Pouches move from the belt straps. Player hair cards taper into their tips in the color and shadow passes. No source models, NPC identities, combat values or save formats changed.
+
+The inspection angles follow the supplied character creation recording around 00:56–01:28. The [paired review](docs/blender-assets.md) compares each editor pose outdoors. In the GPU regression, changing only one knee contact moves the hem. Restoring the contact reproduces the initial image byte for byte. Other checks sweep both body types, shoulder reach, gear visibility and garment dyes.
+
+All 14 targeted Release suites passed, along with the creator, skinning and class equipment suites in Debug. The Ninja executables passed hidden startup, fullscreen, resize and world/UI capture. Visual Studio MSBuild could not start cmd.exe in ZERO_CHECK (MSB6003). The solution output received the Ninja Debug executable and symbols. Their SHA-256 hashes matched and the client passed the same smoke test there.
+
+Reviewed 16 native stills and sampled all six takes from a silent 14.4 second H.264 recording. The mage knee no longer breaks through the front in the inspected side view. The priest's skirt follows the jump. The scout's mantle clears the top of the sleeve in the inspected bow draw. The inside trim still stretches during a long stride and individual hair cards remain visible against a bright background.
+
 ## 2026-12-18 — Animated character inspection
 
 Creation and restyling now have five interactive takes. The run and dodge share the world contact solver on a flat floor. Jump and landing use the movement constants and actual impact timing. The attack uses the equipped class rig. Expression leads with the eyes, follows with the head, then blends a smile into a focused look. Brows, moustache and beard move with the player. The timeline supports held poses, backwards seeking and single steps while the user changes the outfit, lighting or view.

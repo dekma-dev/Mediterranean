@@ -395,10 +395,10 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   if(step.seconds<=0){interface_.AdvanceHud(0,hud_);return step;}
   const auto generation=audioGeneration_;
   soundDelivery_.Advance(step.seconds);
-  PresentStep(step);
+  const auto footfall=PresentStep(step);
   // Resets cancel old transients instead of replaying pre-reset receipts.
   if(generation==audioGeneration_) {
-    soundEvents_.Update(scene_,simulation_.Map(),&creatureSteps_,step.events);
+    soundEvents_.Update(scene_,simulation_.Map(),&creatureSteps_,step.events,footfall);
     soundDelivery_.Append(soundEvents_);
   }
   execution_.RecordPresentation(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
@@ -431,7 +431,7 @@ std::string Game::StepDiagnostics()const {
     <<" / "<<renderStats_.lastMicroseconds<<" / "<<renderStats_.peakMicroseconds<<'\n';
   return out.str();
 }
-void Game::PresentStep(const rpg::StepReceipt& step) {
+std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const float dt=step.seconds;const auto& command=step.command;
   const bool wasDead=step.wasDead,wasSparring=step.wasSparring,wasReplay=step.wasReplay;
   const auto previousVelocity=step.previousVelocity,previousPosition=step.previousPosition;
@@ -446,7 +446,7 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
   time_+=dt;
   // Runtime wildlife belongs to Simulation; the old ambient preview is test-only.
   atmosphereTime_=std::fmod(atmosphereTime_+dt,1800.0);
-  if (command.restart || (wasDead && scene_.Player().health>0) || wasReplay!=scene_.Replay()) { worldView_.ResetWildlife(); ResetMotion(); return; }
+  if (command.restart || (wasDead && scene_.Player().health>0) || wasReplay!=scene_.Replay()) { worldView_.ResetWildlife(); ResetMotion(); return {}; }
   interface_.UpdateCombatFeedback(dt,hud_);
   interface_.AdvanceHud(dt,hud_);
   effects_.Advance(dt);
@@ -574,8 +574,8 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
   else hairMotion_.Update(dt,playerPose_.facing+body.action.yaw*.6f+body.authoredStrike.torso.y*body.authoredStrikeWeight*.45f,
     player.movementDistance/dt,forwardAcceleration,player.verticalSpeed,body.landing,body.bank,body.hitSide);
   playerAnimation_.pose.hair=hairMotion_.Pose();
-  playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,
-    scene_.Player().health>0,playerAnimation_.pose);
+  const auto footfall=playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,
+    scene_.Player().health>0,playerAnimation_.pose,scene_.Player().outfit.model,scene_.Player().outfit.boots);
   const auto& enemies=scene_.Combatants();
   presentation::Bind(enemyActors_,enemies,scene_.Trainer());
   for (std::size_t i=0;i<enemyActors_.size();++i) {
@@ -667,6 +667,7 @@ void Game::PresentStep(const rpg::StepReceipt& step) {
       scene_.Player().health>0 && enemy.health>0 && !enemy.Beast() && enemy.kind!=rpg::EnemyKind::Wraith && (i<enemies.size() || scene_.Sparring()));
   }
   UpdateCamera(dt);
+  return footfall;
 }
 void Game::UpdateFaces(float dt) {
   const auto player=scene_.Player().position;
@@ -729,7 +730,7 @@ void Game::ResetMotion() {
   for(auto& reaction:dummyAnimations_)reaction.Reset();
   playerFace_.Reset(1); keeperFace_.Reset(3); merchantFace_.Reset(2);
   worldView_.ResetResidents();
-  playerFeet_.Reset(scene_.Player().position,scene_.Player().facing);
+  playerFeet_.Reset(scene_.Player().position,scene_.Player().facing,scene_.Player().outfit.model);
   enemyActors_.clear();
   presentation::Bind(enemyActors_,scene_.Combatants(),scene_.Trainer());
   for(std::size_t i=0;i<enemyActors_.size();++i) {

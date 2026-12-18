@@ -1,4 +1,5 @@
 #include "game/WorldView.h"
+#include "tests/AppearanceFixture.h"
 #include "game/WorldMap.h"
 #include "game/Simulation.h"
 #include "game/TerrainSurface.h"
@@ -67,22 +68,25 @@ void LayoutChecks() {
   Check(trees>=100 && details>=40,"Missing forest/inhabited landscape groups");
   Check(map.Cover().size()<=WorldMap::maxCover && shrubs<=WorldMap::maxShrubs,"Ground cover budget exceeded");
   Simulation simulation;
-  const auto original=simulation.Save();auto old=original;old.replace(old.find("24"),2,"23");
+  auto original=simulation.Save();
+  LegacyAppearance(original);
+  original.replace(0,original.find('\n'),"MEDITERRANEAN 23");
+  auto old=original;
   const auto start=old.find('\n',old.find("PROFILE "))+1;
   const auto end=old.find(' ',old.find(' ',start)+1);
   old.replace(start,end-start,std::to_string(covered.x)+" "+std::to_string(covered.z));
   Check(simulation.Load(old) && map.CanStand(simulation.Player(),.4f),"v23 hero migration failed");
   Simulation roundtrip;Check(roundtrip.Load(simulation.Save()) && roundtrip.Save()==simulation.Save(),"Migrated save is not stable");
-  old.replace(old.find("23"),2,"24");Check(!roundtrip.Load(old),"Malformed current-version hero accepted");
+  old.replace(0,old.find('\n'),"MEDITERRANEAN 24");Check(!roundtrip.Load(old),"Malformed current-version hero accepted");
   Check(roundtrip.Save()==simulation.Save(),"Rejected load changed live state");
   // Wildlife positions have their own parser: exercise migration inside a new
   // footprint within the original leash, including current-version rejection.
   bool beastChecked=false;
   for(const auto& b:simulation.Beasts())for(const auto& o:map.Obstacles()) {
     if(beastChecked || o.introducedVersion!=24 || std::hypot(b.home.x-o.center.x,b.home.z-o.center.z)>20)continue;
-    auto fixture=PlaceRecord(original,"\n"+std::to_string(b.id)+" ",o.center);fixture.replace(fixture.find("24"),2,"23");
+    auto fixture=PlaceRecord(original,"\n"+std::to_string(b.id)+" ",o.center);
     Check(roundtrip.Load(fixture),"v23 wildlife migration failed");
-    fixture.replace(fixture.find("23"),2,"24");Check(!roundtrip.Load(fixture),"Malformed current wildlife position accepted");beastChecked=true;
+    fixture.replace(0,fixture.find('\n'),"MEDITERRANEAN 24");Check(!roundtrip.Load(fixture),"Malformed current wildlife position accepted");beastChecked=true;
   }
   Check(beastChecked,"Missing wildlife migration fixture");
   const auto weights=BuildTerrainSurface(map);unsigned litter=0,open=0;

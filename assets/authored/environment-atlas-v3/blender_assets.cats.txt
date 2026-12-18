@@ -1,0 +1,9 @@
+# Blender Asset Catalog Definition File
+VERSION 1
+
+2217dddf-da0c-57a6-b17f-3d8e167e637d:Dawnwatch III:Dawnwatch III
+20ba587c-fe2b-559b-8ae0-db294e1d3cfb:Dawnwatch III/Постройки:Постройки
+1ae5ed38-162c-5715-8429-9bb3e1277e12:Dawnwatch III/Роща:Роща
+a16e557e-8ba5-5594-91be-5d2c3d452e37:Dawnwatch III/Двор:Двор
+32247cc8-134d-593c-9491-7e7b600cd0c9:Dawnwatch III/Мастерская:Мастерская
+e192545b-63c7-5408-9328-b00f53412df2:Dawnwatch III/Материалы:Материалы

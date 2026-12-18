@@ -19,15 +19,15 @@ public:
   bool Active()const{return view_.mode!=Mode::Rest;}
   View Snapshot()const{return view_;}
   const animation::Sample& Pose()const{return state_.pose;}
-  void Start(Mode mode,rpg::ClassId id,bool armed) {
-    Reset();view_.mode=mode;
+  void Start(Mode mode,rpg::ClassId id,bool armed,visual::BodyModel model=visual::BodyModel::Male,bool boots=true) {
+    Reset();view_.mode=mode;model_=model;boots_=boots;
     if(Active())Advance(id,armed);
   }
   void Hold(){if(Active())view_.held=!view_.held;}
   void Seek(float phase,rpg::ClassId id,bool armed) {
     if(!Active() || !std::isfinite(phase))return;
     const int target=1+int(std::round((ticks-1)*std::clamp(phase,0.f,1.f)));
-    if(target<tick_)Start(view_.mode,id,armed);
+    if(target<tick_)Start(view_.mode,id,armed,model_,boots_);
     while(tick_<target)Advance(id,armed);
     remainder_=0;view_.held=true;
   }
@@ -41,7 +41,7 @@ public:
       remainder_-=1;
       if(tick_==ticks) {
         const double left=remainder_;
-        Start(view_.mode,id,armed);remainder_=left;
+        Start(view_.mode,id,armed,model_,boots_);remainder_=left;
       } else Advance(id,armed);
     }
   }
@@ -57,6 +57,8 @@ private:
   facial::State face_{};
   animation::StageFootPlacement feet_{};
   float distance_=0;
+  visual::BodyModel model_=visual::BodyModel::Male;
+  bool boots_=true;
 
   void Advance(rpg::ClassId id,bool armed) {
     const float t=tick_*step;
@@ -127,7 +129,7 @@ private:
                  speed,acceleration,vertical,body.landing,body.bank);
     body.hair=hair_.Pose();
     distance_+=forward*step;
-    feet_.Update(step,{view_.side,distance_},0,grounded,true,body);
+    feet_.Update(step,{view_.side,distance_},0,grounded,true,body,model_,boots_);
   }
 };
 }

@@ -28,6 +28,107 @@ std::vector<unsigned char> Pixels(const std::wstring& path) {
   std::vector<unsigned char> pixels(width*height*4);
   Check(SUCCEEDED(converter->CopyPixels(nullptr,width*4,UINT(pixels.size()),pixels.data())),"LOD pixel read"); return pixels;
 }
+void WardrobeChecks() {
+  using namespace visual;
+  const auto collar=BuildMesh(Mesh::StandingCollar);
+  Check(!collar.vertices.empty() && !collar.indices.empty(),"Missing collar");
+  for(const auto& v:collar.vertices) {
+    const float r=std::hypot(v.position.x,v.position.z);
+    Check(r>.069f && r<.198f && v.position.y<.048f && v.position.y>-.135f,
+          "Collar lining outside the fitted socket");
+    Check(std::abs(XMVectorGetX(XMVector3Length(XMLoadFloat3(&v.normal)))-1)<.001f,
+          "Invalid lining normal");
+  }
+  for(auto model:{BodyModel::Male,BodyModel::Female}) {
+    for(auto school:{rpg::ClassId::Mage,rpg::ClassId::Priest,rpg::ClassId::Warrior,rpg::ClassId::Scout}) {
+      CharacterOutfit outfit;
+      outfit.classId=school;outfit.model=model;
+      for(unsigned step=0;step<=32;++step) {
+        animation::Sample s;s.air=std::sin(XM_PI*step/32);s.rise=std::cos(XM_PI*step/32);
+        const auto pose=BuildCharacterPose(0,s.rise,false,s,rpg::WeaponFor(school).form,model);
+        const auto rig=BuildCharacterRig(pose,outfit,{1,1,1,1});
+        Check(rig.deformation.z>0 && (rig.deformation.w==1)==(model==BodyModel::Female),"Wrong garment cut");
+        for(unsigned leg=0;leg<2;++leg) {
+          const auto& row=rig.joints[contactSlot+leg];
+          const auto& chain=pose.legs[leg];
+          Check(Distance({row._11,row._12,row._13},chain.root)<.00001f &&
+                Distance({row._21,row._22,row._23},chain.joint)<.00001f &&
+                Distance({row._31,row._32,row._33},chain.end)<.00001f,
+                "Garment contacts detached from solved leg");
+          Check(row._14>row._24 && row._24>row._34 && row._34>.05f,"Invalid leg radii");
+        }
+      }
+      const auto rest=BuildCharacterPose(0,0,false);
+      outfit.tunic=false;
+      Check(BuildCharacterRig(rest,outfit,{1,1,1,1}).deformation.z==0,"Undressed body retained tailoring");
+      outfit.tunic=true;outfit.face=HumanFace::Elder;
+      Check(BuildCharacterRig(rest,outfit,{1,1,1,1}).deformation.z==0,"Resident adopted player tailoring");
+    }
+  }
+}
+void GarmentContactImage(Renderer& renderer) {
+  // Move only the contact envelope. The skin matrices, camera, fabric and
+  // lighting remain identical. This catches missing/transposed GPU rows.
+  CharacterOutfit outfit;outfit.classId=rpg::ClassId::Mage;
+  const auto rig=BuildCharacterRig(BuildCharacterPose(0,0,false),outfit,{.3f,.3f,.6f,1});
+  const auto capture=[&](float forward,const wchar_t* path) {
+    auto posed=rig;
+    posed.joints[visual::contactSlot]._23+=forward;
+    Check(renderer.BeginFrame(),"Contact capture begin");
+    renderer.SetCamera({1.5f,.95f,1.5f},{0,.65f,0});
+    const auto id=renderer.DrawBody({},0,posed,1,visual::BodyModel::Male,true);
+    renderer.DrawGarment(visual::Mesh::OldMageSkirt,id,XMMatrixIdentity(),{1,1,1,1},0,0,.31f);
+    Check(renderer.Capture(path) && renderer.EndFrame(false),"Contact capture end");
+    return Pixels(path);
+  };
+  const auto idle=capture(0,L"skin-contact-idle.png"),raised=capture(.19f,L"skin-contact-step.png");
+  unsigned changed=0;
+  for(std::size_t i=0;i<idle.size();i+=4)
+    if(std::abs(int(idle[i])-int(raised[i]))>3)++changed;
+  Check(changed>90 && changed<idle.size()/16,"Garment contact absent or unbounded");
+  Check(idle==capture(0,L"skin-contact-reset.png"),"A previous pose leaked into a new presentation");
+}
+void ForefootChecks(Renderer& renderer) {
+  // The curved part must preserve the length of the contact line and
+  // reach the rigid toe pad tangentially. Neither calf nor heel may bend.
+  for(float angle:{.001f,.1f,.27f,.46f,.60f}) {
+    const visual::Sole curve{0,0,angle};
+    float length=0;
+    XMFLOAT3 last{0,-.17f,0};
+    for(int mm=1;mm<=185;++mm) {
+      const auto p=curve.Bend({0,-.17f,mm*.001f});
+      Check(p.z>last.z && p.y>=last.y-.000001f,"Folded or inverted tread");
+      length+=Distance(last,p);last=p;
+    }
+    Check(std::abs(length-.185f)<.00001f,"Flex stretched the outsole");
+    Check(Distance(curve.Bend({.03f,.08f,-.042f}),{.03f,.08f,-.042f})<1e-7f,"Bent the boot shaft");
+    const auto rot=curve.Frame(angle,0);
+    auto pad=[&](float z) {
+      XMFLOAT3 p=curve.Bend({0,-.17f,z});
+      return XMVectorGetY(XMVector3TransformCoord(XMLoadFloat3(&p),rot));
+    };
+    Check(std::abs(pad(.157f)-pad(.185f))<1e-6f,"Toe pad fails to lie flat during push");
+  }
+  const auto pose=BuildCharacterPose(0,0,false);
+  const auto rig=BuildCharacterRig(pose,{}, {.3f,.4f,.6f,1});
+  auto take=[&](float flex,const wchar_t* path) {
+    Check(renderer.BeginFrame(),"Boot capture begin");
+    renderer.SetCamera({-.72f,.17f,.10f},{-.12f,.095f,.05f});
+    const unsigned actor=renderer.DrawBody({},0,rig,1,visual::BodyModel::Male,true);
+    {
+      auto attachments=renderer.AttachToBody(actor);
+      renderer.DrawBoot(0,actor,XMMatrixIdentity(),{.36f,.22f,.135f,1},flex);
+    }
+    Check(renderer.Capture(path)&&renderer.EndFrame(false),"Boot capture end");
+    return Pixels(path);
+  };
+  const auto flat=take(0,L"sole-flat.png"),bent=take(.56f,L"sole-bend.png");
+  std::size_t changed=0;
+  for(std::size_t i=0;i<flat.size();i+=4)
+    if(std::abs(int(flat[i])-int(bent[i]))>4)++changed;
+  Check(changed>240 && changed<flat.size()/20,"GPU boot bend missing or applied to the entire leg");
+  Check(flat==take(0,L"sole-return.png"),"Boot bend persisted after release");
+}
 void Silhouette(unsigned level) {
   const auto prefix=L"skin-lod-"+std::to_wstring(level);
   const auto a=Pixels(prefix+L"-auto.png"),b=Pixels(prefix+L"-full.png"),background=Pixels(prefix+L"-background.png");
@@ -352,6 +453,7 @@ void RigContinuity() {
 }
 }
 int main() {
+  WardrobeChecks();
   FootwearSkinningChecks();
   TerminalAttachmentChecks();
   VolumePreservation(); RigContinuity(); LodSelection(); ArticulatedTorsoChecks(); NeckAttachmentChecks();
@@ -359,6 +461,8 @@ int main() {
   Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"COM initialization");
   Win32Window window; Check(window.Create(GetModuleHandle(nullptr),960,720,L"Skinned body checks",false),"Hidden skin test window");
   Renderer renderer; Check(renderer.Initialize(window.GetHandle(),960,720),"Skin renderer initialization");
+  GarmentContactImage(renderer);
+  ForefootChecks(renderer);
   const auto idlePalette=BuildCharacterRig(BuildCharacterPose(0,0,false),{}, {.2f,.4f,.6f,1});
   for(int level=0;level<3;++level) {
     const float distance=level==0?5.f:level==1?9.6f:22.f;

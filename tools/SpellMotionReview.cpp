@@ -1,7 +1,13 @@
-// Offline native game capture. Gameplay runs at 60 Hz; the file plays at 60 Hz.
+// Offline native game capture. The ordinary combat review plays at 60 Hz.
 // No player profile writes, audio playback, external encoder or downloads.
 #include "game/Game.h"
+#include "game/SelectionFrame.h"
+#include "game/WorldView.h"
+#include "game/TerrainSurface.h"
+#include "game/PreviewMotion.h"
+#include "game/AuthoredLocomotion.h"
 #include "engine/Renderer.h"
+#include "engine/Audio.h"
 #include "platform/Win32Window.h"
 #include <mfapi.h>
 #include <mfidl.h>
@@ -13,6 +19,8 @@
 #include <stdexcept>
 #include <cstring>
 #include <memory>
+#include <cmath>
+#include <vector>
 using Microsoft::WRL::ComPtr;
 namespace {
 constexpr unsigned width=1280,height=720,fps=60;
@@ -21,8 +29,43 @@ void Hr(HRESULT value){if(FAILED(value)){std::cerr<<"HRESULT 0x"<<std::hex<<valu
 class Movie {
  ComPtr<IMFSinkWriter> writer;ComPtr<IWICImagingFactory> images;DWORD stream=0;unsigned frame=0;
  const unsigned rate;
+ static constexpr unsigned hz=48000;
+ DWORD audioStream=0;
+ std::vector<std::int16_t> audio;
+ std::array<unsigned,size_t(sound::Cue::Count)> sequence{};
+ void AudioTrack(unsigned frames) {
+  Check(hz%rate==0,"Audio needs whole samples per frame");
+  audio.resize(size_t(frames)*(hz/rate)*2);
+  ComPtr<IMFMediaType> output,input;
+  Hr(MFCreateMediaType(&output));Hr(MFCreateMediaType(&input));
+  for(auto* format:{output.Get(),input.Get()}) {
+   Hr(format->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Audio));
+   Hr(format->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS,2));
+   Hr(format->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND,hz));
+   Hr(format->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE,16));
+  }
+  Hr(output->SetGUID(MF_MT_SUBTYPE,MFAudioFormat_AAC));
+  Hr(output->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND,24000));
+  Hr(writer->AddStream(output.Get(),&audioStream));
+  Hr(input->SetGUID(MF_MT_SUBTYPE,MFAudioFormat_PCM));
+  Hr(input->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT,4));
+  Hr(input->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND,hz*4));
+  Hr(writer->SetInputMediaType(audioStream,input.Get(),nullptr));
+ }
+ void WriteAudio(LONGLONG time,LONGLONG duration) {
+  const unsigned samples=2*(hz/rate),bytes=samples*sizeof(std::int16_t);
+  Check((size_t(frame)+1)*samples<=audio.size(),"Audio timeline overflow");
+  ComPtr<IMFMediaBuffer> buffer;ComPtr<IMFSample> sample;
+  Hr(MFCreateMemoryBuffer(bytes,&buffer));
+  BYTE* dest=nullptr;Hr(buffer->Lock(&dest,nullptr,nullptr));
+  std::memcpy(dest,audio.data()+size_t(frame)*samples,bytes);
+  Hr(buffer->Unlock());Hr(buffer->SetCurrentLength(bytes));
+  Hr(MFCreateSample(&sample));Hr(sample->AddBuffer(buffer.Get()));
+  Hr(sample->SetSampleTime(time));Hr(sample->SetSampleDuration(duration));
+  Hr(writer->WriteSample(audioStream,sample.Get()));
+ }
 public:
- explicit Movie(const std::filesystem::path& path,unsigned fpsOut=fps):rate(fpsOut){
+ explicit Movie(const std::filesystem::path& path,unsigned fpsOut=fps,unsigned soundFrames=0):rate(fpsOut){
   ComPtr<IMFAttributes> options;Hr(MFCreateAttributes(&options,1));Hr(options->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING,TRUE));
   Hr(MFCreateSinkWriterFromURL(path.c_str(),nullptr,options.Get(),&writer));
   ComPtr<IMFMediaType> output,input;Hr(MFCreateMediaType(&output));Hr(output->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));
@@ -33,8 +76,25 @@ public:
   Hr(MFCreateMediaType(&input));Hr(input->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));Hr(input->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32));
   Hr(input->SetUINT32(MF_MT_INTERLACE_MODE,MFVideoInterlace_Progressive));Hr(input->SetUINT32(MF_MT_DEFAULT_STRIDE,width*4));
   Hr(MFSetAttributeSize(input.Get(),MF_MT_FRAME_SIZE,width,height));Hr(MFSetAttributeRatio(input.Get(),MF_MT_FRAME_RATE,rate,1));
-  Hr(MFSetAttributeRatio(input.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));Hr(writer->SetInputMediaType(stream,input.Get(),nullptr));Hr(writer->BeginWriting());
+  Hr(MFSetAttributeRatio(input.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));Hr(writer->SetInputMediaType(stream,input.Get(),nullptr));
+  if(soundFrames)AudioTrack(soundFrames);
+  Hr(writer->BeginWriting());
   Hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&images)));
+ }
+ // Dry Foley for inspection. Schedule each cue on the first video frame
+ // that shows the new support. Slow takes retain the native sample pitch.
+ void Contact(sound::Cue cue) {
+  const unsigned n=sequence[size_t(cue)]++;
+  const auto pcm=sound::Generate(cue,n%sound::EffectVariants(cue));
+  Check(!pcm.empty(),"Missing contact cue");
+  const double step=double(sound::sampleRate)*sound::CuePitch(cue,n)/hz;
+  size_t offset=size_t(frame)*2*(hz/rate);
+  for(double x=0;x+1<pcm.size() && offset+1<audio.size();x+=step,offset+=2) {
+   const auto a=size_t(x);
+   const float value=(pcm[a]+float(pcm[a+1]-pcm[a])*float(x-a))*sound::CueLevel(cue);
+   audio[offset]=audio[offset+1]=std::int16_t(std::clamp(audio[offset]+value,-32000.f,32000.f));
+  }
+  std::cout<<"Contact at frame "<<frame<<" cue "<<int(cue)<<'\n';
  }
  void Write(const std::filesystem::path& path){
   ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> image;ComPtr<IWICFormatConverter> converter;
@@ -45,15 +105,181 @@ public:
   const HRESULT copied=converter->CopyPixels(nullptr,width*4,width*height*4,bytes);Hr(buffer->Unlock());Hr(copied);
   Hr(buffer->SetCurrentLength(width*height*4));Hr(MFCreateSample(&sample));Hr(sample->AddBuffer(buffer.Get()));
   const LONGLONG time=LONGLONG(frame)*10000000/rate,next=LONGLONG(frame+1)*10000000/rate;
-  Hr(sample->SetSampleTime(time));Hr(sample->SetSampleDuration(next-time));Hr(writer->WriteSample(stream,sample.Get()));++frame;
+  Hr(sample->SetSampleTime(time));Hr(sample->SetSampleDuration(next-time));Hr(writer->WriteSample(stream,sample.Get()));
+  if(!audio.empty())WriteAudio(time,next-time);
+  ++frame;
  }
  void Finish(){Hr(writer->Finalize());writer.Reset();}
 };
+// Walk west from the village across the trading platform. These cameras
+// are only used in the offline review. Keep the route identical for comparisons.
+void LandingReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using namespace DirectX;
+ auto map=std::make_unique<rpg::WorldMap>();
+ auto world=std::make_unique<WorldView>();
+ Check(renderer.SetTerrainSurface(BuildTerrainSurface(*map),terrainSurfaceSize),"Landing terrain upload");
+ constexpr int frames=90;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"landing.mp4",30,4*frames);
+ for(int take=0;take<4;++take) {
+  CharacterOutfit outfit;outfit.classId=rpg::ClassId::Warrior;outfit.armor=outfit.shoulders=outfit.gloves=true;
+  const ui::PreviewWeapon rig(outfit.classId);
+  animation::State state;animation::FootPlacement feet;
+  const float yaw=take==3?XM_PIDIV2:-XM_PIDIV2;
+  const float speed=take==0?0.f:take==1?1.7f:take==2?1.05f:2.2f;
+  rpg::Vec2 p{take==0?-8.55f:take==1?-7.1f:take==2?-8.65f:-14.7f,take==3?-.92f:-1.34f};
+  // For the last pass use a real jump through the playable simulation.
+  // Position the offline hero once, then drive the root only through input.
+  std::unique_ptr<rpg::Simulation> jump;
+  bool launched=false,landed=false;
+  if(take==3) {
+   jump=std::make_unique<rpg::Simulation>();
+   auto save=jump->Save();
+   const auto at=save.find('\n',save.find("PROFILE "))+1;
+   save.replace(at,save.find(' ',save.find(' ',at)+1)-at,std::to_string(p.x)+" "+std::to_string(p.z));
+   Check(jump->Load(save),"Jump approach");
+  } else p.x-=std::sin(yaw)*.5f*speed;
+  feet.Reset(p,yaw);
+  constexpr float dt=1.f/120;
+  for(int tick=-60;tick<frames*4;++tick) {
+   const float t=tick*dt;
+   float distance=speed*dt,travel=distance,height=0,vertical=0,impact=0,remainder=0;
+   bool grounded=true,launch=false;
+   if(jump) {
+    rpg::Command input;
+    if(tick>=0 && t<2.66f)input.movement={speed/4,0};
+    input.jump=tick==64;
+    const bool ready=jump->Grounded();
+    jump->Update(dt,input);
+    p=jump->Player();height=jump->Height();vertical=jump->VerticalSpeed();
+    impact=jump->LandingSpeed();remainder=jump->LandingElapsed();
+    distance=jump->MovementDistance();travel=jump->GroundMovementDistance();
+    grounded=jump->Grounded();launch=ready && !grounded;
+    if(launch)launched=!rpg::platform::Contains(p.x,p.z);
+    if(impact>0)landed=launched && rpg::platform::Contains(p.x,p.z);
+   } else p.x+=std::sin(yaw)*distance;
+   state.Update(dt,height,vertical,distance,true,0,impact,remainder);
+   state.locomotion.Update(dt,travel,distance>.000001f?1.f:0.f,0,0,grounded,vertical,height,true,remainder);
+   state.SettleWeapon(dt,true);rig.Advance(state.authoredWeapon,dt,-1,false,true,1,1);
+   rig.Apply(state.pose,state.authoredWeapon,t+.5f,true);
+   animation::ApplyAuthoredLocomotion(state,dt,state.pose.authoredEquipment);
+   const auto plant=feet.Update(dt,p,yaw,grounded,true,state.pose);
+   if(tick<0)continue;
+   if(movie) {
+    if(impact>0)movie->Contact(sound::GroundCue(*map,p,true));
+    else if(launch)movie->Contact(sound::Cue::Jump);
+    else if(plant)movie->Contact(sound::GroundCue(*map,*plant));
+   }
+   if(tick%4)continue;
+   const int frame=tick/4;
+   const bool sample=frame==0||frame==23||frame==43||frame==70;
+   if(stills && !sample)continue;
+   XMFLOAT3 eye{},at{};
+   if(take==0){eye={-3.6f-.3f*t,3.8f-.42f*t,-4.18f-.18f*t};at={-11.2f,1.63f-.06f*t,-.4f};}
+   if(take==1){eye={p.x+1.85f,2.35f,p.z-3.05f};at={p.x-.85f,1,p.z};}
+   if(take==2){eye={p.x-.10f,.61f,p.z-1.65f};at={p.x,.47f,p.z};}
+   if(take==3){eye={p.x+2.35f,2.65f,p.z+2.35f};at={p.x+.05f,1.14f+.61f*height,p.z};}
+   Check(renderer.BeginFrame(),"Landing review frame");
+   renderer.SetAtmosphereTime(t+1);
+   renderer.SetCamera(eye,at);renderer.SetShadowFocus({p.x,.8f,p.z});
+   world->Draw(renderer,*map,t+1,false,{},{},p);
+   DrawCharacter(renderer,p,map->Height(p)+height,yaw,{.25f,.32f,.44f,1},0,0,outfit,state.pose,1);
+   const auto path=out/(sample?std::to_string(take)+"-"+std::to_string(frame)+".png":"frame.png");
+   Check(renderer.Capture(path.wstring())&&renderer.EndFrame(false),"Landing review capture");
+   if(movie)movie->Write(path);
+  }
+  if(jump)Check(landed,"Jump did not land on the boards");
+  std::cout<<"Landing take "<<take<<std::endl;
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Landing review diagnostics");
+}
+// Controlled paths on the actual highland surface. Reuse the gait clock,
+// imported clips, contact solver, skinning and scene shadows from gameplay.
+// The root path and camera are scripted. There are no profile or input writes.
+void FootworkReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using Id=rpg::ClassId;using Model=visual::BodyModel;
+ struct Take {Id id;Model model;rpg::Vec2 start;float yaw,speed;DirectX::XMFLOAT3 camera;float aim;};
+ const Take takes[]={
+   {Id::Warrior,Model::Male,{-36.2f,36},-DirectX::XM_PIDIV2,1.4f,{-.23f,.64f,-1.42f},.33f},
+   {Id::Scout,Model::Female,{-41,36.5f},1.79f,1.65f,{.76f,1.23f,-2.55f},.86f},
+   {Id::Mage,Model::Female,{-39.8f,34.5f},0,3.55f,{-1.86f,1.35f,-1.95f},.81f},
+   {Id::Priest,Model::Male,{-41,37},-1.15f,0,{-2.65f,1.84f,-2.45f},1.29f}
+ };
+ auto map=std::make_unique<rpg::WorldMap>();
+ auto world=std::make_unique<WorldView>();
+ std::unique_ptr<Movie> movie;
+ constexpr int takeFrames=90;
+ if(!stills)movie=std::make_unique<Movie>(out/"footwork.mp4",30,takeFrames*unsigned(std::size(takes)));
+ for(unsigned k=0;k<std::size(takes);++k) {
+  const auto& take=takes[k];
+  CharacterOutfit outfit;
+  outfit.model=take.model;outfit.classId=take.id;outfit.shoulders=outfit.gloves=true;
+  outfit.appearance.sex=take.model==Model::Female?rpg::Sex::Female:rpg::Sex::Male;
+  outfit.cloak=k==1;outfit.armor=true;
+  const auto& color=rpg::DescribeClass(take.id).color;
+  const ui::PreviewWeapon rig(take.id);
+  animation::State state;animation::FootPlacement feet;
+  auto p=take.start;feet.Reset(p,take.yaw,outfit.model);
+  constexpr float dt=1.f/120;
+  float lastHeight=0;
+  // Walking shots run at half speed to expose the rocker. Keep the jump
+  // at real time so the viewer can see the compression and settling.
+  const int interval=k<2?2:4;
+  for(int tick=-54;tick<takeFrames*interval;++tick) {
+   const float t=tick*dt;
+   const float speed=take.speed*(1-animation::SmoothStep((t-(k==2?2.05f:1.15f))/.28f));
+   p.x+=std::sin(take.yaw)*dt*speed;p.z+=std::cos(take.yaw)*dt*speed;
+   float elevation=0,vertical=0;
+   if(k==3 && t>.64f) {
+     const float a=t-.64f;
+     elevation=std::max(0.f,a*(motion::jumpSpeed-.5f*motion::gravity*a));
+     if(elevation>0)vertical=motion::jumpSpeed-motion::gravity*a;
+   }
+   const float impact=lastHeight>0 && elevation==0?motion::jumpSpeed:0;
+   const bool launch=elevation>0 && lastHeight==0;
+   lastHeight=elevation;
+   state.Update(dt,elevation,vertical,speed*dt,true,0,impact);
+   state.locomotion.Update(dt,speed*dt,speed>0?1.f:0.f,0,0,elevation==0,vertical,elevation,true);
+   state.SettleWeapon(dt,true);rig.Advance(state.authoredWeapon,dt,-1,false,true,1,1);
+   rig.Apply(state.pose,state.authoredWeapon,t+.5f,true);
+   animation::ApplyAuthoredLocomotion(state,dt,state.pose.authoredEquipment);
+   if(k==3 && t<.64f)state.pose.landing=.5f*animation::SmoothStep((t-.32f)/.16f)*(1-animation::SmoothStep((t-.48f)/.16f));
+   const auto plant=feet.Update(dt,p,take.yaw,elevation==0,true,state.pose,take.model);
+   if(movie && tick>=0) {
+    if(impact>0)movie->Contact(sound::GroundCue(*map,p,true));
+    else if(launch)movie->Contact(sound::Cue::Jump);
+    else if(plant && speed>0)movie->Contact(sound::GroundCue(*map,*plant));
+   }
+   if(tick<0 || tick%interval)continue;
+   const int frame=tick/interval;
+   const bool sample=frame==7 || frame==24 || frame==39 || frame==65;
+   if(stills && !sample)continue;
+   const float floor=map->Height(p);
+   Check(renderer.BeginFrame(),"Footwork frame");
+   const auto camera=take.camera;
+   const float follow=elevation*.56f;
+   renderer.SetCamera({p.x+camera.x,floor+camera.y+follow,p.z+camera.z},{p.x,floor+take.aim+follow,p.z});
+   renderer.SetShadowFocus({p.x,floor+.8f,p.z});
+   world->Draw(renderer,*map,t+1,false,{},{},p);
+   DrawCharacter(renderer,p,floor+elevation,take.yaw,{color[0],color[1],color[2],1},0,0,outfit,state.pose,1);
+   const auto path=out/(sample?std::to_string(k)+"-"+std::to_string(frame)+".png":"footwork-frame.png");
+   Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Footwork capture");
+   if(movie)movie->Write(path);
+  }
+  std::cout<<"Footwork take "<<k<<std::endl;
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Footwork debug diagnostics");
+}
 // Drive the same input, immutable selection frames and portrait pass as the
 // player. Only the offline writer sees a reduced sampling rate.
-void PortraitReview(Renderer& renderer,const std::filesystem::path& out) {
+void PortraitReview(Renderer& renderer,const std::filesystem::path& out,bool fitCheck) {
  using C=ui::CharacterSelection::Control;
- Movie writer(out/"portrait-motion.mp4",30);
+ std::unique_ptr<Movie> writer;
+ if(!fitCheck)writer=std::make_unique<Movie>(out/"portrait-motion.mp4",30);
+ auto world=fitCheck?std::make_unique<WorldView>():nullptr;
+ auto map=fitCheck?std::make_unique<rpg::WorldMap>():nullptr;
  struct Take { C school,body,look,light,mode; int turns; bool helm,torso; };
  const Take takes[]={
    {C::Class0,C::Male,C::Preset0,C::LightHall,C::StudyExpression,0,false,false},
@@ -63,8 +289,19 @@ void PortraitReview(Renderer& renderer,const std::filesystem::path& out) {
    {C::Class5,C::Female,C::Preset2,C::LightSky,C::StudyAttack,3,true,true},
    {C::Class0,C::Male,C::Preset3,C::LightFire,C::StudyAttack,1,false,false}
  };
+ const Take wardrobe[]={
+   {C::Class5,C::Female,C::Preset1,C::LightSky,C::StudyRun,3,false,false},
+   {C::Class5,C::Male,C::Preset0,C::LightHall,C::StudyJump,1,true,false},
+   {C::Class3,C::Male,C::Preset0,C::LightHall,C::StudyRun,1,false,false},
+   {C::Class3,C::Female,C::Preset4,C::LightSky,C::StudyJump,2,false,false},
+   {C::Class0,C::Male,C::Preset0,C::LightHall,C::StudyExpression,0,false,false},
+   {C::Class0,C::Female,C::Preset2,C::LightSky,C::StudyAttack,1,false,true},
+   {C::Class2,C::Male,C::Preset3,C::LightSky,C::StudyDodge,1,false,false},
+   {C::Class2,C::Female,C::Preset1,C::LightHall,C::StudyAttack,1,true,true}
+ };
  const auto still=out/"portrait-frame.png";
- for(auto take:takes) {
+ for(unsigned scene=0;scene<(fitCheck?std::size(wardrobe):std::size(takes));++scene) {
+   const auto take=fitCheck?wardrobe[scene]:takes[scene];
    auto game=std::make_unique<Game>();game->Initialize();
    game->ChooseCharacter(out/"preview-only"/"draft.save");
    Input input;Input::Frame frame;
@@ -84,14 +321,39 @@ void PortraitReview(Renderer& renderer,const std::filesystem::path& out) {
    click(C::StudySeek,0);for(int i=0;i<40;++i)tick();
    click(C::StudyHold);frame.client={960,460};
    Check(!game->Selection().PreviewStage().motion.held,"Editor did not resume");
+   if(fitCheck) {
+     // Use one retained solve in both lighting environments. Do not advance
+     // any clocks, reset the stance or change the outfit between the shots.
+     constexpr int ticks[]={46,38,30,46,46,23,18,29};
+     for(int i=0;i<ticks[scene];++i)tick();
+     auto retained=std::make_unique<ui::SelectionFrame>();retained->Capture(game->Selection());
+     const auto& stage=retained->PreviewStage();
+     const auto save=[&](const char* label) {
+       const auto name=out/(std::to_string(scene)+"-"+label+".png");
+       Check(renderer.Capture(name.wstring()) && renderer.EndFrame(false),"Fitting capture");
+     };
+     Check(renderer.BeginFrame(),"Fitting stage");
+     ui::SelectionLayout layout;Check(retained->Draw(renderer,layout),"Selection render");save("stage");
+     Check(renderer.BeginFrame(),"Fitting road");
+     const auto origin=rpg::WorldMap::spawn;
+     const float ground=rpg::WorldMap::Height(origin),base=ground+stage.motion.height;
+     renderer.SetCamera({origin.x,base+1.30f,origin.z+2.36f},{origin.x,base+.96f,origin.z});
+     renderer.SetShadowFocus({origin.x,base+1,origin.z});
+     world->Draw(renderer,*map,1.0f);
+     const auto& color=rpg::DescribeClass(stage.school).color;
+     DrawPreparedCharacter(renderer,origin,base,stage.yaw,{color[0],color[1],color[2],1},
+                           stage.outfit,retained->Body(),1);
+     save("road");std::cout<<"Wardrobe pair "<<scene<<std::endl;continue;
+   }
    for(int i=0;i<72;++i) {
      Check(renderer.BeginFrame(),"Portrait frame");game->Render(renderer);
      Check(renderer.Capture(still.wstring()) && renderer.EndFrame(false),"Portrait capture");
-     writer.Write(still);tick();tick();
+     writer->Write(still);tick();tick();
    }
    std::cout<<"Captured editor mode "<<int(take.mode)-int(C::StudyRest)<<std::endl;
  }
- writer.Finish();Check(renderer.ValidateDebugMessages(),"Portrait review warnings");
+ if(writer)writer->Finish();
+ Check(renderer.ValidateDebugMessages(),"Portrait review warnings");
 }
 rpg::Simulation Hero(rpg::ClassId id,bool major){
  rpg::Simulation s;Check(s.Load("MEDITERRANEAN 3\n-4 5.2 50 0 3 90\n5 1 1 0\n4\n0 0 0 0\n"
@@ -101,8 +363,13 @@ rpg::Simulation Hero(rpg::ClassId id,bool major){
 }
 }
 int wmain(int argc,wchar_t** argv){try{
- const bool portraits=argc==3 && std::wstring(argv[2])==L"--portraits";
- if(argc<2 || argc>4 || (!portraits && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--portraits|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
+ const bool landingStills=argc==3 && std::wstring(argv[2])==L"--landing-stills";
+ const bool landing=landingStills || (argc==3 && std::wstring(argv[2])==L"--landing");
+ const bool footStills=argc==3 && std::wstring(argv[2])==L"--footwork-stills";
+ const bool footwork=footStills || (argc==3 && std::wstring(argv[2])==L"--footwork");
+ const bool fitCheck=argc==3 && std::wstring(argv[2])==L"--wardrobe";
+ const bool portraits=fitCheck || (argc==3 && std::wstring(argv[2])==L"--portraits");
+ if(argc<2 || argc>4 || (!portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
  const bool fields=argc>=3 && std::wstring(argv[2])==L"--fields",moving=argc>=3 && std::wstring(argv[2])==L"--moving";
  const bool farView=argc>=3 && std::wstring(argv[2])==L"--crowded-far";
  const bool crowded=farView || (argc>=3 && std::wstring(argv[2])==L"--crowded");
@@ -115,7 +382,9 @@ int wmain(int argc,wchar_t** argv){try{
  const auto out=std::filesystem::absolute(argv[1]);std::filesystem::create_directories(out);
  Win32Window window;Renderer r;if(!checkOnly){Check(window.Create(GetModuleHandleW(nullptr),width,height,L"Native spell motion review",false),"Window");
  Check(r.Initialize(window.GetHandle(),width,height),"Renderer");}
- if(portraits){PortraitReview(r,out);MFShutdown();return 0;}
+ if(landing){LandingReview(r,out,landingStills);MFShutdown();return 0;}
+ if(footwork){FootworkReview(r,out,footStills);MFShutdown();return 0;}
+ if(portraits){PortraitReview(r,out,fitCheck);MFShutdown();return 0;}
  struct Scene{rpg::ClassId school;int ability;const char* name;};
  const std::vector<Scene> scenes=chains?std::vector<Scene>{{rpg::ClassId::Warrior,14,"crossing-steel"},{rpg::ClassId::Scout,14,"crossfire"},
   {rpg::ClassId::Mage,14,"thermal-rupture"},{rpg::ClassId::Priest,14,"final-verdict"}}:

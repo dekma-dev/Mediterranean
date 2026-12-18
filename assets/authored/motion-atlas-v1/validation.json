@@ -1,0 +1,1418 @@
+{
+  "format": "Blender 5.2.3 LTS",
+  "fps": 30,
+  "sha256": {
+    "Frontier_Motion.blend": "5d19f97efaf351f96f1c50faea62a97eb1a358fa5a0fee3ad89c3b78882b32e0",
+    "Heroes_Motion.blend": "e745eec14cc0055dc8ecea73db8e274a38b0d781dcbf6490bd121f39f5c94687",
+    "Clash.blend": "8fd09d9495cda1d567303841cb632d2f1b70979182d53015b112949af08b633f",
+    "blender_assets.cats.txt": "74155d4bc0fc2ed30a3cad87d483db65dae71cef93d838cb58d298a36a29e485",
+    "frontier.json": "7ff7a3bbd2599d5aa05aede5b937e4698947dfd681f393e9540fbbe55b4efddf",
+    "heroes.json": "48ca7eebe3e80391f1012a0e05eee02625851cbd9d58003aaa31c0fb3da99804"
+  },
+  "unchanged_inputs": 10,
+  "main_actions": 172,
+  "paired_actions": 2,
+  "root_motion_versions": 84,
+  "samples_main": 6426,
+  "contact_intervals": 3198,
+  "support_joint_max_mm_per_frame": 0.0619,
+  "player_lateral_min_ankle_distance_mm": 261.9,
+  "heroes": {
+    "scenes": {
+      "01 • Мужские модели": {
+        "frames": 180,
+        "models": [
+          "Warrior • M",
+          "Scout • M",
+          "Mage • M",
+          "Priest • M"
+        ]
+      },
+      "02 • Женские модели": {
+        "frames": 180,
+        "models": [
+          "Warrior • F",
+          "Scout • F",
+          "Mage • F",
+          "Priest • F"
+        ]
+      }
+    },
+    "protected": 0,
+    "images": 0,
+    "external": [],
+    "models": 8,
+    "curves": 15952,
+    "poses": 2389,
+    "events": 296,
+    "checks": {
+      "Warrior | I Idle": {
+        "max_turn_deg_frame": 0.919,
+        "joint": "head",
+        "frame": 20,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Warrior | I Walk": {
+        "max_turn_deg_frame": 16.863,
+        "joint": "shin.L",
+        "frame": 32,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.00039,
+        "min_foot_distance_mm": 221.6,
+        "min_lift_mm": 88.31
+      },
+      "Warrior | I Run": {
+        "max_turn_deg_frame": 17.683,
+        "joint": "shin.L",
+        "frame": 3,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00026,
+        "min_foot_distance_mm": 262.5,
+        "min_lift_mm": 177.07
+      },
+      "Warrior | I Back": {
+        "max_turn_deg_frame": 11.172,
+        "joint": "thigh.R",
+        "frame": 16,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 46,
+        "foot_max_drift_mm_frame": 0.00053,
+        "min_foot_distance_mm": 214.8,
+        "min_lift_mm": 68.57
+      },
+      "Warrior | I Rush Back": {
+        "max_turn_deg_frame": 15.093,
+        "joint": "thigh.L",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 18,
+        "foot_max_drift_mm_frame": 0.00021,
+        "min_foot_distance_mm": 225.4,
+        "min_lift_mm": 146.58
+      },
+      "Warrior | I Walk Left": {
+        "max_turn_deg_frame": 6.12,
+        "joint": "thigh.R",
+        "frame": 34,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.0004,
+        "min_foot_distance_mm": 320.1,
+        "min_lift_mm": 57.52
+      },
+      "Warrior | I Walk Right": {
+        "max_turn_deg_frame": 5.301,
+        "joint": "thigh.R",
+        "frame": 7,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00031,
+        "min_foot_distance_mm": 320.1,
+        "min_lift_mm": 57.52
+      },
+      "Warrior | I Left": {
+        "max_turn_deg_frame": 7.968,
+        "joint": "thigh.L",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.0003,
+        "min_foot_distance_mm": 273.8,
+        "min_lift_mm": 119.71
+      },
+      "Warrior | I Right": {
+        "max_turn_deg_frame": 8.614,
+        "joint": "thigh.R",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.00023,
+        "min_foot_distance_mm": 273.8,
+        "min_lift_mm": 119.71
+      },
+      "Warrior | I Jump": {
+        "max_turn_deg_frame": 18.96,
+        "joint": "upper_arm.L",
+        "frame": 9,
+        "palm_anchor_error_mm": 0.0,
+        "pelvis_lift_m": 0.507
+      },
+      "Warrior | I Evade L": {
+        "max_turn_deg_frame": 9.06,
+        "joint": "shin.L",
+        "frame": 20,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Warrior | I Evade R": {
+        "max_turn_deg_frame": 9.538,
+        "joint": "shin.R",
+        "frame": 20,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Warrior | I Attack": {
+        "max_turn_deg_frame": 32.44,
+        "joint": "atlas.weapon",
+        "frame": 18,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Warrior | I Power": {
+        "max_turn_deg_frame": 30.851,
+        "joint": "upper_arm.L",
+        "frame": 24,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Warrior | I Ward": {
+        "max_turn_deg_frame": 12.763,
+        "joint": "forearm.L",
+        "frame": 7,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Warrior | I Stagger": {
+        "max_turn_deg_frame": 11.975,
+        "joint": "upper_arm.L",
+        "frame": 4,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Scout | I Idle": {
+        "max_turn_deg_frame": 1.624,
+        "joint": "upper_arm.L",
+        "frame": 7,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Scout | I Walk": {
+        "max_turn_deg_frame": 19.192,
+        "joint": "shin.L",
+        "frame": 14,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00028,
+        "min_foot_distance_mm": 219.6,
+        "min_lift_mm": 88.09
+      },
+      "Scout | I Run": {
+        "max_turn_deg_frame": 22.118,
+        "joint": "thigh.R",
+        "frame": 8,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00072,
+        "min_foot_distance_mm": 247.7,
+        "min_lift_mm": 175.41
+      },
+      "Scout | I Back": {
+        "max_turn_deg_frame": 12.724,
+        "joint": "thigh.L",
+        "frame": 16,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 209.8,
+        "min_lift_mm": 69.17
+      },
+      "Scout | I Rush Back": {
+        "max_turn_deg_frame": 16.082,
+        "joint": "thigh.R",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 18,
+        "foot_max_drift_mm_frame": 0.05105,
+        "min_foot_distance_mm": 235.5,
+        "min_lift_mm": 146.26
+      },
+      "Scout | I Walk Left": {
+        "max_turn_deg_frame": 6.639,
+        "joint": "thigh.R",
+        "frame": 15,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00052,
+        "min_foot_distance_mm": 309.4,
+        "min_lift_mm": 58.04
+      },
+      "Scout | I Walk Right": {
+        "max_turn_deg_frame": 5.913,
+        "joint": "thigh.L",
+        "frame": 15,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 309.4,
+        "min_lift_mm": 58.04
+      },
+      "Scout | I Left": {
+        "max_turn_deg_frame": 8.557,
+        "joint": "thigh.L",
+        "frame": 14,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 20,
+        "foot_max_drift_mm_frame": 0.00035,
+        "min_foot_distance_mm": 261.9,
+        "min_lift_mm": 119.72
+      },
+      "Scout | I Right": {
+        "max_turn_deg_frame": 9.269,
+        "joint": "thigh.R",
+        "frame": 14,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 20,
+        "foot_max_drift_mm_frame": 0.00026,
+        "min_foot_distance_mm": 261.9,
+        "min_lift_mm": 119.72
+      },
+      "Scout | I Jump": {
+        "max_turn_deg_frame": 29.912,
+        "joint": "forearm.L",
+        "frame": 8,
+        "palm_anchor_error_mm": 0.0,
+        "pelvis_lift_m": 0.499
+      },
+      "Scout | I Evade L": {
+        "max_turn_deg_frame": 8.934,
+        "joint": "shin.L",
+        "frame": 20,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Scout | I Evade R": {
+        "max_turn_deg_frame": 9.322,
+        "joint": "shin.R",
+        "frame": 20,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Scout | I Attack": {
+        "max_turn_deg_frame": 30.966,
+        "joint": "upper_arm.R",
+        "frame": 9,
+        "palm_anchor_error_mm": 0.0,
+        "nock_draw_m": 0.6224
+      },
+      "Scout | I Power": {
+        "max_turn_deg_frame": 23.191,
+        "joint": "upper_arm.R",
+        "frame": 25,
+        "palm_anchor_error_mm": 0.0,
+        "nock_draw_m": 0.6265
+      },
+      "Scout | I Ward": {
+        "max_turn_deg_frame": 16.517,
+        "joint": "forearm.L",
+        "frame": 8,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Scout | I Stagger": {
+        "max_turn_deg_frame": 10.912,
+        "joint": "upper_arm.R",
+        "frame": 4,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Mage | I Idle": {
+        "max_turn_deg_frame": 2.046,
+        "joint": "forearm.L",
+        "frame": 80,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Mage | I Walk": {
+        "max_turn_deg_frame": 16.655,
+        "joint": "shin.L",
+        "frame": 32,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.00045,
+        "min_foot_distance_mm": 221.4,
+        "min_lift_mm": 88.31
+      },
+      "Mage | I Run": {
+        "max_turn_deg_frame": 20.858,
+        "joint": "thigh.L",
+        "frame": 8,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 247.5,
+        "min_lift_mm": 175.41
+      },
+      "Mage | I Back": {
+        "max_turn_deg_frame": 11.892,
+        "joint": "thigh.L",
+        "frame": 34,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00028,
+        "min_foot_distance_mm": 209.8,
+        "min_lift_mm": 69.17
+      },
+      "Mage | I Rush Back": {
+        "max_turn_deg_frame": 15.091,
+        "joint": "thigh.L",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 18,
+        "foot_max_drift_mm_frame": 0.00025,
+        "min_foot_distance_mm": 225.4,
+        "min_lift_mm": 146.58
+      },
+      "Mage | I Walk Left": {
+        "max_turn_deg_frame": 6.024,
+        "joint": "thigh.R",
+        "frame": 34,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.0004,
+        "min_foot_distance_mm": 323.9,
+        "min_lift_mm": 57.52
+      },
+      "Mage | I Walk Right": {
+        "max_turn_deg_frame": 5.195,
+        "joint": "thigh.R",
+        "frame": 7,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 323.9,
+        "min_lift_mm": 57.52
+      },
+      "Mage | I Left": {
+        "max_turn_deg_frame": 7.978,
+        "joint": "thigh.L",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.00031,
+        "min_foot_distance_mm": 278.2,
+        "min_lift_mm": 119.71
+      },
+      "Mage | I Right": {
+        "max_turn_deg_frame": 8.629,
+        "joint": "thigh.R",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.00035,
+        "min_foot_distance_mm": 278.2,
+        "min_lift_mm": 119.71
+      },
+      "Mage | I Jump": {
+        "max_turn_deg_frame": 16.92,
+        "joint": "forearm.L",
+        "frame": 8,
+        "palm_anchor_error_mm": 0.0,
+        "pelvis_lift_m": 0.504
+      },
+      "Mage | I Evade L": {
+        "max_turn_deg_frame": 11.869,
+        "joint": "forearm.L",
+        "frame": 5,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Mage | I Evade R": {
+        "max_turn_deg_frame": 11.869,
+        "joint": "forearm.L",
+        "frame": 5,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Mage | I Attack": {
+        "max_turn_deg_frame": 25.946,
+        "joint": "forearm.L",
+        "frame": 17,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Mage | I Power": {
+        "max_turn_deg_frame": 21.031,
+        "joint": "upper_arm.L",
+        "frame": 31,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Mage | I Ward": {
+        "max_turn_deg_frame": 19.405,
+        "joint": "forearm.L",
+        "frame": 5,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Mage | I Stagger": {
+        "max_turn_deg_frame": 16.392,
+        "joint": "upper_arm.L",
+        "frame": 3,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Priest | I Idle": {
+        "max_turn_deg_frame": 2.03,
+        "joint": "forearm.L",
+        "frame": 67,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Priest | I Walk": {
+        "max_turn_deg_frame": 16.329,
+        "joint": "shin.L",
+        "frame": 15,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.00042,
+        "min_foot_distance_mm": 221.2,
+        "min_lift_mm": 88.31
+      },
+      "Priest | I Run": {
+        "max_turn_deg_frame": 17.825,
+        "joint": "thigh.R",
+        "frame": 9,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 261.1,
+        "min_lift_mm": 177.07
+      },
+      "Priest | I Back": {
+        "max_turn_deg_frame": 10.703,
+        "joint": "thigh.L",
+        "frame": 17,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 46,
+        "foot_max_drift_mm_frame": 0.00034,
+        "min_foot_distance_mm": 214.4,
+        "min_lift_mm": 68.57
+      },
+      "Priest | I Rush Back": {
+        "max_turn_deg_frame": 15.035,
+        "joint": "thigh.R",
+        "frame": 2,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 18,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 225.4,
+        "min_lift_mm": 146.58
+      },
+      "Priest | I Walk Left": {
+        "max_turn_deg_frame": 5.927,
+        "joint": "thigh.R",
+        "frame": 16,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00046,
+        "min_foot_distance_mm": 327.8,
+        "min_lift_mm": 57.52
+      },
+      "Priest | I Walk Right": {
+        "max_turn_deg_frame": 5.086,
+        "joint": "thigh.R",
+        "frame": 25,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00039,
+        "min_foot_distance_mm": 327.8,
+        "min_lift_mm": 57.52
+      },
+      "Priest | I Left": {
+        "max_turn_deg_frame": 7.984,
+        "joint": "thigh.L",
+        "frame": 15,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.00046,
+        "min_foot_distance_mm": 282.7,
+        "min_lift_mm": 119.71
+      },
+      "Priest | I Right": {
+        "max_turn_deg_frame": 8.633,
+        "joint": "thigh.R",
+        "frame": 15,
+        "palm_anchor_error_mm": 0.0,
+        "contact_intervals": 22,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 282.7,
+        "min_lift_mm": 119.71
+      },
+      "Priest | I Jump": {
+        "max_turn_deg_frame": 16.883,
+        "joint": "forearm.L",
+        "frame": 9,
+        "palm_anchor_error_mm": 0.0,
+        "pelvis_lift_m": 0.509
+      },
+      "Priest | I Evade L": {
+        "max_turn_deg_frame": 11.388,
+        "joint": "forearm.L",
+        "frame": 25,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Priest | I Evade R": {
+        "max_turn_deg_frame": 11.388,
+        "joint": "forearm.L",
+        "frame": 25,
+        "palm_anchor_error_mm": 0.0,
+        "lateral_weight_shift_m": 0.179
+      },
+      "Priest | I Attack": {
+        "max_turn_deg_frame": 25.367,
+        "joint": "upper_arm.R",
+        "frame": 33,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Priest | I Power": {
+        "max_turn_deg_frame": 23.946,
+        "joint": "middle.03.R",
+        "frame": 58,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Priest | I Ward": {
+        "max_turn_deg_frame": 15.861,
+        "joint": "forearm.R",
+        "frame": 7,
+        "palm_anchor_error_mm": 0.0
+      },
+      "Priest | I Stagger": {
+        "max_turn_deg_frame": 16.55,
+        "joint": "upper_arm.L",
+        "frame": 3,
+        "palm_anchor_error_mm": 0.0
+      }
+    },
+    "cycles": 36,
+    "unique": 64,
+    "root_motion": 32
+  },
+  "frontier": {
+    "scenes": {
+      "01 • Боссы": {
+        "frames": 186,
+        "models": [
+          "Breaker",
+          "Overlord",
+          "Warden",
+          "Regent"
+        ]
+      },
+      "02 • Патруль": {
+        "frames": 186,
+        "models": [
+          "Raider",
+          "Captain",
+          "Reaver",
+          "Hunter"
+        ]
+      },
+      "03 • Звери": {
+        "frames": 176,
+        "models": [
+          "Wolf",
+          "Leader",
+          "Boar",
+          "Matriarch"
+        ]
+      }
+    },
+    "protected": 73,
+    "images": 68,
+    "external": [],
+    "models": 12,
+    "curves": 9960,
+    "poses": 4037,
+    "events": 432,
+    "checks": {
+      "Breaker | VI Walk": {
+        "max_turn_deg_frame": 13.425,
+        "joint": "Thigh.L",
+        "frame": 8,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00049,
+        "min_foot_distance_mm": 373.3,
+        "min_lift_mm": 100.24
+      },
+      "Breaker | VI Run": {
+        "max_turn_deg_frame": 17.771,
+        "joint": "Thigh.L",
+        "frame": 19,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 383.4,
+        "min_lift_mm": 210.92
+      },
+      "Breaker | VI Back": {
+        "max_turn_deg_frame": 11.105,
+        "joint": "Thigh.R",
+        "frame": 30,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 365.1,
+        "min_lift_mm": 82.8
+      },
+      "Breaker | VI Left": {
+        "max_turn_deg_frame": 6.288,
+        "joint": "Shin.L",
+        "frame": 30,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.00032,
+        "min_foot_distance_mm": 331.9,
+        "min_lift_mm": 69.24
+      },
+      "Breaker | VI Right": {
+        "max_turn_deg_frame": 5.955,
+        "joint": "Shin.R",
+        "frame": 30,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.00045,
+        "min_foot_distance_mm": 331.9,
+        "min_lift_mm": 69.24
+      },
+      "Breaker | VI Ward": {
+        "max_turn_deg_frame": 8.221,
+        "joint": "Fetter",
+        "frame": 20
+      },
+      "Breaker | VI Riposte": {
+        "max_turn_deg_frame": 29.277,
+        "joint": "Forearm.L",
+        "frame": 38
+      },
+      "Breaker | VI Flinch": {
+        "max_turn_deg_frame": 11.646,
+        "joint": "Fetter",
+        "frame": 15
+      },
+      "Breaker | VI Slip L": {
+        "max_turn_deg_frame": 8.719,
+        "joint": "Thigh.L",
+        "frame": 32
+      },
+      "Breaker | VI Slip R": {
+        "max_turn_deg_frame": 8.653,
+        "joint": "Thigh.R",
+        "frame": 32
+      },
+      "Overlord | VI Walk": {
+        "max_turn_deg_frame": 12.468,
+        "joint": "Thigh.L",
+        "frame": 29,
+        "contact_intervals": 46,
+        "foot_max_drift_mm_frame": 0.00043,
+        "min_foot_distance_mm": 441.4,
+        "min_lift_mm": 93.18
+      },
+      "Overlord | VI Run": {
+        "max_turn_deg_frame": 15.225,
+        "joint": "Shin.R",
+        "frame": 16,
+        "contact_intervals": 18,
+        "foot_max_drift_mm_frame": 0.00024,
+        "min_foot_distance_mm": 438.0,
+        "min_lift_mm": 199.21
+      },
+      "Overlord | VI Back": {
+        "max_turn_deg_frame": 9.004,
+        "joint": "Thigh.L",
+        "frame": 35,
+        "contact_intervals": 46,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 433.8,
+        "min_lift_mm": 76.97
+      },
+      "Overlord | VI Left": {
+        "max_turn_deg_frame": 4.843,
+        "joint": "Shin.L",
+        "frame": 16,
+        "contact_intervals": 44,
+        "foot_max_drift_mm_frame": 0.00031,
+        "min_foot_distance_mm": 315.4,
+        "min_lift_mm": 65.11
+      },
+      "Overlord | VI Right": {
+        "max_turn_deg_frame": 4.6,
+        "joint": "Shin.R",
+        "frame": 16,
+        "contact_intervals": 44,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 315.4,
+        "min_lift_mm": 65.11
+      },
+      "Overlord | VI Ward": {
+        "max_turn_deg_frame": 5.743,
+        "joint": "Forearm.L",
+        "frame": 9
+      },
+      "Overlord | VI Riposte": {
+        "max_turn_deg_frame": 30.917,
+        "joint": "Hand.L",
+        "frame": 42
+      },
+      "Overlord | VI Flinch": {
+        "max_turn_deg_frame": 9.165,
+        "joint": "Forearm.R",
+        "frame": 5
+      },
+      "Overlord | VI Slip L": {
+        "max_turn_deg_frame": 9.482,
+        "joint": "Thigh.L",
+        "frame": 38
+      },
+      "Overlord | VI Slip R": {
+        "max_turn_deg_frame": 8.419,
+        "joint": "Thigh.R",
+        "frame": 38
+      },
+      "Warden | VI Walk": {
+        "max_turn_deg_frame": 13.477,
+        "joint": "Thigh.L",
+        "frame": 8,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.0003,
+        "min_foot_distance_mm": 392.2,
+        "min_lift_mm": 105.32
+      },
+      "Warden | VI Run": {
+        "max_turn_deg_frame": 17.928,
+        "joint": "Thigh.L",
+        "frame": 19,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00031,
+        "min_foot_distance_mm": 402.8,
+        "min_lift_mm": 221.61
+      },
+      "Warden | VI Back": {
+        "max_turn_deg_frame": 11.331,
+        "joint": "Thigh.R",
+        "frame": 30,
+        "contact_intervals": 38,
+        "foot_max_drift_mm_frame": 0.00035,
+        "min_foot_distance_mm": 383.6,
+        "min_lift_mm": 87.0
+      },
+      "Warden | VI Left": {
+        "max_turn_deg_frame": 6.643,
+        "joint": "Shin.L",
+        "frame": 30,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.00054,
+        "min_foot_distance_mm": 344.5,
+        "min_lift_mm": 72.75
+      },
+      "Warden | VI Right": {
+        "max_turn_deg_frame": 6.344,
+        "joint": "Shin.R",
+        "frame": 30,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.00032,
+        "min_foot_distance_mm": 344.5,
+        "min_lift_mm": 72.75
+      },
+      "Warden | VI Ward": {
+        "max_turn_deg_frame": 6.587,
+        "joint": "Forearm.L",
+        "frame": 8
+      },
+      "Warden | VI Riposte": {
+        "max_turn_deg_frame": 35.323,
+        "joint": "Hand.L",
+        "frame": 37
+      },
+      "Warden | VI Flinch": {
+        "max_turn_deg_frame": 11.746,
+        "joint": "Arm.L",
+        "frame": 4
+      },
+      "Warden | VI Slip L": {
+        "max_turn_deg_frame": 9.834,
+        "joint": "Thigh.L",
+        "frame": 31
+      },
+      "Warden | VI Slip R": {
+        "max_turn_deg_frame": 6.976,
+        "joint": "Thigh.R",
+        "frame": 30
+      },
+      "Regent | VI Walk": {
+        "max_turn_deg_frame": 13.453,
+        "joint": "Thigh.L",
+        "frame": 27,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.0006,
+        "min_foot_distance_mm": 371.3,
+        "min_lift_mm": 101.11
+      },
+      "Regent | VI Run": {
+        "max_turn_deg_frame": 16.35,
+        "joint": "Thigh.L",
+        "frame": 9,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00047,
+        "min_foot_distance_mm": 399.1,
+        "min_lift_mm": 213.8
+      },
+      "Regent | VI Back": {
+        "max_turn_deg_frame": 9.719,
+        "joint": "Thigh.R",
+        "frame": 16,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00043,
+        "min_foot_distance_mm": 364.8,
+        "min_lift_mm": 83.52
+      },
+      "Regent | VI Left": {
+        "max_turn_deg_frame": 5.632,
+        "joint": "Shin.L",
+        "frame": 16,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.0005,
+        "min_foot_distance_mm": 332.9,
+        "min_lift_mm": 69.45
+      },
+      "Regent | VI Right": {
+        "max_turn_deg_frame": 5.423,
+        "joint": "Shin.R",
+        "frame": 15,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00039,
+        "min_foot_distance_mm": 332.9,
+        "min_lift_mm": 69.45
+      },
+      "Regent | VI Ward": {
+        "max_turn_deg_frame": 10.43,
+        "joint": "Forearm.L",
+        "frame": 8
+      },
+      "Regent | VI Riposte": {
+        "max_turn_deg_frame": 42.446,
+        "joint": "Hand.R",
+        "frame": 39
+      },
+      "Regent | VI Flinch": {
+        "max_turn_deg_frame": 11.504,
+        "joint": "Forearm.R",
+        "frame": 4
+      },
+      "Regent | VI Slip L": {
+        "max_turn_deg_frame": 9.795,
+        "joint": "Thigh.L",
+        "frame": 32
+      },
+      "Regent | VI Slip R": {
+        "max_turn_deg_frame": 8.806,
+        "joint": "Thigh.R",
+        "frame": 32
+      },
+      "Raider | VI Walk": {
+        "max_turn_deg_frame": 14.67,
+        "joint": "Thigh.L",
+        "frame": 22,
+        "contact_intervals": 34,
+        "foot_max_drift_mm_frame": 0.00042,
+        "min_foot_distance_mm": 359.3,
+        "min_lift_mm": 92.25
+      },
+      "Raider | VI Run": {
+        "max_turn_deg_frame": 17.801,
+        "joint": "Shin.R",
+        "frame": 7,
+        "contact_intervals": 14,
+        "foot_max_drift_mm_frame": 0.0003,
+        "min_foot_distance_mm": 361.1,
+        "min_lift_mm": 199.1
+      },
+      "Raider | VI Back": {
+        "max_turn_deg_frame": 10.836,
+        "joint": "Thigh.L",
+        "frame": 26,
+        "contact_intervals": 34,
+        "foot_max_drift_mm_frame": 0.00038,
+        "min_foot_distance_mm": 346.6,
+        "min_lift_mm": 76.19
+      },
+      "Raider | VI Left": {
+        "max_turn_deg_frame": 6.675,
+        "joint": "Shin.L",
+        "frame": 12,
+        "contact_intervals": 32,
+        "foot_max_drift_mm_frame": 0.00027,
+        "min_foot_distance_mm": 315.6,
+        "min_lift_mm": 64.99
+      },
+      "Raider | VI Right": {
+        "max_turn_deg_frame": 6.199,
+        "joint": "Shin.R",
+        "frame": 12,
+        "contact_intervals": 32,
+        "foot_max_drift_mm_frame": 0.00029,
+        "min_foot_distance_mm": 315.6,
+        "min_lift_mm": 64.99
+      },
+      "Raider | VI Ward": {
+        "max_turn_deg_frame": 6.543,
+        "joint": "Forearm.L",
+        "frame": 8
+      },
+      "Raider | VI Riposte": {
+        "max_turn_deg_frame": 35.031,
+        "joint": "Forearm.L",
+        "frame": 37
+      },
+      "Raider | VI Flinch": {
+        "max_turn_deg_frame": 11.585,
+        "joint": "Forearm.R",
+        "frame": 4
+      },
+      "Raider | VI Slip L": {
+        "max_turn_deg_frame": 9.981,
+        "joint": "Shin.L",
+        "frame": 30
+      },
+      "Raider | VI Slip R": {
+        "max_turn_deg_frame": 8.182,
+        "joint": "Shin.R",
+        "frame": 30
+      },
+      "Captain | VI Walk": {
+        "max_turn_deg_frame": 14.126,
+        "joint": "Thigh.L",
+        "frame": 9,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 363.6,
+        "min_lift_mm": 97.17
+      },
+      "Captain | VI Run": {
+        "max_turn_deg_frame": 16.269,
+        "joint": "Thigh.R",
+        "frame": 9,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 385.9,
+        "min_lift_mm": 206.73
+      },
+      "Captain | VI Back": {
+        "max_turn_deg_frame": 10.489,
+        "joint": "Thigh.R",
+        "frame": 32,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.00066,
+        "min_foot_distance_mm": 355.1,
+        "min_lift_mm": 80.26
+      },
+      "Captain | VI Left": {
+        "max_turn_deg_frame": 5.955,
+        "joint": "Shin.L",
+        "frame": 32,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.0619,
+        "min_foot_distance_mm": 324.7,
+        "min_lift_mm": 67.76
+      },
+      "Captain | VI Right": {
+        "max_turn_deg_frame": 5.505,
+        "joint": "Shin.R",
+        "frame": 31,
+        "contact_intervals": 40,
+        "foot_max_drift_mm_frame": 0.06182,
+        "min_foot_distance_mm": 324.7,
+        "min_lift_mm": 67.76
+      },
+      "Captain | VI Ward": {
+        "max_turn_deg_frame": 10.298,
+        "joint": "Forearm.L",
+        "frame": 8
+      },
+      "Captain | VI Riposte": {
+        "max_turn_deg_frame": 21.971,
+        "joint": "Forearm.L",
+        "frame": 39
+      },
+      "Captain | VI Flinch": {
+        "max_turn_deg_frame": 11.501,
+        "joint": "Forearm.R",
+        "frame": 4
+      },
+      "Captain | VI Slip L": {
+        "max_turn_deg_frame": 10.049,
+        "joint": "Thigh.L",
+        "frame": 32
+      },
+      "Captain | VI Slip R": {
+        "max_turn_deg_frame": 8.993,
+        "joint": "Thigh.R",
+        "frame": 32
+      },
+      "Reaver | VI Walk": {
+        "max_turn_deg_frame": 16.082,
+        "joint": "Thigh.R",
+        "frame": 8,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.0004,
+        "min_foot_distance_mm": 368.3,
+        "min_lift_mm": 100.02
+      },
+      "Reaver | VI Run": {
+        "max_turn_deg_frame": 17.759,
+        "joint": "Thigh.L",
+        "frame": 8,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 381.2,
+        "min_lift_mm": 209.7
+      },
+      "Reaver | VI Back": {
+        "max_turn_deg_frame": 11.528,
+        "joint": "Thigh.L",
+        "frame": 28,
+        "contact_intervals": 36,
+        "foot_max_drift_mm_frame": 0.00032,
+        "min_foot_distance_mm": 361.5,
+        "min_lift_mm": 82.62
+      },
+      "Reaver | VI Left": {
+        "max_turn_deg_frame": 6.529,
+        "joint": "Shin.L",
+        "frame": 13,
+        "contact_intervals": 34,
+        "foot_max_drift_mm_frame": 0.00045,
+        "min_foot_distance_mm": 330.4,
+        "min_lift_mm": 69.19
+      },
+      "Reaver | VI Right": {
+        "max_turn_deg_frame": 6.41,
+        "joint": "Shin.R",
+        "frame": 13,
+        "contact_intervals": 34,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 330.4,
+        "min_lift_mm": 69.19
+      },
+      "Reaver | VI Ward": {
+        "max_turn_deg_frame": 6.469,
+        "joint": "Forearm.L",
+        "frame": 8
+      },
+      "Reaver | VI Riposte": {
+        "max_turn_deg_frame": 41.301,
+        "joint": "Hand.R",
+        "frame": 40
+      },
+      "Reaver | VI Flinch": {
+        "max_turn_deg_frame": 10.177,
+        "joint": "Arm.R",
+        "frame": 5
+      },
+      "Reaver | VI Slip L": {
+        "max_turn_deg_frame": 8.233,
+        "joint": "Thigh.L",
+        "frame": 34
+      },
+      "Reaver | VI Slip R": {
+        "max_turn_deg_frame": 6.434,
+        "joint": "Thigh.R",
+        "frame": 34
+      },
+      "Hunter | VI Walk": {
+        "max_turn_deg_frame": 14.063,
+        "joint": "Thigh.R",
+        "frame": 28,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00041,
+        "min_foot_distance_mm": 371.9,
+        "min_lift_mm": 101.28
+      },
+      "Hunter | VI Run": {
+        "max_turn_deg_frame": 13.021,
+        "joint": "Shin.R",
+        "frame": 20,
+        "contact_intervals": 16,
+        "foot_max_drift_mm_frame": 0.00025,
+        "min_foot_distance_mm": 399.7,
+        "min_lift_mm": 214.15
+      },
+      "Hunter | VI Back": {
+        "max_turn_deg_frame": 9.955,
+        "joint": "Thigh.R",
+        "frame": 34,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00051,
+        "min_foot_distance_mm": 365.4,
+        "min_lift_mm": 83.66
+      },
+      "Hunter | VI Left": {
+        "max_turn_deg_frame": 6.052,
+        "joint": "Shin.L",
+        "frame": 34,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.00041,
+        "min_foot_distance_mm": 333.3,
+        "min_lift_mm": 69.56
+      },
+      "Hunter | VI Right": {
+        "max_turn_deg_frame": 5.878,
+        "joint": "Shin.R",
+        "frame": 33,
+        "contact_intervals": 42,
+        "foot_max_drift_mm_frame": 0.0005,
+        "min_foot_distance_mm": 333.3,
+        "min_lift_mm": 69.56
+      },
+      "Hunter | VI Ward": {
+        "max_turn_deg_frame": 7.924,
+        "joint": "Shard.R",
+        "frame": 7
+      },
+      "Hunter | VI Riposte": {
+        "max_turn_deg_frame": 39.3,
+        "joint": "Shard.L",
+        "frame": 38
+      },
+      "Hunter | VI Flinch": {
+        "max_turn_deg_frame": 23.383,
+        "joint": "Shard.L",
+        "frame": 4
+      },
+      "Hunter | VI Slip L": {
+        "max_turn_deg_frame": 9.561,
+        "joint": "Thigh.L",
+        "frame": 31
+      },
+      "Hunter | VI Slip R": {
+        "max_turn_deg_frame": 10.379,
+        "joint": "Shard.R",
+        "frame": 7
+      },
+      "Wolf | VI Prowl": {
+        "max_turn_deg_frame": 18.288,
+        "joint": "thigh.R",
+        "frame": 22,
+        "contact_intervals": 79,
+        "foot_max_drift_mm_frame": 0.03441,
+        "min_foot_distance_mm": 360.6,
+        "min_lift_mm": 85.61
+      },
+      "Wolf | VI Bound": {
+        "max_turn_deg_frame": 27.329,
+        "joint": "thigh.R",
+        "frame": 5,
+        "contact_intervals": 20,
+        "foot_max_drift_mm_frame": 0.05863,
+        "min_foot_distance_mm": 343.3,
+        "min_lift_mm": 193.82
+      },
+      "Wolf | VI Retreat": {
+        "max_turn_deg_frame": 13.99,
+        "joint": "thigh.L",
+        "frame": 6,
+        "contact_intervals": 92,
+        "foot_max_drift_mm_frame": 0.00038,
+        "min_foot_distance_mm": 359.6,
+        "min_lift_mm": 85.94
+      },
+      "Wolf | VI Maul": {
+        "max_turn_deg_frame": 16.835,
+        "joint": "fore_lower.R",
+        "frame": 14
+      },
+      "Wolf | VI Snap": {
+        "max_turn_deg_frame": 16.082,
+        "joint": "fore_lower.R",
+        "frame": 12
+      },
+      "Wolf | VI Break": {
+        "max_turn_deg_frame": 14.815,
+        "joint": "fore_upper.R",
+        "frame": 29
+      },
+      "Wolf | VI Stagger": {
+        "max_turn_deg_frame": 16.571,
+        "joint": "fore_lower.R",
+        "frame": 9
+      },
+      "Leader | VI Prowl": {
+        "max_turn_deg_frame": 16.012,
+        "joint": "thigh.L",
+        "frame": 23,
+        "contact_intervals": 84,
+        "foot_max_drift_mm_frame": 0.01164,
+        "min_foot_distance_mm": 359.8,
+        "min_lift_mm": 85.41
+      },
+      "Leader | VI Bound": {
+        "max_turn_deg_frame": 23.675,
+        "joint": "thigh.L",
+        "frame": 6,
+        "contact_intervals": 23,
+        "foot_max_drift_mm_frame": 0.0003,
+        "min_foot_distance_mm": 343.2,
+        "min_lift_mm": 195.86
+      },
+      "Leader | VI Retreat": {
+        "max_turn_deg_frame": 12.891,
+        "joint": "thigh.L",
+        "frame": 26,
+        "contact_intervals": 100,
+        "foot_max_drift_mm_frame": 0.00054,
+        "min_foot_distance_mm": 361.1,
+        "min_lift_mm": 85.01
+      },
+      "Leader | VI Maul": {
+        "max_turn_deg_frame": 15.161,
+        "joint": "fore_upper.R",
+        "frame": 27
+      },
+      "Leader | VI Snap": {
+        "max_turn_deg_frame": 17.15,
+        "joint": "fore_upper.R",
+        "frame": 21
+      },
+      "Leader | VI Break": {
+        "max_turn_deg_frame": 14.363,
+        "joint": "fore_upper.L",
+        "frame": 30
+      },
+      "Leader | VI Stagger": {
+        "max_turn_deg_frame": 14.448,
+        "joint": "fore_upper.L",
+        "frame": 27
+      },
+      "Boar | VI Prowl": {
+        "max_turn_deg_frame": 17.942,
+        "joint": "hind_hoof.R",
+        "frame": 27,
+        "contact_intervals": 94,
+        "foot_max_drift_mm_frame": 0.00048,
+        "min_foot_distance_mm": 757.9,
+        "min_lift_mm": 107.47
+      },
+      "Boar | VI Bound": {
+        "max_turn_deg_frame": 23.473,
+        "joint": "hind_hoof.L",
+        "frame": 19,
+        "contact_intervals": 31,
+        "foot_max_drift_mm_frame": 0.00038,
+        "min_foot_distance_mm": 766.9,
+        "min_lift_mm": 157.79
+      },
+      "Boar | VI Retreat": {
+        "max_turn_deg_frame": 11.797,
+        "joint": "hind_hoof.L",
+        "frame": 37,
+        "contact_intervals": 90,
+        "foot_max_drift_mm_frame": 0.00033,
+        "min_foot_distance_mm": 757.8,
+        "min_lift_mm": 106.54
+      },
+      "Boar | VI Maul": {
+        "max_turn_deg_frame": 13.663,
+        "joint": "fore_hoof.R",
+        "frame": 17
+      },
+      "Boar | VI Snap": {
+        "max_turn_deg_frame": 15.09,
+        "joint": "hind_hoof.L",
+        "frame": 22
+      },
+      "Boar | VI Break": {
+        "max_turn_deg_frame": 16.437,
+        "joint": "fore_hoof.R",
+        "frame": 37
+      },
+      "Boar | VI Stagger": {
+        "max_turn_deg_frame": 18.455,
+        "joint": "fore_hoof.L",
+        "frame": 15
+      },
+      "Matriarch | VI Prowl": {
+        "max_turn_deg_frame": 16.573,
+        "joint": "fore_hoof.R",
+        "frame": 11,
+        "contact_intervals": 104,
+        "foot_max_drift_mm_frame": 0.00036,
+        "min_foot_distance_mm": 758.4,
+        "min_lift_mm": 107.1
+      },
+      "Matriarch | VI Bound": {
+        "max_turn_deg_frame": 18.521,
+        "joint": "hind_hoof.R",
+        "frame": 22,
+        "contact_intervals": 39,
+        "foot_max_drift_mm_frame": 0.01563,
+        "min_foot_distance_mm": 767.5,
+        "min_lift_mm": 159.27
+      },
+      "Matriarch | VI Retreat": {
+        "max_turn_deg_frame": 11.623,
+        "joint": "hind_hoof.L",
+        "frame": 30,
+        "contact_intervals": 100,
+        "foot_max_drift_mm_frame": 0.00037,
+        "min_foot_distance_mm": 757.8,
+        "min_lift_mm": 106.82
+      },
+      "Matriarch | VI Maul": {
+        "max_turn_deg_frame": 12.117,
+        "joint": "fore_hoof.L",
+        "frame": 18
+      },
+      "Matriarch | VI Snap": {
+        "max_turn_deg_frame": 13.439,
+        "joint": "hind_hoof.R",
+        "frame": 23
+      },
+      "Matriarch | VI Break": {
+        "max_turn_deg_frame": 16.583,
+        "joint": "fore_hoof.L",
+        "frame": 40
+      },
+      "Matriarch | VI Stagger": {
+        "max_turn_deg_frame": 15.885,
+        "joint": "hind_hoof.R",
+        "frame": 18
+      }
+    },
+    "cycles": 52,
+    "unique": 108,
+    "root_motion": 52
+  },
+  "clash": {
+    "frames": 116,
+    "fps": 30,
+    "actions": [
+      "Warrior | Pair • Intercept",
+      "Breaker | Pair • Descend"
+    ],
+    "events": {
+      "Gather": 13,
+      "Raise": 29,
+      "Block": 40,
+      "Rebound": 47,
+      "Counter": 78,
+      "Reaction": 82,
+      "Recover": 107
+    },
+    "sword_shield": {
+      "37": {
+        "opponent_vertex_clearance_mm": 692.3053,
+        "own_vertex_clearance_mm": 247.213
+      },
+      "38": {
+        "opponent_vertex_clearance_mm": 436.4163,
+        "own_vertex_clearance_mm": 245.241
+      },
+      "39": {
+        "opponent_vertex_clearance_mm": 188.3406,
+        "own_vertex_clearance_mm": 245.07
+      },
+      "40": {
+        "opponent_vertex_clearance_mm": 1.2116,
+        "own_vertex_clearance_mm": 244.979
+      },
+      "41": {
+        "opponent_vertex_clearance_mm": 1.4216,
+        "own_vertex_clearance_mm": 239.044
+      },
+      "42": {
+        "opponent_vertex_clearance_mm": 32.8002,
+        "own_vertex_clearance_mm": 221.334
+      },
+      "43": {
+        "opponent_vertex_clearance_mm": 129.9053,
+        "own_vertex_clearance_mm": 199.336
+      }
+    }
+  }
+}

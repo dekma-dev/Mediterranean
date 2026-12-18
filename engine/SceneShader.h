@@ -12,6 +12,7 @@ inline constexpr char sceneShader[] =
 "#define RPG_SKIN_VOLUME_ROW " RPG_SHADER_TEXT(RPG_SKIN_VOLUME_ROW) "\n"
 "#define RPG_SKIN_VOLUME_ROWS " RPG_SHADER_TEXT(RPG_SKIN_VOLUME_ROWS) "\n"
 "#define RPG_SKIN_DEFORMATION_ROW " RPG_SHADER_TEXT(RPG_SKIN_DEFORMATION_ROW) "\n"
+"#define RPG_SKIN_CONTACT_ROW " RPG_SHADER_TEXT(RPG_SKIN_CONTACT_ROW) "\n"
 R"(
 cbuffer Scene : register(b0) {
  matrix world; matrix wvp; matrix normalWorld; matrix shadowVP[2];
@@ -154,6 +155,19 @@ float3 FaceDisplacement(float3 p,float blink,float expression,float player,float
  return delta/float3(.265,.42,.26);
 }
 void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float3 ripple) {
+ [branch] if(surface.w==0 && surface.z==-20) {
+  // A pair of fabric waves travels across the unsupported span. Both
+  // crossbars and side seams stay pinned in the shadow and colour passes.
+  float2 envelope=max(0,1-4*p.xz*p.xz);
+  float phase=atmosphere.x;
+  float a=8*p.x+3*p.z+736*phase,b=13*p.x-6*p.z-1152*phase;
+  float wave=.021*sin(a)+.008*sin(b);
+  float2 rate=.021*cos(a)*float2(8,3)+.008*cos(b)*float2(13,-6);
+  float2 gradient=rate*envelope.x*envelope.y-8*p.xz*envelope.yx*wave;
+  p.y+=wave*envelope.x*envelope.y;
+  n.xz-=n.y*gradient;
+  n=normalize(n);
+ }
  [branch] if(surface.w==-6) {
   float t=saturate(p.y+.5),k=surface.z;
   float u=t<k?t/k:(1-t)/(1-k),direction=t<k?1/k:-1/(1-k);
@@ -200,6 +214,15 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
   float3 dz=float3(0,0,1)+(FaceDisplacement(p+float3(0,0,e),blink,expression,player,eyeOffset)-FaceDisplacement(p-float3(0,0,e),blink,expression,player,eyeOffset))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
   p+=FaceDisplacement(p,blink,expression,player,eyeOffset);
+  if(player>0) {
+   // The lower boundary of the head and the top cap of the torso overlap.
+   // Recess the hidden cut edge and light both sides as the same neck.
+   float3 q=p*float3(.265,.42,.26)+float3(0,1.71,.012);
+   float root=(1-smoothstep(1.618,1.648,q.y))*smoothstep(.028,.054,length(q.xz));
+   float3 radial=float3(q.x,.004,q.z)*float3(.265,.42,.26);
+   n=lerp(n,normalize(radial)*length(n),root*.93);
+   p.xz-=root*q.xz*float2(.082/.265,.082/.26);
+  }
  }
  [branch] if (surface.w>0) {
   float e=.0005;
@@ -292,7 +315,21 @@ float HairCoverage(float3 hair) {
  float root=smoothstep(0,.07,hair.y+.035*frac(strand*.6180339));
  return root*edge*tip*lerp(.77,fiber,resolved)*(1-smoothstep(.97,1,hair.y));
 }
-void PSHairShadow(HairShadowOut i) { clip((i.creator>0?CreatorHairCoverage(i.hair):HairCoverage(i.hair))-.40); }
+// The old and new grooms run in opposite UV directions. Taper the last
+// millimetres at both ends of the eight atlas strips, leaving the solid cap,
+// plait, brows, moustache and beard untouched. The phase lives on the card.
+float HairEnds(float3 hair) {
+ if(hair.z>.30)return 1;
+ float across=frac(hair.x*8);
+ float edge=abs(2*across-1);
+ float filaments=.5+.5*sin(hair.x*543+.85*sin(hair.x*121));
+ float reach=.016+.093*edge*edge+.035*filaments;
+ float tip=min(hair.y,1-hair.y);
+ return smoothstep(reach-.024,reach+.05,tip)* (1-smoothstep(.83,1,edge));
+}
+void PSHairShadow(HairShadowOut i) {
+ clip((i.creator>0?CreatorHairCoverage(i.hair)*HairEnds(i.hair):HairCoverage(i.hair))-.40);
+}
 VOut VSWorld(InstanceIn i) {
  BendHair(i);
  VOut o;
@@ -369,6 +406,8 @@ VOut VSWorld(InstanceIn i) {
  // Metric object coordinates follow animated parts instead of sliding through
  // a world-space texture. Projection weights account for nonuniform scaling.
  float3 size=float3(length(i.w0.xyz),length(i.w1.xyz),length(i.w2.xyz));
+ if(i.surface.w==0 && i.surface.z<=-18)
+  o.creator.xy=float2(-i.surface.z,frac(i.w3.x*.37+i.w3.z*.13));
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
  if(i.surface.w<=-11 && i.surface.w>=-13) {
   // Creator decals are authored in head-native metres, independent of stature,
@@ -404,6 +443,9 @@ VOut VSWorld(InstanceIn i) {
 // A shared palette is reused by color, both shadow cascades and portraits.
 // Float4 elements avoid the SM5 2048-byte structured-element limit.
 StructuredBuffer<float4> bodyRows : register(t9);
+)"
+#include "engine/WardrobeShader.inc"
+R"(
 matrix BodyMatrix(uint actor,uint joint,bool normal) {
  uint base=actor*RPG_SKIN_ROWS+(normal?RPG_SKIN_NORMAL_ROW:0)+joint*RPG_SKIN_JOINT_ROWS;
  return transpose(matrix(bodyRows[base],bodyRows[base+1],bodyRows[base+2],bodyRows[base+3]));
@@ -442,8 +484,43 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
  // The same mesh is inspectable without an actor in the equipment gallery.
  // Do not fetch an absent/unrelated body palette for a bind-pose preview.
  if(i.surface.w==-9)return;
+ float3 bind=i.p;
+ [branch] if(i.surface.w==-17 && i.n3.x>.0001)BendBoot(i.p,i.n,i.n3.xyz);
  GarmentLag(i);
  uint actor=(uint)i.surface.z;
+ [branch] if(i.surface.w==-8 && i.n3.z>=.79) {
+  float4 fit=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW];
+  if(fit.z>0 && i.n3.w>1.5) {
+   // The original buckle sits behind the skirt. Fit the strap and its
+   // hardware together, tapering to the existing quiver socket above it.
+   float waist=1-smoothstep(.974,1.06,bind.y);
+   float2 scale=1+waist*float2(.083,.182+.024*fit.w);
+   i.p.xz*=scale;i.n.xz/=scale;
+   i.p.z+=.004*waist;
+   // Keep the clasp pinned. Loose hip pockets lag behind a turn and swing
+   // from their straps instead of following the motion of the knee.
+   float4 flow=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_CONTACT_ROW+3];
+   float loose=smoothstep(.15,.21,abs(bind.x))*(1-smoothstep(.73,.92,bind.y));
+   float offset=flow.w*(bind.x<0?-1:1)+flow.x*flow.y;
+   i.p.z+=loose*offset*.41;
+   i.p.y+=loose*abs(offset)*.12;
+  } else if(fit.z>0) {
+   // Fold the old upright fabric inside the new collar lining. Leave the
+   // clavicles, shoulder caps and undershirt outside this small region.
+   float fold=smoothstep(1.468,1.526,bind.y)*(1-smoothstep(.125,.165,abs(bind.x)));
+   i.p.xz*=1-.21*fold;i.p.y-=.022*fold;
+  }
+ }
+ if(i.surface.x==14 && i.surface.y>1.5) {
+  float r=length(bind.xz);
+  float neck=smoothstep(1.492,1.534,bind.y)*smoothstep(.022,.052,r)*(1-smoothstep(.09,.12,r));
+  i.n=lerp(i.n,normalize(float3(bind.x,.004,bind.z)),neck*.94);
+  // Turn the last ring inward into the rigid neck. Without this, the cap
+  // protrudes through the lower jaw like a flat shelf in three-quarter view.
+  float cap=smoothstep(1.516,1.544,bind.y)*(1-smoothstep(.082,.108,abs(bind.x)));
+  i.p.xz*=1-.21*cap;
+  i.p.z-=max(0,i.p.z-.046)*.86*cap;
+ }
  if(i.surface.x==14 && bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW].w==15) {
   float fitted=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW].y;
   float3 p=CoveredBodyPoint(i.p,fitted);float e=.0005;
@@ -475,6 +552,10 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
   }
  }
  i.p=p; i.n=normalize(n);
+ [branch] if(i.surface.w==-8 && i.n3.z<.79) {
+  float4 cut=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW];
+  if(cut.z>0)DrapeOverLegs(i.p,i.n,bind,actor,i.n3.z,cut);
+ }
  if(i.surface.x!=22) {
   float4 style=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW+(uint)i.tint.w];
   i.tint=float4(style.rgb,1); i.surface.x=style.w;
@@ -484,7 +565,14 @@ VOut VSBody(SkinIn v) {
  float3 bindPosition=v.object.p,bindNormal=v.object.n;
  uint bodyStyle=v.object.surface.x==14?(uint)v.object.surface.z+1:0;
  SkinBody(v.object,v.bones,v.weights);
- VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle; return o;
+ VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle;
+ if(v.object.surface.w==-17 && o.hero)
+   o.creator.xyz=float3(-5,v.object.n3.x,v.object.n3.w-1);
+ if(v.object.surface.w==-8 && v.object.n3.w<1.5) {
+   uint actor=(uint)v.object.surface.z;
+   o.creator.xy=float2(-bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW].z,v.object.n3.z);
+ }
+ return o;
 }
 // Evaluate garment seams in metric bind space. A vertex-region ID alone makes
 // sleeves and shorts follow triangle diagonals and change shape at each LOD.
@@ -524,6 +612,9 @@ float Noise(float2 p) {
  float2 cell=floor(p),f=frac(p); f=f*f*(3-2*f);
  return lerp(lerp(Hash(cell),Hash(cell+float2(1,0)),f.x),lerp(Hash(cell+float2(0,1)),Hash(cell+1),f.x),f.y);
 }
+)"
+#include "engine/DawnwatchShader.inc"
+R"(
 // Ground-level daylight approximation: wavelength-dependent extinction, Rayleigh
 // phase and forward Mie scattering. Curvature bounds the horizon optical path.
 float3 SunDirection() { return normalize(sun.xyz); }
@@ -754,12 +845,13 @@ float4 PSMain(VOut i) : SV_TARGET {
     coverage=(coverage+creatorColor.SampleLevel(fontSampler,CreatorUV(a,8),0).a+
                         creatorColor.SampleLevel(fontSampler,CreatorUV(b,8),0).a)/3;
    }
+   coverage*=HairEnds(i.hair);
    // Complementary ranges. Opaque roots draw once, never in the fringe.
    if(eyeAndHud.w < -2.5) {
     if(coverage<.025 || coverage>=.72)discard;
     strandOpacity=smoothstep(.015,.72,coverage);
    } else clip(coverage-.72);
-  } else clip(coverage-.40);
+  } else clip(coverage*(i.creator.x>0?HairEnds(i.hair):1)-.40);
  }
  [branch] if(i.bodyStyle && i.bodyStyle<0xfffffffb) {
   float4 style=bodyRows[(i.bodyStyle-1)*RPG_SKIN_ROWS+RPG_SKIN_COLOR_ROW+BodyRegion(i.tp)];
@@ -778,6 +870,18 @@ float4 PSMain(VOut i) : SV_TARGET {
  float3 slope=weights.x*float3(0,gx.y,gx.x)+weights.y*float3(gy.x,0,gy.y)+weights.z*float3(gz.x,gz.y,0);
  float2 heightDerivative=float2(dot(slope,ddx(i.tp)),dot(slope,ddy(i.tp)))*scale;
  float3 albedo=i.tint.rgb*detail;
+ float stitchPixel=clamp(max(length(ddx(i.tp)),length(ddy(i.tp))),.00045,.035);
+ [branch] if(i.bodyStyle==0 && i.creator.x==-5)
+   BootLeather(albedo,roughness,i.tp,i.creator.y,i.creator.z,stitchPixel);
+ else if(i.bodyStyle==0 && i.creator.x<0) {
+   // A slit can open across a large angle. Inside faces show a turned
+   // lining, and crossing stitches fade on overstretched triangles.
+   float area=length(cross(ddx(i.wp),ddy(i.wp)));
+   float bindArea=max(1e-9,length(cross(ddx(i.tp),ddy(i.tp))));
+   float outer=smoothstep(-.1,.45,dot(i.tn.xz,i.tp.xz)/max(.01,length(i.tp.xz)));
+   float stitch=outer*(1-smoothstep(1.65,3.8,area/bindArea));
+   TailoredBorder(albedo,roughness,i.tp,-i.creator.x,i.creator.y,stitchPixel,stitch);
+ }
  // Dedicated high resolution surfaces leave skin, scalp and all facial
  // expression paths on their frozen original material layers.
  int surfaceLayer=i.material==2?0:i.material==3?1:i.material==4?2:i.material==5?3:i.material==16?4:i.material==17?5:-1;
@@ -997,6 +1101,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   heightDerivative=0;
  }
 )" R"(
+ [branch] if(i.creator.x>=18 && i.bodyStyle==0 && i.material>=2 && i.material<=5)
+  SettlementFinish(i,albedo,roughness,heightDerivative);
  float cavity=1;
  if (i.material==1) {
   float broad=Noise(i.wp.xz*.16),fine=Noise(i.wp.xz*1.7);
@@ -1035,7 +1141,18 @@ float4 PSMain(VOut i) : SV_TARGET {
   float moss=(1-mortar)*smoothstep(.35,.7,fine);
   float3 jointColor=lerp(float3(.19,.18,.15),float3(.19,.25,.12),moss);
   float3 paving=lerp(jointColor,stoneColor*(.92+.12*chips),mortar)*detail;
-  albedo=albedo*max(0,1-routes.x-routes.y)+soil*routes.x+paving*routes.y;
+  // Scuffed gravel at wheel height gives footpaths a broken shoulder.
+  // Keep the baked road width and leave the centre of paved streets intact.
+  float grit=Noise(i.wp.xz*13.7);
+  float roadEdge=routes.x*(1-routes.x)*4;
+  float wheel=saturate(routes.x+(grit-.5)*roadEdge*.72);
+  wheel=min(wheel,1-routes.y);
+  float grain=smoothstep(.43,.88,grit*.64+fine*.36);
+  soil*=lerp(float3(1,.96,.89),float3(1.34,1.26,1.12),grain);
+  float3 shoulder=lerp(albedo,soil,wheel);
+  albedo=lerp(shoulder,paving,routes.y);
+  float rut=wheel*(grit*.009+fine*.012);
+  heightDerivative+=float2(ddx(rut),ddy(rut));
   // Shallow stone bevels shade the paving without changing the collision floor.
   float relief=routes.y*(.042*mortar*(.7+stoneVariation*.3)+.002*chips*mortar);
   heightDerivative+=float2(ddx(relief),ddy(relief));
@@ -1210,6 +1327,12 @@ float4 PSMain(VOut i) : SV_TARGET {
   float shade=1-diffuse*visibility;
   float grazing=(1-nv)*(1-nv);
   float skyEdge=grazing*up*(.32+.68*saturate(dot(n,lightDir)));
+  // Wide reflected sky from the opposite azimuth. Lift the shaded side of
+  // the silhouette without washing out the sunlit threads or metal edges.
+  float facingSky=saturate(dot(n,normalize(float3(-lightDir.x,.72,-lightDir.z))));
+  float3 skylight=lerp(float3(.42,.46,.54),skyFill,.45);
+  float3 reflected=skylight*shade*(.12+.54*facingSky)*smoothstep(-.84,.2,n.y);
+  result+=cavity*(base*(1-metal)*reflected+fresnel*metal*reflected*.56);
   result+=cavity*(base*(1-metal)*bounce*(.36+.52*shade)
      +fresnel*environment*(.24+.35*reflectedUp)*metal
      +skyFill*skyEdge*(.08+.13*metal));

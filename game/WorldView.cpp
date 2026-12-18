@@ -119,12 +119,8 @@ void DrawScenery(Renderer& r,const rpg::WorldMap& map) {
         {.6f,.16f,.3f},{.35f,.34f,.30f,1},S::Stone);
     }
   }
-  // Decorative planks stay inside the playable island.
-  const auto dockMin=rpg::WorldMap::dockMin,dockMax=rpg::WorldMap::dockMax;
-  for (int i=0;i<10;++i) box({(dockMin.x+dockMax.x)*.5f,.07f,dockMin.z+.2f+i*.45f},
-    {dockMax.x-dockMin.x,.12f,.4f},timber,S::Wood);
-  for (float z : {dockMin.z+.2f,dockMax.z-.2f}) for (float x : {dockMin.x+.25f,dockMax.x-.25f})
-    r.DrawMesh(M::Trunk,{x,.55f,z},{.34f,1.1f,.34f},timber,S::Wood);
+  // Planks, flush iron fittings and the four approaches share one mesh.
+  r.DrawMesh(M::TradingPlatform,{rpg::platform::x,0,rpg::platform::z},{1,1,1},{1,1,1,1},S::Count);
   for (float x : {-4.f,4.f}) {
     r.DrawAuthoredAsset(authored::Asset::Signpost,{x,0,-3},{1,1.15f,1},DirectX::XM_PI);
   }

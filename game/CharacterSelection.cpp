@@ -341,7 +341,8 @@ CharacterSelection::Action CharacterSelection::Activate(Control control) {
   if(control>=Control::StudyRest && control<=Control::StudySeek) {
     if(control<=Control::StudyExpression) {
       ResetPreview();
-      study_.Start(StageMotion::Mode(int(control)-int(Control::StudyRest)),class_,PreviewOutfit().weapon);
+      const auto outfit=PreviewOutfit();
+      study_.Start(StageMotion::Mode(int(control)-int(Control::StudyRest)),class_,outfit.weapon,outfit.model,outfit.boots);
       if(study_.Active()){closeup_=control==Control::StudyExpression;zoomGoal_=closeup_?1.f:0.f;}
     } else if(control==Control::StudyHold || control==Control::StudySeek)study_.Hold();
     else if(control==Control::StudyHelm)showHeadgear_=!showHeadgear_;

@@ -1,0 +1,2920 @@
+{
+ "models": {
+  "Warrior • M": [
+   {
+    "name": "Warrior | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Warrior | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.340262,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 22,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk RM"
+   },
+   {
+    "name": "Warrior | I Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.035535,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 13,
+     "Pass B": 19,
+     "Lift A": 10,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Run RM"
+   },
+   {
+    "name": "Warrior | I Back",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.045327,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 20,
+     "Pass B": 29,
+     "Lift A": 24,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Back RM"
+   },
+   {
+    "name": "Warrior | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.47951,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 11,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Rush Back RM"
+   },
+   {
+    "name": "Warrior | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.489302,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk Left RM"
+   },
+   {
+    "name": "Warrior | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.489302,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk Right RM"
+   },
+   {
+    "name": "Warrior | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.611144,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 7,
+     "Plant +X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Left RM"
+   },
+   {
+    "name": "Warrior | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.611144,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Right RM"
+   },
+   {
+    "name": "Warrior | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Warrior | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Attack",
+    "frames": 38,
+    "seconds": 1.233333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 8,
+     "Wind": 15,
+     "Impact": 20,
+     "Settle": 33
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Power",
+    "frames": 54,
+    "seconds": 1.766667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 11,
+     "Wind": 23,
+     "Impact": 31,
+     "Settle": 47
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Scout • M": [
+   {
+    "name": "Scout | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Scout | I Walk",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.402632,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 17,
+     "Pass A": 25,
+     "Plant -X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk RM"
+   },
+   {
+    "name": "Scout | I Run",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.13026,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 12,
+     "Pass A": 17,
+     "Plant -X": 1,
+     "Pass B": 6,
+     "Lift A": 20,
+     "Lift B": 9
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Run RM"
+   },
+   {
+    "name": "Scout | I Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.093972,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 19,
+     "Pass A": 28,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Back RM"
+   },
+   {
+    "name": "Scout | I Rush Back",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.54836,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 22,
+     "Lift B": 10
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Rush Back RM"
+   },
+   {
+    "name": "Scout | I Walk Left",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.512072,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 18,
+     "Pass A": 26,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk Left RM"
+   },
+   {
+    "name": "Scout | I Walk Right",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.512072,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk Right RM"
+   },
+   {
+    "name": "Scout | I Left",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.639584,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 13,
+     "Pass A": 19,
+     "Plant +X": 1,
+     "Pass B": 7,
+     "Lift A": 24,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Left RM"
+   },
+   {
+    "name": "Scout | I Right",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.639584,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 24,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Right RM"
+   },
+   {
+    "name": "Scout | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Scout | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Attack",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 9,
+     "Aim": 21,
+     "Impact": 29,
+     "Settle": 38
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Power",
+    "frames": 59,
+    "seconds": 1.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 12,
+     "Aim": 30,
+     "Impact": 41,
+     "Settle": 51
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Mage • M": [
+   {
+    "name": "Mage | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Mage | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.318086,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 22,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk RM"
+   },
+   {
+    "name": "Mage | I Run",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.001855,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 6,
+     "Plant -X": 12,
+     "Pass B": 17,
+     "Lift A": 9,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Run RM"
+   },
+   {
+    "name": "Mage | I Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.028031,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 23,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Back RM"
+   },
+   {
+    "name": "Mage | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.45503,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 11,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Rush Back RM"
+   },
+   {
+    "name": "Mage | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.481206,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk Left RM"
+   },
+   {
+    "name": "Mage | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.481206,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk Right RM"
+   },
+   {
+    "name": "Mage | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.601032,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 7,
+     "Plant +X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Left RM"
+   },
+   {
+    "name": "Mage | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.601032,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Right RM"
+   },
+   {
+    "name": "Mage | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Mage | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Attack",
+    "frames": 40,
+    "seconds": 1.3,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 8,
+     "Wind": 17,
+     "Impact": 24,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Power",
+    "frames": 52,
+    "seconds": 1.7,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 10,
+     "Wind": 24,
+     "Impact": 33,
+     "Settle": 45
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Priest • M": [
+   {
+    "name": "Priest | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Priest | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.29591,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk RM"
+   },
+   {
+    "name": "Priest | I Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.968175,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 22,
+     "Lift B": 10
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Run RM"
+   },
+   {
+    "name": "Priest | I Back",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.010735,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 20,
+     "Pass A": 29,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Back RM"
+   },
+   {
+    "name": "Priest | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.43055,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 14,
+     "Pass A": 20,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 24,
+     "Lift B": 11
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Rush Back RM"
+   },
+   {
+    "name": "Priest | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.47311,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 19,
+     "Pass A": 28,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk Left RM"
+   },
+   {
+    "name": "Priest | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.47311,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 19,
+     "Pass A": 28,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk Right RM"
+   },
+   {
+    "name": "Priest | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.59092,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 14,
+     "Pass A": 20,
+     "Plant +X": 1,
+     "Pass B": 8,
+     "Lift A": 25,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Left RM"
+   },
+   {
+    "name": "Priest | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.59092,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 14,
+     "Pass A": 20,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 25,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Right RM"
+   },
+   {
+    "name": "Priest | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Priest | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Attack",
+    "frames": 45,
+    "seconds": 1.466667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 9,
+     "Wind": 23,
+     "Impact": 31,
+     "Settle": 39
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Power",
+    "frames": 61,
+    "seconds": 2.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 12,
+     "Wind": 33,
+     "Impact": 45,
+     "Settle": 53
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Warrior • F": [
+   {
+    "name": "Warrior | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Warrior | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.340262,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 22,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk RM"
+   },
+   {
+    "name": "Warrior | I Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.035535,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 13,
+     "Pass B": 19,
+     "Lift A": 10,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Run RM"
+   },
+   {
+    "name": "Warrior | I Back",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.045327,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 20,
+     "Pass B": 29,
+     "Lift A": 24,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Back RM"
+   },
+   {
+    "name": "Warrior | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.47951,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 11,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Rush Back RM"
+   },
+   {
+    "name": "Warrior | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.489302,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk Left RM"
+   },
+   {
+    "name": "Warrior | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.489302,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Walk Right RM"
+   },
+   {
+    "name": "Warrior | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.611144,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 7,
+     "Plant +X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Left RM"
+   },
+   {
+    "name": "Warrior | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.611144,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Warrior | I Right RM"
+   },
+   {
+    "name": "Warrior | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Warrior | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Attack",
+    "frames": 38,
+    "seconds": 1.233333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 8,
+     "Wind": 15,
+     "Impact": 20,
+     "Settle": 33
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Power",
+    "frames": 54,
+    "seconds": 1.766667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 11,
+     "Wind": 23,
+     "Impact": 31,
+     "Settle": 47
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warrior | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Scout • F": [
+   {
+    "name": "Scout | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Scout | I Walk",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.402632,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 17,
+     "Pass A": 25,
+     "Plant -X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk RM"
+   },
+   {
+    "name": "Scout | I Run",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.13026,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 12,
+     "Pass A": 17,
+     "Plant -X": 1,
+     "Pass B": 6,
+     "Lift A": 20,
+     "Lift B": 9
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Run RM"
+   },
+   {
+    "name": "Scout | I Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.093972,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 19,
+     "Pass A": 28,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Back RM"
+   },
+   {
+    "name": "Scout | I Rush Back",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.54836,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 22,
+     "Lift B": 10
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Rush Back RM"
+   },
+   {
+    "name": "Scout | I Walk Left",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.512072,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 18,
+     "Pass A": 26,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk Left RM"
+   },
+   {
+    "name": "Scout | I Walk Right",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.512072,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Walk Right RM"
+   },
+   {
+    "name": "Scout | I Left",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.639584,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 13,
+     "Pass A": 19,
+     "Plant +X": 1,
+     "Pass B": 7,
+     "Lift A": 24,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Left RM"
+   },
+   {
+    "name": "Scout | I Right",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.639584,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 24,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Scout | I Right RM"
+   },
+   {
+    "name": "Scout | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Scout | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Attack",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 9,
+     "Aim": 21,
+     "Impact": 29,
+     "Settle": 38
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Power",
+    "frames": 59,
+    "seconds": 1.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 12,
+     "Aim": 30,
+     "Impact": 41,
+     "Settle": 51
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Scout | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Mage • F": [
+   {
+    "name": "Mage | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Mage | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.318086,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 22,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk RM"
+   },
+   {
+    "name": "Mage | I Run",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.001855,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 6,
+     "Plant -X": 12,
+     "Pass B": 17,
+     "Lift A": 9,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Run RM"
+   },
+   {
+    "name": "Mage | I Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.028031,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 23,
+     "Lift B": 5
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Back RM"
+   },
+   {
+    "name": "Mage | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.45503,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 11,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Rush Back RM"
+   },
+   {
+    "name": "Mage | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.481206,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk Left RM"
+   },
+   {
+    "name": "Mage | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.481206,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Walk Right RM"
+   },
+   {
+    "name": "Mage | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.601032,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 7,
+     "Plant +X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Left RM"
+   },
+   {
+    "name": "Mage | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.601032,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 12,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Mage | I Right RM"
+   },
+   {
+    "name": "Mage | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Mage | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Attack",
+    "frames": 40,
+    "seconds": 1.3,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 8,
+     "Wind": 17,
+     "Impact": 24,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Power",
+    "frames": 52,
+    "seconds": 1.7,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 10,
+     "Wind": 24,
+     "Impact": 33,
+     "Settle": 45
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Mage | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ],
+  "Priest • F": [
+   {
+    "name": "Priest | I Idle",
+    "frames": 95,
+    "seconds": 3.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Turn": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Priest | I Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.29591,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk RM"
+   },
+   {
+    "name": "Priest | I Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.968175,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 22,
+     "Lift B": 10
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Run RM"
+   },
+   {
+    "name": "Priest | I Back",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.010735,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 20,
+     "Pass A": 29,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 5,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Back RM"
+   },
+   {
+    "name": "Priest | I Rush Back",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.43055,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 14,
+     "Pass A": 20,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 24,
+     "Lift B": 11
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Rush Back RM"
+   },
+   {
+    "name": "Priest | I Walk Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.47311,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 19,
+     "Pass A": 28,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk Left RM"
+   },
+   {
+    "name": "Priest | I Walk Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.47311,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 19,
+     "Pass A": 28,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 22
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Walk Right RM"
+   },
+   {
+    "name": "Priest | I Left",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.59092,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 14,
+     "Pass A": 20,
+     "Plant +X": 1,
+     "Pass B": 8,
+     "Lift A": 25,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Left RM"
+   },
+   {
+    "name": "Priest | I Right",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.59092,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 14,
+     "Pass A": 20,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 25,
+     "Lift B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Priest | I Right RM"
+   },
+   {
+    "name": "Priest | I Jump",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Compress": 6,
+     "Takeoff": 9,
+     "Apex": 17,
+     "Land": 26,
+     "Settle": 31
+    },
+    "role": "Recovery"
+   },
+   {
+    "name": "Priest | I Evade L",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Evade R",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 14,
+     "Reset": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Attack",
+    "frames": 45,
+    "seconds": 1.466667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 9,
+     "Wind": 23,
+     "Impact": 31,
+     "Settle": 39
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Power",
+    "frames": 61,
+    "seconds": 2.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Gather": 12,
+     "Wind": 33,
+     "Impact": 45,
+     "Settle": 53
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Ward",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 9,
+     "Hold": 17,
+     "Reset": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Priest | I Stagger",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "React": 7,
+     "Hold": 12,
+     "Reset": 22
+    },
+    "role": "Combat"
+   }
+  ]
+ },
+ "fps": 30,
+ "takes": [
+  {
+   "model": "Warrior • M",
+   "start": 1,
+   "span": 30,
+   "action": "Warrior | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Warrior • M",
+   "start": 26,
+   "span": 47,
+   "action": "Warrior | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Warrior • M",
+   "start": 66,
+   "span": 44,
+   "action": "Warrior | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Warrior • M",
+   "start": 104,
+   "span": 29,
+   "action": "Warrior | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Warrior • M",
+   "start": 127,
+   "span": 54,
+   "action": "Warrior | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Scout • M",
+   "start": 1,
+   "span": 35,
+   "action": "Scout | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Scout • M",
+   "start": 31,
+   "span": 45,
+   "action": "Scout | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Scout • M",
+   "start": 69,
+   "span": 52,
+   "action": "Scout | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Scout • M",
+   "start": 115,
+   "span": 21,
+   "action": "Scout | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Scout • M",
+   "start": 130,
+   "span": 51,
+   "action": "Scout | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Mage • M",
+   "start": 1,
+   "span": 28,
+   "action": "Mage | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Mage • M",
+   "start": 24,
+   "span": 42,
+   "action": "Mage | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Mage • M",
+   "start": 59,
+   "span": 47,
+   "action": "Mage | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Mage • M",
+   "start": 100,
+   "span": 30,
+   "action": "Mage | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Mage • M",
+   "start": 124,
+   "span": 57,
+   "action": "Mage | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Priest • M",
+   "start": 1,
+   "span": 34,
+   "action": "Priest | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Priest • M",
+   "start": 30,
+   "span": 42,
+   "action": "Priest | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Priest • M",
+   "start": 65,
+   "span": 43,
+   "action": "Priest | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Priest • M",
+   "start": 102,
+   "span": 27,
+   "action": "Priest | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Priest • M",
+   "start": 123,
+   "span": 58,
+   "action": "Priest | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Warrior • F",
+   "start": 1,
+   "span": 30,
+   "action": "Warrior | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Warrior • F",
+   "start": 26,
+   "span": 47,
+   "action": "Warrior | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Warrior • F",
+   "start": 66,
+   "span": 44,
+   "action": "Warrior | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Warrior • F",
+   "start": 104,
+   "span": 29,
+   "action": "Warrior | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Warrior • F",
+   "start": 127,
+   "span": 54,
+   "action": "Warrior | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Scout • F",
+   "start": 1,
+   "span": 35,
+   "action": "Scout | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Scout • F",
+   "start": 31,
+   "span": 45,
+   "action": "Scout | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Scout • F",
+   "start": 69,
+   "span": 52,
+   "action": "Scout | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Scout • F",
+   "start": 115,
+   "span": 21,
+   "action": "Scout | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Scout • F",
+   "start": 130,
+   "span": 51,
+   "action": "Scout | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Mage • F",
+   "start": 1,
+   "span": 28,
+   "action": "Mage | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Mage • F",
+   "start": 24,
+   "span": 42,
+   "action": "Mage | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Mage • F",
+   "start": 59,
+   "span": 47,
+   "action": "Mage | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Mage • F",
+   "start": 100,
+   "span": 30,
+   "action": "Mage | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Mage • F",
+   "start": 124,
+   "span": 57,
+   "action": "Mage | I Power",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Priest • F",
+   "start": 1,
+   "span": 34,
+   "action": "Priest | I Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Priest • F",
+   "start": 30,
+   "span": 42,
+   "action": "Priest | I Run",
+   "repeat": 2,
+   "blend": 5
+  },
+  {
+   "model": "Priest • F",
+   "start": 65,
+   "span": 43,
+   "action": "Priest | I Attack",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Priest • F",
+   "start": 102,
+   "span": 27,
+   "action": "Priest | I Right",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Priest • F",
+   "start": 123,
+   "span": 58,
+   "action": "Priest | I Power",
+   "repeat": 1,
+   "blend": 6
+  }
+ ],
+ "source": "player-motion-v30.blend"
+}

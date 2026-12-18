@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <vector>
 #include <memory>
+#include <optional>
 
 namespace sound {
 constexpr unsigned sampleRate=22050;
@@ -92,7 +93,8 @@ struct Events {
   unsigned dropped=0;
   void Reset() { *this={}; }
   void Update(const rpg::Simulation& state,const presentation::CreatureContacts* contacts=nullptr,const rpg::StepEvents* accepted=nullptr);
-  void Update(const presentation::SceneSnapshot&,const rpg::WorldMap&,const presentation::CreatureContacts*,const rpg::StepEvents&);
+  void Update(const presentation::SceneSnapshot&,const rpg::WorldMap&,const presentation::CreatureContacts*,const rpg::StepEvents&,
+              std::optional<rpg::Vec2> footfall);
   bool Preview(const Audition& audition);
 };
 // Bounded bridge from simulation/presentation steps to the device update.

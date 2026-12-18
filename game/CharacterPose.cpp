@@ -107,8 +107,9 @@ DirectX::XMFLOAT3 CharacterPose::WeaponPoint(float distance) const {
 DirectX::XMFLOAT3 CharacterPose::FootPoint(unsigned side,DirectX::XMFLOAT3 local) const {
   using namespace DirectX;
   const auto& ankle=legs[side].end;
-  XMStoreFloat3(&local,XMVector3TransformCoord(XMLoadFloat3(&local),XMMatrixRotationX(footPitch[side])*
-    XMMatrixRotationY(footYaw[side])*XMMatrixTranslation(ankle.x,ankle.y,ankle.z)));return local;
+  local=soles[side].Bend(local);
+  XMStoreFloat3(&local,XMVector3TransformCoord(XMLoadFloat3(&local),soles[side].Frame(footPitch[side],footYaw[side])*
+    XMMatrixTranslation(ankle.x,ankle.y,ankle.z)));return local;
 }
 DirectX::XMFLOAT3 CharacterPose::BowNockPoint() const {
   using namespace DirectX;
@@ -137,16 +138,9 @@ DirectX::XMFLOAT3 CharacterPose::HeadPoint(DirectX::XMFLOAT3 point) const {
 }
 CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics,rpg::WeaponForm form,visual::BodyModel model) {
   using namespace DirectX;
-  // Contacts arrive in world metres; keep terrain offsets and travelled stride
-  // after the petite model's uniform presentation scale. Rest stance stays slim.
-  const float modelScale=visual::ModelScale(model);
-  if(modelScale!=1.f) {
-    for(auto* feet:{&dynamics.feet,&dynamics.departureFeet})for(unsigned i=0;i<2;++i) {
-      auto& f=(*feet)[i];const float rest=(i?1.f:-1.f)*CharacterPose::standingHalfWidth;
-      f.x=rest+(f.x-rest)/modelScale;f.y=.17f+(f.y-.17f)/modelScale;f.z/=modelScale;
-    }
-    dynamics.pelvisLimit/=modelScale;dynamics.departurePelvisLimit/=modelScale;
-  }
+  // FootSolver already publishes the contacts, takeoff snapshot and
+  // pelvis limit in model metres. Applying stature here a second time
+  // would move an anchored toe while the root travels over it.
   swing=std::isfinite(swing)?std::clamp(swing,0.f,1.f):0;
   gait=std::isfinite(gait)?std::clamp(gait,-1.f,1.f):0;
   const float air=animation::Unit(dynamics.air),rise=animation::Signed(dynamics.rise);
@@ -390,6 +384,20 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.bodyLift+=motion.lift;pose.bodyShift+=motion.side;pose.bodyForward+=motion.forward;
     pose.pelvisRotation.x+=motion.pelvisPitch;pose.pelvisRotation.y+=motion.pelvisYaw;pose.pelvisRotation.z+=motion.pelvisRoll;
   }
+  // On a climb lead with the chest. On a descent lower the hips and
+  // brake through the support knee. Counterbalance a side slope through
+  // the pelvis while preserving the gaze and both world-space foot anchors.
+  const float grade=animation::Signed(dynamics.grade),cross=animation::Signed(dynamics.crossfall);
+  const float groundedWeight=(1-air)*(1-burst);
+  const float strideLoad=animation::Unit(dynamics.travel)*groundedWeight;
+  const float brace=std::max(0.f,-grade)*strideLoad;
+  const float lean=grade*strideLoad*(grade>0?.34f:.20f)*(1-.66f*stroke.weight);
+  pose.upperPitch+=lean;pose.headPitch-=lean*.68f;
+  pose.upperRoll-=cross*groundedWeight*.11f;
+  pose.pelvisRotation.z+=cross*groundedWeight*.31f;
+  pose.bodyShift+=cross*groundedWeight*.034f;
+  pose.bodyForward+=grade*strideLoad*.047f;
+  pose.bodyLift-=brace*.066f+std::abs(cross)*strideLoad*.021f;
   pose.spineWeight=animation::Unit(pose.spineWeight);
   // Archery turns the torso side-on while the eyes continue toward the shot.
   // This moves the complete head attachment; it never changes facial geometry.
@@ -424,6 +432,9 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     contacts[i]={hip+x,y,z};
     pose.footYaw[i]=std::isfinite(foot.yaw)?std::remainder(foot.yaw,motion::tau)*contactWeight:0;
     pose.footPitch[i]=std::isfinite(foot.pitch)?std::clamp(foot.pitch,-.3f,1.3f)*contactWeight:0;
+    const auto& sole=dynamics.feetActive?dynamics.soles[i]:dynamics.departureSoles[i];
+    pose.soles[i]={animation::Signed(sole.grade)*contactWeight,animation::Signed(sole.bank)*contactWeight,
+                   std::min(visual::Sole::maxFlex,animation::Unit(sole.flex))*contactWeight};
   }
   // The push leg sweeps back, then the opposite leg reaches into the catch.
   const float drive=1-2*animation::SmoothStep((animation::Unit(dynamics.dashPhase)-.20f)/.50f);

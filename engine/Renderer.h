@@ -92,7 +92,7 @@ public:
   unsigned DrawBody(DirectX::XMFLOAT3 position,float yaw,const visual::BodyPalette& palette,std::uint64_t actor=0,visual::BodyModel model=visual::BodyModel::Male,bool player=false);
   void DrawGarment(visual::Mesh mesh,unsigned body,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& paint,float side,float back,float hem);
-  void DrawBoot(unsigned side,unsigned body,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color);
+  void DrawBoot(unsigned side,unsigned body,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float flex=0);
   void DrawHand(const DirectX::XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,
     const DirectX::XMFLOAT4& color,visual::Material material);
   // Only mesh draws belong inside this scope; flushes/portraits begin outside.

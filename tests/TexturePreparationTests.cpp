@@ -142,7 +142,7 @@ std::vector<std::uint8_t> Reference(const TextureRequest& request) {
 void NativePixels() {
   const auto apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Check(SUCCEEDED(apartment),"Reference STA");
   struct ApartmentEnd {~ApartmentEnd(){CoUninitialize();}} apartmentEnd;
-  const auto manifest=resources::TextureManifest();Check(manifest.size()==22 && manifest.back().width==2048 && manifest.back().height==2048,"Production manifest count");
+  const auto manifest=resources::TextureManifest();Check(manifest.size()==24 && manifest.back().width==2048 && manifest.back().height==2048,"Production manifest count");
   TexturePreparation preparation;PreparedTexture packet;std::size_t bytes=0;
   for(const auto& request:manifest) {
     Check(Next(preparation,packet)==Result::Ready && packet.Request()==request,"Production texture ordering");

@@ -1,4 +1,6 @@
 #include "game/Game.h"
+#include "engine/Audio.h"
+#include "game/AuthoredLocomotion.h"
 #include "tests/DashFixture.h"
 #include "game/CharacterPose.h"
 #include "game/CharacterView.h"
@@ -23,6 +25,151 @@ void Geometry(const CharacterPose& pose) {
       std::abs(Distance(leg.joint,leg.end)-CharacterPose::shin)<.0001f,"Foot placement must preserve limb lengths");
   }
   Require(pose.WeaponPoint(.96f).y>.03f,"Pelvis compensation must keep the resting sword above ground");
+}
+void Traverse() {
+  // The fall line here runs along +X. Move in both directions and across
+  // the grade, measuring the sole after the final rig scale and actor yaw.
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female}) {
+    const float scale=visual::ModelScale(model),toe=scale<1?.172f:.185f,heel=scale<1?-.107f:-.115f;
+    float worstSlip=0,deepest=0,stroke=0,highest=0;
+    int plants=0;
+    float riseDrop=0,fallDrop=0;
+    for(int hz:{30,60,144})for(float yaw:{-XM_PIDIV2,0.f,XM_PIDIV2}) {
+      const float s=std::sin(yaw),c=std::cos(yaw);
+      rpg::Vec2 root{-38.5f-1.5f*s,24.7f-1.5f*c};
+      animation::FootPlacement controller;controller.Reset(root,yaw,model);
+      animation::State state;std::array<XMFLOAT3,2> last{};int support[2]={};
+      int strikes=0;
+      for(int frame=0;frame<hz*3;++frame) {
+        const float dt=1.f/hz,speed=frame<2*hz?1.4f:0;
+        root.x+=speed*s*dt;root.z+=speed*c*dt;
+        state.Update(dt,0,0,speed*dt,true,0);
+        state.locomotion.Update(dt,speed*dt,1,0,0,true,0,0,true);
+        animation::ApplyAuthoredLocomotion(state,dt);
+        const bool left=controller.Planted(0),right=controller.Planted(1);
+        const auto footfall=controller.Update(dt,root,yaw,true,true,state.pose,model);
+        const bool landed=(!left && controller.Planted(0)) || (!right && controller.Planted(1));
+        Require(bool(footfall)==landed,"Uncommitted or missing footfall");
+        if(landed)++strikes;
+        const auto pose=BuildCharacterPose(0,0,false,state.pose,rpg::WeaponForm::Blade,model);
+        if(frame>=hz/2 && frame<hz*2) {
+          if(yaw<0)riseDrop=std::max(riseDrop,-pose.bodyLift);
+          if(yaw>0)fallDrop=std::max(fallDrop,-pose.bodyLift);
+        }
+        for(int i=0;i<2;++i) {
+          const auto probe=[&](float x,float z) {
+            auto point=pose.FootPoint(i,{x,-.17f,z});
+            auto result=World({point.x*scale,point.y*scale,point.z*scale},root,yaw);
+            result.y+=rpg::WorldMap::Height(root);return result;
+          };
+          if(!(i?right:left) && controller.Planted(i)) {
+            const auto pad=probe(0,pose.footPitch[i]<0?heel:.09f);
+            const auto point=*footfall;
+            Require(std::hypot(point.x-pad.x,point.z-pad.z)<.002f,"Step cue is not under the loaded boot");
+          }
+          stroke=std::max(stroke,pose.soles[i].flex);
+          const int pivot=!controller.Planted(i)?0:pose.footPitch[i]<0?-1:1;
+          const auto point=probe(0,pivot<0?heel:toe);
+          if(pivot && pivot==support[i]){
+            ++plants;worstSlip=std::max(worstSlip,Distance(point,last[i]));
+          }
+          support[i]=pivot;last[i]=point;
+          if(pivot)highest=std::max(highest,point.y-rpg::WorldMap::Height({point.x,point.z}));
+          for(float z:{heel,0.f,.09f,.14f,toe})for(float x:{-.05f,.05f}) {
+            const auto q=probe(x,z);
+            deepest=std::min(deepest,q.y-rpg::WorldMap::Height({q.x,q.z}));
+          }
+        }
+      }
+      Require(strikes>=3 && strikes<=9,"Unexpected physical step count on the slope");
+      Require(controller.Planted(0)&&controller.Planted(1),"Highland stop failed to settle");
+      for(auto sole:state.pose.soles)Require(sole.flex<.0001f,"Toe remained folded after settling");
+      const auto airborne=controller.Update(.016f,root,yaw,false,true,state.pose,model);
+      Require(!state.pose.feetActive && !airborne,"Airborne actor retained a foot contact");
+      controller.Update(.016f,root,yaw,true,true,state.pose,model,false);
+      for(auto sole:state.pose.soles)Require(sole.flex==0,"Barefoot landing kept a boot bend");
+    }
+    std::cout<<"Slope scale "<<scale<<" contacts "<<plants<<" slip "<<worstSlip<<" clearance "
+             <<deepest<<" to "<<highest<<" uphill/downhill compression "<<riseDrop<<"/"<<fallDrop
+             <<" peak toe bend "<<stroke<<'\n';
+    Require(riseDrop<.16f && fallDrop<.13f,"Stride reached too far downhill and dragged the pelvis into a crouch");
+    Require(plants>500 && stroke>.30f,"Missing loaded contacts or toe articulation");
+    Require(worstSlip<.002f && highest<.002f,"A supporting heel or toe drifted on the slope");
+    Require(deepest>-.003f,"A toe or sidewall entered the highland surface");
+  }
+}
+void CrossPlatform() {
+  using namespace rpg;
+  const auto map=std::make_unique<WorldMap>();
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female}) {
+    const float scale=visual::ModelScale(model),tip=scale<1?.172f:.185f,heel=scale<1?-.107f:-.115f;
+    float penetration=0,clearance=0;
+    int rampSupports=0;
+    for(int hz:{30,60,144})for(float yaw:{XM_PIDIV2,-XM_PIDIV2,0.f,XM_PI}) {
+      const float dt=1.f/hz,s=std::sin(yaw),c=std::cos(yaw);
+      Vec2 p{platform::x-3.5f*s,platform::z-3.5f*c};
+      animation::State state;
+      animation::FootPlacement feet;feet.Reset(p,yaw,model);
+      int transitions=0;
+      bool wood=false;
+      for(int frame=0;frame<4*hz;++frame) {
+        const float stride=1.75f*dt;
+        p.x+=s*stride;p.z+=c*stride;
+        state.Update(dt,0,0,stride,true,0);
+        state.locomotion.Update(dt,stride,1,0,0,true,0,0,true);
+        animation::ApplyAuthoredLocomotion(state,dt);
+        if(const auto contact=feet.Update(dt,p,yaw,true,true,state.pose,model)) {
+          const bool onBoard=sound::GroundCue(*map,*contact)==sound::Cue::StepWood;
+          const bool lifted=WorldMap::Height(*contact)>terrain::Height(contact->x,contact->z);
+          Require(onBoard==lifted,"Step sound disagrees with the raised surface");
+          transitions+=onBoard!=wood;wood=onBoard;
+        }
+        const auto pose=BuildCharacterPose(0,0,false,state.pose,WeaponForm::Blade,model);
+        for(int i=0;i<2;++i) {
+          float nearest=100;
+          for(float z:{heel,-.044f,0.f,.038f,.09f,.113f,.14f,tip})for(float x:{-.05f,0.f,.05f}) {
+            const auto v=pose.FootPoint(i,{x,-.17f,z});
+            const auto q=World({scale*v.x,scale*v.y,scale*v.z},p,yaw);
+            const float gap=WorldMap::Height(p)+q.y-WorldMap::Height({q.x,q.z});
+            nearest=std::min(nearest,gap);
+          }
+          penetration=std::min(penetration,nearest);
+          if(feet.Planted(i) && platform::Inset(p.x,p.z)>-.4f && platform::Inset(p.x,p.z)<platform::run+.4f) {
+            ++rampSupports;
+            clearance=std::max(clearance,nearest);
+          }
+        }
+      }
+      Require(transitions==2 && !wood,"Expected one entry to wood and one exit across the platform");
+    }
+    std::cout<<"Ramp scale "<<scale<<" supports "<<rampSupports<<" minimum "<<penetration<<" maximum "<<clearance<<'\n';
+    Require(rampSupports>500 && penetration>-.005f && clearance<.006f,"Boot lost contact crossing a ramp edge");
+  }
+}
+void JogTransitions() {
+  // At intermediate speed the walk/run blend used to release the foot in
+  // the same tick that it landed. Test the cross-slope path in the review.
+  for(auto model:{visual::BodyModel::Female,visual::BodyModel::Male})
+    for(float speed:{2.8f,3.55f,4.2f})for(int hz:{30,120,144}) {
+      animation::FootPlacement controller;
+      rpg::Vec2 root{-39.8f,34.5f};controller.Reset(root,0,model);
+      animation::State state;
+      const float dt=1.f/hz;
+      int previous=-1,contacts=0;
+      for(int frame=-hz/2;frame<2*hz;++frame) {
+        root.z+=dt*speed;
+        state.Update(dt,0,0,speed*dt,true,0);
+        state.locomotion.Update(dt,speed*dt,1,0,0,true,0,0,true);
+        animation::ApplyAuthoredLocomotion(state,dt);
+        const bool left=controller.Planted(0);
+        const auto contact=controller.Update(dt,root,0,true,true,state.pose,model);
+        if(frame<0 || !contact)continue;
+        const int side=(!left && controller.Planted(0))?0:1;
+        Require(side!=previous && controller.Planted(side),"Jog skipped a leg or played a duplicate contact");
+        ++contacts;previous=side;
+      }
+      Require(contacts>=4 && contacts<=8,"Missing jog support in the blended walk/run cycle");
+    }
 }
 animation::Sample Walk(int hz,float speed,bool curved=false) {
   // This regression measures flat-ground contact. The village's new banks
@@ -57,6 +204,9 @@ animation::Sample Walk(int hz,float speed,bool curved=false) {
 }
 }
 int main() {
+  Traverse();
+  CrossPlatform();
+  JogTransitions();
   {
     const auto idle=BuildCharacterPose(0,0,false);
     for(const auto& leg:idle.legs) {
@@ -134,14 +284,29 @@ int main() {
   sample.feet[1]={std::numeric_limits<float>::quiet_NaN(),100,-100,0}; Geometry(BuildCharacterPose(0,0,false,sample));
 
   Game game; game.Initialize(); rpg::Simulation reference;
+  unsigned stepsHeard=0;
   for (int i=0;i<150;++i) {
     rpg::Command command; command.movement={i<80?1.f:-1.f,0}; command.jump=i==30; command.ability=i==100?2:-1;
     game.ExecuteCommand(command,1.f/60); reference.Update(1.f/60,command);
+    const auto sounds=game.TakeSoundEvents();
+    const auto& player=game.Scene().Player();
+    for(unsigned j=0;j<sounds.count;++j) {
+      const auto cue=sounds.cues[j];
+      if(cue!=sound::Cue::Step && (cue<sound::Cue::StepGrass || cue>sound::Cue::StepWood))continue;
+      const auto at=sounds.origins[j];
+      Require(player.grounded && !player.dashing && !player.jumped && player.landingSpeed==0,
+              "A jump, landing or dash played an extra step");
+      Require(sounds.spatial[j] && sounds.attachedActors[j]==~0u &&
+              sound::GroundCue(game.State().Map(),at)==cue,"A live footfall used a stale surface or followed the root");
+      Require(std::hypot(at.x-player.position.x,at.z-player.position.z)>.025f,"A step came from the actor centre");
+      ++stepsHeard;
+    }
     Require(game.State().Save()==reference.Save(),"Foot placement cannot change movement, combat or persistent state");
     Require(game.PlayerAnimation().feetActive==(game.State().Grounded() && !game.State().Dashing() && game.State().Health()>0),"Player contact activation must follow actual ground/dash state");
     Geometry(BuildCharacterPose(game.PlayerPose().attack,game.PlayerPose().gait,false,game.PlayerAnimation()));
   }
   const auto saved=game.State().Save(); Require(game.RestoreSnapshot(saved),"Foot-placement save fixture");
+  Require(stepsHeard>0,"No contact sounds reached the live delivery queue");
   Require(!game.PlayerAnimation().feetActive,"Reload must clear transient foot samples");
   game.ExecuteCommand({},.01f); Require(game.PlayerAnimation().feetActive,"Grounded reload must recreate local contacts");
   Require(sizeof(animation::FootPlacement)<=256,"Foot controller must remain a small fixed allocation per actor");

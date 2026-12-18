@@ -3,6 +3,8 @@
 #include "game/WorldMap.h"
 #include "game/GaitTiming.h"
 #include "game/CharacterPose.h"
+#include "game/FootSurface.h"
+#include <optional>
 
 namespace animation {
 // Heightfield presentation controller. Contacts are stored in world space and
@@ -12,12 +14,7 @@ namespace animation {
 // the terrain solver, with a level floor and a virtual path under the feet.
 template<bool levelFloor>
 class FootSolver {
-  static float Floor(rpg::Vec2 p) {
-    if constexpr(levelFloor)return 0;
-    else return rpg::WorldMap::Height(p);
-  }
-public:
-  void Reset(rpg::Vec2 position,float yaw) {
+  void ResetLocal(rpg::Vec2 position,float yaw) {
     previous_=position; heading_=yaw; pending_=0; ready_=true;
     for (int i=0;i<2;++i) {
       feet_[i]={}; feet_[i].point=Neutral(position,yaw,i); feet_[i].point.yaw=yaw;
@@ -28,24 +25,53 @@ public:
     hip_=hipVelocity_=0;hasHip_=false;
     phaseReady_=false;shownPhase_=0;landingOffset_=0;landingAge_=1;
   }
-  void Update(float dt,rpg::Vec2 position,float yaw,bool grounded,bool alive,Sample& sample) {
+public:
+  void Reset(rpg::Vec2 position,float yaw,visual::BodyModel model=visual::BodyModel::Male) {
+    small_=model==visual::BodyModel::Female;
+    const float scale=visual::ModelScale(model);
+    ResetLocal({position.x/scale,position.z/scale},yaw);
+  }
+  std::optional<rpg::Vec2> Update(float dt,rpg::Vec2 position,float yaw,bool grounded,bool alive,Sample& sample,
+              visual::BodyModel model=visual::BodyModel::Male,bool boots=true) {
+    std::optional<rpg::Vec2> footfall;
     sample.feetActive=false;
     sample.pelvisStabilized=false;
     sample.support=0;
-    if (!std::isfinite(dt) || dt<=0 || !std::isfinite(position.x) || !std::isfinite(position.z) || !std::isfinite(yaw)) return;
+    if (!std::isfinite(dt) || dt<=0 || !std::isfinite(position.x) || !std::isfinite(position.z) || !std::isfinite(yaw)) return {};
+    // Root travel, leg length, sole and height samples must share units.
+    // The renderer scales the complete character around the world root.
+    const float scale=visual::ModelScale(model);
+    const float ground=levelFloor?0.f:rpg::WorldMap::Height(position)/scale;
+    if(small_!=(model==visual::BodyModel::Female))Reset(position,yaw,model);
+    position={position.x/scale,position.z/scale};
     dt=std::min(dt,.05f);
     landingAge_=std::min(1.f,landingAge_+dt);
-    if(!alive){Reset(position,yaw);ready_=false;return;}
+    if(!alive){ResetLocal(position,yaw);ready_=false;sample.grade=sample.crossfall=0;return {};}
+    // Average over the stance rather than polling a triangle normal at the
+    // ankle. This keeps the shoulders quiet at a crest and during flight.
+    float grade=0,crossfall=0;
+    if constexpr(!levelFloor)if(grounded) {
+      const auto slope=[&](float x,float z){
+        const float a=rpg::WorldMap::Height({scale*position.x+x,scale*position.z+z});
+        const float b=rpg::WorldMap::Height({scale*position.x-x,scale*position.z-z});
+        return std::atan((a-b)/.84f);
+      };
+      const float x=.42f*std::sin(yaw),z=.42f*std::cos(yaw);
+      grade=slope(x,z);crossfall=slope(z,-x);
+    }
+    const bool relocated=std::hypot(position.x-previous_.x,position.z-previous_.z)>.85f/scale;
+    sample.grade=relocated?grade:motion::Ease(Signed(sample.grade),grade,13,dt);
+    sample.crossfall=relocated?crossfall:motion::Ease(Signed(sample.crossfall),crossfall,13,dt);
     if(!grounded){
       // Release support immediately, but retain the departing gait phase while
       // the airborne layer blends in. Resetting it changed the arms by almost
       // half a cycle on the very first airborne frame.
       if(sample.authoredGait&&phaseReady_){phase_=shownPhase_;pending_=0;Retime(sample,phase_,landingOffset_,SmoothStep(landingAge_/.18f));}
-      previous_=position;heading_=yaw;ready_=false;return;
+      previous_=position;heading_=yaw;ready_=false;return {};
     }
     if(!ready_){
       const bool retained=phaseReady_;const float phase=phase_;
-      Reset(position,yaw);
+      ResetLocal(position,yaw);
       phaseReady_=retained;phase_=shownPhase_=phase;
       if(retained&&sample.authoredGait){
         // Resume on a contact, not in the middle of two recovering legs. The
@@ -55,7 +81,7 @@ public:
         landingOffset_=std::max(0.f,contact-phase);landingAge_=0;
         phase_=shownPhase_=contact-std::floor(contact);
       }
-    } else if(std::hypot(position.x-previous_.x,position.z-previous_.z)>.85f)Reset(position,yaw);
+    } else if(relocated)ResetLocal(position,yaw);
     const rpg::Vec2 start=previous_,velocity{(position.x-start.x)/dt,(position.z-start.z)/dt};
     const float startYaw=heading_,turn=motion::AngleDelta(startYaw,yaw);
     // Fixed contact decisions avoid different left/right step ordering at
@@ -64,6 +90,9 @@ public:
     // so high-refresh rendering does not staircase at this decision frequency.
     constexpr float interval=1.f/240;
     const int steps=int((pending_+dt+1e-7f)/interval);
+    // Only committed changes of support may produce audio. Drawing a
+    // predicted pose between two ticks must never consume the next strike.
+    const bool swinging[]={feet_[0].stepping,feet_[1].stepping};
     for (int step=0;step<steps;++step) {
       const float t=std::clamp((interval-pending_+step*interval)/dt,0.f,1.f);
       Tick(interval,{start.x+(position.x-start.x)*t,start.z+(position.z-start.z)*t},startYaw+turn*t,velocity,sample);
@@ -75,13 +104,15 @@ public:
     std::array<Foot,2> visible{};
     std::array<float,2> mobility{};
     std::array<float,2> reachWeight{};
+    const float approach=.12f+.16f*std::abs(Hill(sample));
     for(int i=0;i<2;++i){
       auto step=feet_[i];
       if(step.stepping&&pending_>0)AdvanceSwing(step,i,pending_,position,yaw,velocity,sample);
       visible[i]=step.point;
-      const float recovery=step.age/std::max(.001f,step.duration);
+      const float recovery=step.stepping?Unit(step.age/std::max(.001f,step.duration)):0;
+      sample.soles[i]=surface::Fit<levelFloor>(visible[i],step.from,step.goal,recovery,model,boots);
       mobility[i]=step.stepping?SmoothStep(recovery/.4f)*(1-SmoothStep(recovery)):0;
-      reachWeight[i]=!sample.authoredGait||!step.stepping?1.f:SmoothStep((recovery-.88f)/.12f);
+      reachWeight[i]=!sample.authoredGait||!step.stepping?1.f:SmoothStep((recovery-1+approach)/approach);
     }
     if(sample.authoredGait){
       // The lateral recovery path must pass beside the supporting leg. At
@@ -96,17 +127,30 @@ public:
       if(free>.000001f)for(int i=0;i<2;++i)if(mobility[i]>0){
         const float shift=(i?1.f:-1.f)*correction*mobility[i]/free;
         visible[i].x+=tc*shift;visible[i].z-=ts*shift;
-        const float pitch=visible[i].pitch;
-        visible[i].y=std::max(visible[i].y,Floor({visible[i].x,visible[i].z})+
-          SoleHeight(pitch));
+        // Keep the same clearance when lateral separation moves a free
+        // foot up a bank. A planted foot never enters this branch.
+        if constexpr(!levelFloor) {
+          const auto at=[&](float x,float z){return rpg::WorldMap::Height({x*scale,z*scale})/scale;};
+          const auto& p=visible[i];
+          visible[i].y+=at(p.x,p.z)-at(p.x-tc*shift,p.z+ts*shift);
+        }
       }
     }
     for (int i=0;i<2;++i) {
       const auto& p=visible[i];
       const float dx=p.x-position.x,dz=p.z-position.z;
-      sample.feet[i]={c*dx-s*dz,p.y-Floor(position),s*dx+c*dz,motion::AngleDelta(yaw,p.yaw)};
+      sample.feet[i]={c*dx-s*dz,p.y-ground,s*dx+c*dz,motion::AngleDelta(yaw,p.yaw)};
       sample.feet[i].pitch=p.pitch;
       sample.feetReachWeight[i]=reachWeight[i];
+      if constexpr(!levelFloor)if(swinging[i] && !feet_[i].stepping && !footfall) {
+        using namespace DirectX;
+        // A walking heel reaches the ground first. Faster, flat landings
+        // meet the ground at the ball of the foot. Sample the loaded pad.
+        const float z=p.pitch<0?(small_?-.107f:-.115f):.09f;
+        const auto pad=sample.soles[i].Bend({0,-visual::Sole::ankle,z});
+        const auto v=XMVector3TransformNormal(XMLoadFloat3(&pad),sample.soles[i].Frame(p.pitch,p.yaw));
+        footfall=rpg::Vec2{scale*(p.x+XMVectorGetX(v)),scale*(p.z+XMVectorGetZ(v))};
+      }
     }
     auto support=support_,supportVelocity=supportVelocity_;
     motion::Spring(support,supportVelocity,std::clamp((visible[0].y-visible[1].y)/.10f,-1.f,1.f),20.f,pending_);
@@ -117,13 +161,13 @@ public:
       // accelerate through stance and even run backwards after landing.
       const float speed=std::hypot(velocity.x,velocity.z);
       if(phaseReady_){
-        const float next=phase_+(speed>.1f?pending_/TravelGait(speed).period:0);
+        const float next=phase_+(speed>.1f?pending_/CyclePeriod(sample,speed):0);
         shownPhase_+=std::max(0.f,std::remainder(next-shownPhase_,1.f));
         shownPhase_-=std::floor(shownPhase_);Retime(sample,shownPhase_,landingOffset_,SmoothStep(landingAge_/.18f));
       }
       const auto form=sample.authoredEquipment==playerclips::Equipment::Staff?rpg::WeaponForm::AstralStaff:
         sample.authoredEquipment==playerclips::Equipment::Bow?rpg::WeaponForm::Handbow:rpg::WeaponForm::Blade;
-      const auto solved=BuildCharacterPose(0,0,false,sample,form);
+      const auto solved=BuildCharacterPose(0,0,false,sample,form,model);
       // Filter only the correction imposed by reach. Filtering the entire
       // authored pelvis curve erased its rise during the running flight phase.
       const float limit=solved.bodyLift-solved.unconstrainedLift;
@@ -136,6 +180,7 @@ public:
       }
       sample.pelvisLimit=solved.unconstrainedLift+hip_;sample.pelvisStabilized=true;
     }
+    return footfall;
   }
   bool Planted(int side) const { return ready_ && !feet_[side].stepping; }
 private:
@@ -173,11 +218,11 @@ private:
   bool phaseReady_=false;
   int next_=0;
   bool ready_=false;
-  bool firstStep_=true;
+  bool firstStep_=true,small_=false;
   static Foot Neutral(rpg::Vec2 position,float yaw,int side,float width=CharacterPose::standingHalfWidth) {
     const float offset=side==0?-width:width;
     const float x=position.x+std::cos(yaw)*offset,z=position.z-std::sin(yaw)*offset;
-    return {x,Floor({x,z})+.17f,z,yaw};
+    return {x,.17f,z,yaw};
   }
   static float TravelWidth(const Sample& sample) {
     // Keep separate boot lanes while reducing the wide standing stance.
@@ -216,8 +261,25 @@ private:
     }
     return total>.0001f?duty/total:tracks[unsigned(playerclips::Clip::WalkForward)].stance;
   }
-  static float AuthoredContactLead(const Sample& sample) {
-    return .35f-.04f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0]);
+  // Grade along travel, even when strafing with the chest facing a target.
+  // Shorter steps and an earlier rear-foot release reduce the drop needed
+  // to reach the downhill foot. Simulation displacement stays unchanged.
+  static float Hill(const Sample& sample) {
+    if(!sample.authoredGait)return 0;
+    const auto& w=sample.gaitWeights;
+    return std::clamp((sample.grade*(w[0]-w[1])+sample.crossfall*(w[3]-w[2]))/.445f,-1.f,1.f);
+  }
+  static float CyclePeriod(const Sample& sample,float speed) {
+    return TravelGait(speed).period*(1-(.23f-.12f*Unit(sample.runBlend))*std::abs(Hill(sample)));
+  }
+  static float LandingTime(const Sample& sample,float speed,float period,float duty) {
+    const float hill=Hill(sample);
+    const float lead=.35f-.04f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0])+hill*(hill>0?.14f:.09f);
+    // A blended jog can combine the long stride of a run with the long
+    // stance of a walk. Limit the forward plant in body metres or the heel
+    // lands beyond release reach and immediately starts a second swing.
+    const float reach=.33f+hill*(hill>0?.025f:.10f);
+    return std::min(period*duty*lead,reach/std::max(.1f,speed));
   }
   void AdvanceSwing(Step& foot,int i,float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample) {
     foot.age=std::min(foot.duration,foot.age+dt);
@@ -230,9 +292,8 @@ private:
     foot.velocity.x=motion::Ease(foot.velocity.x,velocity.x,18,dt);
     foot.velocity.z=motion::Ease(foot.velocity.z,velocity.z,18,dt);
     const float speed=std::hypot(foot.velocity.x,foot.velocity.z);
-    const auto timing=TravelGait(speed);
-    const float lead=sample.authoredGait?timing.period*AuthoredDuty(sample)*AuthoredContactLead(sample):
-      ContactLead(sample)*timing.reach/std::max(speed,.7f);
+    const float lead=sample.authoredGait?LandingTime(sample,speed,CyclePeriod(sample,speed),AuthoredDuty(sample)):
+      ContactLead(sample)*TravelGait(speed).reach/std::max(speed,.7f);
     desired.x+=foot.velocity.x*lead;
     desired.z+=foot.velocity.z*lead;
     auto goalVelocity=velocity;
@@ -255,7 +316,7 @@ private:
     // foot almost 30 cm behind its intended contact at sprint speed.
     foot.goal.x=motion::Ease(foot.goal.x+goalVelocity.x*dt,desired.x,24,dt);
     foot.goal.z=motion::Ease(foot.goal.z+goalVelocity.z*dt,desired.z,24,dt);
-    foot.goal.y=Floor({foot.goal.x,foot.goal.z})+.17f;
+    foot.goal.y=.17f;
     foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,trackYaw,24,dt);
     foot.goal.pitch=motion::Ease(foot.goal.pitch,HeelLanding(sample),16,dt);
     const float t=foot.age/foot.duration;
@@ -292,17 +353,19 @@ private:
     foot.point.z+=std::cos(foot.goal.yaw)*landingZ*approach;
     foot.point.y+=(-.115f*std::sin(landPitch)-.17f*(1-std::cos(landPitch)))*approach;
     // The ankle must also clear the rotated sole's front and heel corners.
-    const float floor=Floor({foot.point.x,foot.point.z});
-    foot.point.y=std::max(foot.point.y,floor+SoleHeight(foot.point.pitch));
+    foot.point.y=std::max(foot.point.y,SoleHeight(foot.point.pitch));
     if(foot.age>=foot.duration){PivotSole(foot,foot.goal.pitch);foot.stepping=false;}
   }
-  static void RollSupport(Step& foot,float dt,rpg::Vec2 position,rpg::Vec2 velocity,float heel=0) {
+  static void RollSupport(Step& foot,float dt,rpg::Vec2 position,rpg::Vec2 velocity,float heel=0,float uphill=0) {
     // The toe remains fixed in world space while the heel rises. Storing the
     // flat contact separately also lets a stopped or interrupted step settle
     // without either sliding the sole or snapping the ankle to its flat pose.
     const float forward=velocity.x*std::sin(foot.goal.yaw)+velocity.z*std::cos(foot.goal.yaw);
     const float behind=(position.x-foot.goal.x)*std::sin(foot.goal.yaw)+(position.z-foot.goal.z)*std::cos(foot.goal.yaw);
-    const float target=heel+.62f*SmoothStep((behind-.08f)/.34f)*Unit(forward/.8f)*(1-Unit(-heel/.08f));
+    // On an ascent the heel must start to rise before the hip passes
+    // the ankle, or the low, trailing shin pulls the pelvis down.
+    const float roll=SmoothStep((behind-.08f+.14f*uphill)/(.34f-.086f*uphill));
+    const float target=heel+.62f*roll*Unit(forward/.8f)*(1-Unit(-heel/.08f));
     PivotSole(foot,motion::Ease(foot.point.pitch,target,24,dt));
   }
   void Tick(float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample) {
@@ -364,20 +427,20 @@ private:
     }
   }
   void TickAuthored(float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample,float speed) {
-    auto timing=TravelGait(speed);const float duty=AuthoredDuty(sample);
+    float period=CyclePeriod(sample,speed);const float duty=AuthoredDuty(sample);
     if(speed<=.1f)for(const auto& foot:feet_)if(foot.stepping&&foot.sourcePhase>=0){
-      timing.period=foot.duration/std::max(.001f,1-foot.sourcePhase);break;
+      period=foot.duration/std::max(.001f,1-foot.sourcePhase);break;
     }
     if(!phaseReady_){phase_=0;phaseReady_=true;}
     const float previousPhase=phase_;
-    phase_+=dt/timing.period;phase_-=std::floor(phase_);
+    phase_+=dt/period;phase_-=std::floor(phase_);
     for(int i=0;i<2;++i) {
       auto& foot=feet_[i];const float q=phase_+i*.5f-std::floor(phase_+i*.5f);
       const float previousQ=previousPhase+i*.5f-std::floor(previousPhase+i*.5f);
       const bool completing=foot.stepping&&foot.sourcePhase>=0&&q<previousQ;
       if(foot.stepping&&foot.sourcePhase<0){
         foot.from=foot.point;foot.root=position;foot.velocity=velocity;foot.sourcePhase=q;
-        foot.duration=std::max(.04f,(1-q)*timing.period);foot.age=0;
+        foot.duration=std::max(.04f,(1-q)*period);foot.age=0;
       }
       if(completing) {
           // Compare consecutive clock samples, not the original release phase.
@@ -395,18 +458,19 @@ private:
       // An abrupt start or reversal can exhaust the support leg before the
       // blended walk/run duty catches up. Release that foot into the current
       // cycle rather than dragging its planted anchor past anatomical reach.
-      const float releaseReach=.48f+.12f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0]);
+      const float releaseReach=.48f-.14f*std::max(0.f,Hill(sample))+.12f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0]);
       if(!foot.stepping&&((q<duty&&supportReach<releaseReach)||speed<=.1f)){
         const float heel=speed>.1f?foot.goal.pitch*(1-SmoothStep(q/std::max(.01f,duty*.30f))):0;
-        RollSupport(foot,dt,position,velocity,heel);
+        RollSupport(foot,dt,position,velocity,heel,std::max(0.f,Hill(sample)));
         continue;
       }
       if(!foot.stepping) {
         foot.stepping=true;foot.from=foot.point;foot.root=position;foot.velocity=velocity;
-        foot.sourcePhase=q;foot.age=0;foot.duration=std::max(.04f,(1-q)*timing.period);foot.lift=.1f;
+        foot.sourcePhase=q;foot.age=0;foot.duration=std::max(.04f,(1-q)*period);foot.lift=.1f;
         foot.goal=neutral;
-        foot.goal.x+=velocity.x*timing.period*duty*AuthoredContactLead(sample);
-        foot.goal.z+=velocity.z*timing.period*duty*AuthoredContactLead(sample);
+        const float lead=LandingTime(sample,speed,period,duty);
+        foot.goal.x+=velocity.x*lead;
+        foot.goal.z+=velocity.z*lead;
       }
       const float progress=Unit((q-foot.sourcePhase)/std::max(.001f,1-foot.sourcePhase));
       // AdvanceSwing adds dt. Permit the pre-increment age to be negative so

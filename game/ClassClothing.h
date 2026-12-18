@@ -16,6 +16,14 @@ struct Part {
  bool shoulder=false;
 };
 struct Fittings { std::array<Part,64> parts{}; unsigned count=0; };
+inline bool Vestments(const CharacterOutfit& outfit) {
+ return outfit.face==HumanFace::Player && outfit.classId==rpg::ClassId::Priest;
+}
+inline DirectX::XMFLOAT4 VestmentPaint(const CharacterOutfit& outfit) {
+ // The authored long coat shares the same cut. Only cloth accepts a dye.
+ if(outfit.appearance.dye)return oldstyle::Paint(rpg::ClassId::Mage,outfit.appearance);
+ return {2.13f,2.17f,1.30f,-1};
+}
 inline Fittings Build(const CharacterOutfit& outfit) {
  using M=visual::Mesh;using S=visual::Material;using C=DirectX::XMFLOAT4;
  Fittings result;
@@ -32,6 +40,14 @@ inline Fittings Build(const CharacterOutfit& outfit) {
  const auto chest=[&](float x,float y,DirectX::XMFLOAT3 scale,C c,S material) {
   add(M::Torso,x,y,.194f,scale,c,material);
  };
+ if(Vestments(outfit)) {
+  const auto paint=VestmentPaint(outfit);
+  if(outfit.tunic)add(oldstyle::Mesh(rpg::ClassId::Mage,outfit.armor?1:0),0,0,0,{1,1,1},paint,S::Count);
+  if(outfit.belt)add(M::OldMageBelt,0,0,0,{1,1,1},{1,1,1,1},S::Count);
+  if(outfit.shoulders)for(float side:{-1.f,1.f})
+    add(M::OldMageShoulder,side*.32f,1.48f,0,{1.09f,1.15f,1.05f},paint,S::Count,true);
+  return result;
+ }
  if(oldstyle::Focused(outfit.classId)) {
   const auto paint=oldstyle::Paint(outfit.classId,outfit.appearance);
   if(outfit.tunic)add(oldstyle::Mesh(outfit.classId,outfit.armor?1:0),0,0,0,{1,1,1},paint,S::Count);

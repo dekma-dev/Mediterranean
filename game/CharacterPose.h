@@ -26,7 +26,8 @@ struct CharacterPose {
   DirectX::XMFLOAT2 bowNockShift{}; // The nock follows the drawing hand while the bow is raised.
   std::array<LimbPose,2> arms,legs; // Left, right in character space.
   std::array<float,2> footYaw{};
-  std::array<float,2> footPitch{};
+  std::array<float,2> footPitch{}; // heel strike and push relative to the support plane
+  std::array<visual::Sole,2> soles{};
   DirectX::XMFLOAT3 weaponDirection;
   // Authored clips target the handle, whereas the arm solver targets the wrist.
   DirectX::XMFLOAT3 weaponGrip{};

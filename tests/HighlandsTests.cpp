@@ -39,7 +39,37 @@ void Clear(Simulation& s) {
  Check(s.Load(data),"Cleared encounter fixture");
 }
 void Tick(Simulation& s,float duration,int hz) {while(duration>1e-6f){const float dt=std::min(duration,1.f/hz);s.Update(dt,{});duration-=dt;}}
+void LandingChecks() {
+ using namespace rpg::platform;
+ WorldMap map;
+ Check(std::abs(map.Height({x,z})-rise)<.00001f,"Warehouse boards have no support");
+ // Check the whole mitre and all four ramps against an independent profile.
+ for(int i=-42;i<=42;++i)for(int j=-50;j<=50;++j) {
+   const float a=i*.05f,b=j*.05f;
+   const float expected=.16f*std::clamp(std::min(1.8f-std::abs(a),2.225f-std::abs(b))/.5f,0.f,1.f);
+   Check(std::abs(map.Height({x+a,z+b})-expected)<.00002f,"Wrong approach or ramp seam");
+ }
+ for(int hz:{30,60,144})for(float direction:{-1.f,1.f}) {
+   Simulation s;
+   Warp(s,{direction<0?maxX+.45f:x,z});
+   const float origin=s.WorldHeight();
+   bool crossed=false;
+   for(int frame=0;frame<hz;++frame) {
+     Command c;c.movement={direction,0};c.jump=frame==0;
+     s.Update(1.f/hz,c);
+     if(s.Grounded())break;
+     const float t=float(frame+1)/hz;
+     const float predicted=origin+t*(motion::jumpSpeed-.5f*motion::gravity*t);
+     Check(std::abs(s.WorldHeight()-predicted)<.0002f,"Platform lifted or lowered a jumping player");
+     crossed|=std::abs(WorldMap::Height(s.Player())-origin)>.12f;
+   }
+   Check(crossed && s.Grounded() && s.LandingSpeed()>0,"Did not land across a deck edge");
+   Check(std::abs(s.WorldHeight()-WorldMap::Height(s.Player()))<.0001f,"Landing missed the raised floor");
+   Roundtrip(s);
+ }
+}
 void TerrainChecks() {
+ LandingChecks();
  WorldMap map;Check(map.Height({0,-10})==0 && map.Height({-48,26})>6 && map.Height({0,67})>10,"Missing hills or changed legacy settlement floor");
  for(const auto& npc:WorldMap::residents) {Check(map.CanStand(npc.position,.4f),"Resident blocked");Check(!map.FindPath(WorldMap::spawn,npc.position).empty(),"Resident unreachable");}
  for(const auto& t:map.Trails()) Check(map.CanTravel(t.from,t.to,.45f),"A road runs into solid geometry");
@@ -61,7 +91,15 @@ void TerrainChecks() {
  const float distance=camera.CameraDistance(camera.Player(),y,{-1,0},-.4f,12);
  Check(distance<12 && distance>=.25f,"Uphill camera failed to retract");
  animation::FootPlacement feet;animation::Sample sample;Vec2 p{-40,25};feet.Reset(p,0);feet.Update(.016f,p,0,true,true,sample);
- for(const auto& foot:sample.feet) Check(std::abs(foot.y+map.Height(p)-map.Height({p.x+foot.x,p.z+foot.z})-.17f)<.0001f,"Foot anchor ignores slope");
+ const auto pose=BuildCharacterPose(0,0,false,sample);
+ for(unsigned side=0;side<2;++side) {
+  Check(std::abs(pose.soles[side].bank)>.35f,"Boot did not bank across the highland slope");
+  for(float x:{-.05f,0.f,.05f})for(float z:{-.115f,0.f,.185f}) {
+   const auto sole=pose.FootPoint(side,{x,-.17f,z});
+   Check(std::abs(sole.y+map.Height(p)-map.Height({p.x+sole.x,p.z+sole.z}))<.0001f,
+         "Heel, tread or toe lost contact with the highland plane");
+  }
+ }
 }
 void Disciplines() {
  for(auto id:{ClassId::Warrior,ClassId::Mage,ClassId::Scout}) {

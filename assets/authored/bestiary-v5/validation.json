@@ -1,0 +1,486 @@
+{
+ "blend_sha256": "365504a490a3beffa493f04c7d5e26f68940732260c7fc650a6874fa49a71901",
+ "scenes": 8,
+ "collection_previews": 12,
+ "material_previews": 69,
+ "packed_images": 72,
+ "vertices_checked_in_unique_meshes": 14777954,
+ "meshes_validated": 1816,
+ "uv_meshes": 1753,
+ "unchanged_protected_parts": 157,
+ "unchanged_files": 10,
+ "controllers": 202,
+ "clips": [
+  "Boar | Gore",
+  "Boar | Watch",
+  "Breaker | IV Doomquake",
+  "Breaker | IV Execution Line",
+  "Breaker | IV Iron Tempest",
+  "Breaker | Sunder",
+  "Breaker | Watch",
+  "Captain | Gatecut",
+  "Captain | Watch",
+  "Frostfang|Gallop",
+  "Frostfang|Gallop_RootMotion",
+  "Frostfang|Idle",
+  "Frostfang|Trot",
+  "Frostfang|Trot_RootMotion",
+  "Frostfang|Walk",
+  "Frostfang|Walk_RootMotion",
+  "Hunter | Veil lance",
+  "Hunter | Watch",
+  "Leader | Sentinel",
+  "Matriarch | Gore",
+  "Matriarch | Watch",
+  "Overlord | Doomquake",
+  "Overlord | IV Doomquake",
+  "Overlord | IV Execution Line",
+  "Overlord | IV Iron Tempest",
+  "Overlord | Watch",
+  "Raider | Pike thrust",
+  "Raider | Watch",
+  "Reaver | Reaping cleave",
+  "Reaver | Watch",
+  "Regent | IV Doomquake",
+  "Regent | IV Execution Line",
+  "Regent | IV Iron Tempest",
+  "Regent | Shield crush",
+  "Regent | Watch",
+  "Warden | IV Doomquake",
+  "Warden | IV Execution Line",
+  "Warden | IV Iron Tempest",
+  "Warden | Mist cut",
+  "Warden | Watch"
+ ],
+ "unlinked_libraries": 0,
+ "motion_sweep": {
+  "Raider": {
+   "techniques": {
+    "Raider | Watch": {
+     "min_gear_height": 0.4346,
+     "low_frame": 96,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0025,
+     "impact_pose_difference": 0.0
+    },
+    "Raider | Pike thrust": {
+     "min_gear_height": 0.4341,
+     "low_frame": 47,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0808,
+     "impact_pose_difference": 1.2483
+    }
+   },
+   "ground_error_mm": 0.1695,
+   "grip_matrix_max_error": 4.8e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.25751,
+   "gear": 27
+  },
+  "Captain": {
+   "techniques": {
+    "Captain | Watch": {
+     "min_gear_height": 0.8723,
+     "low_frame": 83,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0017,
+     "impact_pose_difference": 0.0
+    },
+    "Captain | Gatecut": {
+     "min_gear_height": 0.8555,
+     "low_frame": 33,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.063,
+     "impact_pose_difference": 1.0987
+    }
+   },
+   "ground_error_mm": 0.1242,
+   "grip_matrix_max_error": 3.6e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.51718,
+   "gear": 31
+  },
+  "Reaver": {
+   "techniques": {
+    "Reaver | Watch": {
+     "min_gear_height": 0.2805,
+     "low_frame": 71,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.002,
+     "impact_pose_difference": 0.0
+    },
+    "Reaver | Reaping cleave": {
+     "min_gear_height": 0.2736,
+     "low_frame": 58,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.0467,
+     "impact_pose_difference": 1.4224
+    }
+   },
+   "ground_error_mm": 0.0951,
+   "grip_matrix_max_error": 4.8e-07,
+   "loop_error": 0.0,
+   "amplitude": 1.48985,
+   "gear": 30
+  },
+  "Hunter": {
+   "techniques": {
+    "Hunter | Watch": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0017,
+     "impact_pose_difference": 0.0
+    },
+    "Hunter | Veil lance": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.0557,
+     "impact_pose_difference": 1.6699
+    }
+   },
+   "ground_error_mm": 0.0816,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 1.68979,
+   "gear": 0
+  },
+  "Boar": {
+   "techniques": {
+    "Boar | Watch": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0001,
+     "impact_pose_difference": 0.0
+    },
+    "Boar | Gore": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.085,
+     "max_plant_delta_mm": 0.0001,
+     "impact_pose_difference": 0.6078
+    }
+   },
+   "ground_error_mm": 0.0002,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 0.71563,
+   "gear": 0
+  },
+  "Matriarch": {
+   "techniques": {
+    "Matriarch | Watch": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0002,
+     "impact_pose_difference": 0.0
+    },
+    "Matriarch | Gore": {
+     "min_gear_height": null,
+     "low_frame": 0,
+     "step_height": 0.085,
+     "max_plant_delta_mm": 0.0002,
+     "impact_pose_difference": 0.5283
+    }
+   },
+   "ground_error_mm": 0.0002,
+   "grip_matrix_max_error": 0.0,
+   "loop_error": 0.0,
+   "amplitude": 0.70138,
+   "gear": 0
+  },
+  "Breaker": {
+   "techniques": {
+    "Breaker | Watch": {
+     "min_gear_height": 0.9542,
+     "low_frame": 39,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0021,
+     "impact_pose_difference": 0.0
+    },
+    "Breaker | Sunder": {
+     "min_gear_height": 0.967,
+     "low_frame": 61,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0465,
+     "impact_pose_difference": 1.171
+    },
+    "Breaker | IV Doomquake": {
+     "min_gear_height": 0.5272,
+     "low_frame": 49,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0512,
+     "impact_pose_difference": 1.0857
+    },
+    "Breaker | IV Iron Tempest": {
+     "min_gear_height": 0.9192,
+     "low_frame": 20,
+     "step_height": 0.122,
+     "max_plant_delta_mm": 0.7497,
+     "impact_pose_difference": 1.9895
+    },
+    "Breaker | IV Execution Line": {
+     "min_gear_height": 0.9758,
+     "low_frame": 5,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.0425,
+     "impact_pose_difference": 1.2213
+    }
+   },
+   "ground_error_mm": 0.1238,
+   "grip_matrix_max_error": 6e-07,
+   "loop_error": 2.7e-07,
+   "amplitude": 1.99947,
+   "gear": 8
+  },
+  "Overlord": {
+   "techniques": {
+    "Overlord | Watch": {
+     "min_gear_height": 0.505,
+     "low_frame": 85,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0013,
+     "impact_pose_difference": 0.0
+    },
+    "Overlord | Doomquake": {
+     "min_gear_height": 0.446,
+     "low_frame": 77,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0227,
+     "impact_pose_difference": 1.4626
+    },
+    "Overlord | IV Doomquake": {
+     "min_gear_height": 0.4454,
+     "low_frame": 79,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0258,
+     "impact_pose_difference": 1.4625
+    },
+    "Overlord | IV Iron Tempest": {
+     "min_gear_height": 0.5032,
+     "low_frame": 24,
+     "step_height": 0.116,
+     "max_plant_delta_mm": 0.0645,
+     "impact_pose_difference": 1.9968
+    },
+    "Overlord | IV Execution Line": {
+     "min_gear_height": 0.5026,
+     "low_frame": 79,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0314,
+     "impact_pose_difference": 0.9811
+    }
+   },
+   "ground_error_mm": 0.0993,
+   "grip_matrix_max_error": 5.1e-07,
+   "loop_error": 2.4e-07,
+   "amplitude": 1.99996,
+   "gear": 26
+  },
+  "Warden": {
+   "techniques": {
+    "Warden | Watch": {
+     "min_gear_height": 0.5738,
+     "low_frame": 74,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0023,
+     "impact_pose_difference": 0.0
+    },
+    "Warden | Mist cut": {
+     "min_gear_height": 0.5856,
+     "low_frame": 79,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.0781,
+     "impact_pose_difference": 1.2008
+    },
+    "Warden | IV Doomquake": {
+     "min_gear_height": 0.5745,
+     "low_frame": 79,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0772,
+     "impact_pose_difference": 1.2992
+    },
+    "Warden | IV Iron Tempest": {
+     "min_gear_height": 0.543,
+     "low_frame": 15,
+     "step_height": 0.117,
+     "max_plant_delta_mm": 0.1338,
+     "impact_pose_difference": 1.9901
+    },
+    "Warden | IV Execution Line": {
+     "min_gear_height": 0.5847,
+     "low_frame": 80,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.063,
+     "impact_pose_difference": 1.2084
+    }
+   },
+   "ground_error_mm": 0.1534,
+   "grip_matrix_max_error": 6e-07,
+   "loop_error": 1.9e-07,
+   "amplitude": 1.99622,
+   "gear": 32
+  },
+  "Regent": {
+   "techniques": {
+    "Regent | Watch": {
+     "min_gear_height": 1.0538,
+     "low_frame": 35,
+     "step_height": 0.0,
+     "max_plant_delta_mm": 0.0016,
+     "impact_pose_difference": 0.0
+    },
+    "Regent | Shield crush": {
+     "min_gear_height": 1.0574,
+     "low_frame": 19,
+     "step_height": 0.107,
+     "max_plant_delta_mm": 0.046,
+     "impact_pose_difference": 0.8619
+    },
+    "Regent | IV Doomquake": {
+     "min_gear_height": 0.6706,
+     "low_frame": 51,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0567,
+     "impact_pose_difference": 1.2633
+    },
+    "Regent | IV Iron Tempest": {
+     "min_gear_height": 0.8555,
+     "low_frame": 54,
+     "step_height": 0.122,
+     "max_plant_delta_mm": 0.0922,
+     "impact_pose_difference": 1.9962
+    },
+    "Regent | IV Execution Line": {
+     "min_gear_height": 0.7767,
+     "low_frame": 52,
+     "step_height": 0.108,
+     "max_plant_delta_mm": 0.0384,
+     "impact_pose_difference": 0.9589
+    }
+   },
+   "ground_error_mm": 0.1475,
+   "grip_matrix_max_error": 6e-07,
+   "loop_error": 3.3e-07,
+   "amplitude": 1.9976,
+   "gear": 50
+  }
+ },
+ "wolf_sweep": {
+  "Wolf": {
+   "Frostfang|Idle": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.367383,
+    "frames": 91
+   },
+   "Frostfang|Gallop": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.311813,
+    "frames": 19
+   },
+   "Frostfang|Gallop_RootMotion": {
+    "body_loop_error": 2e-06,
+    "amplitude": 1.311813,
+    "frames": 19
+   },
+   "Frostfang|Trot": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.006373,
+    "frames": 23
+   },
+   "Frostfang|Trot_RootMotion": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.006374,
+    "frames": 23
+   },
+   "Frostfang|Walk": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.939564,
+    "frames": 36
+   },
+   "Frostfang|Walk_RootMotion": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.939564,
+    "frames": 36
+   }
+  },
+  "Leader": {
+   "Leader | Sentinel": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.375729,
+    "frames": 91
+   },
+   "Frostfang|Gallop": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.311813,
+    "frames": 19
+   },
+   "Frostfang|Gallop_RootMotion": {
+    "body_loop_error": 2e-06,
+    "amplitude": 1.311813,
+    "frames": 19
+   },
+   "Frostfang|Trot": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.006373,
+    "frames": 23
+   },
+   "Frostfang|Trot_RootMotion": {
+    "body_loop_error": 0.0,
+    "amplitude": 1.006374,
+    "frames": 23
+   },
+   "Frostfang|Walk": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.939564,
+    "frames": 36
+   },
+   "Frostfang|Walk_RootMotion": {
+    "body_loop_error": 0.0,
+    "amplitude": 0.939564,
+    "frames": 36
+   }
+  }
+ },
+ "authored_actions": 40,
+ "mail_lining": 4,
+ "rotation_contacts": [
+  {
+   "label": "Doomquake",
+   "start": 1,
+   "impacts": {
+    "Breaker": 41,
+    "Overlord": 54,
+    "Warden": 36,
+    "Regent": 45
+   },
+   "end": 91
+  },
+  {
+   "label": "Iron Tempest",
+   "start": 91,
+   "impacts": {
+    "Breaker": 138,
+    "Overlord": 142,
+    "Warden": 125,
+    "Regent": 130
+   },
+   "end": 181
+  },
+  {
+   "label": "Execution Line",
+   "start": 181,
+   "impacts": {
+    "Breaker": 217,
+    "Overlord": 230,
+    "Warden": 212,
+    "Regent": 224
+   },
+   "end": 271
+  }
+ ],
+ "demo_bindings": 3562
+}

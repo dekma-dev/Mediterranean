@@ -1,6 +1,7 @@
 #include "game/Localization.h"
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
+#include "engine/Sole.h"
 #include "engine/FemaleArt.h"
 #include "engine/CreatorArt.h"
 #include "game/Appearance.h"
@@ -577,6 +578,10 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
  const unsigned selected=authored::Slot(asset,detail>=3?0:std::min(detail,2u));
  DrawMesh(visual::Mesh(selected),position,scale,{1,1,1,1},visual::Material::Count,yaw,pitch,visual::ShadowMode::Cast,roll);
  world_[selected].back().reserved=detail<3?1:0;world_[selected].back().body=255;
+ // Static authored architecture and stores opt into Dawnwatch surfaces.
+ // The same instance word is an actor index on animated assets.
+ if(asset>=authored::Asset::Cottage && !authored::Animated(selected))
+   world_[selected].back().instance.surface.z=-18;
  if(authored::Animated(selected)) {
   auto& gpu=bodyPalettes_[bodyCount_];gpu={};bodyActors_[bodyCount_]=0;playerBodies_[bodyCount_]=false;
   for(unsigned bone=0;bone<visual::paletteBones;++bone) {
@@ -615,6 +620,8 @@ void Renderer::Queue(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4&
  if(attachmentBody_<bodyCount_ && playerBodies_[attachmentBody_] && item.instance.surface.y!=0)item.instance.surface.y=2;
  // A face is smaller than the PCF footprint: extrapolating each tiny triangle's
  // receiver plane across the curved nose produces triangular self-shadow marks.
+ if(mesh==visual::Mesh::TradingPlatform)item.instance.surface.z=-19;
+ if(mesh==visual::Mesh::Canopy && material==visual::Material::Cloth)item.instance.surface.z=-20;
  if(visual::IsHeadMesh(mesh)) item.instance.surface.w=-1;
  if(visual::IsHairMesh(mesh)) item.instance.surface.w=visual::IsCreatorHair(mesh)?-16.f:(mesh==visual::Mesh::Hair||mesh==visual::Mesh::HairLow||visual::IsFemaleHairMesh(mesh))?-14.f:-7.f;
  if(visual::IsGarmentMesh(mesh)) item.instance.surface.w=-9; // unbound asset-review draw
@@ -759,6 +766,11 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
  auto& gpu=bodyPalettes_[bodyCount_]; gpu.colors=palette.colors;
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
+ if(player && palette.deformation.z>0) {
+  // These two entries are float4 endpoints, never transposed skin matrices.
+  for(unsigned leg=0;leg<2;++leg)
+   gpu.joints[visual::contactSlot+leg]=palette.joints[visual::contactSlot+leg];
+ } else gpu.deformation.z=0;
  bodyActors_[bodyCount_]=actor;bodyModels_[bodyCount_]=model;
  for(unsigned bone=0;bone<visual::bodyBones;++bone) {
   auto matrix=XMLoadFloat4x4(&palette.joints[bone]),normal=XMLoadFloat4x4(&palette.normals[bone]);
@@ -796,20 +808,28 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
 }
 void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint,float side,float back,float hem) {
  if(body>=bodyCount_ || !visual::IsGarmentMesh(mesh)) {error_=L"Invalid skinned garment owner.";frameFailed_=true;return;}
+ const bool belt=mesh>=visual::Mesh::OldWarriorBelt && mesh<=visual::Mesh::OldMageBeltLow;
  if(bodyModels_[body]==visual::BodyModel::Female)mesh=femaleart::GarmentMesh(mesh);
  Queue(mesh,transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
  item.instance.surface.z=float(body);item.instance.surface.w=-8;
+ // This component isn't used by the normal transform (direction w=0).
+ item.instance.normal._44=belt?2.f:1.f;
  item.instance.normal._41=std::isfinite(side)?std::clamp(side,-.07f,.07f):0;
  item.instance.normal._42=std::isfinite(back)?std::clamp(back,0.f,.08f):0;
  item.instance.normal._43=std::clamp(hem,.25f,.8f);item.radius=3.f;
 }
-void Renderer::DrawBoot(unsigned side,unsigned body,const XMMATRIX& transform,const XMFLOAT4& color) {
+void Renderer::DrawBoot(unsigned side,unsigned body,const XMMATRIX& transform,const XMFLOAT4& color,float flex) {
  if(body>=bodyCount_ || side>1) {error_=L"Invalid skinned boot owner.";frameFailed_=true;return;}
  const auto mesh=visual::Mesh(unsigned(bodyModels_[body]==visual::BodyModel::Female?visual::Mesh::BootFemaleLeft:visual::Mesh::BootMaleLeft)+side*2);
  Queue(mesh,transform,color,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
  item.instance.surface.z=float(body);item.radius=3.f;
+ item.instance.surface.w=-17;
+ item.instance.normal._41=std::isfinite(flex)?std::clamp(flex,0.f,visual::Sole::maxFlex):0;
+ item.instance.normal._42=visual::Sole::hinge;
+ item.instance.normal._43=visual::Sole::span;
+ item.instance.normal._44=bodyModels_[body]==visual::BodyModel::Female?2.f:1.f;
 }
 void Renderer::DrawHand(const XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,const XMFLOAT4& color,visual::Material material) {
  if(handCount_>=visual::maxHands) { error_=L"Scene exceeded the 64 skinned-hand budget."; frameFailed_=true; return; }

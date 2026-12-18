@@ -168,7 +168,7 @@ float WorldMap::GroundTraction(Vec2 p) const {
   const auto surface=SurfaceAt(p);
   const float ground=.80f+.10f*surface.dirt+.20f*surface.paving;
   // Blend the deck edge over a boot width so response cannot jump on a seam.
-  const float outside=std::max({dockMin.x-p.x,p.x-dockMax.x,dockMin.z-p.z,p.z-dockMax.z});
+  const float outside=-platform::Inset(p.x,p.z);
   const float blend=std::clamp((.2f-outside)/.4f,0.f,1.f);
   const float weight=blend*blend*(3-2*blend);
   return ground+(.95f-ground)*weight;
