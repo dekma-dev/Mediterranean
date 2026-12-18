@@ -204,7 +204,7 @@ private:
                    pulse(1.21f,1.45f,1.86f,2.09f),0,pulse(.18f,.42f,.83f,1.16f));
     } else face_.Update(step,{.07f*lateral,-.013f*vertical},strike>=0?1.f:speed*.08f,0,0);
     body.face=face_.pose;
-    hair_.Update(step,body.action.yaw*.6f+body.authoredStrike.torso.y*body.authoredStrikeWeight*.45f,
+    hair_.Update(step,body.action.yaw*.6f+body.strikeYaw*.45f,
                  speed,acceleration,vertical,body.landing,body.bank);
     body.hair=hair_.Pose();
     distance_+=forward*step;

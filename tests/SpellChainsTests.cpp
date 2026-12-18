@@ -119,6 +119,47 @@ void Gameplay() {
   Check(std::string(fresh.AbilityStatus(13))==(AdvancedClass(ClassId(n))?"REQUIRES LEVEL 3":"DISABLED"),"Level/class gate");
  }
 }
+void PracticeGuide() {
+ for(auto id:{ClassId::Warrior,ClassId::Scout,ClassId::Mage,ClassId::Priest}) {
+   auto state=Hero(id);
+   ui::Interface hud;
+   const auto tick=[&](float duration,int ability=-1) {
+     while(duration>.000001f) {
+       const float dt=std::min(duration,1.f/60);
+       Command input;input.ability=ability;ability=-1;
+       state.Update(dt,input);hud.UpdateCombatFeedback(dt,state);duration-=dt;
+     }
+   };
+   tick(.02f);
+   const auto& lesson=hud.Practice();
+   Check(lesson.Visible(state) && lesson.target==210 && hud.PracticeSlot(id)==0,"Missing practice opener");
+   tick(.001f,0);Check(!lesson.confirmed,"Press counted as contact");
+   tick(state.Spell(0).recovery+.025f);
+   Check(lesson.confirmed==1 && hud.PracticeSlot(id)==10,"Confirmed opener or class defaults");
+   hud.MoveHotbar(10,18,id);
+   Check(hud.PracticeSlot(id)==18 && hud.BindingLabel(18)=="Ctrl+9","Practice ignored moved spell");
+   hud.ClearHotbar(18,id);Check(hud.PracticeSlot(id)==-1,"Removed spell retained a binding");
+   hud.AssignHotbar(12,18,id);
+   tick(5.05f);Check(!lesson.confirmed && hud.PracticeSlot(id)==0,"Expired practice step");
+   const auto perform=[&](int skill){tick(.001f,skill);tick(state.Spell(skill).recovery+.025f);};
+   perform(0);perform(12);
+   Check(lesson.confirmed==2 && hud.PracticeSlot(id)==1 && state.ChainReady(1),"Missing final cue");
+   tick(.001f,1);
+   Check(state.Attacking() && state.AttackAbility()==1,"Practice finisher was not accepted");
+   // A flare recovers for 1.84 s after impact. Check its receipt at
+   // contact, then verify it expires independently of recovery.
+   tick(state.Spell(1).contact+.05f);
+   if(lesson.completed!=1 || lesson.confirmed!=3)
+     std::cerr<<"Practice class "<<int(id)<<" receipts "<<lesson.completed<<" step "<<lesson.confirmed
+              <<" chain "<<state.ChainSteps()<<" target "<<lesson.target<<" time "<<lesson.receipt<<std::endl;
+   Check(lesson.completed==1 && lesson.confirmed==3 && hud.PracticeSlot(id)==-1,"Missing practice receipt");
+   tick(std::max(1.5f,state.Spell(1).recovery-state.Spell(1).contact));Check(lesson.confirmed==0 && lesson.completed==1,"Practice repeat reset the counter");
+   perform(12);Check(!lesson.Visible(state) && state.ChainSteps()==1,"Alternate route lost chain display");
+   Command swap;swap.selectActor=211;state.Update(.016f,swap);hud.UpdateCombatFeedback(.016f,state);
+   Check(lesson.target==211 && !lesson.completed && !lesson.confirmed,"Practice followed a different dummy");
+   hud.ResetCombatFeedback();Check(!lesson.target,"Practice survived reset");
+ }
+}
 void Native(Renderer& r,const std::filesystem::path& output) {
  std::set<std::tuple<bool,bool,int>> cells;
  for(int id=0;id<int(ClassId::Count);++id)for(int ability=0;ability<(AdvancedClass(ClassId(id))?15:8);++ability) {
@@ -169,11 +210,26 @@ void Native(Renderer& r,const std::filesystem::path& output) {
  Check(r.Resize(1920,1080),"World spell capture resize");
  for(auto id:{ClassId::Warrior,ClassId::Scout,ClassId::Mage,ClassId::Priest}) {
    const auto fixture=Hero(id);Game game;game.Initialize();Check(game.RestoreSnapshot(fixture.Save()),"Native world fixture");
-   game.SetCameraOrbit(.35f,.46f,6.8f);Command select;select.selectActor=210;game.ExecuteCommand(select,.01f);
+   // The long rear camera sits behind the training yard roof.
+   // Use the open aisle to see the release and the target together.
+   game.SetCameraOrbit(-.66f,.33f,3.65f);Command select;select.selectActor=210;game.ExecuteCommand(select,.01f);
    const auto tick=[&](float duration) {while(duration>1e-6f) {const auto dt=std::min(duration,1.f/60);game.ExecuteCommand({},dt);duration-=dt;}};
-   for(int ability:{0,12}) {Command c;c.ability=ability;game.ExecuteCommand(c,.001f);tick(game.State().Spell(ability).recovery+.01f);}
+   Check(game.HudInterface().Practice().Visible(game.Hud()),"Dummy drill absent from live HUD");
+   for(int ability:{0,12}) {
+     Command c;c.ability=ability;game.ExecuteCommand(c,.001f);tick(game.State().Spell(ability).recovery+.01f);
+     Check(game.HudInterface().Practice().confirmed==(ability==0?1:2),"Live HUD diverged from contact history");
+   }
    r.BeginFrame();game.Render(r);
    Check(r.Capture((output/("world-chain-"+std::to_string(int(id))+".png")).wstring()) && r.EndFrame(false),"World chain screenshot");
+   {
+     Command heavy;heavy.ability=1;game.ExecuteCommand(heavy,.001f);tick(game.State().Spell(1).contact+.07f);
+     Check(game.HudInterface().Practice().completed==1,"Heavy contact did not complete the rehearsal");
+     r.BeginFrame();game.Render(r);
+     Check(r.Capture((output/("practice-complete-"+std::to_string(int(id))+".png")).wstring()) && r.EndFrame(false),"Practice receipt capture");
+     Check(game.RestoreSnapshot(fixture.Save()),"Practice reset");
+     game.SetCameraOrbit(-.66f,.33f,3.65f);game.ExecuteCommand(select,.01f);
+     for(int ability:{0,12}) {Command c;c.ability=ability;game.ExecuteCommand(c,.001f);tick(game.State().Spell(ability).recovery+.01f);}
+   }
    Command finish;finish.ability=14;game.ExecuteCommand(finish,.001f);tick(game.State().Spell(14).contact*.45f);
    r.BeginFrame();game.Render(r);Check(r.Capture((output/("world-preparation-"+std::to_string(int(id))+".png")).wstring()) && r.EndFrame(false),"World preparation screenshot");
    tick(game.State().Spell(14).contact*.55f+.075f);
@@ -182,7 +238,7 @@ void Native(Renderer& r,const std::filesystem::path& output) {
 }
 }
 int main(int argc,char** argv) {try {
- Gameplay();Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Spell chain review",false),"Test window");
+ Gameplay();PracticeGuide();Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Spell chain review",false),"Test window");
  Renderer renderer;Check(renderer.Initialize(window.GetHandle(),960,600),"Test renderer");
  const auto output=argc>1?std::filesystem::path(argv[1]):std::filesystem::path("spell-chain-review");std::filesystem::create_directories(output);
  Native(renderer,output);std::cout<<"PASS: four-class abilities, target-bound chains, hit/cancel/save rules, unique art and hotbar editing.\n";

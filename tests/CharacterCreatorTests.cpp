@@ -352,7 +352,13 @@ void ComboChecks() {
    Motion take;take.Start(Motion::Mode::Chain,id,true,model,true,shield);
    const auto seq=take.Snapshot().sequence;
    Check(seq.length>288 && seq.length<1200,"Invalid combo clock");
+   Check(seq.beats[0].ability==0 && seq.beats[1].ability==12 && seq.beats[2].ability==1,
+         "Wrong skills in rehearsal");
+   CharacterOutfit outfit;outfit.model=model;outfit.classId=id;outfit.shield=shield;
+   CombatEffects fx;
    float wrist=0,elbow=0,tip=0,sleeve=10,plate=10;
+   float looseSleeve=10;
+   std::array<XMFLOAT3,3> accents{};
    int wristAt=0,elbowAt=0,tipAt=0,sleeveAt=0,plateAt=0;
    rpg::CombatChain chain;
    CharacterPose last{};
@@ -362,8 +368,13 @@ void ComboChecks() {
      Check(current.tick==i,"Skipped a rehearsal tick");
      const auto& beat=current.beats[current.Index()];
      chain.Advance(1.f/120);
+     if(i==beat.begin && current.Index()>0) {
+       Check(take.Pose().authoredStrikeWeight>.01f,"No interrupted recovery");
+       if(id==Id::Mage)Check(take.Pose().heroSupport<.01f,"Mage closed support hand between casts");
+     }
      if(i==beat.hit)Check(chain.Contact(11,beat.ability,0)==(beat.Heavy()?2:0),"Broken combat chain");
      const auto pose=BuildCharacterPose(0,0,shield,take.Pose(),form,model);
+     if(i==(seq.ranged?beat.release:beat.hit))accents[current.Index()]=pose.WeaponPoint(.7f);
      if(i) {
        for(unsigned side=0;side<2;++side) {
          const float d=distance(last.arms[side].end,pose.arms[side].end);
@@ -387,6 +398,7 @@ void ComboChecks() {
        const float along=std::clamp(XMVectorGetX(XMVector3Dot(rel,axis)),bottom,top);
        const float gap=XMVectorGetX(XMVector3Length(rel-axis*along));
        if(gap<sleeve){sleeve=gap;sleeveAt=i;}
+       if(pose.staffGripWeight<=.05f)looseSleeve=std::min(gap,looseSleeve);
      }
      if(shield) {
        auto frame=ShieldFrame(pose);
@@ -402,8 +414,33 @@ void ComboChecks() {
        }
      }
    }
+   Check(distance(accents[0],accents[1])>.16f,"Quick and alternate attacks look identical");
+   for(int hz:{30,60,144,1000}) {
+     Motion playback;playback.Start(Motion::Mode::Chain,id,true,model,true,shield);
+     for(int f=0;f<hz*3/2;++f)playback.Update(1.f/hz,id,true);
+     Check(playback.Snapshot().sequence.tick==180,"Combo tempo depends on display refresh");
+   }
+   for(unsigned j:{2u,0u,1u}) {
+     take.Seek(seq.Marker(j),id,true);
+     const auto snapshot=take.Snapshot();
+     Check(snapshot.held && snapshot.sequence.Index()==j && snapshot.phase==seq.Marker(j),"Missed combo marker");
+     const auto pose=BuildCharacterPose(0,0,shield,take.Pose(),form,model);
+     Check(distance(pose.WeaponPoint(.7f),accents[j])<.0001f,"Seek changed the weapon pose");
+     ui::SampleCombo(take,outfit,{},.2f,fx);
+     Check(seq.ranged?fx.BurstCount()>0:fx.TrailCount()>0,"Missing release or trail");
+     take.Refit(id,true,false,false);take.Refit(id,true,true,shield);
+     const auto fitted=BuildCharacterPose(0,0,shield,take.Pose(),form,model);
+     Check(take.Snapshot().held && distance(fitted.WeaponPoint(.7f),accents[j])<.0001f,"Outfit refit drift");
+     take.Update(.05f,id,true);
+     Check(take.Snapshot().phase==snapshot.phase,"Paused combo changed phase");
+   }
+   take.Seek(0,id,true);ui::SampleCombo(take,outfit,{},0,fx);
+   Check(!fx.TrailCount() && !fx.BurstCount(),"Rewind left stale emitters");
    if(model==Model::Male)std::cout<<"ID "<<int(id)<<" frames "<<seq.length<<" wrist "<<wrist<<"@"<<wristAt
-     <<" elbow "<<elbow<<"@"<<elbowAt<<" tip "<<tip<<"@"<<tipAt<<" arm "<<sleeve<<"@"<<sleeveAt<<" shield "<<plate<<"@"<<plateAt<<std::endl;
+     <<" elbow "<<elbow<<"@"<<elbowAt<<" tip "<<tip<<"@"<<tipAt<<" arm "<<sleeve<<"@"<<sleeveAt<<" shield "<<plate<<"@"<<plateAt<<" free sleeve "<<looseSleeve<<std::endl;
+   Check(wrist<.20f && elbow<.20f && tip<.52f,"Discontinuous combo handoff");
+   if(shield)Check(plate>.10f,"Blade swept across shield rim");
+   if(id==Id::Mage)Check(looseSleeve>.129f,"Staff crossed released sleeve");
  }
 }
 void HeroAtlas() {
@@ -560,7 +597,18 @@ void MotionReview(Renderer& renderer,const std::filesystem::path& root) {
    const auto later=selection.PreviewStage().motion;
    Check(later.slow && !later.held && later.phase>v.phase && later.phase<v.phase+.04f,"Lost slow play");
  }
+ d.Click(g,C::StudyChain);
+ Check(selection.PreviewStage().motion.mode==Mode::Chain && selection.Enabled(C::Beat0),"Missing attack chain");
+ const auto chain=selection.PreviewStage().motion.sequence;
+ d.Click(g,C::Beat1);
+ Check(selection.PreviewStage().motion.held && selection.PreviewStage().motion.phase==chain.Marker(1),"Second skill did not seek");
+ d.Click(g,C::StudyMoment);Check(selection.PreviewStage().motion.phase==chain.Marker(2),"Next accent missed heavy attack");
+ d.Click(g,C::StudyMoment);Check(selection.PreviewStage().motion.phase==chain.Marker(0),"Accent did not wrap");
+ d.Click(g,C::StudySlow);d.Click(g,C::StudyHold);
+ for(int i=0;i<8;++i)d.Step(g);
+ Check(selection.PreviewStage().motion.phase>chain.Marker(0) && selection.Hero().Save()==before,"Chain changed hero");
  d.Click(g,C::StudyRun);seek(.33f);
+ Check(!selection.Enabled(C::Beat2),"Inactive combo intercepted clicks");
  const auto frozen=selection.PreviewStage();
  d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::Right);d.Click(g,C::LightSky);capture("motion-run.png");
  Check(frozen.body.hair.tipBack==selection.PreviewStage().body.hair.tipBack && frozen.yaw!=selection.PreviewStage().yaw,"Orbit moved held pose");

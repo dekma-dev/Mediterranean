@@ -1,10 +1,16 @@
 # Mediterranean Roadmap
 
+## 2026-12-18 — Practice the attack sequence
+
+The creator and training yard now share the same three skills for the warrior, scout, mage and priest. Inspect a release in the editor, then target a practice dummy and repeat the sequence using the current action bar. The timing aid reads primary contacts from combat and only awards a completed repetition when the heavy attack consumes the chain. Existing alternate routes retain their usual chain display.
+
+Next, review strafing and retreat during a moving release on an incline. Compare the lead foot, string hand and camera-side silhouette with a stationary release. Reuse the field camera tests and measure clearance on the actual equipped garments in addition to the current shaft and shield bounds.
+
 ## 2026-12-18 — Hero performances
 
 The warrior, scout, mage and priest now share the [Motion Atlas II import](docs/blender-assets.md) between gameplay, equipment inspection and character creation. The stage offers quick and heavy attacks, defense, hit response, key-pose seeking and quarter speed. The field controller combines those movements with existing contact, cast and movement timing.
 
-Next, review weapon clearance against shields and long sleeves when a second action interrupts recovery. Compare those transitions with the shooting and raised-weapon poses in the supplied creation footage. Keep the numerical contact checks and the field cameras for regression comparisons.
+The follow-up review covers shield and sleeve clearance during interrupted recovery. See the attack sequence and practice notes above.
 
 ## 2026-12-18 — Characters in motion
 

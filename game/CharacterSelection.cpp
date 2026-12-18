@@ -667,7 +667,7 @@ CharacterSelection::Action CharacterSelection::Update(float seconds,const Input&
       }
     }
   }
-  else hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.frame.torso.y*previewWeapon_.weight*.45f);
+  else hairMotion_.Update(dt,yaw_+previewController_.pose.yaw*.6f+previewWeapon_.StrikeYaw()*.45f);
   zoom_+=(zoomGoal_-zoom_)*-std::expm1(-12.f*dt);
   const float blend=-std::expm1(-10.f*dt);
   lighting_.sky+=((lightPreset_==1?1.f:0.f)-lighting_.sky)*blend;

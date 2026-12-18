@@ -34,6 +34,11 @@ XMMATRIX ShieldFrame(const CharacterPose& pose) {
   auto q=XMVectorSetW(XMVector3Cross(from,forearm),1+dot);
   if(dot<-.9999f)q=XMQuaternionRotationAxis(XMVector3Normalize(XMVector3Cross(from,XMVectorSet(0,1,0,0))),XM_PI);
   else q=XMQuaternionNormalize(q);
+  if(pose.shieldOpen>0 || pose.shieldCover>0) {
+    const auto plate=XMMatrixRotationX(-.06f)*XMMatrixRotationZ(-.18f*pose.shieldOpen)*
+      XMMatrixRotationY(-.16f-.50f*pose.shieldOpen);
+    q=XMQuaternionSlerp(q,XMQuaternionRotationMatrix(plate),std::max(pose.shieldOpen,pose.shieldCover));
+  }
   auto result=XMMatrixRotationQuaternion(q)*torso;
   result.r[3]=XMVectorSetW(XMLoadFloat3(&pose.arms[0].end),1);
   return result;

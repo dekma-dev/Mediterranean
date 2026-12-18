@@ -1,5 +1,13 @@
 # Mediterranean Progress
 
+## 2026-12-18 — Attack rehearsal and dummy coaching
+
+Warriors, scouts, mages and priests can rehearse a three-hit sequence in the creator, then repeat it against a training dummy. The editor uses class-specific timing and three selectable cues. The yard reads primary hit events and the player's real key assignments. A heavy hit must spend a valid chain to complete the exercise. The new priest default includes the alternate builder. Previously saved hotbars are unchanged.
+
+The warrior moves the shield out of the returning blade's path. On the male rehearsal the smallest blade-axis distance to the shield bounds increased from 8.5 to 14.0 cm. The scout's maximum wrist displacement fell from 21.4 to 17.5 cm per 120 Hz step. The mage previously closed the supporting hand almost completely between casts. A short delay now keeps that hand free, and the alternate cast raises the palm. The priest draws the sceptre toward the chest. Cloth and hair follow the sampled strike yaw.
+
+The extra sweep checks 5,752 poses on two body sizes, including interrupted recovery, release markers, refitting and playback at 30, 60, 144 and 1,000 Hz. Clearance uses proxy geometry. Fourteen Release tests passed, including the normal creator sweep, real dummy contacts, key reassignment, chain expiry and target changes. Visual Studio Debug and Ninja Release passed hidden-window startup and rendering. The local capture includes 12 release stills, a 24-second editor movie with game sound and separate field images. No save format, damage formula or cooldown changed.
+
 ## 2026-12-18 — Motion Atlas II in the client
 
 The client now reads 2,488 samples in 64 authored actions. Both body sizes use the same source timing. The warrior, scout, mage and priest have individual carry, directional travel, jump, strike, defense, evasion and stagger poses. The editor offers a contact marker, quarter speed and three additional actions. The game samples the ranged launch pose at the release crossing.

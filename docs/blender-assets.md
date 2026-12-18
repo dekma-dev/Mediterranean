@@ -1,5 +1,13 @@
 # Blender collection in the native renderer
 
+## Interrupted attacks (2026-12-18)
+
+The creator's **Attack chain** plays the two builders and the basic heavy attack on the same hero motion controller as the field. The editor samples the class rates at 120 Hz. It records the local release point or a short series of root and blade-tip pairs. Seeking restores the sampled pose and reconstructs the visible effect tail. Orbiting rotates those points together. Only forward playback issues sound cues. The editor neither simulates a victim nor grants any combat benefit.
+
+The scout cants the second shot, the mage raises the casting palm and the priest turns the sceptre inward. The warrior opens the shield side during the returning cut and braces on a ward. During short gaps the caster stays ready to gesture. Deliberate two-handed support is a separate state from a released sleeve. All changes are runtime retargeting. The Blender files and exported motion samples stay intact.
+
+Use `CharacterCreatorTests --combo` for the deterministic pose and contact sweep. `SpellMotionReview <directory> --combo-stills` writes three marker images per class. `--combo` also records the editor in real time at 30 frames per second with game sound. These checks use model-space proxies for the shaft, opposite forearm and oriented shield bounds. Garment triangles still need visual review.
+
 ## Playable Motion Atlas II (2026-12-18)
 
 The native resource `assets/authored/heroes.motion` is derived from `assets/authored/motion-atlas-v2/Heroes_Motion.blend` and its `heroes.json` catalogue. The game uses this 340,176-byte resource through `Collection.rc` (RCDATA 309). A normal build needs neither Blender nor the demonstration scene. Player meshes, face and clothing sources and NPCs remain separate.

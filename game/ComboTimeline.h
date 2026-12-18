@@ -1,5 +1,6 @@
 #pragma once
 #include "game/Classes.h"
+#include "game/ComboPractice.h"
 #include "game/AttackMotion.h"
 #include <array>
 #include <algorithm>
@@ -25,9 +26,8 @@ struct ComboTimeline {
   void Start(rpg::ClassId school) {
     ranged=rpg::DescribeClass(school).range>3;
     int next=42;
-    constexpr int actions[]={0,12,1};
     for(unsigned i=0;i<beats.size();++i) {
-      auto& beat=beats[i];beat.ability=actions[i];beat.begin=next;
+      auto& beat=beats[i];beat.ability=ComboPractice::skills[i];beat.begin=next;
       beat.rate=beat.ability==12?rpg::AdvancedRate(school,12):rpg::ClassAttackRate(school,beat.Heavy());
       const auto frame=[&](float seconds){return beat.begin+int(std::ceil(seconds*frequency/beat.rate-.0001f));};
       beat.release=frame(combat::StrokeStart(beat.Heavy()));

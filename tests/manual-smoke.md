@@ -1,3 +1,10 @@
+## Combo rehearsal and dummy practice (2026-12-18)
+
+- Choose a warrior, scout, mage or priest, equip the class weapon and open **Attack chain**. Inspect all three icons and each gold cue. Cycle Key pose through all three and back. Seek backwards, rotate, change lighting and refit the outfit at quarter speed. Check the sword ribbon and projectiles move with the hero and scrubbing remains silent apart from button feedback.
+- Inspect the returning blade against the shield, a canted second shot, a rising frost gesture and an inward sceptre movement. Compare both body sizes. Switch to ordinary movement and confirm the icons disappear. Confirm draft, inventory and cooldowns remain unchanged.
+- Select a training dummy. Follow the keys on the practice strip. On a fresh layout these are 1, Ctrl+1, 2. A contact checks one icon. A buffered action, miss or aborted cast must not advance it. Check the remaining time, heavy payoff and repetition count. Let a step expire, change targets and try another valid route.
+- Move the second builder to another slot and remove it. Check the key label and the hint to assign the spell from N. Check both languages, a saved custom layout and the default priest layout. Switch to an ordinary target and make sure the coach disappears.
+
 ## Hero motion and release (2026-12-18)
 
 - In the editor, equip the warrior, scout, mage and priest on both bodies. Compare quick and strong attacks, block and hit reaction. Use Key pose, step one frame each way, change the camera and light, then resume at quarter speed and let the take loop. Check that the stage never spends a cooldown or changes the save.

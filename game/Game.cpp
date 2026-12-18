@@ -594,7 +594,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const auto& body=playerAnimation_.pose;
   const auto& player=scene_.Player();
   if(player.health<=0)hairMotion_.Reset();
-  else hairMotion_.Update(dt,playerPose_.facing+body.action.yaw*.6f+body.authoredStrike.torso.y*body.authoredStrikeWeight*.45f,
+  else hairMotion_.Update(dt,playerPose_.facing+body.action.yaw*.6f+body.strikeYaw*.45f,
     player.movementDistance/dt,forwardAcceleration,player.verticalSpeed,body.landing,body.bank,body.hitSide);
   playerAnimation_.pose.hair=hairMotion_.Pose();
   const auto footfall=playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,

@@ -1,0 +1,2769 @@
+{
+ "models": {
+  "Breaker": [
+   {
+    "name": "Breaker | IX Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.600137,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 21,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Breaker | IX Walk RM"
+   },
+   {
+    "name": "Breaker | IX Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.655027,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 13,
+     "Pass B": 19,
+     "Lift A": 9,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Breaker | IX Run RM"
+   },
+   {
+    "name": "Breaker | IX Back",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.180012,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 21,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Breaker | IX Back RM"
+   },
+   {
+    "name": "Breaker | IX Left",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.693766,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 9,
+     "Plant +X": 18,
+     "Pass B": 27,
+     "Lift A": 21,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Breaker | IX Left RM"
+   },
+   {
+    "name": "Breaker | IX Right",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.693766,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 9,
+     "Plant -X": 18,
+     "Pass B": 27,
+     "Lift A": 21,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Breaker | IX Right RM"
+   },
+   {
+    "name": "Breaker | IX Ward",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 13,
+     "Settle": 37
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Breaker | IX Strike",
+    "frames": 49,
+    "seconds": 1.6,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 16,
+     "Wind": 20,
+     "Impact": 27,
+     "Settle": 43
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Breaker | IX Riposte",
+    "frames": 71,
+    "seconds": 2.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 21,
+     "Settle": 60,
+     "Wind": 39,
+     "Impact": 48
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Breaker | IX Flinch",
+    "frames": 31,
+    "seconds": 1.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 26
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Breaker | IX Slip L",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Breaker | IX Slip R",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   }
+  ],
+  "Overlord": [
+   {
+    "name": "Overlord | IX Walk",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.493798,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 21,
+     "Pass A": 31,
+     "Plant -X": 1,
+     "Pass B": 11,
+     "Lift A": 5,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Overlord | IX Walk RM"
+   },
+   {
+    "name": "Overlord | IX Run",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.478584,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 15,
+     "Pass A": 22,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 25,
+     "Lift B": 11
+    },
+    "role": "Locomotion",
+    "moving": "Overlord | IX Run RM"
+   },
+   {
+    "name": "Overlord | IX Back",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.101593,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 21,
+     "Pass A": 31,
+     "Plant -X": 1,
+     "Pass B": 11,
+     "Lift A": 5,
+     "Lift B": 25
+    },
+    "role": "Locomotion",
+    "moving": "Overlord | IX Back RM"
+   },
+   {
+    "name": "Overlord | IX Left",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.64766,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 21,
+     "Pass A": 31,
+     "Plant +X": 1,
+     "Pass B": 11,
+     "Lift A": 4,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Overlord | IX Left RM"
+   },
+   {
+    "name": "Overlord | IX Right",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.64766,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 21,
+     "Pass A": 31,
+     "Plant -X": 1,
+     "Pass B": 11,
+     "Lift A": 4,
+     "Lift B": 24
+    },
+    "role": "Locomotion",
+    "moving": "Overlord | IX Right RM"
+   },
+   {
+    "name": "Overlord | IX Ward",
+    "frames": 51,
+    "seconds": 1.666667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 15,
+     "Settle": 43
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Overlord | IX Strike",
+    "frames": 56,
+    "seconds": 1.833333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 18,
+     "Wind": 23,
+     "Impact": 31,
+     "Settle": 50
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Overlord | IX Riposte",
+    "frames": 78,
+    "seconds": 2.566667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 23,
+     "Settle": 66,
+     "Wind": 43,
+     "Impact": 53
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Overlord | IX Flinch",
+    "frames": 38,
+    "seconds": 1.233333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 8,
+     "Settle": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Overlord | IX Slip L",
+    "frames": 48,
+    "seconds": 1.566667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 20,
+     "Settle": 40
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Overlord | IX Slip R",
+    "frames": 48,
+    "seconds": 1.566667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 20,
+     "Settle": 40
+    },
+    "role": "Combat"
+   }
+  ],
+  "Warden": [
+   {
+    "name": "Warden | IX Walk",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.681221,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warden | IX Walk RM"
+   },
+   {
+    "name": "Warden | IX Run",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.789565,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 10,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Warden | IX Run RM"
+   },
+   {
+    "name": "Warden | IX Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.239807,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warden | IX Back RM"
+   },
+   {
+    "name": "Warden | IX Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.728921,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warden | IX Left RM"
+   },
+   {
+    "name": "Warden | IX Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.728921,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Warden | IX Right RM"
+   },
+   {
+    "name": "Warden | IX Ward",
+    "frames": 42,
+    "seconds": 1.366667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 12,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warden | IX Strike",
+    "frames": 47,
+    "seconds": 1.533333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 15,
+     "Wind": 19,
+     "Impact": 26,
+     "Settle": 42
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warden | IX Riposte",
+    "frames": 69,
+    "seconds": 2.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 20,
+     "Settle": 58,
+     "Wind": 38,
+     "Impact": 47
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warden | IX Flinch",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warden | IX Slip L",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Warden | IX Slip R",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   }
+  ],
+  "Regent": [
+   {
+    "name": "Regent | IX Walk",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.606783,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 20,
+     "Pass A": 29,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Regent | IX Walk RM"
+   },
+   {
+    "name": "Regent | IX Run",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.666055,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 14,
+     "Pass A": 20,
+     "Plant -X": 1,
+     "Pass B": 8,
+     "Lift A": 23,
+     "Lift B": 10
+    },
+    "role": "Locomotion",
+    "moving": "Regent | IX Run RM"
+   },
+   {
+    "name": "Regent | IX Back",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.184913,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 20,
+     "Pass A": 29,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Regent | IX Back RM"
+   },
+   {
+    "name": "Regent | IX Left",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.696647,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 20,
+     "Pass A": 29,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Regent | IX Left RM"
+   },
+   {
+    "name": "Regent | IX Right",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.696647,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 20,
+     "Pass A": 29,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Regent | IX Right RM"
+   },
+   {
+    "name": "Regent | IX Ward",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 13,
+     "Settle": 37
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Regent | IX Strike",
+    "frames": 49,
+    "seconds": 1.6,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 16,
+     "Wind": 20,
+     "Impact": 27,
+     "Settle": 43
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Regent | IX Riposte",
+    "frames": 71,
+    "seconds": 2.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 21,
+     "Settle": 60,
+     "Wind": 39,
+     "Impact": 48
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Regent | IX Flinch",
+    "frames": 31,
+    "seconds": 1.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 26
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Regent | IX Slip L",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Regent | IX Slip R",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   }
+  ],
+  "Raider": [
+   {
+    "name": "Raider | IX Walk",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.494648,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 17,
+     "Pass A": 25,
+     "Plant -X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Raider | IX Walk RM"
+   },
+   {
+    "name": "Raider | IX Run",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.479995,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 12,
+     "Pass A": 17,
+     "Plant -X": 1,
+     "Pass B": 6,
+     "Lift A": 19,
+     "Lift B": 8
+    },
+    "role": "Locomotion",
+    "moving": "Raider | IX Run RM"
+   },
+   {
+    "name": "Raider | IX Back",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.10222,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 17,
+     "Pass A": 25,
+     "Plant -X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Raider | IX Back RM"
+   },
+   {
+    "name": "Raider | IX Left",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.648029,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 17,
+     "Pass A": 25,
+     "Plant +X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Raider | IX Left RM"
+   },
+   {
+    "name": "Raider | IX Right",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.648029,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 17,
+     "Pass A": 25,
+     "Plant -X": 1,
+     "Pass B": 9,
+     "Lift A": 4,
+     "Lift B": 20
+    },
+    "role": "Locomotion",
+    "moving": "Raider | IX Right RM"
+   },
+   {
+    "name": "Raider | IX Ward",
+    "frames": 42,
+    "seconds": 1.366667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 12,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Raider | IX Strike",
+    "frames": 47,
+    "seconds": 1.533333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 15,
+     "Wind": 19,
+     "Impact": 26,
+     "Settle": 42
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Raider | IX Riposte",
+    "frames": 69,
+    "seconds": 2.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 20,
+     "Settle": 58,
+     "Wind": 38,
+     "Impact": 47
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Raider | IX Flinch",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Raider | IX Slip L",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Raider | IX Slip R",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   }
+  ],
+  "Captain": [
+   {
+    "name": "Captain | IX Walk",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.553613,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Captain | IX Walk RM"
+   },
+   {
+    "name": "Captain | IX Run",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.577833,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 14,
+     "Pass B": 21,
+     "Lift A": 10,
+     "Lift B": 23
+    },
+    "role": "Locomotion",
+    "moving": "Captain | IX Run RM"
+   },
+   {
+    "name": "Captain | IX Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.145704,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Captain | IX Back RM"
+   },
+   {
+    "name": "Captain | IX Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.673595,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Captain | IX Left RM"
+   },
+   {
+    "name": "Captain | IX Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.673595,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Captain | IX Right RM"
+   },
+   {
+    "name": "Captain | IX Ward",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 13,
+     "Settle": 37
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Captain | IX Strike",
+    "frames": 49,
+    "seconds": 1.6,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 16,
+     "Wind": 20,
+     "Impact": 27,
+     "Settle": 43
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Captain | IX Riposte",
+    "frames": 71,
+    "seconds": 2.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 21,
+     "Settle": 60,
+     "Wind": 39,
+     "Impact": 48
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Captain | IX Flinch",
+    "frames": 31,
+    "seconds": 1.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 26
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Captain | IX Slip L",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Captain | IX Slip R",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 17,
+     "Settle": 35
+    },
+    "role": "Combat"
+   }
+  ],
+  "Reaver": [
+   {
+    "name": "Reaver | IX Walk",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.590832,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Reaver | IX Walk RM"
+   },
+   {
+    "name": "Reaver | IX Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.639588,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 13,
+     "Pass A": 19,
+     "Plant -X": 1,
+     "Pass B": 7,
+     "Lift A": 21,
+     "Lift B": 9
+    },
+    "role": "Locomotion",
+    "moving": "Reaver | IX Run RM"
+   },
+   {
+    "name": "Reaver | IX Back",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.17315,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Reaver | IX Back RM"
+   },
+   {
+    "name": "Reaver | IX Left",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.689731,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 18,
+     "Pass A": 26,
+     "Plant +X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Reaver | IX Left RM"
+   },
+   {
+    "name": "Reaver | IX Right",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.689731,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 18,
+     "Pass A": 26,
+     "Plant -X": 1,
+     "Pass B": 10,
+     "Lift A": 4,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Reaver | IX Right RM"
+   },
+   {
+    "name": "Reaver | IX Ward",
+    "frames": 46,
+    "seconds": 1.5,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 14,
+     "Settle": 39
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Reaver | IX Strike",
+    "frames": 51,
+    "seconds": 1.666667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 17,
+     "Wind": 21,
+     "Impact": 29,
+     "Settle": 45
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Reaver | IX Riposte",
+    "frames": 73,
+    "seconds": 2.4,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 21,
+     "Settle": 61,
+     "Wind": 40,
+     "Impact": 50
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Reaver | IX Flinch",
+    "frames": 33,
+    "seconds": 1.066667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 7,
+     "Settle": 28
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Reaver | IX Slip L",
+    "frames": 43,
+    "seconds": 1.4,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 18,
+     "Settle": 36
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Reaver | IX Slip R",
+    "frames": 43,
+    "seconds": 1.4,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 18,
+     "Settle": 36
+    },
+    "role": "Combat"
+   }
+  ],
+  "Hunter": [
+   {
+    "name": "Hunter | IX Walk",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.609442,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Hunter | IX Walk RM"
+   },
+   {
+    "name": "Hunter | IX Run",
+    "frames": 25,
+    "seconds": 0.8,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.670466,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 7,
+     "Plant -X": 13,
+     "Pass B": 19,
+     "Lift A": 9,
+     "Lift B": 21
+    },
+    "role": "Locomotion",
+    "moving": "Hunter | IX Run RM"
+   },
+   {
+    "name": "Hunter | IX Back",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     1.186874,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Hunter | IX Back RM"
+   },
+   {
+    "name": "Hunter | IX Left",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     -0.6978,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant -X": 1,
+     "Pass A": 10,
+     "Plant +X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Hunter | IX Left RM"
+   },
+   {
+    "name": "Hunter | IX Right",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.6978,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant +X": 1,
+     "Pass A": 10,
+     "Plant -X": 19,
+     "Pass B": 28,
+     "Lift A": 22,
+     "Lift B": 4
+    },
+    "role": "Locomotion",
+    "moving": "Hunter | IX Right RM"
+   },
+   {
+    "name": "Hunter | IX Ward",
+    "frames": 42,
+    "seconds": 1.366667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 12,
+     "Settle": 35
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Hunter | IX Strike",
+    "frames": 47,
+    "seconds": 1.533333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Plant": 15,
+     "Wind": 19,
+     "Impact": 26,
+     "Settle": 42
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Hunter | IX Riposte",
+    "frames": 69,
+    "seconds": 2.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Cover": 20,
+     "Settle": 58,
+     "Wind": 38,
+     "Impact": 47
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Hunter | IX Flinch",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Hit": 6,
+     "Settle": 25
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Hunter | IX Slip L",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Hunter | IX Slip R",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Clear": 16,
+     "Settle": 33
+    },
+    "role": "Combat"
+   }
+  ],
+  "Wolf": [
+   {
+    "name": "Wolf | IX Prowl",
+    "frames": 36,
+    "seconds": 1.166667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.097,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 19,
+     "Hind A": 30,
+     "Hind B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Wolf | IX Prowl RM"
+   },
+   {
+    "name": "Wolf | IX Bound",
+    "frames": 21,
+    "seconds": 0.666667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -2.056,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 18,
+     "Hind A": 11,
+     "Hind B": 9
+    },
+    "role": "Locomotion",
+    "moving": "Wolf | IX Bound RM"
+   },
+   {
+    "name": "Wolf | IX Retreat",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.804,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 19,
+     "Hind A": 30,
+     "Hind B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Wolf | IX Retreat RM"
+   },
+   {
+    "name": "Wolf | IX Maul",
+    "frames": 48,
+    "seconds": 1.566667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 12,
+     "Impact": 24,
+     "Return": 42
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Wolf | IX Snap",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 10,
+     "Impact": 19,
+     "Return": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Wolf | IX Break",
+    "frames": 35,
+    "seconds": 1.133333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 9,
+     "Reaction": 18,
+     "Return": 30
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Wolf | IX Stagger",
+    "frames": 27,
+    "seconds": 0.866667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 7,
+     "Reaction": 14,
+     "Return": 23
+    },
+    "role": "Combat"
+   }
+  ],
+  "Leader": [
+   {
+    "name": "Leader | IX Prowl",
+    "frames": 38,
+    "seconds": 1.233333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.047635,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 19,
+     "Hind A": 31,
+     "Hind B": 13
+    },
+    "role": "Locomotion",
+    "moving": "Leader | IX Prowl RM"
+   },
+   {
+    "name": "Leader | IX Bound",
+    "frames": 23,
+    "seconds": 0.733333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.96348,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 20,
+     "Hind A": 12,
+     "Hind B": 9
+    },
+    "role": "Locomotion",
+    "moving": "Leader | IX Bound RM"
+   },
+   {
+    "name": "Leader | IX Retreat",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.76782,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 20,
+     "Hind A": 32,
+     "Hind B": 13
+    },
+    "role": "Locomotion",
+    "moving": "Leader | IX Retreat RM"
+   },
+   {
+    "name": "Leader | IX Maul",
+    "frames": 50,
+    "seconds": 1.633333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 13,
+     "Impact": 25,
+     "Return": 43
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Leader | IX Snap",
+    "frames": 39,
+    "seconds": 1.266667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 10,
+     "Impact": 20,
+     "Return": 34
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Leader | IX Break",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 10,
+     "Reaction": 19,
+     "Return": 32
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Leader | IX Stagger",
+    "frames": 29,
+    "seconds": 0.933333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 8,
+     "Reaction": 15,
+     "Return": 25
+    },
+    "role": "Combat"
+   }
+  ],
+  "Boar": [
+   {
+    "name": "Boar | IX Prowl",
+    "frames": 40,
+    "seconds": 1.3,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.094,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 21,
+     "Hind A": 31,
+     "Hind B": 11
+    },
+    "role": "Locomotion",
+    "moving": "Boar | IX Prowl RM"
+   },
+   {
+    "name": "Boar | IX Bound",
+    "frames": 24,
+    "seconds": 0.766667,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.835,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 20,
+     "Hind A": 12,
+     "Hind B": 8
+    },
+    "role": "Locomotion",
+    "moving": "Boar | IX Bound RM"
+   },
+   {
+    "name": "Boar | IX Retreat",
+    "frames": 37,
+    "seconds": 1.2,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.728,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 19,
+     "Hind A": 29,
+     "Hind B": 11
+    },
+    "role": "Locomotion",
+    "moving": "Boar | IX Retreat RM"
+   },
+   {
+    "name": "Boar | IX Maul",
+    "frames": 57,
+    "seconds": 1.866667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 14,
+     "Impact": 29,
+     "Return": 49
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Boar | IX Snap",
+    "frames": 48,
+    "seconds": 1.566667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 12,
+     "Impact": 24,
+     "Return": 42
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Boar | IX Break",
+    "frames": 42,
+    "seconds": 1.366667,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 11,
+     "Reaction": 21,
+     "Return": 36
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Boar | IX Stagger",
+    "frames": 34,
+    "seconds": 1.1,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 9,
+     "Reaction": 17,
+     "Return": 29
+    },
+    "role": "Combat"
+   }
+  ],
+  "Matriarch": [
+   {
+    "name": "Matriarch | IX Prowl",
+    "frames": 44,
+    "seconds": 1.433333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.05024,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 23,
+     "Hind A": 34,
+     "Hind B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Matriarch | IX Prowl RM"
+   },
+   {
+    "name": "Matriarch | IX Bound",
+    "frames": 28,
+    "seconds": 0.9,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     -1.7616,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 22,
+     "Hind A": 14,
+     "Hind B": 8
+    },
+    "role": "Locomotion",
+    "moving": "Matriarch | IX Bound RM"
+   },
+   {
+    "name": "Matriarch | IX Retreat",
+    "frames": 41,
+    "seconds": 1.333333,
+    "fps": 30,
+    "loop": true,
+    "travel": [
+     0.0,
+     0.69888,
+     0.0
+    ],
+    "markers": {
+     "Front A": 1,
+     "Front B": 21,
+     "Hind A": 32,
+     "Hind B": 12
+    },
+    "role": "Locomotion",
+    "moving": "Matriarch | IX Retreat RM"
+   },
+   {
+    "name": "Matriarch | IX Maul",
+    "frames": 61,
+    "seconds": 2.0,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 15,
+     "Impact": 31,
+     "Return": 53
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Matriarch | IX Snap",
+    "frames": 52,
+    "seconds": 1.7,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 13,
+     "Impact": 26,
+     "Return": 45
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Matriarch | IX Break",
+    "frames": 46,
+    "seconds": 1.5,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 12,
+     "Reaction": 23,
+     "Return": 40
+    },
+    "role": "Combat"
+   },
+   {
+    "name": "Matriarch | IX Stagger",
+    "frames": 38,
+    "seconds": 1.233333,
+    "fps": 30,
+    "loop": false,
+    "travel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "markers": {
+     "Load": 10,
+     "Reaction": 19,
+     "Return": 33
+    },
+    "role": "Combat"
+   }
+  ]
+ },
+ "takes": [
+  {
+   "model": "Breaker",
+   "start": 1,
+   "span": 34,
+   "action": "Breaker | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Breaker",
+   "start": 28,
+   "span": 55,
+   "action": "Breaker | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Breaker",
+   "start": 75,
+   "span": 70,
+   "action": "Breaker | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Breaker",
+   "start": 138,
+   "span": 41,
+   "action": "Breaker | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Breaker",
+   "start": 173,
+   "span": 26,
+   "action": "Breaker | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Overlord",
+   "start": 1,
+   "span": 39,
+   "action": "Overlord | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Overlord",
+   "start": 33,
+   "span": 53,
+   "action": "Overlord | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Overlord",
+   "start": 78,
+   "span": 78,
+   "action": "Overlord | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Overlord",
+   "start": 149,
+   "span": 33,
+   "action": "Overlord | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Overlord",
+   "start": 176,
+   "span": 23,
+   "action": "Overlord | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Warden",
+   "start": 1,
+   "span": 32,
+   "action": "Warden | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Warden",
+   "start": 26,
+   "span": 50,
+   "action": "Warden | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Warden",
+   "start": 68,
+   "span": 73,
+   "action": "Warden | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Warden",
+   "start": 134,
+   "span": 42,
+   "action": "Warden | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Warden",
+   "start": 170,
+   "span": 29,
+   "action": "Warden | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Regent",
+   "start": 1,
+   "span": 38,
+   "action": "Regent | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Regent",
+   "start": 32,
+   "span": 50,
+   "action": "Regent | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Regent",
+   "start": 74,
+   "span": 69,
+   "action": "Regent | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Regent",
+   "start": 136,
+   "span": 39,
+   "action": "Regent | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Regent",
+   "start": 169,
+   "span": 30,
+   "action": "Regent | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Raider",
+   "start": 1,
+   "span": 34,
+   "action": "Raider | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Raider",
+   "start": 28,
+   "span": 55,
+   "action": "Raider | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Raider",
+   "start": 75,
+   "span": 70,
+   "action": "Raider | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Raider",
+   "start": 138,
+   "span": 41,
+   "action": "Raider | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Raider",
+   "start": 173,
+   "span": 26,
+   "action": "Raider | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Captain",
+   "start": 1,
+   "span": 39,
+   "action": "Captain | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Captain",
+   "start": 33,
+   "span": 53,
+   "action": "Captain | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Captain",
+   "start": 78,
+   "span": 78,
+   "action": "Captain | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Captain",
+   "start": 149,
+   "span": 33,
+   "action": "Captain | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Captain",
+   "start": 176,
+   "span": 23,
+   "action": "Captain | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Reaver",
+   "start": 1,
+   "span": 32,
+   "action": "Reaver | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Reaver",
+   "start": 26,
+   "span": 50,
+   "action": "Reaver | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Reaver",
+   "start": 68,
+   "span": 73,
+   "action": "Reaver | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Reaver",
+   "start": 134,
+   "span": 42,
+   "action": "Reaver | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Reaver",
+   "start": 170,
+   "span": 29,
+   "action": "Reaver | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Hunter",
+   "start": 1,
+   "span": 38,
+   "action": "Hunter | IX Walk",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Hunter",
+   "start": 32,
+   "span": 50,
+   "action": "Hunter | IX Run",
+   "repeat": 2,
+   "blend": 7
+  },
+  {
+   "model": "Hunter",
+   "start": 74,
+   "span": 69,
+   "action": "Hunter | IX Riposte",
+   "repeat": 1,
+   "blend": 8
+  },
+  {
+   "model": "Hunter",
+   "start": 136,
+   "span": 39,
+   "action": "Hunter | IX Slip R",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Hunter",
+   "start": 169,
+   "span": 30,
+   "action": "Hunter | IX Flinch",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Wolf",
+   "start": 1,
+   "span": 35,
+   "action": "Wolf | IX Prowl",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Wolf",
+   "start": 30,
+   "span": 45,
+   "action": "Wolf | IX Bound",
+   "repeat": 2,
+   "blend": 6
+  },
+  {
+   "model": "Wolf",
+   "start": 68,
+   "span": 51,
+   "action": "Wolf | IX Maul",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Wolf",
+   "start": 113,
+   "span": 37,
+   "action": "Wolf | IX Stagger",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Wolf",
+   "start": 144,
+   "span": 48,
+   "action": "Wolf | IX Snap",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Leader",
+   "start": 1,
+   "span": 39,
+   "action": "Leader | IX Prowl",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Leader",
+   "start": 34,
+   "span": 44,
+   "action": "Leader | IX Bound",
+   "repeat": 2,
+   "blend": 6
+  },
+  {
+   "model": "Leader",
+   "start": 71,
+   "span": 54,
+   "action": "Leader | IX Maul",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Leader",
+   "start": 119,
+   "span": 34,
+   "action": "Leader | IX Stagger",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Leader",
+   "start": 147,
+   "span": 45,
+   "action": "Leader | IX Snap",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Boar",
+   "start": 1,
+   "span": 38,
+   "action": "Boar | IX Prowl",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Boar",
+   "start": 33,
+   "span": 48,
+   "action": "Boar | IX Bound",
+   "repeat": 2,
+   "blend": 6
+  },
+  {
+   "model": "Boar",
+   "start": 74,
+   "span": 56,
+   "action": "Boar | IX Maul",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Boar",
+   "start": 124,
+   "span": 32,
+   "action": "Boar | IX Stagger",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Boar",
+   "start": 150,
+   "span": 42,
+   "action": "Boar | IX Snap",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Matriarch",
+   "start": 1,
+   "span": 41,
+   "action": "Matriarch | IX Prowl",
+   "repeat": 1,
+   "blend": 0
+  },
+  {
+   "model": "Matriarch",
+   "start": 36,
+   "span": 49,
+   "action": "Matriarch | IX Bound",
+   "repeat": 2,
+   "blend": 6
+  },
+  {
+   "model": "Matriarch",
+   "start": 78,
+   "span": 58,
+   "action": "Matriarch | IX Maul",
+   "repeat": 1,
+   "blend": 7
+  },
+  {
+   "model": "Matriarch",
+   "start": 130,
+   "span": 29,
+   "action": "Matriarch | IX Stagger",
+   "repeat": 1,
+   "blend": 6
+  },
+  {
+   "model": "Matriarch",
+   "start": 153,
+   "span": 39,
+   "action": "Matriarch | IX Snap",
+   "repeat": 1,
+   "blend": 6
+  }
+ ],
+ "source": "../motion-atlas-v3/Frontier_Motion.blend",
+ "sha256_source": "50ebc5aff7a770d3306a9d2b94ceb6fe858c3d2becfffa05e2dd95828c601ffb",
+ "fps": 30
+}

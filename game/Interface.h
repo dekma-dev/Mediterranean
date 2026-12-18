@@ -3,6 +3,7 @@
 #include "game/HealthTrail.h"
 #include "game/DamageDirection.h"
 #include "game/CombatHud.h"
+#include "game/ComboPractice.h"
 #include "game/WorldInteraction.h"
 #include "game/NavigationRoute.h"
 #include "game/QuestTracking.h"
@@ -112,6 +113,7 @@ public:
     questActivity_.Update(dt,simulation);
     targetCastReceipt_.Update(dt,simulation);
     abilityFeedback_.Update(dt,simulation);
+    practice_.Update(dt,simulation);
     damageDirection_.Advance(dt,simulation.Health()>0);
     if(simulation.Health()<=0 || !std::isfinite(dt) || dt<=0 || dt>.25f) return;
     for(std::size_t i=0;i<simulation.VisualEventCount();++i) {
@@ -120,7 +122,13 @@ public:
         damageDirection_.Hit(event.facing,std::clamp(event.elapsed,0.f,dt));
     }
   }
-  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();abilityFeedback_.Reset(); }
+  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
+  const ComboPractice& Practice()const{return practice_;}
+  int PracticeSlot(rpg::ClassId id)const {
+    const int skill=practice_.Next();
+    if(skill>=0)for(int i=0;i<hotbarSlots;++i)if(HotbarSpell(i,id)==skill)return i;
+    return -1;
+  }
   const AbilityFeedback& AbilitySignals() const {return abilityFeedback_;}
   const TargetCastReceipt& TargetCastSignal() const {return targetCastReceipt_;}
   bool CapturesMovement() const { return panel==Panel::Menu; }
@@ -178,10 +186,11 @@ private:
   QuestActivity questActivity_;
   TargetCastReceipt targetCastReceipt_;
   AbilityFeedback abilityFeedback_;
+  ComboPractice practice_;
   std::array<std::array<int,hotbarSlots>,int(rpg::ClassId::Count)> hotbars_=[] {
     std::array<std::array<int,hotbarSlots>,int(rpg::ClassId::Count)> bars{};
     for(auto& bar:bars) bar={0,1,2,3,4,5,6,7,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
-    for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Mage,rpg::ClassId::Scout}) {
+    for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Mage,rpg::ClassId::Scout,rpg::ClassId::Priest}) {
       auto& bar=bars[int(id)];bar[8]=8;bar[9]=9;bar[10]=12;bar[11]=13;bar[12]=14;bar[15]=10;bar[16]=11;
     } return bars;
   }();

@@ -19,6 +19,7 @@ struct CharacterPose {
   float headYaw=0,headPitch=0;
   float handCast=0;
   float freeHandCurl=.32f;
+  float shieldCover=0,shieldOpen=0;
   float staffGripWeight=0;
   float bowDraw=0,bowArrow=1;
   float bowStringGrip=0;

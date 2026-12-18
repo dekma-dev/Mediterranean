@@ -1295,6 +1295,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  });
  for(std::size_t i=0;i<worldCount;++i) layoutResult.regions.push_back({worldTargets[i].body,{Action::SelectActor,int(worldTargets[i].id)},true});
  const bool combatLayout=!HasPanels();
+ const bool drill=combatLayout && practice_.Visible(s) && !ReadWorldInteraction(s).Active() && worldInteraction_.Opacity()<=0;
+ const int drillSlot=drill?PracticeSlot(s.Class()):-1;
+ if(drill) {
+   const auto panelArea=castTransform.Map(Rect{470,488,340,44});
+   plates.Reserve(panelArea.x,panelArea.y,panelArea.w,panelArea.h);
+ }
  const auto interactionPrompt=s.InteractionPrompt();
  const bool showInteractionPrompt=panel==Panel::None && s.Health()>0 && !interactionPrompt.empty() &&
    !nearbyCombat && !s.Attacking() && !s.CastingRecovery();
@@ -1720,6 +1726,17 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Frame({x+1,y+1,52,49},{0,0,0,0},{.95f,.79f,.41f,1});
     c.Line(x+5,y+48,x+49,y+48,2,{1,.91f,.68f,1});
   }
+  if(slotIndex==drillSlot && !dragging_) {
+    const bool available=ready || s.CanBufferAttack(i);
+    const Color accent=available?Color{1,.81f,.37f,1}:Color{.66f,.57f,.42f,.82f};
+    const float t=2*std::sin(time*5);
+    for(float side:{-1.f,1.f}) {
+      const float cx=x+27+side*24;
+      c.Line(cx,y+17,cx,y+33,2,accent);
+      c.Line(cx,y+25,cx-side*(5+t),y+21,2,accent);
+      c.Line(cx,y+25,cx-side*(5+t),y+29,2,accent);
+    }
+  }
   if(i>=0 && i==s.QueuedAttack()) {
     c.Line(x+4,y+47,x+50,y+47,3,classAccent);
     c.Center(x,y+33,54,"NEXT",10,ink);
@@ -1738,7 +1755,40 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  drawHotbars();
  {
  HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
- if(s.ChainSteps()>0 && !HasPanels()) {
+ if(drill) {
+   const int step=practice_.confirmed,next=practice_.Next();
+   const bool done=next<0;
+   const Color checked{.55f,.93f,.64f,1};
+   c.Skin({470,488,340,44},8,{1,1,1,1});
+   c.Gradient({475,492,330,36},{.046f,.067f,.073f,.97f},{.022f,.026f,.03f,.90f});
+   for(int j=0;j<3;++j) {
+     const float x=479.f+j*39;
+     const Color mark=j<step?checked:j==step?gold:border;
+     if(j<2)c.Line(x+31,510,x+39,510,2,j<step?checked:border);
+     c.Frame({x,494,31,31},{.06f,.04f,.03f,1},mark);
+     AbilityArtwork(c,{x+2,496,27,27},ComboPractice::skills[j],s.Class(),j>step?.48f:1.f);
+     if(j<step) {
+       c.RectFill({x+14,513,16,12},{.02f,.09f,.04f,.93f});
+       c.Line(x+17,518,x+21,522,2,checked);c.Line(x+21,522,x+28,515,2,checked);
+     } else if(j==step)c.Diamond(x+15,494,4,3,gold);
+   }
+   if(done) {
+     c.FitText(597,495,166,"Sequence completed",13,checked);
+     c.FitText(597,511,166,"Successful attempts",11,ink);
+     c.Center(755,502,45,std::to_string(practice_.completed),15,checked);
+   } else {
+     const std::string status=s.AbilityStatus(next);
+     const bool queued=s.QueuedAttack()==next;
+     const auto hint=drillSlot<0?"Bind from N":queued?"Queued":
+       status=="READY"?"Next hit":s.CanBufferAttack(next)?"Can queue":status.c_str();
+     c.FitText(597,494,148,s.Spell(next).name,13,gold);
+     c.FitText(597,510,148,hint,11,ink);
+     if(drillSlot>=0)c.Center(746,495,55,BindingLabel(drillSlot),13,ink);
+     if(step>0)c.Center(746,510,55,Seconds(s.ChainSeconds())+"s",11,muted);
+   }
+   const float fraction=done?practice_.receipt/1.45f:s.ChainSeconds()/5.f;
+   c.RectFill({477,527,326*std::clamp(fraction,0.f,1.f),2},done?checked:classAccent);
+ } else if(s.ChainSteps()>0 && !HasPanels()) {
    c.Gradient({480,518,290,16},{.06f,.04f,.025f,.82f},{.06f,.04f,.025f,.24f});
    c.FitText(486,520,278,(s.ChainSteps()>=2?"CHAIN READY":"CHAIN STARTED")+std::string(" / ")+std::to_string(s.ChainSteps())+" / "+Seconds(s.ChainSeconds())+"s",10,gold);
    c.RectFill({485,532,280*s.ChainSeconds()/5,1},classAccent);
@@ -1772,7 +1822,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Frame({x,578,8,8},earned?colors[n]:Color{.08f,.07f,.06f,opacity},earned?colors[n]:border);}
    }
    c.RectFill({480,588,320*fraction,1},{classAccent.x,classAccent.y,classAccent.z,opacity*.85f});
- }else if(s.EvasionSeconds()>0 && !ReadWorldInteraction(s).Active() && worldInteraction_.Opacity()<=0)
+ }else if(!drill && s.EvasionSeconds()>0 && !ReadWorldInteraction(s).Active() && worldInteraction_.Opacity()<=0)
    c.Center(505,505,270,"EVASION / "+Seconds(s.EvasionSeconds())+"s",12,classAccent);
  const auto cast=ReadPlayerCast(s);
  const float receipt=castReceipt_.Opacity();

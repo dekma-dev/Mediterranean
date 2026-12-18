@@ -76,7 +76,7 @@ struct Sample {
   hero::Action reaction=hero::Action::Idle;
   float reactionAge=2;
   hero::Pose heroStroke{};
-  float heroTechnique=0;
+  float heroTechnique=0,heroSupport=1,strikeYaw=0;
   float extendedFall=0; // Blend to falling only after ordinary jump descent.
 };
 inline int HeroStyle(rpg::ClassId id) {
@@ -84,6 +84,8 @@ inline int HeroStyle(rpg::ClassId id) {
   return id==Id::Warrior?0:id==Id::Scout?1:id==Id::Mage?2:id==Id::Priest?3:-1;
 }
 inline void ApplyWeapon(Sample& pose,const AuthoredWeaponController& weapon) {
+  pose.heroSupport=combat::Smooth(weapon.support);
+  pose.strikeYaw=weapon.StrikeYaw();
   pose.heroStroke=weapon.heroStroke;pose.heroTechnique=weapon.heroTechnique;
   pose.authoredStrike=weapon.frame;pose.authoredStrikeWeight=weapon.weight;
   pose.authoredStrikePhase=weapon.phase;pose.authoredStrikeHeavy=weapon.heavy;
@@ -325,7 +327,7 @@ struct State {
     motion::Spring(pose.clothSide,clothSideVelocity,
       -Signed(pose.bank)*.12f+std::sin(phase*3)*flow*.025f+std::sin(phase*.5f)*.008f,12.f,dt);
     const float clothBodyYaw=pose.authoredMotion.torso.y*(1-pose.authoredStrikeWeight)+
-      pose.authoredStrike.torso.y*pose.authoredStrikeWeight;
+      (pose.heroStyle>=0?pose.strikeYaw:pose.authoredStrike.torso.y*pose.authoredStrikeWeight);
     pose.cloak=cloakMotion.Update(dt,travel/dt,velocity,pose.bank,forwardAcceleration,clothBodyYaw,rootYawRate);
     restWeight=(1-travelBlend)*(1-Unit(strike))*(1-pose.air);
     RefreshRecoil();

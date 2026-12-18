@@ -527,8 +527,8 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   // Dropping it in one frame pops the body upward during a repeat jump or a
   // takeoff from a long stride. This affects the pose, never the ballistic root.
   if(departure>0 && dynamics.departurePelvisStabilized && std::isfinite(dynamics.departurePelvisLimit)) {
-    const float carried=std::min(pose.bodyLift,std::clamp(dynamics.departurePelvisLimit,-.45f,.30f));
-    pose.bodyLift+=(carried-pose.bodyLift)*departure;
+    const float departureLift=std::min(pose.bodyLift,std::clamp(dynamics.departurePelvisLimit,-.45f,.30f));
+    pose.bodyLift+=(departureLift-pose.bodyLift)*departure;
   }
   XMFLOAT3 supportingCarryHand{},primaryCarryHand{};
   for (int i=0;i<2;++i) {
@@ -636,6 +636,19 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       const float match=performance.arms*(i==0 && shield?.68f:1.f);
       XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&shoulder)+reach,match));
       XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMLoadFloat3(&limb.elbow),match));
+    }
+    if(i==0 && shield && dynamics.heroStyle==0) {
+      // Keep the rim outside the returning blade. Lead with the shield on
+      // a ward and fold it against the flank for a cross-body cut.
+      const float guard=dynamics.reaction==hero::Action::Ward?
+        std::max(0.f,performance.action-stroke.weight):0.f;
+      pose.shieldCover=performance.arms*guard;
+      pose.shieldOpen=animation::Unit(dynamics.authoredBlend)*stroke.weight*
+        (.38f+.62f*animation::Unit(dynamics.heroTechnique))*(1-burst)*(1-hit);
+      const auto cover=pose.UpperPoint({-.165f,1.275f,.365f});
+      const auto open=pose.UpperPoint({-.505f,1.08f,.155f});
+      auto target=XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&cover),pose.shieldCover);
+      XMStoreFloat3(&wrist,XMVectorLerp(target,XMLoadFloat3(&open),pose.shieldOpen));
     }
     // Legacy procedural gestures have no authored elbow channel. Retain their
     // established bend plane; the transported solver belongs to authored clips.
@@ -805,7 +818,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // The free hand leads the shaft during preparation, then reduces its
     // closing speed as the weapon accelerates. Endpoints remain exact.
     const float gripLoad=stroke.weight*(1+.65f*(1-stroke.weight));
-    pose.staffGripWeight=authoredBlend*(1-burst)*(1-hit)*(1-cast)*
+    pose.staffGripWeight=dynamics.heroSupport*authoredBlend*(1-burst)*(1-hit)*(1-cast)*
       std::max(ready,gripLoad)*(1-animation::SmoothStep(action.open/.70f))*(1-performance.arms*performance.action);
     // A spell's open-hand gesture releases the supporting grip throughout
     // preparation as well as recovery. Full stroke weight must not repin the
@@ -837,6 +850,30 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       SolveArm(pose.arms[1].root,r,elbowPoles[1]);
     pose.arms[0]=SolveArm(pose.arms[0].root,l,elbowPoles[0]);
     XMStoreFloat3(&pose.weaponGrip,XMLoadFloat3(&pose.arms[1].end)-wristOffset);
+  }
+  if(pose.fittedStaffGrip && dynamics.heroStyle==2 && performance.arms>0) {
+    // Keep the released sleeve clear of the shaft. The opposite hand
+    // may deliberately close on it during a two-handed support pose.
+    const float freedom=performance.arms*(1-animation::SmoothStep(pose.staffGripWeight/.80f));
+    auto& arm=pose.arms[0];
+    const auto grip=XMLoadFloat3(&pose.weaponGrip);
+    for(int pass=0;pass<3 && freedom>0;++pass) {
+      const auto base=XMLoadFloat3(&arm.joint)-grip;
+      const auto span=XMLoadFloat3(&arm.end)-XMLoadFloat3(&arm.joint);
+      const auto radial=span-shaftUp*XMVector3Dot(span,shaftUp);
+      const float t=std::clamp(-XMVectorGetX(XMVector3Dot(base,radial))/
+        std::max(.000001f,XMVectorGetX(XMVector3LengthSq(radial))),0.f,1.f);
+      const auto offset=base+span*t;
+      const float along=std::clamp(XMVectorGetX(XMVector3Dot(offset,shaftUp)),-.724f,.918f);
+      const auto gap=offset-shaftUp*along;
+      const float distance=XMVectorGetX(XMVector3Length(gap));
+      if(distance>=.14f)break;
+      const auto away=distance>.0001f?gap/distance:-lateral;
+      const float push=std::min(.05f,(.14f-distance)*1.25f)*freedom;
+      XMFLOAT3 wrist;
+      XMStoreFloat3(&wrist,XMLoadFloat3(&arm.end)+away*push);
+      arm=SolveArm(arm.root,wrist,elbowPoles[0]);
+    }
   }
   if(bow && pose.bowDraw>0 && dynamics.heroStyle==1) {
     // The atlas already expresses both arms in the shooting plane. Preserve

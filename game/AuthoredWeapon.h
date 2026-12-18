@@ -62,6 +62,11 @@ struct AuthoredWeaponController {
   float heroTechnique=0,outgoingTechnique=0;
   float weight=0,phase=0,last=-1,clock=-1,blendAge=1,cancelAge=1,outgoingWeight=0,rate=1;
   float ready=0,entryReady=0,restAge=4;
+  float support=1;
+  float StrikeYaw()const {
+    const float mix=style<0?0.f:.93f-.2f*heroTechnique;
+    return weight*(frame.torso.y+(heroStroke.chest.y-frame.torso.y)*mix);
+  }
   bool heavy=false,staff=false,tail=false,bow=false;
   CombatWeight accent{},outgoingAccent{},mechanics{},outgoingMechanics{};
   int ability=-1,style=-1;
@@ -73,6 +78,12 @@ struct AuthoredWeaponController {
     const float previousReady=ready;
     const bool active=std::isfinite(seconds)&&seconds>=0;
     restAge=active?0:std::min(4.f,restAge+dt);
+    // A caster needs time to close the other hand around the shaft.
+    // Keep the palm available between two casts separated by a few ticks.
+    if(currentStyle==2) {
+      const float target=active || restAge<.12f?0.f:1.f;
+      support=std::clamp(support+std::clamp(target-support,-dt/.095f,dt/.21f),0.f,1.f);
+    } else support=1;
     const float targetReady=1-combat::Smooth((restAge-1.6f)/1.2f);
     const float guardTime=isStaff||isBow||targetReady<ready?.18f:.32f;
     ready+=(targetReady-ready)*(1-std::exp(-dt/guardTime));
@@ -229,7 +240,7 @@ struct AuthoredWeaponController {
           const auto tilt=[&](float roll) {
             using namespace DirectX;
             XMStoreFloat4(&sampled.weapon,XMQuaternionNormalize(XMQuaternionMultiply(
-              XMLoadFloat4(&sampled.weapon),XMQuaternionRotationZ(roll*emphasis))));
+              XMLoadFloat4(&sampled.weapon),XMQuaternionRotationRollPitchYaw(0,0,roll*emphasis))));
           };
           auto& free=sampled.side[0];auto& held=sampled.side[1];
           if(style==1) {
