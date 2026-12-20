@@ -21,10 +21,11 @@ struct ActorFrame {
   ActorFrame(const rpg::Enemy& enemy) noexcept;
   bool Beast() const {return beast_;}
   bool Boss() const {return boss_;}
+  bool Elite() const {return elite_;}
   float WindupDuration() const {return windupDuration_;}
 private:
   float windupDuration_=0;
-  bool beast_=false,boss_=false;
+  bool beast_=false,boss_=false,elite_=false;
 };
 static_assert(std::is_trivially_copyable_v<ActorFrame>);
 static_assert(sizeof(ActorFrame)<=96,"Actor snapshots must not acquire AI/path storage");
@@ -33,6 +34,7 @@ struct WarningFrame {
   ActorFrame actor;
   float reach=0,halfAngle=0,inner=0,outer=0;
   bool interruptible=false,threatens=false;
+  float advance=0;
 };
 struct WarningBatch {
   static constexpr std::size_t capacity=8;
@@ -47,7 +49,8 @@ struct PlayerFrame {
   float movementDistance=0,groundMovementDistance=0,landingSpeed=0,landingElapsed=0;
   float dashPhase=0,attackFlash=0,hurtFlash=0,attackSeconds=-1,attackRate=1,recoveryProgress=0;
   int attackAbility=-1;
-  rpg::EntityId attackTarget=0;
+  rpg::EntityId attackTarget=0,shieldThreat=0;
+  bool shieldTransfer=false;
   rpg::ClassId classId=rpg::ClassId::Warrior;
   bool grounded=true,dashing=false,dashed=false,jumped=false,attacking=false,heavy=false;
   bool technique=false,signature=false,opening=false,recovery=false,retreat=false;

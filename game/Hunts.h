@@ -13,7 +13,7 @@ inline constexpr QuestDefinition huntQuests[]{
   "We can haul timber again. The watch needs it more than ever. Your pay is ready.",
   "The timber road commission is paid. Yana keeps the old lodge farther northwest.",30,120,Item::None,false},
  {"The forester's ledger","Forester Yana","Recover three record chests in the Old Pine hunting grounds with E.",
-  "Those chests contain the coppice ledger: which trees may be cut, which must stand, and where the seedlings took root. Without it the next winter will strip this ridge bare. Three chests were left among the wolves. Read the marked caches with E. Fighting is optional; each recovered record survives the journey home.",
+  "Those chests contain the coppice ledger: which trees may be cut, which must stand, and where the seedlings took root. Without it the next winter will strip this ridge bare. A boar now feeds between the three chests. Watch the wolves on its flanks when it lowers its head. Read the marked caches with E. Fighting is optional; each recovered record survives the journey home.",
   "Recover all three marked record chests. Stand on the ground beside a chest and press E; moving away cannot erase the notes.",
   "The ledger is whole. We can cut what we need and leave the forest alive. Thank you.",
   "The forest records are returned. The lodge keeps your name beside this year's planting.",40,180,Item::None,false},
@@ -28,8 +28,8 @@ inline constexpr QuestDefinition huntQuests[]{
   "The gatherers can return to the reeds. This payment comes from every household that depends on them.",
   "The mire hunt is recorded and paid. There is still work at the eastern quarry.",65,260,Item::None,false},
  {"Medicine under slate","Quarryman Makar","Recover three medicine chests from the quarry hunting grounds with E.",
-  "When the boars broke through we abandoned the cutting ground. Three chests of medicine remain beyond the slate heaps. Bring them back. There is no reward for slaughter here: use the gaps between the animals, control them, or fight if you must. Our injured workers need those stores before nightfall.",
-  "Three marked medicine chests remain among the quarry boars. Read each with E, then return to the yard.",
+  "We left the cutting ground when the boars broke through. A wolf circles behind them. Keep it in sight when you sidestep a charge. Three chests of medicine remain beyond the slate heaps. Bring them back. There is no reward for slaughter here: use the gaps between the animals, control them, or fight if you must. Our injured workers need those stores before nightfall.",
+  "The boars and a wolf still prowl near the three medicine chests. Read each with E, then return to the yard.",
   "All three chests, seals intact. Tonight the injured will sleep instead of counting every breath. Take your pay.",
   "The quarry medicine has been delivered. Your commission is complete.",75,300,Item::None,false}
 };

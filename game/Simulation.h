@@ -46,6 +46,9 @@ struct Enemy {
   float lostSightTime=0,searchFacing=0;
   bool hasSeenPlayer=false; // transient perception; never reconstruct a hidden player from a save
   bool elite=false;
+  // Transient contact latch. One obstruction cue per rush, regardless of
+  // how many substeps the collider subsequently spends against the wall.
+  bool rushing=false,braced=false;
   bool Beast() const {return kind==EnemyKind::Wolf || kind==EnemyKind::Boar;}
   float ContactHeight() const {return kind==EnemyKind::Wolf?.72f:kind==EnemyKind::Boar?.85f:1.25f;}
   bool Boss() const { return kind==EnemyKind::Captain && rank>0; }
@@ -58,14 +61,13 @@ struct Enemy {
   float CastRange() const { return kind==EnemyKind::Boar?4.8f:Boss()?6.5f:kind==EnemyKind::Wraith?6.5f:kind==EnemyKind::Reaver?2.7f:2.f; }
   float Reach() const { return Boss() && bossAttack==1?3.8f:Boss() && bossAttack==2?8.f:kind==EnemyKind::Wraith?7.f:kind==EnemyKind::Reaver?3.2f:attackReach; }
   float HalfAngle() const { return kind==EnemyKind::Boar?.38f:Boss() && bossAttack==1?3.14159265f:Boss() && bossAttack==2?.22f:kind==EnemyKind::Wraith?.16f:kind==EnemyKind::Reaver?1.65f:attackHalfAngle; }
-  float WarningReach() const { return kind==EnemyKind::Boar?Reach()+7.f*std::min(.4f,windup)*(snared>0?.45f:1.f)*(rooted>0?0.f:1.f):Reach(); }
   static constexpr float shockInner=2.8f,shockOuter=5.8f;
   bool Hits(float distance,float dot) const {
     return (distance<=Reach() && dot>=std::cos(HalfAngle())) ||
       (Boss() && bossAttack==0 && distance>=shockInner && distance<=shockOuter);
   }
   const char* AttackName() const { return kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
-  const char* Counterplay() const { return Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
+  const char* Counterplay() const { return kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const { if(kind==EnemyKind::Wolf) return elite?"PACK LEADER":"GREY WOLF";if(kind==EnemyKind::Boar) return elite?"BRISTLE MATRIARCH":"WILD BOAR";if(kind==EnemyKind::Dummy) return "TRAINING DUMMY"; if(Boss() && rank==16)return "BOSS: IRON REGENT";if(Boss() && rank==15)return "BOSS: MIST WARDEN";if(Boss()) return rank>=8?"BOSS: ASHEN OVERLORD":"BOSS: OATHBREAKER";if(kind==EnemyKind::Reaver) return "ASH REAVER";if(kind==EnemyKind::Wraith) return "VEIL HUNTER";return kind==EnemyKind::Trainer?"SPARRING GUARD":kind==EnemyKind::Captain?"RAIDER CAPTAIN":"RAIDER"; }
   static constexpr float attackReach = 2.4f, attackHalfAngle = 1.f;
 };
@@ -123,7 +125,10 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision };
+// Outcome of this specific animal's committed contact. The owning event
+// survives retargets and simultaneous hits without reading the player's HP.
+enum class BeastOutcome : unsigned char { None, Hit, Absorbed, Evaded, Miss, Partial, Obstructed };
 struct CombatVisualEvent {
   CombatVisualKind kind = CombatVisualKind::Hit;
   Vec2 position;
@@ -144,6 +149,7 @@ struct CombatVisualEvent {
   bool primary=true; // One main spectacle/sound per action; secondary victims retain local hits.
   bool evaded=false; // Confirmed evasion, distinct from an absorbed defensive hit.
   EntityId target=0; // Committed victim; later UI selection cannot redirect flight.
+  BeastOutcome beastOutcome=BeastOutcome::None;
 };
 
 class Simulation {
@@ -218,14 +224,33 @@ public:
   float GroundMovementDistance() const { return groundMovementDistance_; }
   void StopMovement() { supplySite_=-1;supplyCharge_=0;courtChannel_=0;courtChannelSite_=-1;queuedAttack_=-1; queueRemaining_=0; recoveryCast_=0; movementVelocity_={}; movementDistance_=groundMovementDistance_=0; jumpBuffer_=0; dashRemaining_=dashTravelLeft_=0; dashTarget_=retreatThreat_=0; CancelAttack(); }
   int QueuedAttack() const { return queuedAttack_; }
+  // Iron guard occupies the shield arm after contact. The weapon stays
+  // committed to its target and cannot start another stroke any earlier.
+  bool ShieldTransfer() const {return guardTransfer_;}
+  EntityId ShieldThreat() const {return guardFoe_;}
+  bool ShieldEquippedForStroke() const {
+    return class_==ClassId::Warrior && Attacking() && !guardTransfer_ &&
+      inventory_.Worn(GearSlot::Offhand)==Item::Shield && inventory_.Worn(GearSlot::Weapon)!=Item::None;
+  }
+  bool CanRaiseDuringRecovery() const {
+    return ShieldEquippedForStroke() && attackAge_>=combat::Contact(HeavyAttack());
+  }
+  float BufferWindow(int index) const {
+    return guardTransfer_ && DisciplineSeconds()>0 && (index==0 || index==12)?.46f:.22f;
+  }
   bool CanBufferAttack(int index) const {
+    if(index==3) {
+      if(!ShieldEquippedForStroke() || health_<=0 || cooldowns_[3]>0 || Dashing() || CastingRecovery())return false;
+      const float until=(combat::Contact(HeavyAttack())-attackAge_)/AttackRate();
+      return until>0 && until<=.22f;
+    }
     const bool focused=class_==ClassId::Warrior || class_==ClassId::Scout || class_==ClassId::Mage || class_==ClassId::Priest;
     if(!ValidSpell(index) || (index!=0 && index!=1 && !(focused && index>=5)) ||
        (index>=8 && (!AdvancedClass(class_) || Level()<SpellLevel(index))) ||
        ((index==6 || index==11) && !EmpoweredReady()) || health_<=0 || Dashing() || CastingRecovery() ||
        !TargetActor() || TargetActor()->health<=0 || TargetActor()->state==EnemyState::Returning) return false;
     const float remaining=Attacking()?(combat::Duration(HeavyAttack())-attackAge_)/AttackRate():0;
-    const float wait=std::max(remaining,cooldowns_[index]);return wait>0 && wait<=.22f;
+    const float wait=std::max(remaining,cooldowns_[index]);return wait>0 && wait<=BufferWindow(index);
   }
   bool CastingRecovery() const { return recoveryCast_>0; }
   float RecoveryCastDuration() const { return ClassRecoveryCast(class_)/(1+BuildBonus(build_,&TalentInfo::castSpeed)); }
@@ -307,6 +332,9 @@ public:
   static Vec2 FriendlyPosition(int index) { return index>=5?WorldMap::residents[index-2].position:index<3?WorldMap::residents[index].position:index==3?WorldMap::questGiver:WorldMap::quartermaster; }
   static const char* FriendlyName(int index) { return index>=5?WorldMap::residents[index-2].name:index<3?WorldMap::residents[index].name:index==3?"Beacon keeper":"Quartermaster"; }
   int FriendlyTarget() const { return friendlyTarget_; }
+  // Project a committed rush with the current positions held fixed.
+  float ForecastCharge(const Enemy&) const;
+  bool InStrike(const Enemy&,float advance) const;
   bool VisibleEnemyCast(const Enemy& enemy) const {
     return enemy.health>0 && enemy.windup>0 && enemy.state==EnemyState::Pursuing &&
       std::hypot(player_.x-enemy.position.x,player_.z-enemy.position.z)<=12.f &&
@@ -435,7 +463,12 @@ private:
   void ResolveAttack(float elapsed);
   void ResolveContact(Enemy& enemy,float elapsed);
   void UpdateCombat(float dt,bool advanceAttack);
-  void CancelAttack() { attackAbility_=-1; attackAge_=attackDamage_=attackFlash_=0; attackTarget_=0; attackEmpowered_=attackConfluence_=false; }
+  void RaiseDuringRecovery(float elapsed);
+  void TurnShield(float dt,float frameTail);
+  void CancelAttack() {
+    guardTransfer_=false;guardFoe_=0;
+    if(queuedAttack_==3){queuedAttack_=-1;queueRemaining_=0;}
+    attackAbility_=-1; attackAge_=attackDamage_=attackFlash_=0; attackTarget_=0; attackEmpowered_=attackConfluence_=false; }
   void LearnTalent(int index);
   void ResetTalents();
   void ChangeBuild(const BuildCommand& command);
@@ -447,12 +480,15 @@ private:
   void UpdateEnemy(Enemy& enemy, float dt,float frameTail);
   void AdvanceEnemy(Enemy& enemy,float dt,float frameTail);
   void AdvanceSupplyPatrol(Enemy& enemy,float dt);
+  bool ClearEnemyStep(const Enemy&,Vec2) const;
+  float SweepFraction(const Enemy&,Vec2) const;
+  float ChargeBudget(const Enemy&,float seconds) const;
   void MoveEnemy(Enemy& enemy,Vec2 displacement,bool steer=true);
   void SeparateEnemies(float dt);
   void Emit(FeedbackKind kind,Vec2 position,int amount = 0);
   void RestoreForLevel(int previousLevel);
   void Respawn();
-  void DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker);
+  void DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker,CombatVisualEvent* beastStrike);
   void EmitVisual(CombatVisualKind kind,Vec2 position,float height,float facing,EntityId actor=0,float elapsed=0);
   void StartSparring();
   void EndSparring(const char* result);
@@ -492,7 +528,8 @@ private:
   int friendlyTarget_=-1;
   std::array<Enemy,3> dummies_{};
   int queuedAttack_=-1;
-  EntityId queuedTarget_=0;
+  EntityId queuedTarget_=0,guardFoe_=0;
+  bool guardTransfer_=false;
   float queueRemaining_=0;
   unsigned build_=0;
   std::array<int,3> loadouts_{{-1,-1,-1}};

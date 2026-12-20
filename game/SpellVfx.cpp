@@ -471,6 +471,88 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
  if(origin && (!std::isfinite(origin->x)||!std::isfinite(origin->y)||!std::isfinite(origin->z)))origin=nullptr;
  const bool quake=e.kind==K::EnemyQuake,tempest=e.kind==K::EnemyTempest;
  const bool lance=e.kind==K::EnemyLance,execution=e.kind==K::EnemyExecution;
+ if(e.kind==K::BeastCollision) {
+   // Scatter soil back from the collision point. Sample the hillside
+   // separately under every clod, including after the actor steps away.
+   const ContactFrame stop{Ground(e.position,0),e.facing};
+   const float dust=Envelope(age,.7f,.045f);
+   for(int i=0;i<(fullDetail?16:6);++i) {
+     const float seed=Rand(e.actor*29+i);
+     const float side=(i&1?1.f:-1.f)*(.36f+seed*1.78f);
+     const float back=.47f+Rand(e.actor+i*21)*1.8f;
+     const auto debris=[&](float t) {
+       const auto p=stop.At(side*(.036f+t),0,-.04f-back*t);
+       return Ground({p.x,p.z},.07f+t*(1.45f+1.66f*seed)-5.9f*t*t);
+     };
+     if(age<.23f+seed*.28f)
+       r.DrawEffectStreak(debris(std::max(0.f,age-.022f)),debris(age+.005f),
+         .012f+.017f*seed,{.48f,.32f,.15f,.87f*dust});
+     if(i%2==0) {
+       const auto p=stop.At(side*(.062f+age*.43f),0,-.14f-back*age*.58f);
+       r.DrawEffectSprite(Art::Dust,Ground({p.x,p.z},.11f+age*(.5f+seed*.53f)),
+         .32f+age*.86f,.22f+age*.67f,seed*tau+side*age,{.52f,.41f,.27f,.33f*dust});
+     }
+   }
+   return;
+ }
+ if((e.kind==K::BeastBite || e.kind==K::BeastCharge) && origin) {
+   using Outcome=rpg::BeastOutcome;
+   const bool rush=e.kind==K::BeastCharge;
+   const bool block=e.beastOutcome==Outcome::Absorbed;
+   const bool partial=e.beastOutcome==Outcome::Partial;
+   const bool landed=block || partial || e.beastOutcome==Outcome::Hit;
+   const ContactFrame head{*origin,e.facing};
+   const float edge=1-combat::Smooth(age/(rush?.26f:.18f));
+   const auto center=landed?Ground(e.destination,e.destinationHeight):head.At(0,0,.17f);
+   const auto ink=rush?XMFLOAT4{1,.76f,.39f,.71f*edge}:XMFLOAT4{.76f,.88f,.97f,.72f*edge};
+   if(edge>0)for(int side:{-1,1}) {
+     // Tusks trace two rising hooks. The wolf's upper and lower jaws
+     // converge. A missed attack stays at the mouth and has no hit flare.
+     const auto curve=[&](float u){
+       const float h=std::sin(pi*u);
+       const auto start=head.At(side*(rush?.19f:.105f)*h,
+          rush?-.39f*(1-u)+.17f*h:side*(.17f+.08f*h)*(1-u),-.20f*(1-u));
+       return Add({start.x*(1-u)+center.x*u,start.y*(1-u)+center.y*u,start.z*(1-u)+center.z*u},
+         {0,(rush?.40f:.13f)*age*h,0});
+     };
+     ContactRibbon(r,curve,rush?.041f:.024f,ink,{head.cs,0,-head.sn},fullDetail?9:5);
+   }
+   if(landed && age<.25f) {
+     const float light=1-combat::Smooth(age/.25f);
+     if(partial) {
+       // A cracked guard keeps its cold rim while hot splinters carry
+       // through along the actual direction of the blow.
+       const ContactFrame rim{center,e.facing};
+       for(int d:{-1,1}) {
+         const auto split=rim.At(d*(.075f+.53f*age),.16f-.63f*age,.29f*age);
+         r.DrawEffectStreak(rim.At(0,.025f,0),split,.026f,{.64f,.88f,1,.94f*light});
+         r.DrawEffectStreak(split,rim.At(d*.07f,.27f-.54f*age,.48f*age),.013f,{.52f,.82f,1,.81f*light});
+       }
+     }
+     r.DrawEffectGlow(center,(block?.24f:.15f)*light,
+       block?XMFLOAT4{.61f,.84f,1,light}:XMFLOAT4{1,.70f,.34f,light*.78f});
+     for(int i=0;i<(fullDetail?8:3);++i) {
+       const float a=Rand(e.actor*13+i)*tau,velocity=1.25f+Rand(e.actor+i)*1.7f;
+       const auto spark=[&](float t){
+         return Add(center,{std::sin(a)*t*velocity,t*(1.5f+Rand(e.actor*3+i))-6*t*t,std::cos(a)*t*velocity});
+       };
+       r.DrawEffectStreak(spark(std::max(0.f,age-.032f)),spark(age+.008f),
+         .011f,block?XMFLOAT4{.72f,.90f,1,light}:XMFLOAT4{1,.68f,.31f,light});
+     }
+   }
+   if(rush && age<.48f) {
+     // Soil follows the braking forehooves and stays on the hillside.
+     const float fade=Envelope(age,.48f,.035f);
+     for(int i=0;i<(fullDetail?10:4);++i) {
+       const float side=(i&1)?1.f:-1.f,h=Rand(i+e.actor*23);
+       const auto p=head.At(side*(.18f+(.52f+h)*age),0,-.43f-.67f*h-age*(.36f+h));
+       const auto base=Ground({p.x,p.z},.045f+age*(.4f+h*.25f));
+       r.DrawEffectSprite(Art::Dust,base,.12f+.67f*age,.09f+age*.46f,h*tau+age*side,
+         {.59f,.46f,.32f,fade*.62f},true);
+     }
+   }
+   return;
+ }
  if(!quake && !tempest && !lance && !execution && e.kind!=K::BeastCharge)return;
  const float flash=1-combat::Smooth(age/.12f),body=Envelope(age,.46f,.012f),residue=Envelope(age-.04f,.68f,.055f);
  const auto point=[&](float angle,float radius,float up){return Ground({e.position.x+std::sin(angle)*radius,e.position.z+std::cos(angle)*radius},up);};

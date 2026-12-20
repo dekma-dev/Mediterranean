@@ -16,7 +16,7 @@ bool Dashing(K kind) { return kind==K::DashStart || kind==K::DashStop || kind==K
 bool HostileRelease(K kind) {return kind==K::EnemyQuake || kind==K::EnemyTempest || kind==K::EnemyExecution || kind==K::EnemyLance;}
 float BurstLife(const rpg::CombatVisualEvent& e) {
   if(e.kind==K::SpellCast)return std::clamp((std::isfinite(e.flight)?e.flight:0.f)+.16f,.16f,.95f);
-  if(HostileRelease(e.kind))return .72f;
+  if(HostileRelease(e.kind) || e.kind==K::BeastCollision)return .72f;
   if(e.kind==K::DisciplineReady || e.kind==K::DisciplineSpent)return .65f;
   return e.kind==K::Hit || e.kind==K::HeavyHit?spellvfx::ContactLifetime(e):Healing(e.kind)?.8f:Dashing(e.kind)?.42f:burstLife;
 }
@@ -527,16 +527,9 @@ void CombatEffects::Render(Renderer& renderer,const castfx::Attachments* caster)
     if (burst.age>=BurstLife(burst.event)) continue;
     const auto& e=burst.event;
     if(HostileRelease(e.kind))continue;
-    spellvfx::EnemyContact(renderer,e,burst.age);
-    if(e.kind==K::BeastBite || e.kind==K::BeastCharge) {
-      const bool charge=e.kind==K::BeastCharge;const float fade=Unit(1-burst.age/.45f);
-      for(int i=0;i<(charge?12:5);++i) {
-        const float a=e.facing+(Noise(i+burst.seed)*2-1)*1.5f;
-        const float reach=.6f+burst.age*(charge?2.2f:1.2f);
-        const float x=e.position.x+std::sin(a)*reach,z=e.position.z+std::cos(a)*reach;
-        const float y=rpg::WorldMap::Height({x,z})+(charge?.14f:.65f)+burst.age*.6f;
-        renderer.DrawEffectGlow({x,y,z},charge?.10f:.045f,charge?XMFLOAT4{.43f,.34f,.22f,fade*.45f}:XMFLOAT4{.76f,.56f,.37f,fade*.55f});
-      }
+    if(e.kind==K::BeastBite || e.kind==K::BeastCharge || e.kind==K::BeastCollision) {
+      if(renderer.EffectVertices()<4200)
+        spellvfx::EnemyContact(renderer,e,burst.age,renderer.EffectVertices()<3000,&burst.spellOrigin);
       continue;
     }
     if(e.kind==K::CastStart) continue;

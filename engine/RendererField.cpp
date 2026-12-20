@@ -20,16 +20,21 @@ void Renderer::DrawSpellField(SpellField kind,XMFLOAT2 center,float radius,float
 }
 
 void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const AttackSurface& surface){
- if(portrait_ || !std::isfinite(center.x+center.y+f.reach+f.halfAngle+f.facing+f.inner+f.outer+f.progress) ||
+ if(portrait_ || !std::isfinite(center.x+center.y+f.reach+f.halfAngle+f.facing+f.inner+f.outer+f.progress+f.advance) ||
+   f.advance<0 || f.advance>=f.reach || (f.advance>0 && f.trace!=AttackTrace::Charge) ||
    f.reach<=0 || f.reach>9 || f.halfAngle<=0 || f.halfAngle>3.141593f || f.inner<0 || f.outer<0 ||
    (f.outer>0 && f.inner>=f.outer) || f.outer>9 || f.progress<0 || f.progress>1 ||
    spellFieldCount_>=spellFields_.size() || !std::isfinite(surface.origin.x+surface.origin.y+surface.step) ||
    surface.step<=0 || surface.step>4 || surface.columns<2 || surface.columns>11 || surface.rows<2 || surface.rows>11)return;
  for(unsigned i=0;i<surface.columns*surface.rows;++i)if(!std::isfinite(surface.heights[i]))return;
  const float sx=std::sin(f.facing),cx=std::cos(f.facing);
- const auto distance=[&](float x,float z){const float radius=std::hypot(x,z),angle=std::abs(std::atan2(cx*x-sx*z,sx*x+cx*z));
-  const float cone=f.halfAngle>3.1415f?radius-f.reach:
-    std::max(radius-f.reach,radius*std::sin(std::clamp(angle-f.halfAngle,-1.5707963f,1.5707963f)));
+ const auto distance=[&](float x,float z){
+  const float along=sx*x+cx*z,across=cx*x-sx*z,reach=f.reach-f.advance;
+  const float radius=std::hypot(x-sx*f.advance,z-cx*f.advance);
+  const float angle=std::abs(std::atan2(across,along-f.advance));
+  const float cone=f.halfAngle>3.1415f?radius-reach:
+    std::max(radius-reach,radius*std::sin(std::clamp(angle-f.halfAngle,-1.5707963f,1.5707963f)));
+  if(f.advance>0)return std::min(cone,std::max(std::abs(across)-.42f,std::max(-along,along-f.advance)));
   return f.outer>0?std::min(cone,std::max(f.inner-radius,radius-f.outer)):cone;};
  const auto vertex=[&](unsigned x,unsigned z){const float wx=surface.origin.x+x*surface.step,wz=surface.origin.y+z*surface.step;
   return Vertex{{wx,surface.heights[z*surface.columns+x]+.055f,wz},
@@ -44,9 +49,11 @@ void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const Attack
   for(const auto& v:{a,b,d,b,c,d})patch[count++]=v;
  }
  if(count==0 || groundMarks_.size()+count>3600 || EffectVertices()+count>maxEffectVertices)return;
- const auto tint=f.interruptible?XMFLOAT4{1,.38f,.075f,1}:XMFLOAT4{.70f,.43f,1,1};
- spellFields_[spellFieldCount_]={{f.progress,f.reach,f.Extent(),4},tint,
-   {sx,cx,f.inner,f.outer},{f.halfAngle,f.threatens?1.f:0.f,0,0}};
+ const auto tint=f.trace==AttackTrace::Bite?XMFLOAT4{.52f,.86f,1,1}:
+   f.trace==AttackTrace::Charge?XMFLOAT4{1,.56f,.14f,1}:
+   f.interruptible?XMFLOAT4{1,.38f,.075f,1}:XMFLOAT4{.70f,.43f,1,1};
+ spellFields_[spellFieldCount_]={{f.progress,f.reach-f.advance,f.Extent(),4},tint,
+   {sx,cx,f.inner,f.outer},{f.halfAngle,f.threatens?1.f:0.f,f.advance,float(f.trace)}};
  groundMarks_.insert(groundMarks_.end(),patch.begin(),patch.begin()+count);
  ++spellFieldCount_;
 }

@@ -6,7 +6,12 @@
 
 namespace rpg {
 namespace {int Bits(std::uint64_t n){int result=0;while(n){n&=n-1;++result;}return result;}
-float Distance(Vec2 a,Vec2 b){return std::hypot(a.x-b.x,a.z-b.z);}}
+float Distance(Vec2 a,Vec2 b){return std::hypot(a.x-b.x,a.z-b.z);}
+EnemyKind Species(int index,unsigned visitors) {
+  const bool wolf=population::districts[index/population::beastsPerDistrict].wolves;
+  return wolf!=bool(population::VisitorBit(index)&visitors)?EnemyKind::Wolf:EnemyKind::Boar;
+}
+}
 void Simulation::PopulateBeasts() {
   beasts_.clear();beasts_.reserve(population::beastCount);
   for(int d=0;d<population::districtCount;++d) for(int i=0;i<population::beastsPerDistrict;++i) {
@@ -18,7 +23,7 @@ void Simulation::PopulateBeasts() {
       const float a=attempt*2.39996f,r=.5f+attempt*.08f;
       e.position={desired.x+std::sin(a)*r,desired.z+std::cos(a)*r};
     }
-    e.home=e.position;e.rank=district.rank;e.kind=district.wolves?EnemyKind::Wolf:EnemyKind::Boar;
+    e.home=e.position;e.rank=district.rank;e.kind=Species(int(beasts_.size()),3);
     e.elite=i==5;e.id=population::beastBase+unsigned(beasts_.size());e.health=e.MaxHealth();
     e.facing=angle>3.14159f?angle-6.2831853f:angle;e.roamTime=i*.7f;
     beasts_.push_back(e);
@@ -54,11 +59,18 @@ void Simulation::BeastDefeated(Enemy& e,int oldLevel) {
 void Simulation::UpdateBeasts(float dt) {
   if(ReplayActive())return;
   for(auto& e:beasts_) {
+    const auto intended=Species(int(e.id-population::beastBase),3);
+    // Legacy saves can resume a wounded, winding or dead animal. Do not
+    // convert a live encounter or change the corpse under a loot prompt.
+    if(e.kind!=intended && e.state==EnemyState::Idle && e.health==e.MaxHealth() &&
+       Distance(player_,e.home)>42 && Distance(player_,e.position)>42) {
+      e.kind=intended;e.health=e.MaxHealth();
+    }
     if(e.health<=0) {
       e.respawn=std::max(0.f,e.respawn-dt);
       // Never materialize beside the player or restore through a load/reset trick.
       if(e.respawn==0 && Distance(player_,e.home)>22 && Distance(player_,e.position)>22) {
-        e.position=e.home;e.health=e.MaxHealth();e.state=EnemyState::Idle;e.looted=false;
+        e.position=e.home;e.kind=intended;e.health=e.MaxHealth();e.state=EnemyState::Idle;e.looted=false;
         e.windup=e.attackCooldown=e.movementSpeed=0;e.path.clear();
       }
       continue;
@@ -117,6 +129,10 @@ std::string Simulation::SaveWilderness() const {
   std::ostringstream out;out<<std::setprecision(9)<<"WILDERNESS "<<beastKills_<<' '<<beastLoot_<<' '<<trackedHunt_;
   for(int i=0;i<6;++i)out<<' '<<hunts_[i]<<' '<<huntMarks_[i];
   out<<'\n';
+  unsigned visitors=0;
+  for(int index:{population::pineBoar,population::slateWolf})
+    if(beasts_[index].kind==Species(index,3))visitors|=population::VisitorBit(index);
+  if(visitors)out<<"PACKS "<<visitors<<'\n';
   for(const auto& e:beasts_)out<<e.id<<' '<<e.position.x<<' '<<e.position.z<<' '<<std::max(0.f,e.health)<<' '
     <<int(e.state)<<' '<<e.looted<<' '<<e.attackCooldown<<' '<<e.windup<<' '<<e.facing<<' '<<e.respawn<<'\n';
   return out.str();
@@ -133,7 +149,11 @@ bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
   }
   if(trackedHunt_>=0 && hunts_[trackedHunt_]!=1)return false;
   const auto valid=[](float n,float low,float high){return std::isfinite(n)&&n>=low&&n<=high;};
+  unsigned visitors=0;
+  in>>std::ws;
+  if(in.peek()=='P' && (!(in>>tag>>visitors) || tag!="PACKS" || !visitors || visitors>3))return false;
   for(auto& e:beasts_) {
+    e.kind=Species(int(e.id-population::beastBase),visitors);
     EntityId id=0;int state=0,looted=0;
     if(!(in>>id>>e.position.x>>e.position.z>>e.health>>state>>looted>>e.attackCooldown>>e.windup>>e.facing>>e.respawn))return false;
     // Preserve the leash validation before relocating a newly covered save.

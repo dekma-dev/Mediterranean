@@ -1,5 +1,5 @@
 #include "engine/AuthoredAssets.h"
-#include "engine/Polearm.h"
+#include "engine/FrontierRig.h"
 #include "engine/WolfAnimation.h"
 #include "engine/BeastMotion.h"
 #include "engine/QuadrupedRig.h"
@@ -40,7 +40,7 @@ visual::SkinInfluence Influence(Asset asset,DirectX::XMFLOAT3 p) {
 }
 visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float travel,Gesture gesture) {
  if(asset==Asset::Wolf) {
-  auto result=wolf::Pose(time,gait,travel);ApplyBeastCombat(result,asset,attack,gesture);
+  auto result=wolf::Pose(time,gait,gesture.beast.Active()?0.f:travel);ApplyBeastCombat(result,asset,attack,gesture);
   quadruped::Apply(result,asset,gesture);ApplyBeastCollapse(result,asset,gesture);return result;
  }
  using namespace DirectX;
@@ -62,7 +62,7 @@ visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float tr
   XMFLOAT3 pivot{};float angle=0;
   if(beast) {
    if(i==1) {pivot={0,1,.45f};angle=breath*2;}
-   if(i>=2&&i<=5) {pivot={(i%2? .26f:-.26f),.8f,i<4?.5f:-.5f};angle=step*((i==2||i==5)?1.f:-1.f);}
+   if(i>=2&&i<=5 && !gesture.beast.Active()) {pivot={(i%2? .26f:-.26f),.8f,i<4?.5f:-.5f};angle=step*((i==2||i==5)?1.f:-1.f);}
   } else {
    if(i==1) {pivot={0,.96f,0};angle=breath;}
    if(i==2||i==4) {pivot={i==2?-.2f:.2f,.96f,0};angle=i==2?step:-step;}
@@ -96,7 +96,8 @@ visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float tr
    XMStoreFloat4x4(&palette.normals[child],XMMatrixRotationX(bend)*XMLoadFloat4x4(&palette.normals[parent]));
   }
  }
- polearm::Articulate(palette,asset,attack,gesture,torsoRotation*fallRotation);
+ if(gesture.frontier.weight<1)polearm::Articulate(palette,asset,attack,gesture,torsoRotation*fallRotation);
+ frontierRig::Apply(palette,asset,gesture,breath,fall,fallRotation);
  if(asset==Asset::Boar) {ApplyBeastCombat(palette,asset,attack,gesture);quadruped::Apply(palette,asset,gesture);ApplyBeastCollapse(palette,asset,gesture);}
  return palette;
 }

@@ -1,4 +1,5 @@
 #include "engine/AuthoredAssets.h"
+#include "engine/Canopy.h"
 #include "engine/Polearm.h"
 #include "engine/WolfAnimation.h"
 #include "engine/Renderer.h"
@@ -49,12 +50,42 @@ void WeaponRig(const authored::Library& library) {
    }
  }
 }
+void CheckCrown(authored::Asset asset,const authored::Library& library,unsigned lod=0) {
+  const bool pine=asset==authored::Asset::Pine;
+  const auto& source=library[unsigned(asset)*authored::lodCount+lod].geometry;
+  auto upload=source;
+  const unsigned count=visual::MapCanopy(upload,pine);
+  Check(count>0 && upload.indices==source.indices,"Lost the canopy during UV mapping");
+  for(unsigned i=0;i<upload.vertices.size();++i) {
+    const auto& s=source.vertices[i];
+    const auto& v=upload.vertices[i];
+    if(s.color.w!=float(visual::Material::Leaves)) {
+      Check(!std::memcmp(&s,&v,sizeof(v)),"Leaf coordinates leaked into bark");
+      continue;
+    }
+    Check(v.color.w==s.color.w && v.color.x<0 && v.color.x>=-1 &&
+          v.color.y>=0 && v.color.y<=1 && v.color.z>=0 && v.color.z<=1,"Invalid canopy UV or leaf dye");
+    Check(!std::memcmp(&v.position,&s.position,sizeof(v.position)) &&
+          !std::memcmp(&v.normal,&s.normal,sizeof(v.normal)),"Changed branch silhouette or normals");
+  }
+  // A disconnected back would let the other side fill the needle gaps.
+  const auto at=[&](std::size_t i){return upload.vertices[upload.indices[i]].color;};
+  for(std::size_t i=0;i<upload.indices.size();i+=3) {
+    if(at(i).w!=float(visual::Material::Leaves))continue;
+    const auto a=at(i),b=at(i+1),c=at(i+2);
+    Check(a.z==b.z && b.z==c.z && std::abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))>1e-6f,
+          "Leaf dye split or texture collapsed");
+  }
+}
 int main() {
  try {
   CoInitializeEx(nullptr,COINIT_MULTITHREADED);
   const auto source=std::string(authored::EmbeddedBytes());
   const auto& library=authored::Collection();std::size_t triangles=0,bytes=0;
   WeaponRig(library);
+  CheckCrown(authored::Asset::Oak,library);
+  CheckCrown(authored::Asset::Pine,library);
+  CheckCrown(authored::Asset::Pine,library,1);
   const auto catalog=authored::Inspect(source);
   for(unsigned i=0;i<authored::meshCount;++i){
     const auto single=authored::DecodeMesh(authored::Asset(i/authored::lodCount),i%authored::lodCount);

@@ -9,7 +9,12 @@ namespace authored {
 inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float attack,Gesture gesture) {
  using namespace DirectX;
  const auto unit=[](float value){return std::isfinite(value)?std::clamp(value,0.f,1.f):0.f;};
- const float collapse=unit(gesture.collapse),strength=unit(attack)*(1-collapse);
+ // An authored strike already includes the lunge and skull arc.
+ // Do not add the old procedural thrust to the same movement.
+ const float collapse=unit(gesture.collapse);
+ const bool performing=gesture.beast.Active() && (asset==Asset::Wolf)==(gesture.beast.role<bestiary::Role::Boar);
+ if(performing)bestiary::Apply(palette,gesture.beast,collapse);
+ const float strength=performing?0.f:unit(attack)*(1-collapse);
  const auto bounded=[](float v,float limit){return std::isfinite(v)?std::clamp(v,-limit,limit):0.f;};
  const bool wolf=asset==Asset::Wolf;
  const float headAngle=(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,.18f)*(1-collapse);
@@ -26,7 +31,9 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const auto bodyRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.pitch,.22f),bounded(gesture.yaw,.18f),bounded(gesture.roll,.18f));
  const auto body=XMMatrixTranslation(0,-.75f,0)*bodyRotation*XMMatrixTranslation(0,.75f+bounded(gesture.hip,.06f),0);
  const auto supportRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.supportPitch,.38f),0,bounded(gesture.supportRoll,.30f));
- const auto support=supportRotation*XMMatrixTranslation(0,bounded(gesture.supportLift,.18f),0);
+ const auto push=performing?XMMatrixTranslation(0,bounded(gesture.beast.lift,.25f)*(1-collapse),
+   bounded(gesture.beast.reach,1.f)*(1-collapse)):XMMatrixIdentity();
+ const auto support=push*supportRotation*XMMatrixTranslation(0,bounded(gesture.supportLift,.18f),0);
  for(unsigned bone=0;bone<visual::paletteBones;++bone) {
   auto transform=XMLoadFloat4x4(&palette.joints[bone]);
   auto rotation=XMLoadFloat4x4(&palette.normals[bone]);

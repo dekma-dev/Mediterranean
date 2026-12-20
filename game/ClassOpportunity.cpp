@@ -12,7 +12,8 @@ using Art=Renderer::EffectArt;
 constexpr float pi=3.14159265f,tau=2*pi;
 bool Finite(XMFLOAT3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
 bool Valid(const Attachments& a){return a.alive && std::isfinite(a.facing) && Finite(a.root) && Finite(a.focus) &&
- Finite(a.left) && Finite(a.right) && (!a.blade || (Finite(a.edgeBase)&&Finite(a.edgeTip)));}
+ Finite(a.left) && Finite(a.right) && (!a.plate || (Finite(a.plateRight) && Finite(a.plateUp))) &&
+ (!a.blade || (Finite(a.edgeBase)&&Finite(a.edgeTip)));}
 XMFLOAT3 Mix(XMFLOAT3 a,XMFLOAT3 b,float t){return {a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};}
 XMFLOAT3 Local(const Attachments& a,XMFLOAT3 p,float x,float y,float z=0){
  const float c=std::cos(a.facing),s=std::sin(a.facing);return {p.x+c*x+s*z,p.y+y,p.z-s*x+c*z};
@@ -21,10 +22,37 @@ template<class Path> void Flow(Renderer& r,const Attachments& a,const Path& path
  spellvfx::FilamentStream(r,path,{std::sin(a.facing),0,std::cos(a.facing)},width,1.3f,time,tint,segments);
 }
 XMFLOAT4 Element(int n,float opacity){return n==0?XMFLOAT4{1,.48f,.16f,opacity}:n==1?XMFLOAT4{.38f,.81f,1,opacity}:XMFLOAT4{.78f,.52f,1,opacity};}
+// The rim follows forearm twist, upper-body lean and the wearer's scale.
+XMFLOAT3 Rim(const Attachments& a,float angle,float radius=1) {
+ const float x=.31f*std::cos(angle)*radius,y=(.40f*std::sin(angle)-.04f)*radius;
+ XMFLOAT3 p;
+ XMStoreFloat3(&p,XMLoadFloat3(&a.focus)+XMLoadFloat3(&a.plateRight)*x+XMLoadFloat3(&a.plateUp)*y);
+ return p;
+}
+// A confirmed front parry sends two short glints around the plate.
+// The second beat travels up the live weapon before the first return hit.
+void Rebound(Renderer& r,const Attachments& a,float age) {
+ if(age<.16f) {
+  const float t=age/.16f,opacity=combat::Smooth(t*6)*(1-combat::Smooth((t-.48f)*2));
+  for(float side:{-1.f,1.f}) {
+   const auto path=[&](float u){return Rim(a,-pi*.5f+side*pi*(t*1.28f-.57f*(1-u)),.76f+.24f*u);};
+   Flow(r,a,path,.047f,age*5,{.57f,.83f,1,opacity},12);
+   r.DrawEffectStreak(path(.78f),path(1),.023f,{.95f,.98f,1,opacity});
+  }
+ }
+ if(age<=.065f || age>=.255f)return;
+ const float t=(age-.065f)/.19f;
+ const float front=std::min(1.f,1.38f*t),tail=std::max(0.f,1.38f*t-.42f);
+ const float opacity=combat::Smooth(t*6)*combat::Smooth((1-t)*4);
+ const auto p=Mix(a.edgeBase,a.edgeTip,tail),q=Mix(a.edgeBase,a.edgeTip,front);
+ r.DrawEffectStreak(p,q,.069f,{1,.55f,.16f,.62f*opacity});
+ r.DrawEffectStreak(p,q,.022f,{1,.96f,.79f,opacity});
+ r.DrawEffectSprite(Art::Sparks,q,.145f,.22f,t*pi,{1,.85f,.5f,opacity});
+}
 // Keep a narrow open silhouette around the shield. It is neither a damage
 // footprint nor a replacement for the real weapon/hand sockets.
 void Guard(Renderer& r,const Attachments& a,float time,float opacity){
- Flow(r,a,[&](float u){const float angle=-.7f+u*pi*1.45f;return Local(a,a.left,std::cos(angle)*.37f,std::sin(angle)*.43f,.08f);},
+ Flow(r,a,[&](float u){const float angle=-.7f+u*pi*1.45f;return a.plate?Rim(a,angle):Local(a,a.left,std::cos(angle)*.37f,std::sin(angle)*.43f,.08f);},
   .038f,time,{.72f,.84f,1,opacity},18);
 }
 void Blade(Renderer& r,const Attachments& a,float time,float opacity){
@@ -84,7 +112,10 @@ void Discipline(Renderer& r,const presentation::PlayerFrame& s,const Attachments
  clock=std::fmod(clock,600.f);
  if(s.classId==C::Warrior){
   if(s.guardWindow>0)Guard(r,a,clock,combat::Smooth(s.guardWindow/.12f)*.65f);
-  if(remaining>0)Blade(r,a,clock,fade*.8f);
+  if(remaining>0) {
+   const float rise=a.plate?combat::Smooth((duration-remaining-.12f)/.12f):1.f;
+   Blade(r,a,clock,fade*rise*.8f);
+  }
  }else if(s.classId==C::Scout){if(remaining>0)Pursuit(r,a,clock,fade*.76f);}
  else if(s.classId==C::Priest){if(remaining>0)Benediction(r,a,clock,fade*.70f);}
  else {
@@ -102,7 +133,8 @@ void DisciplinePulse(Renderer& r,const rpg::CombatVisualEvent& e,float age,const
  const float t=age/.65f,fade=combat::Smooth(age/.045f)*(1-combat::Smooth(t));
  const auto a=e.actor==0 && caster?*caster:Preview({e.position.x,e.height-1,e.position.z},{e.position.x,e.height,e.position.z},e.facing);
  if(e.school==C::Warrior){
-  if(!spent){Guard(r,a,age*3,fade);Blade(r,a,age*3,fade*.8f);}
+  if(!spent && e.actor==0 && e.target && a.plate && a.blade)Rebound(r,a,age);
+  else if(!spent){Guard(r,a,age*3,fade);Blade(r,a,age*3,fade*.8f);}
   else {const auto p=XMFLOAT3{e.position.x,e.height,e.position.z};
    for(float side:{-1.f,1.f})Flow(r,a,[&](float u){const float angle=-1.1f+u*2.2f;
     return Local(a,p,std::sin(angle)*(.30f+t*.55f),side*std::cos(angle)*(.24f+t*.45f),-.08f+u*.16f);

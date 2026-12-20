@@ -43,7 +43,10 @@ public:
    const float c=std::cos(yaw),s=std::sin(yaw),ground=height(position);
    const bool wolf=asset==authored::Asset::Wolf;
    const float sole=wolf?.065f:.08f;
+   const auto& clip=gesture.beast;
+   const bool authored=clip.Active();
    const bool moving=speed>.10f;
+   const auto stance=[&](unsigned i){return authored?clip.Stance(i):Stance(asset,i,phase,travel);};
    const bool jump=ready_ && std::hypot(position.x-previousPosition_.x,position.z-previousPosition_.z)>.85f;
    if(jump)Reset();
    std::array<DirectX::XMFLOAT3,4> points{};
@@ -55,16 +58,22 @@ public:
      for(unsigned i=0;i<4;++i) {
        auto& f=feet_[i];f.anchor=points[i];
        f.anchor.y=height({f.anchor.x,f.anchor.z})+sole;
-       f.planted=!moving || Stance(asset,i,phase,travel);f.weight=0;
+       f.planted=!moving || stance(i);f.weight=0;
      }
      ready_=true;previousPosition_=position;
    }
    bool adjusting=false;for(const auto& f:feet_)adjusting|=f.step>=0;
    for(unsigned i=0;i<4;++i) {
      auto& f=feet_[i];const auto raw=points[i];
-     bool planted=!moving || Stance(asset,i,phase,travel);
+     // A stationary collider can still be stepping into a bite. Release a
+     // paw when the authored combat performance lifts it off the terrain.
+     const float clearance=raw.y-height({raw.x,raw.z})-sole;
+     const bool action=authored && (clip.attack.weight>.05f || clip.reaction.weight>.05f);
+     const bool lifted=action && (clip.lift>.018f || clearance>(f.planted?.035f:.016f));
+     bool planted=(!moving || stance(i)) && !lifted;
+     if(lifted || (authored && moving))f.step=-1;
      const float error=std::hypot(raw.x-f.anchor.x,raw.z-f.anchor.z);
-     if(!moving && !adjusting && error>.09f) {
+     if(!moving && f.planted && !adjusting && !lifted && !action && error>.09f) {
        f.from=f.anchor;f.step=0;adjusting=true;
      }
      if(f.step>=0) {
@@ -73,6 +82,13 @@ public:
        f.anchor.y=height({f.anchor.x,f.anchor.z})+sole+.045f*std::sin(3.14159265f*t);
        planted=true;
        if(f.step>=.16f)f.step=-1;
+     } else if(authored && planted && f.planted && error>(wolf?.19f:.095f)) {
+       // Carry only the excess beyond the reach of the solver. Resetting
+       // to the raw foot here makes the paw jump by the full reach limit.
+       const float keep=(wolf?.19f:.095f)/error;
+       f.anchor.x=raw.x+(f.anchor.x-raw.x)*keep;
+       f.anchor.z=raw.z+(f.anchor.z-raw.z)*keep;
+       f.anchor.y=height({f.anchor.x,f.anchor.z})+sole;
      } else if(planted && (!f.planted || error>(wolf?.23f:.14f))) {
        f.anchor=raw;f.anchor.y=height({raw.x,raw.z})+sole;
        // No event for spawn, idle settle, or a contact correction forced by a
@@ -89,13 +105,14 @@ public:
      const float floor=height({raw.x,raw.z});
      const float predicted=plane+std::tan(gesture.supportRoll)*lx-std::tan(gesture.supportPitch)*lz;
      float correction=std::clamp(floor-predicted,-.18f,.18f);
-     if(!wolf && moving && !planted) {
+     if(!authored && !wolf && moving && !planted) {
        float cycle=phase/motion::tau+(i==0 || i==3?.75f:.25f);cycle-=std::floor(cycle);
        correction+=.055f*std::sin((cycle-.5f)*motion::tau)*travel;
      }
      DirectX::XMFLOAT3 target{raw.x+(f.anchor.x-raw.x)*f.weight,
        raw.y+correction+(f.anchor.y-raw.y-correction)*f.weight,
        raw.z+(f.anchor.z-raw.z)*f.weight};
+     if(authored)target.y=std::max(target.y,height({target.x,target.z})+sole);
      const float dx=target.x-position.x,dz=target.z-position.z;
      gesture.paws[i]={{c*dx-s*dz,target.y-ground,s*dx+c*dz},1};
    }

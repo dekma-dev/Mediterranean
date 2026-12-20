@@ -1,6 +1,6 @@
 {
   "resolution": 2048,
-  "source": "Four Poly Haven CC0 materials at native 2K; roof/fur retain local 1K fields",
+  "source": "Four Poly Haven CC0 materials at native 2K; local 1K slate and pelt fields",
   "layout": [
     "stone",
     "wood",
@@ -55,16 +55,16 @@
     {
       "file": "roof-color.png",
       "resolution": 1024,
-      "sha256": "35bc7d49c377107054803c758ccc95500241f395a5adcfab93b2be5a377d4ce3",
-      "bytes": 649581,
-      "source": "local authored field"
+      "sha256": "ddb70a2f62f9d0a56f8bd7f6ff1b768571dd5854e388decdccef465da46c15c1",
+      "bytes": 2320678,
+      "source": "local layered slate"
     },
     {
       "file": "roof-normal.png",
       "resolution": 1024,
-      "sha256": "a371f17c53036a0782622fc974d82cbc0c4821c77bdd2131f602a9cbaeffce8b",
-      "bytes": 720007,
-      "source": "local authored field"
+      "sha256": "773effe5df3baa03b4260d81cfe90e4b0a1a30bf0dfe043b350f3003a44bc296",
+      "bytes": 2005917,
+      "source": "local layered slate"
     },
     {
       "file": "bark-color.png",
@@ -83,16 +83,16 @@
     {
       "file": "fur-color.png",
       "resolution": 1024,
-      "sha256": "03902a0ba84293a1e3a61aa88b528749bef0f6ce51690a68872db03d68928104",
-      "bytes": 835842,
-      "source": "local authored field"
+      "sha256": "bbf8a27eb7ebf2a89c6c79ef5143eb0d951a3313a96c029019d66093e6bbd7a7",
+      "bytes": 2153967,
+      "source": "local combed guard hair and undercoat"
     },
     {
       "file": "fur-normal.png",
       "resolution": 1024,
-      "sha256": "381782bebf88e7473680486bf53f50cb9571a2a54274091aca772a53df6d4381",
-      "bytes": 942567,
-      "source": "local authored field"
+      "sha256": "d5010d6e0ef7d74221fde7f861cabbfdbf18bf533123000294302926dc8f6f77",
+      "bytes": 1829533,
+      "source": "local combed guard hair and undercoat"
     }
   ],
   "source_license": "CC0-1.0",

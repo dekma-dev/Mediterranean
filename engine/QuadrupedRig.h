@@ -66,7 +66,10 @@ inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      // allow only a small vertical reach adjustment; do not invent knee weights.
      const auto rotation=Align(XMVectorSubtract(paw,hip),XMVectorSubtract(target,hip));
      const auto rotated=XMVectorAdd(hip,XMVector3TransformNormal(XMVectorSubtract(paw,hip),rotation));
-     const float lift=std::clamp(XMVectorGetY(XMVectorSubtract(target,rotated)),-.055f,.055f);
+     // The pastern in a full bound flexes more than this single-bone
+     // limb. Give a low hoof additional vertical clearance only when
+     // the ground constraint asks for it.
+     const float lift=std::clamp(XMVectorGetY(XMVectorSubtract(target,rotated)),-.055f,gesture.beast.Active()?.101f:.055f);
      transform(leg.upper,hip,XMVectorAdd(hip,XMVectorSet(0,lift,0,0)),rotation);continue;
    }
    const auto knee=point(leg.lower,leg.knee),wrist=point(leg.ankle,leg.wrist);

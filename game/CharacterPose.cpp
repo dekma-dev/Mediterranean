@@ -684,6 +684,13 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&shoulder)+reach,match));
       XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMLoadFloat3(&limb.elbow),match));
     }
+    if(i==0 && !shield && dynamics.heroStyle==0 && performance.cover>0) {
+      // The paired block assumes a broad plate in front of the forearm.
+      // With an empty off hand, raise the forearm itself across the chest.
+      const auto guard=pose.UpperPoint({-.145f,1.415f,.35f});
+      XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&guard),
+        performance.arms*performance.cover));
+    }
     if(i==0 && shield && dynamics.heroStyle==0) {
       // Keep the rim outside the returning blade. Lead with the shield on
       // a ward and fold it against the flank for a cross-body cut.

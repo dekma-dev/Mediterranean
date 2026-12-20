@@ -151,6 +151,12 @@ Attachments FromPose(const CharacterPose& pose,XMFLOAT3 root,float facing,rpg::W
  a.left=world(BuildHandPose(pose,0,weapon,shield,pose.handCast).Point({0,.045f,.025f}));
  a.right=world(BuildHandPose(pose,1,weapon,shield,pose.handCast).Point({0,.045f,.025f}));
  a.focus=world(rpg::PhysicalLauncher(form)?WeaponReleasePoint(pose,form):SpellReleasePoint(pose,shield));
+ a.plate=shield && form==rpg::WeaponForm::Blade;
+ if(a.plate) {
+  const auto frame=ShieldFrame(pose)*XMMatrixRotationY(facing);
+  XMStoreFloat3(&a.plateRight,frame.r[0]*scale);
+  XMStoreFloat3(&a.plateUp,frame.r[1]*scale);
+ }
  a.blade=weapon && form==rpg::WeaponForm::Blade;
  if(a.blade){a.edgeBase=world(pose.WeaponPoint(rpg::weaponTraceRoot));a.edgeTip=world(pose.WeaponPoint(rpg::WeaponTraceTip(form)));}
  return a;

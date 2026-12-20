@@ -1,6 +1,6 @@
 #pragma once
 #include "engine/Geometry.h"
-#include "engine/AuthoredAssets.h"
+#include "engine/AtlasArt.h"
 #include <array>
 
 class Renderer;
@@ -14,7 +14,8 @@ struct SceneItem {
   float radius;
   // Reuse the visibility word: character ownership is CPU-only and must not
   // enlarge cached scenery or the GPU instance layout. 255 means independent.
-  // reserved bits: 1 = authored fixed LOD, 2 = immutable unskinned shadow caster.
+  // reserved bits: 1 = authored fixed LOD, 2 = immutable unskinned shadow caster,
+  // remaining bits = one-based Frontier costume on a dynamic actor.
   std::uint8_t visibility=0,body=255,maxDetail=2,reserved=0;
 };
 static_assert(sizeof(SceneItem)==180,"Keep the immutable scenery record budget unchanged.");
@@ -37,6 +38,6 @@ public:
 private:
   friend class ::Renderer;
   bool ready_=false;
-  std::array<std::vector<SceneItem>,authored::totalMeshes> batches_;
+  std::array<std::vector<SceneItem>,atlas::end> batches_;
 };
 }

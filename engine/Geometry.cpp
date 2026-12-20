@@ -1,3 +1,4 @@
+#include "engine/Canopy.h"
 #include "FaceBroadHead.generated.h"
 #include "FaceBroadHeadMedium.generated.h"
 #include "FaceBroadHeadFar.generated.h"
@@ -856,6 +857,7 @@ Geometry BuildMesh(Mesh mesh) {
 }
 
 std::vector<std::uint8_t> BuildMaterialLayer(Material material,unsigned size) {
+  if(material==Material::Bark)return CanopyLayer(size);
   std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size)*size*4);
   std::vector<float> heights(static_cast<std::size_t>(size)*size);
   // Periodic lattice noise keeps height and color continuous across wrap seams.

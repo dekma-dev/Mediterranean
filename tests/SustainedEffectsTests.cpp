@@ -99,6 +99,12 @@ void FieldGeometry(Renderer& r,const std::filesystem::path& out){
   Check(difference(lance,sx*4,cx*4)>1 && difference(lance,sx*4+cx*1.5f,cx*4-sx*1.5f)<.01 && difference(lance,-sx*4,-cx*4)<.01,
     "Lance warning does not follow its narrow committed cone");
  }
+ auto charge=field;charge.advance=2.8f;charge.reach=5.2f;charge.halfAngle=.81f;
+ charge.facing=0;charge.trace=Renderer::AttackTrace::Charge;
+ begin();r.DrawAttackField({0,0},charge,surface);
+ const auto lane=Capture(r,out/"warning-rush.png");
+ Check(difference(lane,0,4.1f)>1 && difference(lane,1.1f,2.2f)<.01 &&
+   difference(lane,0,5.7f)<.01,"Charge painted a safe shoulder or lost the projected hit");
  const auto wall=[&]{r.DrawMesh(visual::Mesh::Box,{0,1,0},{20,1,20},{.3f,.3f,.3f,1},visual::Material::Stone);};
  begin();wall();const auto blocked=Capture(r,out/"warning-occluder.png");
  begin();wall();r.DrawAttackField({0,0},field,surface);
@@ -106,6 +112,9 @@ void FieldGeometry(Renderer& r,const std::filesystem::path& out){
  begin();const float nan=std::numeric_limits<float>::quiet_NaN();
  auto invalid=field;invalid.reach=nan;r.DrawAttackField({0,0},invalid,surface);
  invalid=field;invalid.progress=-1;r.DrawAttackField({0,0},invalid,surface);
+ invalid=field;invalid.advance=.5f;r.DrawAttackField({0,0},invalid,surface);
+ invalid=charge;invalid.advance=charge.reach;r.DrawAttackField({0,0},invalid,surface);
+ invalid=charge;invalid.advance=-1;r.DrawAttackField({0,0},invalid,surface);
  surface.heights[20]=nan;r.DrawAttackField({0,0},field,surface);
  Check(r.EffectVertices()==0 && r.SpellFieldCount()==0 && r.EndFrame(false),"Invalid field entered a batch");
  begin();Check(r.SpellFieldCount()==0 && r.EndFrame(false),"Warning constants leaked into the next frame");

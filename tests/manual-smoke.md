@@ -1,3 +1,32 @@
+## Interrupt, turn and counter (2026-12-20)
+
+- With a veteran warrior, sword and shield near Old Pine Lodge (-80.89, 38.65), wait for the wolf and boar to attack together. On the default bar use 2 on the wolf. Press Ctrl+Tab, release Ctrl, then press 4 during the last 220 ms before sword contact. Alternatively click the boar's warning and click Iron guard. Only the selected portrait should change before contact. Check the earlier sword marker on the wolf and the queued guard on the boar.
+- Watch the bite warning disappear. Follow the wrist and sword through the turn and the impact on the shield. Check for a cool glint around the moving rim followed by a brief warm sweep up the blade. A late hit must not trigger this sequence. After the parry, strafe and press 1. The final confirmation should appear on a real return hit against the boar. Check that the old backswing never reappears. Repeat with 4 immediately after sword contact.
+- At Slate Quarry (88.09, 102.71), queue the reply while the sword is still returning. It should wait for the attack recovery. At the pine chest (-85.91, 31.15), delay the first attack until the charge lands first. Damage must stand and the late guard must give no parry. Also try turning too late for a frontal block.
+- Try ordinary Tab, Ctrl+Tab with no warning, an expired warning, a guard without the shield, cancellation with Escape and a reload. Check that no old turn or queued action fires later. Check the attack list and confirmation strip at 1280×720 and widescreen in both languages.
+
+## Mixed wildlife and cover (2026-12-20)
+
+- Approach the eastern chest at Old Pine Lodge from the north near (-80.89, 38.65). Look for a blue bite and amber tracks ending at the tusk sector. Rotate the camera while both timers run. The arrows must rotate with the view and the floor markings must stay committed. Click the other attacker in the warning list. Selection should change without steering either attack.
+- Repeat the approach. Stand through both strikes, then sprint across them just before the bite. Compare the two health changes with the misses. Watch the wolf take a free shoulder and the boar back out without turning its back or walking through the other animal.
+- Bring a warrior with a shield to (-85.91, 31.15) and (88.09, 102.71) in Slate Quarry. Guard both contacts. Check that the first attack consumes only barrier and the other deals the remainder to health. Confirm a smaller reaction on partial absorption.
+- Stand just beyond the pine chest near (-83.23, 31.05). The boar must stop and brace at the chest with one localized thump and soil spray. Check for no second swing, hit sparks or lost health when its timer runs out.
+- Load a pre-mixed save during a hunt or beside unlooted remains. Check species, health, rewards and commission marks before and after saving. Leave the district and return once it is idle. Only the two gathering sites should change. Compare `SpellMotionReview <directory> --pack`.
+
+## Frontier wildlife on slopes (2026-12-20)
+
+- Compare a grey wolf and pack leader from the side on a hill. Watch the front paws during the last bound, the low snap or higher lunge and the landing. Sidestep after the load and check that the bite misses in the committed direction. Look for a single localized hit when standing still.
+- Let a boar and a matriarch charge across the slope. Follow the individual hoof placements until the tusks rise. Leave the cone during the rush. Soil should stay near the animal, with no hit spark on the escaping hero.
+- Raise a warrior shield during preparation and repeat with the scout's evasion. Check health, barrier, sound and recovery. Stun a winding animal and reload mid-pursuit. A cancelled bite must never finish as a hit. Verify that a fallen animal and a returning patrol cannot replay a previous step.
+- Compare `SpellMotionReview <directory> --hunt-stills` with normal play, particularly at short range beside a second enemy. The movie uses an inspection camera. Ordinary camera distance and control must stay unchanged.
+
+## Frontier intercepts and repeated take-off (2026-12-20)
+
+- Approach a skeleton, a reaver and an ordinary captain on a slope. Cross their heading, withdraw, then close again. Look for a final planted step, a different weapon lift and a visible follow-through. Inspect the wrists on both sides of the spear and axe. Stun or interrupt during preparation and check that the actor returns to stance without completing a strike.
+- Face two attackers with the warrior's shield. Guard shortly before the first strike and switch selection. Only the attacker who grants the return opportunity should rebound against the plate. Turn away after contact. The weapon must not follow the departing shield. Repeat at short and extended reach with both player body types, then without a shield. The free forearm should rise across the chest.
+- Watch a wraith and each of the three boss attack shapes. Check the casting hand on a slope. Compare the overhead load, lateral sweep and aimed release with the actual warning and HP change. Dodge a committed warning and ensure the enemy finishes in the committed direction. Compare these poses with the six frames per encounter from `SpellMotionReview <output-directory> --frontier-stills`.
+- Jump again immediately on landing and at several points through the crouch. Look for new leg extension while the weapon hand finishes the previous motion. Repeat with the four hero styles.
+
 ## Shield study, paired contact and attention (2026-12-18)
 
 - In the warrior creator, choose the veteran outfit and Block & return. Click Key pose three times. Verify block, return, block in that order. Advance one frame, play at half speed and resume. The two sounds should follow the two contacts only in forward playback. Try both body models. Change class and confirm the regular Ward study has one accent. Cancel without saving.

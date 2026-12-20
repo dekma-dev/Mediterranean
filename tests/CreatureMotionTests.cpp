@@ -1,6 +1,10 @@
 #include "game/BeastLocomotion.h"
 #include "game/CombatEffects.h"
 #include "game/Game.h"
+#include "game/RenderFrame.h"
+#include "tests/FieldCombatFixture.h"
+#include "tests/PackFixture.h"
+#include "game/Population.h"
 #include "engine/Audio.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
@@ -173,6 +177,181 @@ void Workload() {
  const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()/120;
  std::cout<<"36 near creatures, presentation CPU average: "<<ms<<" ms/update (not whole-game FPS)\n";
 }
+void Archive() {
+ const auto bytes=bestiary::Embedded();
+ const auto bank=bestiary::Decode(bytes);
+ unsigned keys=0;
+ for(const auto& set:bank)for(const auto& clip:set)keys+=clip.count;
+ Check(keys==1088,"Frontier beast samples missing");
+ const auto reject=[](std::string_view data){
+   try {(void)bestiary::Decode(data);}catch(const std::runtime_error&){return;}
+   Check(false,"Accepted invalid Frontier beast motion");
+ };
+ reject(bytes.substr(0,bytes.size()-1));reject(std::string(bytes)+"!");
+ for(const auto pos:{0u,16u,20u,24u,28u,32u,52u}) {
+   std::string broken(bytes);std::memset(broken.data()+pos,0xff,4);reject(broken);
+ }
+}
+void Hunt() {
+ using O=rpg::BeastOutcome;using B=bestiary::Action;
+ auto game=std::make_unique<Game>();game->Initialize();
+ auto frame=std::make_unique<presentation::RenderFrame>();
+ for(int hz:{30,60,144})for(unsigned i=0;i<std::size(fieldtest::hunts);++i) {
+   fieldtest::StartHunt(*game,i);
+   const auto take=fieldtest::hunts[i];
+   const auto& s=game->State();const auto& e=s.Beasts().front();
+   const auto expected=take.defense==fieldtest::Defense::Guard?O::Absorbed:take.defense==fieldtest::Defense::Dodge?O::Miss:O::Hit;
+   const auto role=presentation::BeastPerformance::Select(take.wolf,take.elite);
+   const auto attack=take.elite?B::Maul:B::Snap;
+   const auto& marks=bestiary::Get(role,attack).marks;
+   const auto read=[&]()->const presentation::RenderFrame::ActorVisual&{
+     Check(game->CaptureRenderFrame(*frame,false),"Hunt render frame");
+     const auto& a=frame->Actors().at(s.Enemies().size());
+     Check(a.id==e.id && a.gesture.beast.role==role,"Hunt rig changed identity");
+     return a;
+   };
+   int released=-1;bool reaction=false;
+   for(int tick=0;tick<hz*3;++tick) {
+     game->ExecuteCommand(fieldtest::HuntInput(*game,i,tick==0),1.f/hz);
+     game->TakeSoundEvents();
+     for(unsigned n=0;n<s.VisualEventCount();++n) {
+       const auto& event=s.VisualEvents()[n];
+       if(event.actor!=e.id || event.beastOutcome==O::None)continue;
+       Check(released<0 && event.beastOutcome==expected,"Wrong or duplicate beast outcome");
+       released=tick;
+       const auto& a=read();const auto& layer=a.gesture.beast.attack;
+       Check(layer.action==attack && layer.weight>.99f && std::abs(layer.frame-marks[1])<.55f,"Strike did not meet contact marker");
+       const bool struck=s.Health()<100;
+       Check(struck==(expected==O::Hit),"Hunt health disagrees with outcome");
+       if(expected==O::Absorbed)Check(s.Barrier()>0,"Guard did not absorb");
+       {
+         presentation::BeastLocomotion probe;probe.gesture=a.gesture;probe.phase=a.phase;probe.travel=a.travel;
+         const auto jaw=probe.Mouth(e.position,a.facing,take.wolf,float(a.clock),a.attack);
+         const float gap=std::hypot(jaw.x-s.Player().x,jaw.z-s.Player().z);
+         const float height=jaw.y-rpg::WorldMap::Height(s.Player());
+         if(expected!=O::Miss)Check(gap<.56f && height>.25f && height<1.5f,"Distant or buried animal hit");
+         else Check(gap>1.8f,"Missed animal steered after the player");
+         if(hz==60)std::cout<<"Hunt "<<i<<" gap "<<gap<<" height "<<height<<"\n";
+       }
+     }
+     if(released>=0 && tick==released+hz/4) {
+       const auto& layer=read().gesture.beast.reaction;
+       reaction=layer.action==B::Break && layer.weight>.1f;
+     }
+   }
+   Check(released>0 && reaction==(expected!=O::Hit),"Check or recovery missing");
+   const auto& p=read().gesture.beast;
+   Check(p.attack.weight==0 && p.reaction.weight==0 && !p.lift && !p.reach,"Hunt did not settle");
+ }
+ // Blocked at the edge of the pine cache. The boar must check its
+ // weight on contact, without a second release at the end of the windup.
+ for(int hz:{30,120,144}) {
+   Check(game->RestoreSnapshot(packtest::Start(4)),"Load wildlife cover");
+   game->TakeSoundEvents();
+   const auto& s=game->State();
+   const auto id=packtest::shots[4].boar;
+   int collision=-1,ground=0,wood=0;
+   bool checked=false;
+   rpg::Vec2 origin{};
+   for(int tick=0;tick<2*hz;++tick) {
+     game->ExecuteCommand(packtest::Input(4,tick,hz),1.f/hz);
+     for(unsigned n=0;n<s.VisualEventCount();++n) {
+       const auto& e=s.VisualEvents()[n];
+       if(e.actor!=id || e.kind!=rpg::CombatVisualKind::BeastCollision)continue;
+       Check(collision<0,"Repeated cover contact");
+       collision=tick;origin=e.position;
+     }
+     const auto sounds=game->TakeSoundEvents();
+     for(unsigned n=0;n<sounds.count;++n) {
+       const auto cue=sounds.cues[n];
+       Check(cue!=sound::Cue::BoarRush,"Blocked rush played a second impact");
+       if(!sounds.spatial[n] || collision<0 ||
+          std::hypot(sounds.origins[n].x-origin.x,sounds.origins[n].z-origin.z)>.015f)continue;
+       ground+=cue==sound::Cue::LandDirt;
+       wood+=cue==sound::Cue::HoofWood;
+     }
+     if(collision>=0 && tick==collision+int(.225f*hz)) {
+       Check(game->CaptureRenderFrame(*frame,false),"Cover render frame");
+       const auto& a=frame->Actors().at(s.Enemies().size()+rpg::population::pineBoar);
+       const auto& p=a.gesture.beast;
+       Check(a.id==id && p.attack.weight<.01f && p.reach<.01f &&
+         p.reaction.action==B::Break && p.reaction.weight>.85f,"Missing brace at chest");
+       checked=true;
+     }
+   }
+   Check(ground==1 && wood==1 && checked,"Lost or repeated debris sounds");
+ }
+ for(unsigned i:{1u,5u}) {
+   fieldtest::StartHunt(*game,i,rpg::ClassId::Scout);
+   const auto& s=game->State();const auto id=s.Beasts().front().id;
+   bool dodged=false;
+   for(int n=0;n<150;++n) {
+     game->ExecuteCommand(fieldtest::HuntInput(*game,i,n==0),1.f/60);
+     for(unsigned j=0;j<s.VisualEventCount();++j) {
+       const auto& event=s.VisualEvents()[j];
+       if(event.actor==id && event.beastOutcome!=O::None) {
+         Check(!dodged && event.beastOutcome==O::Evaded && s.Health()==s.MaxHealth(),"Scout evasion became a block");
+         dodged=true;
+       }
+     }
+   }
+   Check(dodged,"Missing evasion outcome");
+ }
+}
+void Footwork() {
+ using B=bestiary::Action;
+ for(unsigned role=0;role<4;++role) {
+   float cycle=0,matched=0;unsigned steps=0;
+   for(int hz:{30,60,144}) {
+     rpg::Enemy e;e.id=408;e.kind=role<2?rpg::EnemyKind::Wolf:rpg::EnemyKind::Boar;
+     e.position={-38.5f,24.7f};e.elite=role%2!=0;e.health=e.MaxHealth();
+     e.state=rpg::EnemyState::Pursuing;e.facing=0;
+     const auto asset=role<2?A::Wolf:A::Boar;
+     presentation::BeastLocomotion b;b.Reset(e.id);b.Place(e);
+     motion::MovementSample m{};
+     const float dt=1.f/hz;
+     unsigned touches=0;float low=1,slip=0,jump=0;
+     XMFLOAT3 last[4]{};bool planted[4]{};
+     for(int n=0;n<3*hz;++n) {
+       const float speed=n<hz?3.1f:n<2*hz?0.f:-1.2f;
+       e.movementDistance=std::abs(speed)*dt;e.position.z+=speed*dt;
+       m.forward=speed<0?-1.f:1.f;
+       b.Update(dt,e,m,{},1,true);touches+=b.feet.count;
+       const auto rig=authored::Pose(asset,float(b.clock),b.phase,0,b.travel,b.gesture);Finite(rig);
+       for(unsigned l=0;l<4;++l) {
+         auto paw=authored::quadruped::Paw(rig,asset,l);
+         paw.x+=e.position.x;paw.z+=e.position.z;paw.y+=rpg::WorldMap::Height(e.position);
+         low=std::min(low,paw.y-rpg::WorldMap::Height({paw.x,paw.z}));
+         const bool pin=b.feet.Planted(l);
+         if(n>0) {
+           const float delta=Distance(paw,last[l]);
+           jump=std::max(jump,delta);
+           if(pin && planted[l])slip=std::max(slip,Distance(paw,last[l]));
+         }
+         planted[l]=pin;last[l]=paw;
+       }
+       if(n==hz)cycle=b.gesture.beast.cycle;
+       if(n>hz && n<2*hz)Check(cycle==b.gesture.beast.cycle,"Braking advanced a stationary paw cycle");
+     }
+     const auto& p=b.gesture.beast;
+     std::cout<<"Paws "<<role<<"/"<<hz<<" rate "<<p.cycle<<" steps "<<touches<<" low "<<low<<" slide "<<slip<<" max "<<jump<<"\n";
+     if(hz==30){matched=p.cycle;steps=touches;}
+     Check(std::abs(p.cycle-matched)<.0001f && touches==steps,"Stride or touchdown count depends on refresh rate");
+     Check(low>.015f && slip<.11f && jump*hz<17.f,"Foot came through slope or popped on a stride transition");
+     Check(p.reverse>.99f && touches>=4,"No reverse locomotion or contacts");
+     e.movementDistance=0;e.windup=e.WindupDuration()*.2f;
+     b.Update(dt,e,{}, {},1,true);const auto held=p.attack.frame;
+     e.windup=0;e.stunned=1;
+     b.Update(dt,e,{}, {},1,true,true,rpg::BeastOutcome::None,true);
+     Check(p.attack.weight>.9f && p.attack.frame==held && b.performance.cancelled,"Interruption played the rest of a bite");
+     for(int n=0;n<hz/8;++n)b.Update(dt,e,{}, {},1,true);
+     Check(p.reaction.action==B::Stagger && p.reaction.weight>.35f,"Missing flinch");
+     for(int n=0;n<hz;++n)b.Update(dt,e,{}, {},1,true);
+     Check(!p.attack.weight && !p.reaction.weight && !b.feet.count,"Stale interrupted strike");
+     b.Reset();Check(!b.gesture.beast.Active() && !b.feet.Planted(0),"Rebind retained previous occupant");
+   }
+ }
+}
 void GameTransitions() {
  rpg::Simulation reference;const auto home=reference.Beasts()[0].home;rpg::Vec2 p{};bool found=false;
  for(unsigned i=0;i<16&&!found;++i) {
@@ -248,6 +427,6 @@ void NativeCaptures() {
 }
 int main() {try {
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
- Solvers();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();GameTransitions();NativeCaptures();
+ Solvers();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
  std::cout<<"PASS: creature joints, terrain, refresh rates, lifecycle, sound/footprint bounds and native color/shadow passes\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

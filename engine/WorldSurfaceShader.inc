@@ -1,0 +1,220 @@
+R"(
+// Surface normals store slopes in metres. Project the sampled slopes through
+// the very same coordinates as their pigments, including changes in direction.
+float2 FieldSlope(float3 encoded,float2 metres) {
+ float3 n=encoded*2-1;
+ float2 g=-n.xy/max(.3,n.z);
+ return float2(dot(g,ddx(metres)),dot(g,ddy(metres)));
+}
+
+void Slate(VOut i,out float3 albedo,out float roughness,out float2 slope) {
+ // Mesh slates already overlap. Unfold both roof pitches about the ridge
+ // along Z, so that the stone beds continue uninterrupted down each pitch.
+ float2 metres=float2(i.tp.z,(i.tp.y-abs(i.tp.x))*.707107);
+ float seed=i.creator.y;
+ float repaired=i.creator.z;
+ float2 uv=metres/1.18+float2(seed,.6*seed)+float2(.456,.31)*repaired;
+ float4 c=surfaceColorSmall.Sample(surfaceSampler,float3(uv,0));
+ float3 n=surfaceNormalSmall.Sample(surfaceSampler,float3(uv,0)).xyz;
+ float mineral=Noise(metres*.89+seed*13);
+ float runoff=Noise(metres*float2(6,.84)+.1*mineral);
+ float damp=smoothstep(.38,.82,.47*runoff+.53*mineral);
+ // Grey slate with copper-green and iron-stained batches from the mesh.
+ float pigment=saturate((i.tint.g-.35)*5.8);
+ float3 stone=lerp(c.rgb,dot(c.rgb,float3(.23,.68,.09)).xxx,.43);
+ stone*=lerp(float3(.904,.909,.931),float3(.838,.96,.95),pigment);
+ float lichen=smoothstep(.015,.09,c.g-c.b)*smoothstep(.36,.57,c.g);
+ float3 patina=lerp(float3(.279,.304,.204),float3(.52,.53,.415),runoff);
+ float overlap=.69+.31*smoothstep(.04,.65,i.tn.y);
+ albedo=lerp(stone*(.89+.19*mineral)*(1-.23*damp),patina,lichen*.76);
+ albedo*=overlap*(1-.16*repaired);
+ roughness=clamp(c.a-.105*damp+.15*lichen,.49,.96);
+ slope=FieldSlope(n,metres)*1.18;
+}
+
+void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout float2 slope) {
+ bool wolf=i.creator.z==1,boar=i.creator.z==2;
+ float3 p=i.tp;
+ if((wolf || boar) && i.hair.z>0) {
+   // A strip tapers in geometry. Lay its fibres root to tip, split the
+   // outline into a few wisps up close and converge to solid coverage
+   // when the tuft is narrower than two pixels.
+   float u=i.hair.x,t=i.hair.y,seed=i.hair.z;
+   float width=1-smoothstep(.084,.54,fwidth(u));
+   float filament=u*5.45+.17*sin(t*6+seed*17)+seed*83;
+   float reach=.72+.28*frac(floor(filament)*.618+seed*71);
+   float edge=smoothstep(0,.108,min(u,1-u));
+   float coverage=smoothstep(-.11,.095,reach-t)*edge;
+   float2 uv=float2(u*.067+.004*sin(t*5+seed*14),.284*t)+float2(seed,frac(seed*12.73));
+   float4 lock=surfaceColorSmall.Sample(surfaceSampler,float3(uv,1));
+   float3 n=surfaceNormalSmall.Sample(surfaceSampler,float3(uv,1)).xyz;
+   slope=FieldSlope(n,uv*.35)*.63;
+   float tip=.88+.19*smoothstep(.06,.92,t);
+   float3 dye=i.tint.rgb*(boar?float3(1.18,1.23,1.31):float3(1.22,1.24,1.29));
+   albedo=dye*lock.rgb*tip;
+   roughness=lerp(.88,lock.a,t);
+   clip(lerp(1,coverage,width)-.39);
+   return;
+ }
+ float leg=1-smoothstep(.26,.59,p.y);
+ float muzzle=smoothstep(.52,1.08,p.z);
+ float coarse=Noise(float2(p.z+.41*p.x,p.y-.24*p.x)*5.1);
+ float swirl=(coarse-.5)*.024;
+ // The pile runs from neck to tail on the saddle, down and back along
+ // the flanks and vertically down the legs. Coordinates precede skinning.
+ float2 flank=float2(p.y-.38*p.z,-p.z-.38*p.y);
+ flank=lerp(flank,float2(-p.z,-p.y),leg);
+ float2 back=float2(p.x,-p.z);
+ float2 end=float2(p.x,-p.y);
+ if(!wolf && !boar) {flank=float2(p.z,-p.y);back.y=-back.y;}
+ float repeat=boar?2.75:3.08;
+ float2 a=flank+float2(swirl,.024*coarse);
+ float2 b=back+float2(swirl,0);
+ float2 c=end+float2(.5*swirl,0);
+ float4 hair=surfaceColorSmall.Sample(surfaceSampler,float3(a*repeat,1))*weights.x
+            +surfaceColorSmall.Sample(surfaceSampler,float3(b*repeat,1))*weights.y
+            +surfaceColorSmall.Sample(surfaceSampler,float3(c*repeat,1))*weights.z;
+ float3 ax=surfaceNormalSmall.Sample(surfaceSampler,float3(a*repeat,1)).rgb;
+ float3 ay=surfaceNormalSmall.Sample(surfaceSampler,float3(b*repeat,1)).rgb;
+ float3 az=surfaceNormalSmall.Sample(surfaceSampler,float3(c*repeat,1)).rgb;
+ slope=FieldSlope(ax,a)*weights.x+FieldSlope(ay,b)*weights.y+FieldSlope(az,c)*weights.z;
+ float3 dye=i.tint.rgb;
+ if(wolf || boar) {
+   float patches=Noise(float2(p.z-p.x*.63,p.y+p.x*.32)*13.8);
+   float mottling=(patches-.5)*.063+(coarse-.5)*.091;
+   float h=p.y+mottling;
+   if(wolf) {
+     // Dark saddle, silver hackles, light throat and a short orbital stripe.
+     float bib=(1-smoothstep(.61,.90,h))*smoothstep(.12,.46,p.z);
+     float chest=smoothstep(.4,.81,p.z)*(1-smoothstep(.785,.912,h));
+     float mantle=smoothstep(.69,1.06,h)*(1-smoothstep(.51,.95,p.z));
+     float2 band=float2((p.z-.694)/.14,(p.y-.94+.084*(p.z-.694)+.23*mottling)/.048);
+     float marking=(1-smoothstep(.34,1.13,length(band)))*smoothstep(.045,.082,abs(p.x));
+     float crown=smoothstep(.87,.971,h)*smoothstep(.68,.84,p.z);
+     float nose=smoothstep(.95,1.17,p.z);
+     dye*=lerp(float3(1.09,1.075,1.015),float3(.65,.735,.83),mantle);
+     dye*=max(.22,1-.76*marking-.28*crown-.54*nose);
+     dye*=1+.25*max(bib,chest);
+     dye*=1-.22*leg-.31*(1-smoothstep(.063,.177,p.y+mottling));
+     dye*=lerp(float3(1,1,1),float3(.78,.81,.84),muzzle);
+   } else {
+     float ridge=smoothstep(.92,1.42,h);
+     float temple=smoothstep(.72,.98,p.z)*smoothstep(.84,1.17,h);
+     float mud=1-smoothstep(.07,.4,h);
+     dye*=lerp(float3(1.21,1.31,1.46),float3(.76,.78,.83),ridge);
+     dye*=1+.26*temple-.41*mud-.45*smoothstep(1.09,1.25,p.z);
+   }
+   dye*=.82+.29*coarse+.14*patches;
+ }
+ albedo=dye*hair.rgb*(boar?1.39:1.31);
+ roughness=clamp(hair.a+.04*muzzle,.63,.97);
+ slope*=lerp(1.12,.69,muzzle);
+}
+
+// Material 16 in the small procedural array is reserved for canopy masks.
+// Fallback LODs carry coarser authored green instead of individual card UVs.
+void Canopy(VOut i,inout float3 albedo,inout float roughness,inout float2 slope) {
+ bool pine=i.creator.x==22;
+ float h=i.tp.y*i.creator.w;
+ float sunward=Noise(i.tp.xz*1.3+i.tp.y*.41+i.creator.y*37);
+ float sunlit=saturate((pine?(h-.42)/3.2:(h-1.63)/1.59)*.66+.44*sunward);
+ float tone=sunward;
+ float cuticle=.76;
+ float accent=1;
+ if(i.tint.r<0) {
+   float2 uv=float2(-i.tint.r,i.tint.g);
+   tone=i.tint.b;
+   float4 card=LeafMask(float3(uv,tone),pine);
+   accent=pine?card.b*1.41:card.g*1.39;
+   float relief=(pine?.0021:.00067)*accent;
+   slope=float2(ddx(relief),ddy(relief));
+   cuticle=card.a;
+ } else {
+   tone=saturate((i.tint.g-.33)*4.8+.36*sunward);
+ }
+ float3 deep=pine?float3(.091,.174,.142):float3(.124,.209,.107);
+ float3 fresh=pine?float3(.353,.451,.34):float3(.45,.516,.247);
+ float growth=.52*tone+.48*sunlit;
+ albedo=lerp(deep,fresh,growth)*accent;
+ albedo*=lerp(float3(.73,.79,.87),float3(1.11,1.09,1.03),sunlit);
+ float age=smoothstep(.78,.98,tone)*sunward;
+ albedo*=lerp(float3(1,1,1),float3(1.35,.9,.71),age);
+ roughness=lerp(.68,.9,cuticle);
+}
+)" R"(
+void Heartwood(VOut i,float3 normal,inout float3 albedo,inout float roughness,inout float2 slope) {
+ float3 p=i.tp;
+ float h=p.y*i.creator.w;
+ float seed=i.creator.y;
+ float2 w=float2(p.x+p.z*.73,p.y+p.z*.36)+seed*11;
+ float broad=Noise(w*1.67);
+ float fleck=Noise(w*26.4+.5*broad);
+ float luma=dot(albedo,float3(.21,.72,.07));
+ float dead=i.creator.x>=23?1:0;
+ float pine=i.creator.x==22?1:0;
+ // Weathered fissures, silver dry grain and grey-green crust at splash height.
+ float ash=lerp(.42,.84,dead);
+ float3 timber=lerp(albedo,luma.xxx,ash)*lerp(float3(.97,.91,.83),float3(.79,.71,.68),pine);
+ timber*=lerp(.78,1.12,broad);
+ float light=saturate((luma-.29)*3.6);
+ float water=1-smoothstep(.045,.56+.45*broad,h);
+ float crust=Noise(w*8.3+fleck*.44)*.58+fleck*.25+broad*.17+.20*water;
+ float moss=smoothstep(.60,.73,crust)*(.52+.48*light);
+ float3 green=lerp(float3(.195,.236,.103),float3(.46,.508,.278),light*fleck);
+ float lichen=smoothstep(.80,.9,crust-.14*water+.16*light);
+ albedo=lerp(timber*(1-.35*water),green,moss*.83);
+ albedo=lerp(albedo,float3(.61,.642,.515),lichen*.7);
+ roughness=clamp(roughness-.16*water+.15*moss,.61,.98);
+ slope*=lerp(1.18,.76,moss);
+ float dh=.0016*moss+.0007*lichen;
+ slope+=float2(ddx(dh),ddy(dh));
+ if(i.creator.x==24 && normal.y>.51 && h>.46) {
+   // Saw-cut end grain is orthogonal to the trunk, not strips of bark.
+   float2 q=p.xz+float2(.014,-.021);
+   float radius=length(q)+.008*broad+.002*fleck;
+   float ring=radius*76+1.8*Noise(q*8);
+   float fade=1-smoothstep(.16,.71,fwidth(ring));
+   float latewood=pow(.5+.5*cos(ring*6.283185),5)*fade;
+   float split=1-smoothstep(.0006,.0035,abs(q.y-.31*q.x+.003*fleck));
+   float cut=smoothstep(.51,.82,normal.y);
+   float3 heart=lerp(float3(.43,.284,.154),float3(.67,.511,.33),broad);
+   heart*=.81+.24*fleck-.27*latewood-.59*split;
+   albedo=lerp(albedo,heart,cut);
+   float relief=-latewood*.0008-.002*split;
+   slope=lerp(slope,slope*.23+float2(ddx(relief),ddy(relief)),cut);
+ }
+}
+
+// Overlaid plate, leather and cloth use the bind position of the parent skin.
+// Edge burnishing follows convexity; oxidation favours shallow sheltered pits.
+void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 slope) {
+ bool plate=i.material==13 || i.material==18 || i.material==21;
+ bool hide=i.material==14 || i.material==19;
+ float3 p=i.tp;
+ float3 axis=abs(i.tn);
+ float2 q=axis.z>=max(axis.x,axis.y)?p.xy:axis.x>axis.y?p.zy:p.xz;
+ float2 uv=q*1.74+float2(.13,.47);
+ float4 grain=surfaceColorSmall.Sample(surfaceSampler,float3(uv,0));
+ float3 relief=surfaceNormalSmall.Sample(surfaceSampler,float3(uv,0)).rgb;
+ float oxide=Noise(q*8+grain.r*.36);
+ float dust=1-smoothstep(.04,.68,p.y+.1*oxide);
+ float mottled=grain.g-.46;
+ float edge=saturate((length(ddx(i.tn))+length(ddy(i.tn)))*.009/
+                     max(.0001,length(ddx(p))+length(ddy(p))));
+ if(plate) {
+   float corrosion=smoothstep(.57,.81,oxide-mottled*.66)*(1-edge);
+   float polish=edge*smoothstep(.2,.69,grain.g);
+   albedo*=1.07+.91*mottled;
+   albedo=lerp(albedo,float3(.354,.205,.114)*(.66+grain.r),.59*corrosion);
+   albedo=lerp(albedo,float3(.65,.625,.57),.53*polish);
+   roughness=clamp(roughness+.25*corrosion+.065*oxide-.16*polish,.325,.92);
+ } else {
+   float fading=hide?.28:.17;
+   albedo*=1.09+.94*mottled;
+   albedo=lerp(albedo,float3(.59,.445,.275),fading*smoothstep(.49,.87,oxide+mottled+edge*.22));
+   roughness=clamp(roughness+.09*mottled-(hide?.16*edge:0),.51,.98);
+ }
+ albedo=lerp(albedo,float3(.28,.207,.127)*(.49+grain.g),dust*.43);
+ slope+=FieldSlope(relief,q)*(plate?.33:hide?.53:.25);
+}
+)"

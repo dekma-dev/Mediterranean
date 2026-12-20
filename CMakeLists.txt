@@ -44,6 +44,7 @@ add_custom_command(OUTPUT "${scene_shader_header}"
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
   COMMAND $<TARGET_FILE:SceneShaderCompiler> "${scene_shader_header}"
   DEPENDS SceneShaderCompiler engine/SceneShader.h engine/SkinPaletteLayout.h engine/WardrobeShader.inc engine/DawnwatchShader.inc
+    engine/WorldSurfaceShader.inc
     engine/SpellVolumeShader.inc engine/SpellGlowShader.inc engine/SpellFieldShader.inc engine/PressureShader.inc
   COMMENT "Compiling embedded DirectX 11 shaders"
   VERBATIM)
@@ -165,9 +166,13 @@ add_library(MediterraneanClient STATIC
   game/CastEffects.cpp
   game/SustainedEffects.cpp
   engine/AuthoredAssets.cpp
+  engine/AtlasArt.cpp
   engine/WolfAnimation.cpp
   engine/PlayerClips.cpp
   engine/HeroMotion.cpp
+  engine/FrontierMotion.cpp
+  engine/BeastClips.cpp
+  game/FrontierController.cpp
   engine/ClassArt.cpp
   engine/CreatorArt.cpp
   engine/FemaleArt.cpp
@@ -210,8 +215,9 @@ target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets
 set_source_files_properties(assets/ui/UiArtwork.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/antique-frame.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/chapter-hall.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/equipment-icons.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/combat-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/class-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/priest-disciplines.png")
 target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/Collection.rc")
 file(GLOB SURFACE_MATERIAL_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-normal.png")
-set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/heroes.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
+set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/heroes.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frontier.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/beasts.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS ${SURFACE_MATERIAL_MAPS})
+set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/appearance06.masset")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/creator.meshes" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/creator/normal.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/character-creator-v2/textures/II_expression.png")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/class-garments.weights" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-body.skin" "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/female-garments.kit")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored")

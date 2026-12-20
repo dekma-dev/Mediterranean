@@ -45,7 +45,7 @@ inline CombatHudLayout CombatHudAnchors(bool panels) {
 }
 
 struct OpportunityView {
-  enum class Phase { None, Guard, Elements, Ready, Casting };
+  enum class Phase { None, Guard, Elements, Ready, Casting, GuardQueued };
   Phase phase=Phase::None;
   float remaining=0,duration=1;
   unsigned elements=0;
@@ -54,6 +54,10 @@ struct OpportunityView {
 inline OpportunityView ReadOpportunity(const rpg::Simulation& s) {
   using P=OpportunityView::Phase;using C=rpg::ClassId;
   if(s.Health()<=0 || !rpg::HasDiscipline(s.Class()))return {};
+  if(s.Class()==C::Warrior && s.QueuedAttack()==3 && s.Attacking()) {
+    const float until=(combat::Contact(s.HeavyAttack())-s.AttackSeconds())/s.AttackRate();
+    return {P::GuardQueued,std::max(0.f,until),.22f,0,3};
+  }
   if(s.ConfluenceCast() && s.AttackSeconds()<combat::StrokeStart(s.HeavyAttack())) {
     const float duration=combat::StrokeStart(s.HeavyAttack())/s.AttackRate();
     return {P::Casting,std::max(0.f,duration-s.AttackSeconds()/s.AttackRate()),duration,7,s.AttackAbility()};
@@ -153,6 +157,54 @@ struct TargetCastReceipt {
     pending=false;if(Opacity()<=0)result=Result::None;
   }
 };
+
+// Confirmed combat events outlive selection changes. A partial or rear
+// absorption without a valid parry cannot light the counter stage.
+struct CounterReceipt {
+  rpg::EntityId stopped=0,blocked=0,returned=0;
+  float age=2;
+  void Reset(){*this={};}
+  float Opacity()const{
+    return stopped?std::clamp((1.55f-age)/.32f,0.f,1.f):0;
+  }
+  template<class State> void Update(float dt,const State& state) {
+    if(state.Class()!=rpg::ClassId::Warrior || state.Health()<=0 ||
+       !std::isfinite(dt) || dt<=0 || dt>.25f){Reset();return;}
+    age=std::min(age+dt,2.f);
+    using K=rpg::CombatVisualKind;
+    for(std::size_t n=0;n<state.VisualEventCount();++n) {
+      const auto& e=state.VisualEvents()[n];
+      if(e.school!=rpg::ClassId::Warrior)continue;
+      const float elapsed=std::clamp(e.elapsed,0.f,dt);
+      if(e.kind==K::Interrupt && e.actor) {
+        stopped=e.actor;blocked=returned=0;age=elapsed;
+      } else if(stopped && !blocked && e.kind==K::DisciplineReady && e.target &&
+                e.target!=stopped && age-elapsed<=1.55f) {
+        blocked=e.target;age=elapsed;
+      } else if(blocked && !returned && e.kind==K::Hit && e.primary &&
+                e.discipline && e.actor==blocked && age-elapsed<=1.55f) {
+        returned=e.actor;age=elapsed;
+      }
+    }
+    if(age>=1.55f)Reset();
+  }
+};
+
+// Show the attacker's remaining clock against the committed sword contact.
+// A deadline is a prediction. Only the event receipt confirms an interrupt.
+struct InterruptTiming {
+  float marker=-1;
+  bool late=false;
+};
+template<class State,class Actor>
+InterruptTiming CompareInterrupt(const State& s,const Actor& foe) {
+  if(s.Class()!=rpg::ClassId::Warrior || !s.Attacking() || s.AttackTargetId()!=foe.id ||
+     !foe.Interruptible() || foe.windup<=0 ||
+     (s.AttackAbility()!=1 && s.AttackAbility()!=9 && s.AttackAbility()!=10))return {};
+  const float delay=(combat::Contact(s.HeavyAttack())-s.AttackSeconds())/s.AttackRate();
+  if(delay<=0)return {};
+  return {1-std::max(0.f,foe.windup-delay)/foe.WindupDuration(),delay>=foe.windup};
+}
 
 // Per ability, not per slot: rearranging icons cannot move the wrong receipt.
 // Rendering never advances these clocks or spends a spell.

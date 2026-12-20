@@ -53,7 +53,8 @@ inline void Attach(Asset asset,const visual::Geometry& mesh,visual::SkinInfluenc
 }
 
 inline void Articulate(visual::BodyPalette& palette,Asset asset,float attack,
-                       const Gesture& gesture,DirectX::FXMMATRIX torso) {
+                       const Gesture& gesture,DirectX::FXMMATRIX torso,const DirectX::XMMATRIX* authoredRotation=nullptr,
+                       const DirectX::XMVECTOR* contactWrist=nullptr) {
   using namespace DirectX;
   if(!Armed(asset))return;
   const bool orc=asset==Asset::Orc;
@@ -65,9 +66,10 @@ inline void Articulate(visual::BodyPalette& palette,Asset asset,float attack,
   const float strike=std::max(attack,0.f);
   auto rotation=XMMatrixRotationY(orc?-strike*1.40f:0.f)*
     XMMatrixRotationX((orc?1.37f:1.58f)*strike)*torso;
+  if(authoredRotation)rotation=*authoredRotation;
   const float w=std::isfinite(gesture.braceWeight)?std::clamp(gesture.braceWeight,0.f,1.f):0.f;
   const auto target=XMLoadFloat3(&gesture.braceTarget);
-  if(w>0 && !XMVector3IsNaN(target) && !XMVector3IsInfinite(target) && gesture.collapse==0) {
+  if(w>0 && !XMVector3IsNaN(target) && !XMVector3IsInfinite(target) && (authoredRotation || gesture.collapse==0)) {
     const auto shoulder=XMVector3TransformCoord(XMVectorSet(orc?.488f:.4f,1.69f,0,1),XMLoadFloat4x4(&palette.joints[8]));
     const auto upper=wrist-shoulder,aim=target-shoulder,edge=XMLoadFloat3(&bind.edge)-grip;
     const auto length=[](FXMVECTOR v){return XMVectorGetX(XMVector3Length(v));};
@@ -75,7 +77,7 @@ inline void Articulate(visual::BodyPalette& palette,Asset asset,float attack,
     const auto axis=XMVector3Cross(aim,upper);
     // Preserve the elbow bend. Rotate the whole arm about the shoulder
     // until the wrist lies on the blade-length sphere around the contact.
-    if(a>.1f && b>.15f && length(axis)>.0001f) {
+    if(!authoredRotation && a>.1f && b>.15f && length(axis)>.0001f) {
       const float before=XMVectorGetX(XMVector3AngleBetweenVectors(aim,upper));
       const float after=std::acos(std::clamp((a*a+b*b-c*c)/(2*a*b),-1.f,1.f));
       const auto swivel=XMMatrixRotationAxis(axis,w*std::clamp(after-before,-1.25f,1.25f));
@@ -86,7 +88,9 @@ inline void Articulate(visual::BodyPalette& palette,Asset asset,float attack,
       }
       wrist=XMVector3TransformCoord(wrist,correction);
     }
-    const auto direction=target-wrist;
+    // Blend toward the orientation at contact rather than continually
+    // re-aiming along a moving wrist's very short intermediate ray.
+    const auto direction=target-(contactWrist?*contactWrist:wrist);
     const auto down=XMVector3Cross(g_XMIdentityR0,direction);
     if(length(down)>.01f) {
       const auto y=XMVector3Normalize(direction),x=XMVector3Normalize(down);

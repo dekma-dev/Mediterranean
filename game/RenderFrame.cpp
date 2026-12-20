@@ -1,4 +1,5 @@
 #include "game/RenderFrame.h"
+#include "game/FrontierLook.h"
 #include "engine/Renderer.h"
 #include "game/TerrainSurface.h"
 #include "game/CourtView.h"
@@ -9,7 +10,7 @@
 #include <cmath>
 
 namespace presentation {
-bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& result) const {
+bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& result,const Camera* review) const {
   result.Reset();
   if(!ready_ || !renderer.FrameActive())return false;
   const localization::DisplayScope language(language_);
@@ -17,7 +18,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
   using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
-  renderer.SetCamera(camera_.eye,camera_.target);
+  const auto& view=review && !drawInterface_?*review:camera_;
+  renderer.SetCamera(view.eye,view.target);
   SustainedEffects::Warnings(renderer,scene_.Warnings());
   for(unsigned i=0;i<scene_.Warnings().count;++i)
     if(warnings_[i])castfx::PrepareEnemy(renderer,scene_.Warnings().rows[i].actor,*warnings_[i]);
@@ -81,7 +83,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
             (enemy.kind==rpg::EnemyKind::Captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
           const auto& defeat=actors_[i].defeat;const float keep=defeat.Remaining();
           renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},enemy.facing,defeat.time,
-            defeat.gait,defeat.attack*keep,defeat.travel*keep,3,{.8f,.8f,.8f,1},defeat.Gesture());
+            defeat.gait,defeat.attack*keep,defeat.travel*keep,3,{.8f,.8f,.8f,1},defeat.Gesture(),FrontierLook(enemy));
         } else renderer.DrawMesh(M::Rock,{enemy.position.x,ground+.22f,enemy.position.z},{.55f,.44f,.45f},{.51f,.34f,.15f,1},S::Cloth);
         renderer.DrawMesh(M::Crystal,{enemy.position.x,ground+1.f+std::sin(time_*3)*.1f,enemy.position.z},{.18f,.3f,.18f},{1,.82f,.3f,1},S::Glow,0,0,visual::ShadowMode::None);
       }
@@ -98,7 +100,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
         (captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
       const auto gesture=actors_[i].gesture;
       renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},pose.facing,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
-        enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture);
+        enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture,FrontierLook(enemy));
     } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
       enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:enemy.kind==rpg::EnemyKind::Trainer?XMFLOAT4{.55f,.46f,.22f,1}:enemy.kind==rpg::EnemyKind::Wraith?XMFLOAT4{.35f,.30f,.61f,1}:enemy.kind==rpg::EnemyKind::Reaver?XMFLOAT4{.53f,.34f,.19f,1}:captain?XMFLOAT4{.36f,.19f,.48f,1}:XMFLOAT4{.65f,.2f,.25f,1},
       enemyOutfit,trainer_,std::uint64_t(enemy.id)+16);

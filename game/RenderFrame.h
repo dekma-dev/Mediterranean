@@ -34,7 +34,8 @@ public:
   // Consumer-owned result contains only hit geometry and display reconciliation.
   // It cannot restore captured input state into the publisher.
   // Static scene resources are supplied by the render consumer, not captured.
-  bool Draw(Renderer&,WorldView& resources,ui::HudLayout& result) const;
+  // A HUD-free review may use a second camera on this same snapshot.
+  bool Draw(Renderer&,WorldView& resources,ui::HudLayout& result,const Camera* review=nullptr) const;
 private:
   friend class ::Game;
   bool ready_=false,drawInterface_=false,debug_=false,preparing_=false;

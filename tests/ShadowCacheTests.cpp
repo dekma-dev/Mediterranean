@@ -69,6 +69,19 @@ void Invalidation(Renderer& r,const std::filesystem::path& out){
   r.SetStaticShadowCacheEnabled(true);draw("restore");include=false;scene.Invalidate();const auto removed=draw("removed");
   Check(r.ShadowCacheStats().rebuilds==1,"Removed static caster retained depth");
   r.SetStaticShadowCacheEnabled(false);Check(removed==draw("removed-reference"),"Removed caster left ghost shadow");
+  // The cloth is replayed from a static scene but moves in the vertex shader.
+  // In isolation it must not create or reuse a static depth entry.
+  visual::StaticScene awning;
+  r.SetStaticShadowCacheEnabled(true);
+  for(int frame=0;frame<2;++frame) {
+    Check(r.BeginFrame(),"Awning begin");r.SetCamera({5,5,-8},{0,1,0});
+    r.SetAtmosphereTime(frame*.5);
+    r.DrawStaticScene(awning,[&] {
+      r.DrawMesh(visual::Mesh::Canopy,{0,2,0},{5,1,3},{.7f,.48f,.26f,1},visual::Material::Cloth);
+    });
+    Check(r.EndFrame(false) && r.ValidateDebugMessages(),"Awning frame");
+    Check(!r.ShadowCacheStats().rebuilds && !r.ShadowCacheStats().hits,"Moving awning frozen in static depth");
+  }
 }
 }
 int main()try{

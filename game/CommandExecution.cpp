@@ -22,6 +22,7 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.LandingSpeed());f.Add(state.LandingElapsed());f.Add(state.JumpedThisUpdate());f.Add(state.DashedThisUpdate());
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
   f.Add(state.CastingRecovery());f.Add(state.RecoveryProgress());f.Add(state.DisciplineSeconds());f.Add(state.GuardWindow());
+  f.Add(state.AttackTargetId());f.Add(state.QueuedAttack());f.Add(state.ShieldTransfer());f.Add(state.ShieldThreat());
   f.Add(state.ElementMask());f.Add(state.PotionCooldown());f.Add(state.Target());f.Add(state.QuestDialogue());f.Add(state.DialogueStage());
   for(int i=0;i<int(spells.size());++i)f.Add(state.Cooldown(i));
   const auto actor=[&](const Enemy& e){

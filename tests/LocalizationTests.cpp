@@ -29,6 +29,9 @@ int main() try {
     check(Translate(caption)!=caption);
   check(Translate("Level 10  /  Warrior")=="Уровень 10  /  Воин");
   const auto translated=[](const char* value){return !*value || Translate(value)!=value;};
+  check(Translate("Pigments")=="Оттенки" && Translate("Speed x0.25")=="Скорость 25%");
+  check(translated("CLEAR NOW - WATCH THE WARNING") && translated("Create hair shadow vertex shader"));
+  check(translated("Waiting for frame deadline failed."));
   for(int id=0;id<int(rpg::ClassId::Count);++id) {
     rpg::Simulation hero;check(hero.CreateCharacter(rpg::ClassId(id),"Алёна-Ёж"));
     const auto saved=hero.Save();

@@ -1,5 +1,101 @@
 # Blender collection in the native renderer
 
+## Motion Atlas VI in the client (2026-12-20)
+
+The runtime uses parts fitted from `assets/authored/motion-atlas-v6/Heroes_Motion.blend` and
+`Frontier_Motion.blend`. The original Blender libraries, Collection 01, the actor palettes
+and the existing interchangeable equipment remain the sources for subsequent edits.
+
+* `assets/characters/creator/creator.meshes` contains the fitted player face surfaces and
+  hair cards. The four class studies share a facial base per sex so that changing class
+  preserves the chosen face. The IDs, 41 morph channels and shaved preset (6) are stable.
+  The twelve cuts have a continuous lower scalp fitted around the ears and nape at
+  both detail levels. Classic brows use the same follicle rows as the other brows.
+  The hair tint's alpha holds the unsilvered fraction. Both shadow passes and the
+  colour pass use the same headgear fit in `BendHair`.
+* `assets/authored/appearance06.masset` is embedded as resource 311. Eight hero outfits
+  have independent upper layers and cape yokes. The underlying tunic, veteran equipment,
+  arm pieces, dyes and cloth simulation continue to use the character rig. The warrior's
+  fitted helmet shares the head attachment and uses a closed nape and trimmed rim.
+  The open player fit uses the same steel mesh with a raised brim and warmer finish.
+  Cloth hoods have a separate clearance profile. NPC headgear is unchanged.
+* Eight enemy harnesses and four coats share their owner's joint palette, including
+  during defeat. `game/FrontierLook.h` resolves the visible model from kind, rank and
+  elite status for both the field and target portrait. The original creature meshes
+  supply the body, face and distant silhouette. Extra plates and guard hairs drop out
+  at the third distance level. The wolf coat follows the Frostfang weights at its roots.
+
+The archive starts with `VI01`, version 1, 29 parts and two detail levels. Each record
+contains its sequential ID, vertex and index counts, 32-byte packed vertices and
+16-bit indices. `engine/AtlasArt.cpp` validates and unpacks these records on load.
+Blender curves and Cycles shading are approximated with fitted strands, vertex colours
+and native surface materials. The game never opens a Blender scene at runtime.
+
+For a visual check run `CharacterCreatorTests.exe --atlas` in a writable review directory.
+It captures the 12 enemies at both detail levels and both body types with every cut,
+including shaved, bareheaded, in steel and under a hood. The standard creator test
+also compares helmet shots with the same appearance shaved. Authoring scripts remain
+local to `.blender-local/integration-06`. Earlier creator export scripts alone do not
+reproduce the fitted VI hair or face pass.
+
+Run `CharacterCreatorTests.exe --groom` to compare the two sets of six hairstyles
+and their shaved controls from both sides, behind and in three headgear fits. The
+last four frames show the same cuts in the world with full and reduced attachments.
+The local Blender study `.blender-local/integration-06/Creator_Hair_Fits.blend`
+contains one collection per cut and detail level plus the reference heads and steel
+wireframes. For a different style enable its collection and hide the previous one.
+The headgear deformation and secondary motion run in the client.
+
+## Moving counters
+
+Run `SpellMotionReview <directory> --counter` for a 400-frame movie at 30 fps with game sound, marked PNGs and `counter.csv`. Use `--counter-stills` to omit the movie. Each take advances the live client four steps per frame at 120 Hz. The review supplies the approach, input edges and view yaw. The normal player camera keeps its default pitch and distance. The simulation chooses the attack paths, contact order and result.
+
+- Takes 0 and 1 use the same entry and sword timing at Old Pine Lodge. In take 1 compare `selected` with `weapon` at `switch`. Only the original wolf loses its wind-up. The guard begins at contact and `shield` identifies the other attacker during the turn.
+- Take 2 in Slate Quarry queues the reply while the previous stroke is still recovering. At `answer`, queued ability 0 is a sword attack. A value of -1 means no pending command. At `counter`, check the primary victim, movement speed and consumption of the riposte.
+- Take 3 at the chest loses health one recorded frame before the interrupt. It must never show a successful parry. Take 4 raises the shield directly during recovery and moves in the opposite direction for the reply.
+
+For a frontal parry, inspect the initial cool rim glints and the warmer hilt-to-tip sweep at a quarter speed. Both use equipment sockets from the displayed pose. The persistent ready state can outlast the glints.
+
+The CSV uses zero-based global frames. The hand, blade tip and shield boss checks in `MovingCombatTests` run at simulation frequency. Their travel limits apply to these transitions. Equipment clearance is sampled every third step. No authoring data is changed.
+
+## Mixed wildlife review
+
+Run `SpellMotionReview <directory> --pack-stills` for PNGs and `pack.csv`. Use `--pack` to add a 21-second, 30 fps movie. Five takes start 126 frames apart. Frame numbers in the CSV are zero-based across the entire movie. Each displayed frame advances four 120 Hz steps. The camera is for inspection. The approaches in `tests/PackFixture.h` use the campaign roster and normal commands. The two shield takes also buy and equip a shield.
+
+- Takes 0 and 1 start at the same pine approach. Stay still, then sprint across both attacks. Take 2 covers the opposite approach with a shield. Take 3 reverses the order of impacts in the quarry.
+- In take 4, `stop` marks the collision, `boar` marks the end of the committed attack and `recoil` shows the separate check in the boar's gait. The collision is a scenery event, so it has no damage outcome.
+- `result` extends the hunt codes with 5 for partial absorption and 6 for a charge that struck scenery and failed to reach the hero. `threats` counts current predictions that would hit the stationary player. A later movement or change of control can invalidate them.
+
+## Frontier wildlife motion (2026-12-20)
+
+Run the local Blender executable from the repository root with `--background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/export-beast-motion.py`. The exporter reads the armatures and actions in `assets/authored/motion-atlas-v5/Frontier_Motion.blend`, checks the catalogue in `frontier.json` and writes only `assets/authored/beasts.motion`. The original library, meshes, bind poses and weights remain editable and unchanged.
+
+The BMA1 bank in resource 312 has four rows and seven actions per row. Prowl, Bound and Retreat use the authored stride and four touchdown times. Snap and Maul carry load, impact and return. Break and Stagger use the reaction marker instead of impact. Each little-endian record stores role, action, number of samples and joints, four zero-based markers, stride in metres and a quaternion plus displacement per skin transform per frame. The importer checks the closed loops, sample limits, marker ranges, unit rotations and exact end of the buffer.
+
+Frostfang uses all thirty joints. The boar has six skin transforms. The exporter fits each pastern path to a rigid limb at the animated shoulder or hip. It cannot bend a separate knee on this rig. Front A and Hind A belong to the opposite side on the ordinary animals compared with the elites. The runtime aligns each leg to its own contact when blending from a walk to a bound. Arc length comes from successful movement. A stop fades the last moving pose without advancing or rephasing the feet. The ground solver releases lifted feet before the jump and limits how far each planted leg can stretch.
+
+The wolf commits its reach before the final 235 ms. The boar keeps running under the shoulder drive during its 400 ms rush. A presentation offset follows the support plane and fades on recovery. Navigation, warning, hit test and attack times stay on the simulation actor. A cancellation fades the current key. The release carries its own result and drives the mouth or tusk effect even if the player selects another actor.
+
+Run `SpellMotionReview <directory> --hunt-stills` for entry, warning, load, impact, catch and settle, or `--hunt` for the same PNGs plus a 30 fps movie. The CSV uses zero-based frames across the eight takes. Outcome codes are 0 pending, 1 health hit, 2 absorption, 3 skill evasion and 4 miss. The review places one enemy at a time on the same hillside, advances live commands at 120 Hz and frames both actors with a separate camera on HUD-free snapshots. The automated tests also cover evasion from inside the attack area.
+
+## Frontier patrols and boss motion (2026-12-20)
+
+The read-only source for the movements is `assets/authored/motion-atlas-v5/Frontier_Motion.blend` with its neighbouring `frontier.json`. VI retains the V movements. The animation data and the fitted appearance archive are independent. To reproduce just the motion bank, run the local Blender executable from the repository root with `--background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/export-frontier-motion.py`. The script opens only the named armatures and actions and writes `assets/authored/frontier.motion`. It never saves a Blender scene.
+
+The little-endian FMA1 bank is embedded as resource 310. Its header records the role, action and channel counts. Each clip stores both indices, sample count, four zero-based timing markers and travel in metres. Each sample holds 27 floats for pelvis displacement, chest orientation, upper and lower arm directions, ankle offsets and shaft direction. Loop endpoints must match. The loader rejects missing data, invalid directions, markers outside the clip and trailing bytes.
+
+| Actor | Performance | Weapon handling |
+| --- | --- | --- |
+| Raider | Raider | Spear with 38 cm between grips |
+| Unranked captain | Captain | One-handed axe |
+| Reaver | Reaver | Two-handed axe |
+| Wraith | Hunter | Ranged gesture on the revenant |
+| Captain ranks 1–3, 4–6, 7–10, 11+ | Breaker, Warden, Overlord, Regent | Warden and Overlord use a second grip |
+
+Each actor advances its own gait and wind-up from actual travel and combat events. The renderer consumes the resulting pose by value. The actor's facing, warning, damage area and hit decision belong to simulation. A flinch can overlay a committed action. An interrupted preparation blends away without starting a new strike. The last guard point belongs to the specific attacker and is released after recoil. The shaft remains rigid through the transition. The death pose fades through the joint pivots.
+
+Use `SpellMotionReview.exe <output-directory> --frontier` to record eight consecutive approaches at 30 fps with sound cues, event times and health in `contacts.csv`. Each take runs for 100 frames at four simulation ticks per frame. The camera and starting conditions are scripted. Warning, attack, hit and recovery come from the live game. Use `--frontier-stills` for just the six poses per opponent and the CSV, or `--clash-stills` for the separate guard and return. These fixtures never read or write the player's profile.
+
 ## Interrupted attacks (2026-12-18)
 
 The creator's **Attack chain** plays the two builders and the basic heavy attack on the same hero motion controller as the field. The editor samples the class rates at 120 Hz. It records the local release point or a short series of root and blade-tip pairs. Seeking restores the sampled pose and reconstructs the visible effect tail. Orbiting rotates those points together. Only forward playback issues sound cues. The editor neither simulates a victim nor grants any combat benefit.

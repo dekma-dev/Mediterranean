@@ -54,7 +54,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const float silver=playerFace?look.silver*.01f:0;
       return XMFLOAT4{hair.r+(.62f-hair.r)*silver,hair.g+(.63f-hair.g)*silver,hair.b+(.61f-hair.b)*silver,1};
     };
-    const auto hairTint=hairColor(rpg::Appearance::Hair);
+    // Scalp hair uses the pigment at the root. The shader distributes silver
+    // over individual locks. Facial hair has its own, independent swatches.
+    const auto pigment=playerFace?rpg::portrait::Color(look,rpg::Appearance::Hair):rpg::hairColors[look.hair];
+    const XMFLOAT4 hairTint{pigment.r,pigment.g,pigment.b,playerFace?1-look.silver*.01f:1.f};
     const XMFLOAT4 skin{tone.r,tone.g,tone.b,1},leather{.20f,.14f,.095f,1},steel{.52f,.59f,.61f,1};
     const XMFLOAT4 blade=outfit.rewardWeapon?XMFLOAT4{.76f,.67f,.42f,1}:steel;
     const auto point=[&](float x,float h,float z) -> XMFLOAT3 {
@@ -93,14 +96,12 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const auto index=vestments?2u:oldstyle::Index(outfit.classId);
       const auto fabric=vestments?clothing::VestmentPaint(outfit):classPaint;
       if(playerFace) {
-        // Hinge the raised lining at the base of the neck. Keep the wider
-        // shoulder yoke close to the chest, leaving the jaw free to turn.
-        const XMFLOAT4 trim=vestments?XMFLOAT4{.20f,.35f,.45f,-1.f}:
-          outfit.appearance.dye?fabric:guard?XMFLOAT4{.40f,.27f,.20f,-1.f}:
-          outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.30f,.42f,.29f,-1.f}:XMFLOAT4{.31f,.22f,.45f,-1.f};
-        renderer.DrawMeshTransformed(M::StandingCollar,
-          XMMatrixScaling(petite?.90f:1.f,1.f,petite?.94f:1.f)*XMMatrixRotationX(pose.headPitch*.08f)*
-          XMMatrixTranslation(0,1.492f,0)*pose.UpperTransform()*actorTransform,trim,S::Count);
+        const auto cut=vestments?atlas::Cut::Priest:atlas::Cut(index);
+        // VI cloth carries its own base colours. The old priest undercoat
+        // still uses the mage cut and its separate undyed conversion.
+        const auto paint=outfit.appearance.dye?fabric:XMFLOAT4{1,1,1,1};
+        renderer.DrawAtlasPiece(cut,atlas::Piece::Tunic,body,actorTransform,paint);
+        if(outfit.cloak)renderer.DrawAtlasPiece(cut,atlas::Piece::Yoke,body,actorTransform,paint);
       }
       const float lengths[]={.32f,.35f,.69f};
       const float flexibility=index==2?.8f:index==1?.55f:.35f;
@@ -211,25 +212,24 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const auto browTint=hairColor(rpg::Appearance::Brow),beardTint=hairColor(rpg::Appearance::Beard);
       if(look.brows)
         renderer.DrawFacialHair(M(unsigned(M::Brow0)+(femaleFace?6:0)+2*(look.brows-1)),socket(lift),browTint);
-      else renderer.DrawMeshTransformed(femaleFace?M::CreatorBrows2:M::CreatorBrows0,socket(lift),browTint,S::Hair);
+      else renderer.DrawFacialHair(femaleFace?M::CreatorBrows2:M::CreatorBrows0,socket(lift),browTint);
       if(!femaleFace && look.beard)
         renderer.DrawFacialHair(M(unsigned(M::Beard0)+2*(look.beard-1)),socket(0),beardTint,smile-pain);
       if(!femaleFace && look.moustache)
         renderer.DrawFacialHair(M(unsigned(M::Moustache0)+2*(look.moustache-1)),socket(0),beardTint,smile-pain);
     }
-    const bool hood=playerFace && outfit.helm && oldStyle && !guard;
-    if((!outfit.helm || hood) && (!playerFace || look.hairstyle!=6)) {
+    if(playerFace?look.hairstyle!=6:!outfit.helm) {
       if(playerFace) {
         // Measured free lengths below the common attachment, in source metres.
         constexpr float lengths[2][6]={{0,0,0,.088f,0,0},{.117f,.198f,.215f,0,.145f,.175f}};
         const auto style=std::clamp(outfit.appearance.hairstyle,0,5);const auto& h=dynamics.hair;
-        // An open cowl still exposes the temples. Retain the chosen hair,
-        // contained inside the lining instead of displaying a bald skull.
+        using Fit=Renderer::HairFit;
+        const auto fit=!outfit.helm?Fit::Free:!oldStyle?Fit::OpenHelm:guard?Fit::Steel:Fit::Hood;
         const auto scale=XMMatrixScaling(.265f,.42f,.26f);
         renderer.DrawHair(creator::Hair(femaleFace,style),
           scale*XMMatrixTranslation(0,1.71f,.012f)*headTransform,hairTint,
           lengths[femaleFace][style],XMFLOAT3{h.side,h.lift,-h.back},
-          XMFLOAT3{h.tipSide,h.tipLift,-h.tipBack},hood);
+          XMFLOAT3{h.tipSide,h.tipLift,-h.tipBack},fit);
       }
       else head(FaceHair(outfit.face),0,playerFace?1.73f:1.71f,.012f,{.265f,playerFace?.48f:.42f,.26f},hairTint,S::Hair);
     }
@@ -260,21 +260,14 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         if(!playerFace)head(M::Feature,x,1.805f-focus*.002f+pain*.002f,.100f,{feminine?.036f:.041f,feminine?.0032f:.0045f,.006f},hairTint,S::Hair,browRoll);
     }
     if (outfit.helm) {
-      if(oldStyle) {
-        // Seat the steel brim above the brows. Pivot around the ears so the
-        // cheek guards stay attached as the warrior looks up and down.
-        auto mount=headTransform;
-        if(playerFace && guard)
-          mount=XMMatrixTranslation(0,-1.78f,-.012f)*XMMatrixScaling(.88f,1,.91f)*XMMatrixRotationX(-.16f)*
-                XMMatrixTranslation(0,1.78f,.012f)*headTransform;
-        renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,3),mount,classPaint,S::Count);
-      }
-      else if(playerFace) {
-        // Keep the rolled edge above the eye line on the player socket.
-        head(M::Helm,0,1.895f,.006f,{.265f,.158f,.266f},steel,S::Metal);
-        head(M::Box,0,1.837f,.133f,{.205f,.022f,.022f},{.72f,.54f,.24f,1},S::Metal);
-        head(M::Blade,0,1.995f,0,{.04f,.15f,.16f},{.26f,.38f,.47f,1},S::Cloth);
-        for(float side:{-1.f,1.f})head(M::Torso,side*.105f,1.755f,.048f,{.044f,.167f,.103f},steel,S::Metal);
+      if(playerFace && (guard || !oldStyle)) {
+        // Set the brim from the brow line and lift the rear rim clear of the
+        // neck. Both metal fits share the lining and the head's pitch pivot.
+        const auto mount=XMMatrixTranslation(0,-1.78f,-.012f)*XMMatrixScaling(.842f,.91f,.857f)*
+          XMMatrixRotationX(guard?-.067f:-.019f)*XMMatrixTranslation(0,guard?1.824f:1.827f,.019f)*headTransform;
+        renderer.DrawMeshTransformed(M(atlas::helmet),mount,guard?classPaint:XMFLOAT4{1.22f,1.12f,.92f,1},S::Count);
+      } else if(oldStyle) {
+        renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,3),headTransform,classPaint,S::Count);
       } else {
       head(M::Helm,0,1.86f,.012f,{.31f,.21f,.30f},steel,S::Metal);
       head(M::Box,0,1.817f,.15f,{.26f,.035f,.04f},{.72f,.54f,.24f,1},S::Metal);

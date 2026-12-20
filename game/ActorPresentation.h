@@ -1,5 +1,6 @@
 #pragma once
 #include "game/EnemyDefeat.h"
+#include "game/FrontierController.h"
 #include "game/FootPlacement.h"
 #include "game/BeastLocomotion.h"
 
@@ -17,6 +18,11 @@ struct Actor {
  facial::State face;
  animation::FootPlacement feet;
  BeastLocomotion beast;
+ FrontierController frontier;
+ // Store the local point struck by this actor. The shield can leave while
+ // the weapon recoils, but it must not drag a long spear along with it.
+ DirectX::XMFLOAT3 plate{};
+ float brace=0;
  double clock=0;
  template<class Enemy> bool Matches(const Enemy& enemy) const {
    return id==enemy.id && kind==enemy.kind && rank==enemy.rank && home.x==enemy.home.x && home.z==enemy.home.z;
@@ -25,6 +31,7 @@ struct Actor {
    *this={};id=enemy.id;kind=enemy.kind;rank=enemy.rank;home=enemy.home;alive=enemy.health>0;
    motion.Reset(enemy.facing);animation.Reset(float(id)*.37f);defeat.Reset(alive);
    face.Reset(id+16);feet.Reset(enemy.position,enemy.facing);movement.Reset(enemy.position.x,enemy.position.z);
+   frontier.Reset(enemy.kind,enemy.rank,alive?enemy.windup:0,enemy.WindupDuration(),enemy.bossAttack);
    beast.Reset(id);if(enemy.Beast())beast.Place(enemy);
    clock=double(id%31)*.137;
    // Saves can resume inside an authoritative windup. Restore that pose before
@@ -35,7 +42,13 @@ struct Actor {
    }
    if(!alive)defeat.held=Gesture(); // Settled corpses retain their terrain plane.
  }
- authored::Gesture Gesture() const {return kind==rpg::EnemyKind::Wolf || kind==rpg::EnemyKind::Boar?beast.gesture:AuthoredActorGesture(animation.pose);}
+ authored::Gesture Gesture() const {
+   if(kind==rpg::EnemyKind::Wolf || kind==rpg::EnemyKind::Boar)return beast.gesture;
+   auto result=AuthoredActorGesture(animation.pose);
+   result.frontier=frontier.performance;
+   result.braceTarget=plate;result.braceWeight=brace;
+   return result;
+ }
 };
 
 // Keep the hot update allocation-free. Only roster changes rebuild the small

@@ -5,6 +5,7 @@
 #include "game/SelectionFrame.h"
 #include "game/CombatChain.h"
 #include "game/CharacterView.h"
+#include "game/FrontierLook.h"
 #include "engine/CreatorArt.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
@@ -20,6 +21,114 @@
 namespace {
 void Check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 std::string Bytes(const std::filesystem::path& p){std::ifstream f(p,std::ios::binary);return {std::istreambuf_iterator<char>(f),{}};}
+void FittedMeshes() {
+  using namespace atlas;
+  const auto bytes=EmbeddedBytes();
+  const auto meshes=Decode(bytes);
+  for(const auto& body:meshes) {
+    Check(body.mesh.vertices.size()==body.influences.size(),"Unweighted VI surface");
+    for(const auto& w:body.influences) {
+      const auto v=w.weights;
+      Check(std::abs(v.x+v.y+v.z+v.w-1)<.0001f,"Denormalized VI influence");
+    }
+  }
+  bool rejected=false;
+  try {Decode(bytes.substr(0,bytes.size()-1));}catch(const std::exception&) {rejected=true;}
+  Check(rejected,"Truncated VI archive accepted");
+  using K=rpg::EnemyKind;
+  const auto look=[](K kind,int rank,bool elite=false) {
+    rpg::Enemy e;e.kind=kind;e.rank=rank;e.elite=elite;
+    return presentation::FrontierLook(presentation::ActorFrame(e));
+  };
+  using F=Frontier;
+  Check(look(K::Boar,1)==F::Boar && look(K::Wolf,1)==F::Wolf &&
+        look(K::Boar,1,true)==F::Matriarch && look(K::Wolf,1,true)==F::Leader,"Lost elite coat on capture");
+  Check(look(K::Captain,0)==F::Captain && look(K::Captain,3)==F::Breaker &&
+        look(K::Captain,6)==F::Warden && look(K::Captain,10)==F::Overlord && look(K::Captain,13)==F::Regent,
+        "Wrong captain harness");
+  Check(look(K::Raider,0)==F::Raider && look(K::Reaver,0)==F::Reaver &&
+        look(K::Wraith,0)==F::Hunter && look(K::Trainer,0)==F::Count,"Wrong patrol harness");
+}
+// A forward-facing check alone can pass with only a fringe visible. Review the
+// margins of the helmet from the player's camera side as well as in the mirror.
+void HairReview(Renderer& renderer,const std::filesystem::path& root) {
+  using Id=rpg::ClassId;
+  struct View { Id id; float yaw; bool helm; const char* name; };
+  constexpr View views[]={
+    {Id::Warrior,.4f,false,"bare"},{Id::Warrior,1.55f,false,"side"},{Id::Warrior,2.85f,false,"back"},
+    {Id::Warrior,.4f,true,"steel"},{Id::Warrior,1.55f,true,"ear"},{Id::Warrior,2.85f,true,"nape"},
+    {Id::Scout,-.42f,true,"hood"},{Id::Mage,.65f,true,"mage"},{Id::Priest,-.62f,true,"open"},
+    {Id::Scout,.68f,true,"cowl"},{Id::Warrior,-.95f,true,"temple"}
+  };
+  const visual::StageLighting sky{1,0};
+  unsigned invisible=0;
+  for(unsigned sex=0;sex<2;++sex)for(const auto& view:views) {
+    std::string shaved;
+    for(int style=6;style>=0;--style) {
+      rpg::Appearance look;look.sex=sex?rpg::Sex::Female:rpg::Sex::Male;
+      look.hairstyle=style;look.hair=sex?3:2;
+      auto outfit=CharacterOutfit::From(rpg::Inventory{},view.id,look);outfit.helm=view.helm;
+      Check(renderer.BeginFrame() && renderer.BeginPortrait(.15f,0,.7f,1,1,false,visual::ModelScale(outfit.model),&sky),"Hair review");
+      DrawCharacter(renderer,{0,0},0,view.yaw,{.4f,.45f,.5f,1},0,0,outfit,{},1);
+      const auto file=root/(std::string(view.name)+"-"+std::to_string(sex)+"-"+std::to_string(style)+".png");
+      Check(renderer.EndPortrait() && renderer.Capture(file.wstring()) && renderer.EndFrame(false),"Hair review capture");
+      Check(renderer.StageDraws().strands==(style==6?1u:2u),"Missing hair or unexpected strands on shaved head");
+      if(style==6)shaved=Bytes(file);
+      else if(shaved==Bytes(file)) {
+        ++invisible;std::cerr<<"No visible hair in "<<file.filename()<<'\n';
+      }
+    }
+  }
+  // The world path replaces attachments at distance and uses a different
+  // alpha pass from the portrait. Keep a shaved reference on the same row.
+  for(unsigned sex=0;sex<2;++sex)for(bool reduced:{false,true}) {
+    Check(renderer.BeginFrame(),"World hair review");
+    renderer.SetCamera({0,reduced?3.3f:2.4f,reduced?-12.f:-4.95f},{0,1.38f,0});
+    for(int style=0;style<=6;++style) {
+      rpg::Appearance look;look.sex=sex?rpg::Sex::Female:rpg::Sex::Male;look.hairstyle=style;look.hair=2;
+      auto outfit=CharacterOutfit::From(rpg::Inventory{},Id::Warrior,look);outfit.helm=true;
+      DrawCharacter(renderer,{(style-3)*1.01f,0},0,-.18f,{.4f,.45f,.5f,1},0,0,outfit,{},style+1);
+    }
+    const auto file=root/("world-"+std::to_string(sex)+(reduced?"-reduced.png":"-near.png"));
+    Check(renderer.Capture(file.wstring()) && renderer.EndFrame(false),"World haircut capture");
+    Check(renderer.LastBodyLodCounts()[reduced?1:0]==7 && (!reduced || renderer.LastAttachmentLodCounts()[0]>=7),
+          "Missing review of hair at gameplay LOD");
+  }
+  Check(invisible==0,"Cut disappeared under headgear");
+  Check(renderer.ValidateDebugMessages(),"Hair graphics validation");
+}
+void AtlasReview(Renderer& renderer,const std::filesystem::path& root) {
+  const auto finish=[&](const std::string& name) {
+    const auto file=root/(name+".png");
+    Check(renderer.Capture(file.wstring()) && renderer.EndFrame(false),"VI review capture");
+    return Bytes(file);
+  };
+  for(unsigned i=0;i<unsigned(atlas::Frontier::Count);++i) {
+    const auto model=atlas::Frontier(i);
+    const bool animal=model>=atlas::Frontier::Wolf;
+    std::string previous;
+    for(unsigned lod=0;lod<2;++lod) {
+      Check(renderer.BeginFrame(),"VI review frame");
+      if(animal)renderer.SetCamera({2.34f,1.30f,1.46f},{0,.71f,0});
+      else renderer.SetCamera({1.19f,1.49f,2.64f},{0,1.13f,0});
+      renderer.DrawAnimatedAsset(atlas::Base(model),{},0,.8f,1.1f,.1f,.45f,lod,{1,1,1,1},{},model);
+      auto pixels=finish("frontier-"+std::to_string(i)+"-"+std::to_string(lod));
+      Check(!pixels.empty() && pixels!=previous,"Missing VI level of detail");previous=std::move(pixels);
+    }
+  }
+  const visual::StageLighting sky{1,0};
+  for(unsigned sex=0;sex<2;++sex)for(unsigned style=0;style<=6;++style)for(int view=0;view<3;++view) {
+    rpg::Appearance look;look.sex=sex?rpg::Sex::Female:rpg::Sex::Male;look.hairstyle=style;look.hair=2;
+    const auto id=view==2?rpg::ClassId::Scout:rpg::ClassId::Warrior;
+    auto outfit=CharacterOutfit::From(rpg::Inventory{},id,look);outfit.helm=view!=0;
+    Check(renderer.BeginFrame() && renderer.BeginPortrait(.15f,0,.7f,1,1,false,visual::ModelScale(outfit.model),&sky),"VI headgear review");
+    DrawCharacter(renderer,{0,0},0,.38f,{.4f,.45f,.5f,1},0,0,outfit,{},1);
+    Check(renderer.EndPortrait(),"VI headgear submission");
+    finish("cut-"+std::to_string(sex)+"-"+std::to_string(style)+"-"+std::to_string(view));
+    Check(renderer.StageDraws().strands==(style==6?1u:2u),"Missing haircut or shaved preset under headgear");
+  }
+  Check(renderer.ValidateDebugMessages(),"VI graphics validation");
+}
 void Persistence() {
   for(int mask=0;mask<4;++mask) {
     rpg::Simulation hero,copy;auto a=hero.Look();
@@ -82,6 +191,21 @@ void Persistence() {
   for(unsigned sex=0;sex<2;++sex)for(unsigned style=0;style<6;++style) {
     const auto mesh=creator::Hair(sex!=0,style);const auto detailed=visual::BuildMesh(mesh),reduced=visual::BuildMesh(visual::AttachmentMesh(mesh,2));
     Check(reduced.indices.size()<detailed.indices.size() && !detailed.vertices.empty(),"Hair LOD does not reduce geometry");
+    for(const auto* cut:{&detailed,&reduced}) {
+      // A braid alone is not coverage. Check the fitted underlayer on both
+      // sides between the earlobe and collar in head-local coordinates.
+      for(float side:{-1.f,1.f}) {
+        const auto covered=std::any_of(cut->vertices.begin(),cut->vertices.end(),[side](const auto& v) {
+          return v.color.z>.999f && v.position.y*.42f<0 && v.position.z*.26f<-.05f && side*v.position.x*.265f>.025f;
+        });
+        Check(covered,"Exposed strip between the scalp and nape");
+      }
+    }
+  }
+  for(unsigned index:{11u,12u,24u,25u}) {
+    const auto brow=creator::Geometry(index);
+    Check(std::all_of(brow.vertices.begin(),brow.vertices.end(),[](const auto& v){return v.color.w>1;}),
+          "Classic eyebrow lost the facial morph binding");
   }
   bool rejected=false;try{creator::Decode(archive.bytes.substr(0,archive.bytes.size()-1));}catch(const std::exception&){rejected=true;}Check(rejected,"Truncated morph archive accepted");
 }
@@ -246,7 +370,7 @@ void GearPoses(Renderer& renderer,const std::filesystem::path& root) {
    DrawCharacter(renderer,{0,0},0,.36f,{.4f,.45f,.5f,1},0,0,outfit,pose,1);
    Check(renderer.EndPortrait() && renderer.Capture(file.wstring()) && renderer.EndFrame(false),"Gear pose capture");
    const bool hood=id==ClassId::Mage || id==ClassId::Scout;
-   Check(renderer.StageDraws().strands==(hood?2u:1u),"Hair coverage does not match headgear");
+   Check(renderer.StageDraws().strands==2,"Equipped headgear dropped the hair or brow pass");
    if(hood) {
      const auto rear=root/(std::string("cowl-")+name+(female?"-female.png":"-male.png"));
      outfit.appearance.hairstyle=female?1:3;
@@ -280,8 +404,8 @@ void HairResponse(Renderer& renderer,const std::filesystem::path& root) {
    Check(renderer.EndPortrait() && renderer.Capture(file.wstring()) && renderer.EndFrame(false),"Hair capture");
    return Bytes(file);
  };
- for(bool female:{false,true})for(int style=0;style<4;++style) {
-   const bool freeEnds=female?style<3:style==3;
+ for(bool female:{false,true})for(int style=0;style<6;++style) {
+   const bool freeEnds=female?style!=3:style==3;
    Check((draw(female,style,false,"-rest")!=draw(female,style,true,"-motion"))==freeEnds,"Wrong hair attachment motion");
  }
 }
@@ -339,6 +463,20 @@ void Inspection(Renderer& renderer,const std::filesystem::path& root) {
  d.frame.down[VK_SPACE]=false;d.Step(game);Check(!s.Comparing() && s.Hero().Save()==draft,"Comparison changed identity");
  d.Click(game,C::LightHall);d.Click(game,C::Colors);d.Click(game,C::Female);
  for(int j=0;j<48;++j)d.Step(game);capture("inspection-colors");
+ d.Click(game,C::Groom);
+ for(int i=s.Hero().Look().hairstyle;i<6;++i)d.Click(game,C::Detail0Plus);
+ const auto shaved=s.Hero().Save();
+ d.Click(game,C::StudyHelm);
+ for(int j=0;j<48;++j)d.Step(game);
+ Check(s.PreviewOutfit().helm && s.Hero().Save()==shaved && s.PreviewOutfit().appearance.hairstyle==6,"Preview helmet mutated appearance or gear");
+ capture("inspection-hair-shaved");
+ for(int i=0;i<4;++i)d.Click(game,C::Detail0Minus);
+ const auto waves=s.Hero().Save();
+ Check(s.PreviewOutfit().helm && s.PreviewOutfit().appearance.hairstyle==2 && waves!=shaved,"Cannot change hair with helmet on");
+ capture("inspection-hair-helmet");
+ d.Click(game,C::StudyHelm);
+ Check(!s.PreviewOutfit().helm && s.Hero().Save()==waves,"Helmet removal did not restore haircut");
+ capture("inspection-hair-free");
  d.Click(game,C::Jaw);d.Click(game,C::ResetView);d.frame.client={640,330};
  for(int j=0;j<48;++j)d.Step(game);capture("inspection-full");
 }
@@ -844,8 +982,21 @@ void IsolatedChannels(Renderer& renderer,const std::filesystem::path& root) {
   Check(warm!=daylight && warm!=hearth && daylight!=hearth && warm!=baseline,"Identical lighting on isolated subject");
   Check(draw(neutral,"hall-repeat",false,false,&hall)==warm,"Stage inherited the previous light");
   auto dyed=neutral;dyed.hair=(dyed.hair+2)%rpg::Appearance::count;
-  Check(draw(neutral,"helm-daylight",true,false,&sky)!=draw(dyed,"helm-dyed",true,false,&sky),"Brows missing under headgear");
-  Check(renderer.StageDraws().strands==1,"Headgear must hide the scalp only");
+  const auto helmet=draw(neutral,"helm-daylight",true,false,&sky);
+  auto greying=neutral;greying.silver=48;
+  const auto mixed=draw(greying,"helm-salt",true,false,&sky);
+  greying.silver=100;
+  Check(mixed!=helmet && mixed!=draw(greying,"helm-silver",true,false,&sky),"Silver control lost its range under steel");
+  Check(helmet!=draw(dyed,"helm-dyed",true,false,&sky),"Missing colour under headgear");
+  Check(renderer.StageDraws().strands==2,"Helmet suppressed the chosen hair or brows");
+  auto bald=neutral;bald.hairstyle=6;
+  const auto bareRim=draw(bald,"helm-shaved",true,false,&sky);
+  Check(renderer.StageDraws().strands==1 && bareRim!=helmet,"Helmet made the default cut indistinguishable from shaved");
+  for(int style=1;style<6;++style) {
+    auto cut=neutral;cut.hairstyle=style;
+    Check(draw(cut,"helm-style-"+std::to_string(style),true,false,&sky)!=bareRim &&
+          renderer.StageDraws().strands==2,"Helmet hid a selectable hairstyle");
+  }
   std::string last;
   for(int i=0;i<5;++i) {
     auto a=rpg::portrait::Preset(neutral.sex,i).Apply(neutral);
@@ -883,11 +1034,17 @@ void IsolatedChannels(Renderer& renderer,const std::filesystem::path& root) {
 int main(int argc,char** argv){try {
   ComboChecks();
   if(argc==2 && std::string_view(argv[1])=="--combo")return 0;
-  HeroAtlas();
+  HeroAtlas();FittedMeshes();
   if(argc==2 && std::string(argv[1])=="--heroes")return 0;
   Persistence();const auto root=std::filesystem::current_path()/"creator-review";std::filesystem::create_directories(root);
   CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Character creator verification",false),"Hidden verification window");
   Renderer renderer;if(!renderer.Initialize(window.GetHandle(),1280,720)){std::wcerr<<renderer.Error()<<'\n';return 1;}
+  if(argc==2 && std::string_view(argv[1])=="--groom") {
+    HairReview(renderer,root);CoUninitialize();return 0;
+  }
+  if(argc==2 && std::string_view(argv[1])=="--atlas") {
+    AtlasReview(renderer,root);CoUninitialize();return 0;
+  }
   if(argc==2 && (std::string(argv[1])=="--character-profile" || std::string(argv[1])=="--character-profile-long")){
     CharacterProfile(renderer,root,std::string(argv[1])=="--character-profile"?360:3600);
     CoUninitialize();return 0;

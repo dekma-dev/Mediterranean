@@ -47,6 +47,72 @@ inline void Start(Game& game,rpg::ClassId id,bool female,bool downhill=false) {
   if(!game.State().TargetActor() || game.State().TargetActor()->id!=100)
     throw std::runtime_error("Field target");
 }
+// Choose the original live combat profiles on the same hillside. Changes
+// stop at setup. Pursuit, warning, release, recovery and HP come from Game.
+struct Approach {rpg::EnemyKind kind;int rank;unsigned attack;float distance;};
+inline constexpr Approach encounters[]={
+ {rpg::EnemyKind::Raider,0,0,4.15f},{rpg::EnemyKind::Captain,0,0,3.85f},
+ {rpg::EnemyKind::Reaver,2,0,4.05f},{rpg::EnemyKind::Wraith,3,0,4.1f},
+ {rpg::EnemyKind::Captain,1,0,3.2f},{rpg::EnemyKind::Captain,4,1,2.9f},
+ {rpg::EnemyKind::Captain,8,2,3.7f},{rpg::EnemyKind::Captain,13,0,3.3f}
+};
+inline void ApproachPlayer(Game& game,unsigned index) {
+ const auto& take=encounters[index];
+ Start(game,rpg::ClassId::Warrior,index%2!=0,true);
+ auto& e=const_cast<rpg::Enemy&>(game.State().Enemies().front());
+ e=rpg::Enemy{};e.id=100;e.kind=take.kind;e.rank=take.rank;e.health=e.MaxHealth();
+ const auto player=game.State().Player();
+ e.position=e.home={player.x+take.distance,player.z};
+ e.state=rpg::EnemyState::Pursuing;e.facing=-DirectX::XM_PIDIV2;
+ e.nextBossAttack=take.attack;e.attackCooldown=.30f;
+ game.TakeSoundEvents();
+}
+enum class Defense { Hold, Guard, Dodge };
+struct Hunt {bool wolf,elite;Defense defense;};
+// Both species attack along the contour and across it. Give the controls to
+// Game once the regular roster has been placed, with no injected outcomes.
+inline constexpr Hunt hunts[]={
+ {true,false,Defense::Hold},{true,true,Defense::Guard},
+ {false,false,Defense::Hold},{false,true,Defense::Dodge},
+ {true,true,Defense::Dodge},{false,false,Defense::Guard},
+ {true,false,Defense::Guard},{false,true,Defense::Hold}
+};
+inline void StartHunt(Game& game,unsigned index,rpg::ClassId defender=rpg::ClassId::Warrior) {
+ const auto& take=hunts[index];
+ Start(game,defender,index%2!=0,true);
+ const auto& camp=game.State();
+ for(unsigned j=0;j<2;++j) {
+   auto& other=const_cast<rpg::Enemy&>(camp.Enemies()[j]);
+   other.home=other.position={camp.Player().x-9.f,camp.Player().z+6.f+j};
+   other.rooted=10;other.windup=0;other.attackCooldown=10;
+ }
+ auto& foe=const_cast<rpg::Enemy&>(camp.Beasts().front());
+ const auto id=foe.id;
+ foe=rpg::Enemy{};foe.id=id;foe.elite=take.elite;
+ foe.kind=take.wolf?rpg::EnemyKind::Wolf:rpg::EnemyKind::Boar;
+ foe.health=foe.MaxHealth();foe.state=rpg::EnemyState::Pursuing;
+ const float distance=take.wolf?4.25f:5.15f;
+ const bool cross=index>=4;
+ foe.position=foe.home={camp.Player().x+(cross?0:distance),camp.Player().z+(cross?distance:0)};
+ foe.facing=cross?DirectX::XM_PI:-DirectX::XM_PIDIV2;
+ foe.attackCooldown=.42f;
+ game.TakeSoundEvents();
+}
+inline rpg::Command HuntInput(const Game& game,unsigned index,bool start) {
+ const auto& foe=game.State().Beasts().front();
+ const auto defense=hunts[index].defense;
+ rpg::Command c;
+ const bool cross=index>=4;
+ c.steerFacing=true;c.facingYaw=cross?0.f:DirectX::XM_PIDIV2;
+ if(start)c.selectActor=foe.id;
+ if(foe.windup>0 && foe.windup<.53f) {
+   if(defense==Defense::Guard)c.ability=3;
+   if(defense==Defense::Dodge) {
+     c.movement=cross?rpg::Vec2{-1,0}:rpg::Vec2{0,-1};c.sprint=true;
+   }
+ }
+ return c;
+}
 enum class Exchange { Frontal, Miss, Behind, Late, Interrupted, Lost, Redirect, Lethal };
 inline void Challenge(Game& game,bool female,Exchange how=Exchange::Frontal) {
   Start(game,rpg::ClassId::Warrior,female,true);

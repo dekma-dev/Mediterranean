@@ -158,7 +158,9 @@ void SustainedEffects::Warnings(Renderer& r,const presentation::WarningBatch& ch
   // Terrain grid cells and their diagonals exactly match the rendered floor.
   for(unsigned i=0;i<chosen.count;++i){const auto& row=chosen.rows[i];const auto& e=row.actor;
     const Renderer::AttackField field{row.reach,row.halfAngle,e.facing,row.inner,row.outer,
-      Unit(1-e.windup/e.WindupDuration()),row.interruptible,row.threatens};
+      Unit(1-e.windup/e.WindupDuration()),row.interruptible,row.threatens,row.advance,
+      e.kind==rpg::EnemyKind::Boar?Renderer::AttackTrace::Charge:
+      e.kind==rpg::EnemyKind::Wolf?Renderer::AttackTrace::Bite:Renderer::AttackTrace::Standard};
     r.DrawAttackField({e.position.x,e.position.z},field,presentation::AttackSurface(e.position,field.Extent()));
   }
   for(unsigned i=0;i<chosen.count;++i){const auto& e=chosen.rows[i].actor;

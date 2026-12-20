@@ -117,9 +117,10 @@ void Simulation::RestoreForLevel(int previousLevel) {
   Emit(FeedbackKind::LevelUp,player_,Level());
 }
 
-void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker) {
+void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker,CombatVisualEvent* beastStrike) {
   if (health_<=0) return;
   if(class_==ClassId::Scout && evasion_>0) {
+    if(beastStrike)beastStrike->beastOutcome=BeastOutcome::Evaded;
     evasion_=0;Emit(FeedbackKind::Miss,player_);
     const auto before=visualEventCount_;
     EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
@@ -139,6 +140,8 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   if(absorbed>0 && class_==ClassId::Warrior) classResource_=std::min(CombatStyleInfo().capacity,classResource_+1);
   const float applied=std::min(sparring_?std::max(0.f,health_-1):health_,incoming-absorbed);
+  if(beastStrike)beastStrike->beastOutcome=absorbed<=0?BeastOutcome::Hit:
+    applied>0?BeastOutcome::Partial:BeastOutcome::Absorbed;
   health_-=applied;
   if(ReplayActive()) {replayReport_.taken+=applied;replayReport_.absorbed+=absorbed;}
   if(applied>0) hurtFlash_=std::max(0.f,.25f-visualElapsed);
@@ -151,7 +154,11 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
     EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
     if(guarded && visualEventCount_>before)visualEvents_[before].target=attacker;
   }
-  if (applied>0) EmitVisual(CombatVisualKind::Hurt,player_,height_+1.2f,incomingFacing,0,visualElapsed);
+  if (applied>0) {
+    const auto before=visualEventCount_;
+    EmitVisual(CombatVisualKind::Hurt,player_,height_+1.2f,incomingFacing,0,visualElapsed);
+    if(beastStrike && visualEventCount_>before)visualEvents_[before].beastOutcome=beastStrike->beastOutcome;
+  }
   if (Channeling()) { channelRemaining_=0; message_="Damage interrupted stabilization."; }
   if (health_==0) {
     chain_.Clear();discipline_.Clear();retreatThreat_=0;

@@ -112,6 +112,7 @@ public:
     worldInteraction_.Update(dt,simulation);
     questActivity_.Update(dt,simulation);
     targetCastReceipt_.Update(dt,simulation);
+    counterReceipt_.Update(dt,simulation);
     abilityFeedback_.Update(dt,simulation);
     practice_.Update(dt,simulation);
     damageDirection_.Advance(dt,simulation.Health()>0);
@@ -122,7 +123,7 @@ public:
         damageDirection_.Hit(event.facing,std::clamp(event.elapsed,0.f,dt));
     }
   }
-  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
+  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();counterReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
   const ComboPractice& Practice()const{return practice_;}
   int PracticeSlot(rpg::ClassId id)const {
     const int skill=practice_.Next();
@@ -185,6 +186,7 @@ private:
   NavigationRoute navigation_;
   QuestActivity questActivity_;
   TargetCastReceipt targetCastReceipt_;
+  CounterReceipt counterReceipt_;
   AbilityFeedback abilityFeedback_;
   ComboPractice practice_;
   std::array<std::array<int,hotbarSlots>,int(rpg::ClassId::Count)> hotbars_=[] {

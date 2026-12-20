@@ -83,8 +83,11 @@ public:
   // Player cornea/iris share one globe, so gaze and eyelid occlusion agree.
   void DrawEye(const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT3& iris,DirectX::XMFLOAT2 gaze,int pattern=0,int pupil=50);
   void DrawFacialHair(visual::Mesh mesh,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& tint,float expression=0);
+  enum class HairFit : unsigned { Free=1,Hood,Steel,OpenHelm };
   void DrawHair(visual::Mesh mesh,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& tint,
-                float length,DirectX::XMFLOAT3 mid,DirectX::XMFLOAT3 tip,bool hood=false);
+                float length,DirectX::XMFLOAT3 mid,DirectX::XMFLOAT3 tip,HairFit fit=HairFit::Free);
+  void DrawAtlasPiece(atlas::Cut cut,atlas::Piece piece,unsigned body,const DirectX::XMMATRIX& transform,
+                      const DirectX::XMFLOAT4& paint);
   void DrawMeshTransformed(visual::Mesh mesh,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& color,visual::Material material,visual::ShadowMode shadow=visual::ShadowMode::Cast,unsigned maxDetail=2) {
     Queue(mesh,transform,color,material,shadow,maxDetail);
@@ -135,7 +138,7 @@ public:
     const DirectX::XMFLOAT3& scale={1,1,1},float yaw=0,unsigned detail=3,float pitch=0,float roll=0);
   void DrawAnimatedAsset(authored::Asset asset,const DirectX::XMFLOAT3& position,float yaw,
     float time,float gait=0,float attack=0,float travel=0,unsigned detail=3,
-    const DirectX::XMFLOAT4& tint={1,1,1,1},authored::Gesture gesture={});
+    const DirectX::XMFLOAT4& tint={1,1,1,1},authored::Gesture gesture={},atlas::Frontier model=atlas::Frontier::Count);
   // Remapped/omitted queued world attachments, excluding portraits.
   const std::array<unsigned,2>& AttachmentLodCounts() const { return attachmentLodCounts_; }
   const std::array<unsigned,2>& LastAttachmentLodCounts() const { return lastAttachmentLodCounts_; }
@@ -178,9 +181,12 @@ public:
   void DrawSpellField(SpellField kind,DirectX::XMFLOAT2 center,float radius,float age,
     DirectX::XMFLOAT4 tint,const std::array<float,25>& heights,unsigned seed=0);
   unsigned SpellFieldCount() const { return spellFieldCount_; }
+  enum class AttackTrace { Standard, Bite, Charge };
   struct AttackField {
     float reach=0,halfAngle=0,facing=0,inner=0,outer=0,progress=0;
     bool interruptible=true,threatens=false;
+    float advance=0; // Position of the projected attack apex along facing.
+    AttackTrace trace=AttackTrace::Standard;
     float Extent() const { return std::max(reach,outer)+.16f; }
   };
   struct AttackSurface {
@@ -306,7 +312,7 @@ private:
   void EffectBillboard(DirectX::XMFLOAT3 center,float radius,DirectX::XMFLOAT4 color,float shape);
   void Queue(visual::Mesh mesh,const DirectX::XMMATRIX& world,const DirectX::XMFLOAT4& color,visual::Material material,
     visual::ShadowMode shadow = visual::ShadowMode::Cast,unsigned maxDetail=2);
-  static constexpr unsigned meshCount = authored::totalMeshes;
+  static constexpr unsigned meshCount = atlas::end;
   static constexpr unsigned maxInstances = maxWorldInstances;
   using Instance=visual::SceneInstance;
   using Item=visual::SceneItem;

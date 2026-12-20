@@ -1,10 +1,28 @@
 # Mediterranean Roadmap
 
+## 2026-12-20 — Sword, shield and moving riposte
+
+The warrior can interrupt a wolf, select the boar mid-swing, turn into the charge and answer while strafing. Ctrl+Tab cycles the visible attack rows. The HUD distinguishes a predicted contact from a confirmed interrupt, parry or return hit. The [moving counter review](docs/blender-assets.md#moving-counters) includes the same approach without a guard and a late failure by the chest.
+
+Next, take a mobile caster through the two approaches. Cover cast commitment across target changes, deliberate cancellation, a failed line of sight and the distinction between a projectile already in flight and a spell still being prepared. Check each outcome from the ordinary player camera.
+
+## 2026-12-20 — Mixed encounters at the caches
+
+Old Pine Lodge and Slate Quarry now have mixed wildlife. Wolves take a shoulder beside a charging boar. The warning follows the likely stop point, including a short run into cover. The [five-take review](docs/blender-assets.md#mixed-wildlife-review) compares two simultaneous threats, a lateral escape, two orders of shield contact and a collision at the pine chest.
+
+## 2026-12-20 — Frontier wildlife on slopes
+
+Four [wildlife performances](docs/blender-assets.md#frontier-wildlife-motion-2026-12-20) now connect the last stride to a low bite, rising lunge, short tusk hook or full toss. The wolf commits its jump before contact. The boar keeps its running feet through the rush. A miss, absorption and counter-hit have separate timing. The eight-take hunt review compares both directions on a hillside.
+
+## 2026-12-20 — Frontier patrols and boss attacks
+
+The eight biped roles now use the separate Frontier performances. Their last pursuit step, planted wind-up, impact and recovery follow movement and the committed attack. The spear and the heavy axe keep both hands on the haft. A warrior can intercept a close or extended strike without pulling a second attacker into the block. The review tool records eight live attacks on the hillside. See [Frontier motion](docs/blender-assets.md#frontier-patrols-and-boss-motion-2026-12-20).
+
 ## 2026-12-18 — Shield contact and the fifth motion atlas
 
 The warrior can rehearse a guard and return in the creator. In a fight the defender raises the shield during the short guard window. The attacker's recoil needs a real absorption. Only a connected return can drive the second reaction. The native axe and spear use rigid grips and their own blade paths. See [the motion notes](docs/blender-assets.md) for the capture and verification tools.
 
-Warrior, scout, mage and priest movement now uses the V foot markers and authored eye performance. Live tracking and deliberate expression inspection retain priority. The next animation work is to evaluate the separate patrol and boss actions in `Frontier_Motion.blend`. Start with an armed opponent's change from pursuit to wind-up. Match its plants and grip spacing on both sides of the transition. Keep enemy telegraphs and hit footprints authoritative. Review short and long reaches, an interrupted approach and several attackers in one guard window before extending this to beasts.
+Warrior, scout, mage and priest movement now uses the V foot markers and authored eye performance. Live tracking and deliberate expression inspection retain priority.
 
 ## 2026-12-18 — Attacks while moving on slopes
 

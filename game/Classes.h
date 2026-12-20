@@ -311,7 +311,7 @@ inline SpellInfo ClassSpell(ClassId id,int index) {
    result.targeting=ClassHealer(id)?"Self / missing health / stationary cast":"Self / defensive preparation";
    result.description=ClassHealer(id)?"Stand still to cast healing. Movement, jumping, damage or Escape interrupts it. Healing occurs only on completion.":
      id==ClassId::Scout?"Evade the next hit within three seconds. Does not heal or make you invulnerable to later attacks.":
-     id==ClassId::Warrior?"Absorb damage and gain Rage. A frontal hit in the first 0.8 seconds prepares Riposte: the next basic hit within five seconds gains 50% basic damage and a 12-point ward.":
+     id==ClassId::Warrior?"With a shield, queue guard up to 0.22 s before impact or raise it during recovery. Ctrl+Tab selects another wind-up. Absorb a frontal hit in 0.8 s for Riposte. Your next basic hit in 5 s adds 50% basic damage and a 12-point ward.":
      id==ClassId::Mage?"Raise a frost ward. Attacks that strike it slow the attacker. Does not heal.":
      id==ClassId::Demonologist?"Sacrifice eight health for a carapace and reduce Ravage's remaining cooldown by two seconds. Does not heal.":
      id==ClassId::Necromancer?"Sacrifice ten health to form a bone barrier. Cannot be used without enough health. Does not heal.":

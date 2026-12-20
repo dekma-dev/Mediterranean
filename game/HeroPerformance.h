@@ -48,12 +48,22 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
     const float t=recovery>=0?touch+Unit(recovery/.42f)*(1-touch):
       ballisticPhase<.5f?lift+2*ballisticPhase*(apex-lift):apex+(2*ballisticPhase-1)*(touch-apex);
     auto airborne=jump.At(t);
+    // A second jump can start with the arms still carrying the landing.
+    // On take-off the state retains that contact clock in landingSeconds.
+    // Keep the new tuck on its own ballistic clock below.
+    const bool departing=recovery<0 && s.armDepartureBlend>0 &&
+      s.landingSeconds>=0 && s.landingSeconds<.42f;
     // Subtract the demonstration rig's ascent. Gravity already moved the actor.
     const float heave=std::max(0.f,airborne.shift.y);
     airborne.shift.y-=heave;
     for(unsigned i=0;i<2;++i) {
       result.tuck[i]=airborne.side[i].foot;
       result.tuck[i].y-=heave;
+    }
+    if(departing) {
+      auto carried=jump.At(touch+Unit(s.landingSeconds/.42f)*(1-touch));
+      carried.shift.y=std::min(0.f,carried.shift.y);
+      airborne=hero::Blend(airborne,carried,Unit(s.armDepartureBlend));
     }
     pose=hero::Blend(pose,airborne,upperFlight);
   }

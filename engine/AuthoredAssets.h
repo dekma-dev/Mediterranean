@@ -1,5 +1,7 @@
 #pragma once
 #include "engine/Geometry.h"
+#include "engine/FrontierMotion.h"
+#include "engine/BeastClips.h"
 #include "engine/Skinning.h"
 #include <array>
 #include <string_view>
@@ -39,6 +41,8 @@ struct Gesture {
  std::array<Paw,4> paws{}; // Model space after root support; FL, FR, HL, HR.
  DirectX::XMFLOAT3 braceTarget{}; // Shield boss in the attacker's local space.
  float braceWeight=0;
+ frontier::Performance frontier{};
+ bestiary::Performance beast{};
 };
 // gait is a cycle phase in radians, not a precomputed sine displacement.
 visual::BodyPalette Pose(Asset asset,float time,float gait=0,float attack=0,float travel=0,Gesture gesture={});

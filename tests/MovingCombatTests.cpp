@@ -5,6 +5,7 @@
 #include "game/ClassClothing.h"
 #include "engine/Renderer.h"
 #include "tests/FieldCombatFixture.h"
+#include "tests/CounterFixture.h"
 #include "game/SpellTrajectory.h"
 #include <iostream>
 #include <stdexcept>
@@ -168,6 +169,181 @@ void MobileReleases() {
   if(id==ClassId::Scout)Check(trials && miss<.012f,"Arrow left the shooting plane");
  }
 }
+struct GripSample {
+ XMFLOAT3 edge{};
+ float support=0;
+};
+GripSample MeasureGrip(authored::Asset asset,const authored::Gesture& gesture) {
+ using namespace DirectX;
+ using namespace authored::polearm;
+ const auto rig=authored::Pose(asset,0,0,0,0,gesture);
+ const auto point=[&](unsigned joint,XMFLOAT3 pos) {
+   XMFLOAT3 result;
+   XMStoreFloat3(&result,XMVector3TransformCoord(XMLoadFloat3(&pos),XMLoadFloat4x4(&rig.joints[joint])));
+   Check(std::isfinite(result.x+result.y+result.z),"Invalid weapon transform");return result;
+ };
+ const bool orc=asset==authored::Asset::Orc;
+ const auto& bind=orc?axe:spear;
+ constexpr unsigned blade=authored::polearm::socket;
+ const auto grip=point(blade,bind.grip);
+ Check(Distance(grip,point(9,bind.grip))<.0002f,"Weapon slipped from the main hand");
+ GripSample result{point(blade,bind.edge)};
+ Check(std::abs(Distance(result.edge,grip)-Distance(bind.grip,bind.edge))<.0002f,"Weapon length changed");
+ if(gesture.frontier.grip>0) {
+   auto handle=bind.grip;handle.y+=gesture.frontier.grip;
+   result.support=Distance(point(blade,handle),point(7,{orc?-.598f:-.47f,1.073f,.062f}));
+ }
+ return result;
+}
+
+void FrontierMotion() {
+ using A=frontier::Action;
+ using R=frontier::Role;
+ const auto bytes=frontier::Embedded();
+ const auto bank=frontier::Decode(bytes);
+ unsigned keys=0;
+ for(const auto& role:bank)for(const auto& clip:role) {
+   keys+=unsigned(clip.keys.size());
+   if(clip.travel>0) {
+     Check(Distance(clip.At(-.25f).limb[1].foot,clip.At(clip.Last()-.25f).limb[1].foot)<.00001f,"Frontier loop seam");
+   }
+ }
+ Check(keys==3634 && bank.size()==8 && unsigned(A::Count)==11,"Incomplete enemy bank");
+ const auto bad=[](std::string_view bytes) {
+   try{frontier::Decode(bytes);}catch(const std::runtime_error&){return;}
+   Check(false,"Damaged enemy bank accepted");
+ };
+ bad(bytes.substr(0,bytes.size()-1));bad(bytes.substr(1));
+ auto corrupt=std::string(bytes);corrupt[28]=char(125);bad(corrupt);
+ corrupt=bytes;corrupt[50]=char(255);corrupt[51]=char(127);bad(corrupt);
+ constexpr R roles[]={R::Raider,R::Captain,R::Reaver,R::Hunter,R::Breaker,R::Warden,R::Overlord,R::Regent};
+ unsigned trials=0;
+ float support=0,peak=0;
+ for(unsigned i=0;i<std::size(roles);++i)for(int hz:{30,60,144})for(unsigned pattern=0;pattern<(i>=4?3u:1u);++pattern) {
+   const auto& setup=fieldtest::encounters[i];
+   Enemy e;e.kind=setup.kind;e.rank=setup.rank;e.health=e.MaxHealth();e.bossAttack=pattern;
+   e.position={-38.5f,24.7f};
+   const float duration=e.WindupDuration(),dt=1.f/hz;
+   presentation::FrontierController c;c.Reset(e.kind,e.rank,0,duration,pattern);
+   Check(c.role==roles[i],"Wrong performance for enemy");
+   const auto asset=i==0?authored::Asset::Skeleton:authored::Asset::Orc;
+   XMFLOAT3 last{};bool planted=false;
+   const int wind=int(std::round(duration*hz));
+   for(int f=-hz;f<=wind+hz;++f) {
+     motion::MovementSample move;
+     if(f<0) {move.forward=1;move.vz=2.4f;e.position.z+=move.vz*dt;}
+     e.windup=f<0?0:std::max(0.f,(wind-f)*dt);
+     c.Advance(dt,presentation::ActorFrame(e),move,f==wind?0.f:1.f,true,false);
+     const auto& p=c.performance;
+     if(c.feet[0].fixed || c.feet[1].fixed)planted=true;
+     Check(p.weight==1 && std::abs(p.ground[0])<=.14f && std::abs(p.ground[1])<=.14f,"Invalid slope offsets");
+     if(f==wind) {
+       Check(p.impact>.999f && p.wind<.001f,"Strike missed release");
+       if(i>=4)Check((pattern==0?p.overhead:pattern==1?p.sweep:p.thrust)>.999f,"Wrong boss attack");
+     }
+     if(f==wind+hz)Check(!p.impact && !p.rebound && !p.wind,"Strike failed to settle");
+     if(i==3)continue;
+     authored::Gesture g;g.frontier=p;
+     const auto m=MeasureGrip(asset,g);
+     if(f==wind && hz==60) {
+       // The held pose fades around joint pivots, including the blade socket.
+       EnemyDefeat fallen;
+       for(int t=0;t<=64;++t) {
+         fallen.UpdatePose(dt,false,1,0,0,g,0);
+         const auto dead=fallen.Gesture();
+         MeasureGrip(asset,dead);
+       }
+       Check(fallen.Gesture().frontier.weight==0,"Dead enemy still pursuing");
+     }
+     support=std::max(support,m.support);
+     if(f>-hz && hz==144)peak=std::max(peak,Distance(m.edge,last));
+     last=m.edge;
+   }
+   Check(planted,"No support foot during pursuit");
+   c.Reset(e.kind,e.rank,.18f,duration,pattern);
+   Check(c.performance.wind>.20f,"Lost loaded attack");
+   e.stunned=1;
+   const auto start=c.performance.wind;
+   for(int f=0;f<hz;++f)c.Advance(dt,presentation::ActorFrame(e),{},1,true,f==0);
+   Check(start>c.performance.wind && !c.performance.wind && !c.performance.impact && !c.performance.flinch && c.recovery==1,"Interrupt released an attack");
+   e.stunned=0;
+   motion::MovementSample lateral;lateral.right=-1;lateral.vx=-2.3f;
+   for(int f=0;f<hz/2;++f)c.Advance(dt,presentation::ActorFrame(e),lateral,1,true,false);
+   Check(c.right<-.8f && c.travel>.8f,"No lateral stride");
+   motion::MovementSample retreat;retreat.forward=-1;retreat.vz=-1.6f;
+   for(int f=0;f<hz/2;++f)c.Advance(dt,presentation::ActorFrame(e),retreat,1,true,false);
+   Check(c.forward<-.8f && c.right>-.1f,"Failed to reverse stride");
+   c.Advance(dt,presentation::ActorFrame(e),{},1,false,false);
+   Check(!c.travel && !c.feet[0].fixed && !c.feet[1].fixed,"Inactive guard retained a plant");
+   ++trials;
+ }
+ std::cout<<"Frontier "<<keys<<" keys, "<<trials<<" attacks, support error "<<support<<", edge step "<<peak<<std::endl;
+ Check(support<.001f && peak<.16f,"Frontier grip or edge discontinuity");
+}
+
+void PolearmBlock() {
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ auto frame=std::make_unique<presentation::RenderFrame>();
+ for(auto kind:{EnemyKind::Raider,EnemyKind::Reaver}) {
+   float support=0,contact=0,peak=0;
+   const auto asset=kind==EnemyKind::Raider?authored::Asset::Skeleton:authored::Asset::Orc;
+   for(float gap:{1.58f,1.95f})for(int hz:{30,60,144})for(bool female:{false,true}) {
+     fieldtest::Challenge(game,female);
+     auto& foe=const_cast<Enemy&>(game.State().Enemies()[0]);
+     foe.kind=kind;foe.health=foe.MaxHealth();foe.home.x=foe.position.x=game.State().Player().x+gap;
+     XMFLOAT3 prev{};bool blocked=false;
+     for(int t=0;t<hz;++t) {
+       game.ExecuteCommand(fieldtest::DuelInput(t,hz),1.f/hz);
+       Check(game.CaptureRenderFrame(*frame,false),"Guard pose unavailable");
+       const auto& g=frame->Actors().front().gesture;
+       const auto m=MeasureGrip(asset,g);
+       Check(g.frontier.grip>0,"Two-handed grip missing");
+       support=std::max(support,m.support);
+       if(t && hz==144)peak=std::max(peak,Distance(prev,m.edge));
+       prev=m.edge;
+       if(!blocked && game.PlayerAnimation().clash.blockAge<.04f) {
+         Check(g.braceWeight>.99f,"Guard not tracked by weapon");
+         contact=std::max(contact,Distance(m.edge,g.braceTarget));
+         blocked=true;
+       }
+     }
+     Check(blocked,"Two-handed block was not tested");
+   }
+   Check(support<.001f && contact<.002f,"Lost hand or plate contact in two-handed guard");
+   Check(peak<.12f,"Weapon snapped during release from a close guard");
+   std::cout<<"Block "<<unsigned(kind)<<" support "<<support<<" shield "<<contact<<" edge step "<<peak<<std::endl;
+ }
+}
+void ContestedGuard() {
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ for(int hz:{30,60,144})for(bool reverse:{false,true}) {
+   fieldtest::Challenge(game,reverse);
+   auto& a=const_cast<Enemy&>(game.State().Enemies()[0]);
+   auto& b=const_cast<Enemy&>(game.State().Enemies()[1]);
+   b.home=b.position={game.State().Player().x+1.58f,game.State().Player().z+.67f};
+   b.facing=-1.97f;b.state=EnemyState::Pursuing;
+   // The second contact is inside the same guard interval. Reverse the
+   // arrival order without changing entity order or the input target.
+   a.windup=reverse?.64f:.58f;b.windup=reverse?.58f:.64f;
+   unsigned ready=0,releases=0;
+   for(int t=0;t<hz*9/10;++t) {
+     game.ExecuteCommand(fieldtest::DuelInput(t,hz),1.f/hz);
+     for(std::size_t i=0;i<game.State().VisualEventCount();++i) {
+       const auto& e=game.State().VisualEvents()[i];
+       if(e.kind==CombatVisualKind::DisciplineReady) {
+         ++ready;Check(e.target==(reverse?101:100),"Wrong attacker in contested guard");
+       }
+       if(e.kind==CombatVisualKind::EnemySwing && (e.actor==100 || e.actor==101))++releases;
+     }
+     if(t==hz*3/4) {
+       const auto& first=game.EnemyAnimation(reverse?1:0).clash;
+       const auto& next=game.EnemyAnimation(reverse?0:1).clash;
+       Check(first.blockAge<.22f && next.blockAge>=1,"Guard recoil leaked into another attacker");
+     }
+   }
+   Check(releases==2 && ready==1,"A guard must be consumed once across two hits");
+ }
+}
 void GuardAndReturn(){
  using E=fieldtest::Exchange;
  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
@@ -294,6 +470,67 @@ void ActualContacts(){
   Check(game.RestoreSnapshot(Hero(school).Save()) && !game.Effects().ProjectilePath(100),"Load retained a committed projectile");
  }
 }
+void MovingCounters(){
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ auto frame=std::make_unique<presentation::RenderFrame>();
+ for(unsigned take=0;take<std::size(countertest::takes);++take) {
+   const auto& test=countertest::takes[take];const auto& shot=packtest::shots[test.scene];
+   Check(game.RestoreSnapshot(countertest::Start(take)),"Moving counter snapshot");
+   game.SetCameraOrbit(shot.yaw,.45f,10);
+   const auto& s=game.State();
+   ui::CounterReceipt receipt;bool progress=false,raised=false,ready=false,counter=false;
+   CharacterPose previous{};float wrist=0,tip=0,plate=0,clearance=10;
+   int tipAt=-1,wristAt=-1,bossAt=-1;
+   for(int n=0;n<310;++n) {
+     const auto cmd=countertest::Input(s,take,n,120);
+     game.ExecuteCommand(cmd,1.f/120);
+     game.TakeSoundEvents();
+     receipt.Update(1.f/120,s);
+     const auto& pose=game.PlayerAnimation();
+     const auto& outfit=game.Scene().Player().outfit;
+     const auto p=BuildCharacterPose(game.PlayerPose().attack,game.PlayerPose().gait,true,pose,
+       WeaponFor(ClassId::Warrior).form,outfit.model);
+     if(n>=test.strike && n<test.strike+172) {
+       const float gripStep=Distance(p.arms[1].end,previous.arms[1].end);
+       const float edgeStep=Distance(p.WeaponPoint(.93f),previous.WeaponPoint(.93f));
+       const float shieldStep=Distance(SpellReleasePoint(p,true),SpellReleasePoint(previous,true));
+       if(gripStep>wrist){wrist=gripStep;wristAt=n;}
+       if(edgeStep>tip){tip=edgeStep;tipAt=n;}
+       if(shieldStep>plate){plate=shieldStep;bossAt=n;}
+       if(n%3==0)clearance=std::min(clearance,SurfaceGap(p,true,false));
+     }
+     previous=p;
+     if(n==test.guard || n==test.strike || s.VisualEventCount()) {
+       Check(game.CaptureRenderFrame(*frame,true),"Counter publication");
+       const auto& hud=frame->Hud();
+       Check(hud.AttackTargetId()==s.AttackTargetId() && hud.ShieldTransfer()==s.ShieldTransfer() &&
+             hud.ShieldThreat()==s.ShieldThreat(),"Detached HUD transfer");
+       Check(std::abs(frame->View().yaw-shot.yaw)<.001f,"Pivot hijacked camera");
+       for(unsigned k=0;k<hud.Incoming().count;++k) {
+         const auto& foe=hud.Incoming().rows[k].actor;
+         if(foe.id==shot.wolf && n==test.strike) {
+           const auto timing=ui::CompareInterrupt(hud,foe);
+           progress=timing.marker>0 && timing.marker<=1 && !timing.late;
+         }
+         if(receipt.stopped && n<test.strike+100)
+           Check(foe.id!=shot.wolf,"Interrupted bite left a warning");
+       }
+       if(n==test.guard && test.guard-test.strike<36)
+         Check(hud.Opportunity().phase==ui::OpportunityView::Phase::GuardQueued,"No guard buffer indicator");
+     }
+     if(s.ShieldTransfer() && p.shieldCover>.35f)raised=true;
+     ready|=receipt.blocked==shot.boar;
+     counter|=receipt.returned==shot.boar && pose.clash.counter>0;
+   }
+   std::cout<<"Transfer "<<take<<" wrist "<<wrist<<" @"<<wristAt<<" edge "<<tip<<" @"<<tipAt
+     <<" shield "<<plate<<" @"<<bossAt<<" gap "<<clearance<<" raised "<<raised<<std::endl;
+   Check(progress && ready==test.parry && counter==test.parry && (!test.parry || raised),
+     "Lost transfer, interruption deadline or parry receipt");
+   Check(std::isfinite(wrist+tip+plate+clearance),"Non-finite shield movement");
+   Check(wrist<.18f && tip<.45f && plate<.24f,"Shield transfer snapped at 120 Hz");
+   Check(clearance<10 && clearance>.06f,"Sword crossed shield during transfer");
+ }
+}
 void LostTarget(){
  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();Check(game.RestoreSnapshot(Hero(ClassId::Mage).Save()),"Lost fixture");
  auto& enemy=const_cast<Enemy&>(game.State().Enemies()[0]);enemy.position=enemy.home={-4,11.5f};enemy.health=enemy.MaxHealth();enemy.rooted=100;
@@ -309,5 +546,5 @@ void LostTarget(){
  Check(inspected && !game.Effects().ProjectilePath(100),"Lost flight did not drain");
 }
 }
-int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");History();GuardAndReturn();MobileReleases();ActualContacts();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
+int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");MovingCounters();History();FrontierMotion();PolearmBlock();ContestedGuard();GuardAndReturn();MobileReleases();ActualContacts();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

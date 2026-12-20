@@ -15,6 +15,9 @@ struct Attachments {
  bool terrain=true; // Character-stage previews use their own flat floor.
  DirectX::XMFLOAT3 edgeBase{},edgeTip{}; // Exact equipped blade sockets.
  bool blade=false;
+ // Scaled world axes of the equipped shield. The boss is at focus.
+ DirectX::XMFLOAT3 plateRight{},plateUp{};
+ bool plate=false;
 };
 Attachments FromPose(const CharacterPose&,DirectX::XMFLOAT3 root,float facing,rpg::WeaponForm,bool shield,bool weapon=true,bool alive=true,visual::BodyModel model=visual::BodyModel::Male);
 Attachments Preview(DirectX::XMFLOAT3 root,DirectX::XMFLOAT3 focus,float facing);

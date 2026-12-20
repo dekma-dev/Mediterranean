@@ -94,8 +94,18 @@ void EnemyPreparation(Renderer& r,const std::filesystem::path& out){
   enemy.position={0,0};enemy.home=enemy.position;enemy.facing=.4f;enemy.bossAttack=mode;enemy.windup=enemy.WindupDuration()*.35f;
   presentation::Actor actor;actor.Reset(enemy);actor.motion.attack=.7f;
   actor.animation.pose.action.right={-.07f,.21f,.32f};actor.animation.pose.action.left={-.06f,.15f,.16f};
-  const auto socket=castfx::FromEnemy(enemy,actor);auto still=actor;still.motion.attack=0;still.animation.pose={};
-  Check(distance(socket.right,castfx::FromEnemy(enemy,still).right)>.1f,"Hostile charge ignores animated arm");
+  // Reset the authoritative wind-up as well as the procedural overlay.
+  // Copying the Frontier performance into the control would leave both
+  // actors at the same authored key even with a zero legacy attack.
+  auto relaxed=enemy;relaxed.windup=0;
+  presentation::Actor still;still.Reset(relaxed);
+  const auto socket=castfx::FromEnemy(enemy,actor);
+  const float travel=distance(socket.right,castfx::FromEnemy(relaxed,still).right);
+  std::cout<<"Charge "<<unsigned(kind)<<"/"<<mode<<" palm displacement "<<travel<<std::endl;
+  Check(travel>.1f,"Hostile charge ignores animated arm");
+  auto fallback=actor;fallback.frontier={};still.frontier={};still.animation.pose={};
+  Check(distance(castfx::FromEnemy(enemy,fallback).right,castfx::FromEnemy(relaxed,still).right)>.1f,
+        "Fallback hostile charge ignores animated arm");
   auto moved=enemy;moved.position={8,4};auto shifted=castfx::FromEnemy(moved,actor);
   Check(std::abs(shifted.focus.x-socket.focus.x-8)<1e-5f && std::abs(shifted.focus.z-socket.focus.z-4)<1e-5f &&
     std::abs(shifted.focus.y-socket.focus.y-(WorldMap::Height(moved.position)-WorldMap::Height(enemy.position)))<1e-5f,"Hostile socket ignores world translation/terrain");

@@ -134,6 +134,25 @@ void Native(){
   const float nan=std::numeric_limits<float>::quiet_NaN();
   for(int bad=0;bad<4;++bad){auto invalid=sockets;if(bad==0)invalid.alive=false;if(bad==1)invalid.focus.x=nan;if(bad==2)invalid.facing=nan;
     r.BeginFrame();castfx::Discipline(r,s,invalid,bad==3?nan:2);Check(r.EffectVertices()==0 && r.SpellVolumeCount()==0 && r.EndFrame(false),"Invalid owner/clock emitted opportunity geometry");}
+  if(id==ClassId::Warrior) {
+    const auto pose=BuildCharacterPose(0,0,true,{},WeaponForm::Blade);
+    const auto plate=castfx::FromPose(pose,{1,0,-1},.4f,WeaponForm::Blade,true);
+    const auto turned=castfx::FromPose(pose,{1,0,-1},.4f+1.5707963f,WeaponForm::Blade,true);
+    Check(plate.plate && plate.blade && std::abs(turned.plateRight.x-plate.plateRight.z)<.0001f &&
+      std::abs(turned.plateUp.z+plate.plateUp.x)<.0001f &&
+      !castfx::FromPose(pose,{1,0,-1},.4f,WeaponForm::Blade,false).plate,"Rim detached from shield frame");
+    CombatVisualEvent rebound;rebound.kind=K::DisciplineReady;rebound.school=id;rebound.target=414;
+    const auto pulse=[&](const castfx::Attachments& a,float age) {
+      r.BeginFrame();castfx::DisciplinePulse(r,rebound,age,&a);
+      const auto vertices=r.EffectVertices();
+      Check(vertices<512 && r.EndFrame(false),"Rebound geometry budget");return vertices;
+    };
+    const auto rim=pulse(plate,.04f),both=pulse(plate,.1f),edge=pulse(plate,.19f);
+    Check(rim && edge && both==rim+edge && pulse(plate,.26f)==0 && pulse(plate,.04f)==rim,
+      "Shield and sword pulses lost their sequence");
+    auto stale=plate;stale.plateRight.x=nan;
+    Check(pulse(stale,.06f)==0,"Invalid shield axes emitted geometry");
+  }
   // Same instant at another frame cadence must remain a stateless evaluation.
   for(float time:{1.f,1.f,1.f+1.f/144,1.f+1.f/30}){r.BeginFrame();castfx::Discipline(r,s,sockets,time);
     Check(r.EffectVertices()>0 && r.EffectVertices()<512 && r.SpellVolumeCount()<=1 && r.EndFrame(false),"Persistent opportunity exceeded its budget");}

@@ -21,6 +21,7 @@ struct EnemyDefeat {
    const float keep=Remaining();auto result=held;
    result.pitch*=keep;result.yaw*=keep;result.roll*=keep;result.hip*=keep;
    result.leftLift*=keep;result.rightLift*=keep;result.leftOpen*=keep;result.rightOpen*=keep;
+   result.frontier.weight*=keep;
    result.collapse=1-keep;return result;
  }
 };

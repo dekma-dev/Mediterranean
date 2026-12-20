@@ -25,6 +25,7 @@ Archive Decode(std::string_view bytes) {
     Require(mesh.vertices>=3 && mesh.vertices<250000 && mesh.indices>=3 && mesh.indices<=600000 && mesh.indices%3==0);
     Require(std::size_t(mesh.vertices)*sizeof(visual::Vertex)+std::size_t(mesh.indices)*4<=bytes.size()-r.offset);
     const bool head=m<3 || (m>=13 && m<16);
+    const bool classicBrows=m==11 || m==12 || m==24 || m==25;
     for(unsigned i=0;i<mesh.vertices;++i) {
       const auto v=r.Get<visual::Vertex>();
       for(float p:{v.position.x,v.position.y,v.position.z})Require(std::isfinite(p)&&std::abs(p)<3);
@@ -32,7 +33,8 @@ Archive Decode(std::string_view bytes) {
       Require(std::isfinite(n) && std::abs(n-1)<.01f);
       for(float c:{v.color.x,v.color.y,v.color.z,v.color.w})Require(std::isfinite(c));
       if(head)Require(v.color.w==float(heads+i+1));
-      if(m>=34)Require(v.color.w>morphVertices && v.color.w<=result.rows && v.color.w==std::floor(v.color.w));
+      // Legacy v2 classic brows use the constant 1 for unbound strips.
+      if(m>=34 || (classicBrows && v.color.w!=1))Require(v.color.w>morphVertices && v.color.w<=result.rows && v.color.w==std::floor(v.color.w));
     }
     if(head)heads+=mesh.vertices;
     for(unsigned i=0;i<mesh.indices;++i)Require(r.Get<unsigned>()<mesh.vertices);

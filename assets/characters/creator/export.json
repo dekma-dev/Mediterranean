@@ -31,53 +31,53 @@
     },
     {
       "name": "male-hair-0-0",
-      "vertices": 52346,
-      "triangles": 68272
+      "vertices": 86996,
+      "triangles": 103668
     },
     {
       "name": "male-hair-0-1",
-      "vertices": 11408,
-      "triangles": 9787
+      "vertices": 16340,
+      "triangles": 14871
     },
     {
       "name": "male-hair-1-0",
-      "vertices": 45386,
-      "triangles": 57392
+      "vertices": 80036,
+      "triangles": 92788
     },
     {
       "name": "male-hair-1-1",
-      "vertices": 11881,
-      "triangles": 9529
+      "vertices": 16813,
+      "triangles": 14613
     },
     {
       "name": "male-hair-2-0",
-      "vertices": 52346,
-      "triangles": 68272
+      "vertices": 86996,
+      "triangles": 103668
     },
     {
       "name": "male-hair-2-1",
-      "vertices": 11415,
-      "triangles": 9795
+      "vertices": 16347,
+      "triangles": 14879
     },
     {
       "name": "male-hair-3-0",
-      "vertices": 55073,
-      "triangles": 73072
+      "vertices": 89723,
+      "triangles": 108468
     },
     {
       "name": "male-hair-3-1",
-      "vertices": 11133,
-      "triangles": 9579
+      "vertices": 16065,
+      "triangles": 14663
     },
     {
       "name": "male-hair-4-0",
-      "vertices": 7200,
-      "triangles": 7680
+      "vertices": 4800,
+      "triangles": 3840
     },
     {
       "name": "male-hair-4-1",
-      "vertices": 7200,
-      "triangles": 7680
+      "vertices": 1440,
+      "triangles": 960
     },
     {
       "name": "female-head",
@@ -99,100 +99,100 @@
     },
     {
       "name": "female-hair-0-0",
-      "vertices": 52346,
-      "triangles": 68272
+      "vertices": 102536,
+      "triangles": 118172
     },
     {
       "name": "female-hair-0-1",
-      "vertices": 11490,
-      "triangles": 9863
+      "vertices": 18822,
+      "triangles": 17047
     },
     {
       "name": "female-hair-1-0",
-      "vertices": 55073,
-      "triangles": 73072
+      "vertices": 89723,
+      "triangles": 108468
     },
     {
       "name": "female-hair-1-1",
-      "vertices": 10964,
-      "triangles": 9231
+      "vertices": 15896,
+      "triangles": 14315
     },
     {
       "name": "female-hair-2-0",
-      "vertices": 52346,
-      "triangles": 68272
+      "vertices": 102536,
+      "triangles": 118172
     },
     {
       "name": "female-hair-2-1",
-      "vertices": 11528,
-      "triangles": 9887
+      "vertices": 18860,
+      "triangles": 17071
     },
     {
       "name": "female-hair-3-0",
-      "vertices": 45386,
-      "triangles": 57392
+      "vertices": 80036,
+      "triangles": 92788
     },
     {
       "name": "female-hair-3-1",
-      "vertices": 11876,
-      "triangles": 9529
+      "vertices": 16808,
+      "triangles": 14613
     },
     {
       "name": "female-hair-4-0",
-      "vertices": 7200,
-      "triangles": 7680
+      "vertices": 4800,
+      "triangles": 3840
     },
     {
       "name": "female-hair-4-1",
-      "vertices": 7200,
-      "triangles": 7680
+      "vertices": 1440,
+      "triangles": 960
     },
     {
       "name": "portrait-26",
-      "vertices": 87481,
-      "triangles": 88736,
+      "vertices": 111659,
+      "triangles": 114612,
       "min_y_m": -0.0190016757696867
     },
     {
       "name": "portrait-27",
-      "vertices": 12049,
-      "triangles": 11128,
+      "vertices": 16981,
+      "triangles": 16212,
       "min_y_m": -0.015630505979061127
     },
     {
       "name": "portrait-28",
-      "vertices": 87481,
-      "triangles": 88736,
+      "vertices": 111659,
+      "triangles": 114612,
       "min_y_m": -0.030696138739585876
     },
     {
       "name": "portrait-29",
-      "vertices": 12049,
-      "triangles": 11128,
+      "vertices": 16981,
+      "triangles": 16212,
       "min_y_m": -0.02144455723464489
     },
     {
       "name": "portrait-30",
-      "vertices": 93601,
-      "triangles": 94176,
+      "vertices": 133319,
+      "triangles": 134556,
       "min_y_m": -0.08776732534170151
     },
     {
       "name": "portrait-31",
-      "vertices": 12889,
-      "triangles": 11800,
+      "vertices": 20221,
+      "triangles": 18984,
       "min_y_m": -0.08731149882078171
     },
     {
       "name": "portrait-32",
-      "vertices": 93601,
-      "triangles": 94176,
+      "vertices": 133319,
+      "triangles": 134556,
       "min_y_m": -0.11868130415678024
     },
     {
       "name": "portrait-33",
-      "vertices": 12889,
-      "triangles": 11800,
+      "vertices": 20221,
+      "triangles": 18984,
       "min_y_m": -0.11870086193084717
     },
     {
@@ -328,9 +328,9 @@
       "min_y_m": -0.02236560545861721
     }
   ],
-  "bytes": 86658148,
+  "bytes": 112115300,
   "morph_bytes": 18502344,
-  "sha256": "2f67d9568f8dc5fc3986faa3d7853440db2cd11f87d5e416ecdb2024f030a4d5",
+  "sha256": "d33eb6f10963ced56310185840463ef0e52deb2cb4129a0a4ba3346c89d1b191",
   "keys": [
     "nose_width",
     "nose_projection",

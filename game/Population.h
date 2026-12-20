@@ -5,6 +5,11 @@
 namespace rpg::population {
 inline constexpr int districtCount=6,beastsPerDistrict=6,beastCount=districtCount*beastsPerDistrict;
 inline constexpr EntityId beastBase=400;
+// Two gathering sites have a second species in their outer ring. The
+// kill commissions, six leaders, ids and reward bits stay unchanged.
+inline constexpr int pineBoar=2*beastsPerDistrict+2;
+inline constexpr int slateWolf=5*beastsPerDistrict+4;
+constexpr unsigned VisitorBit(int index){return index==pineBoar?1u:index==slateWolf?2u:0u;}
 struct District { Vec2 yard,habitat; int rank; bool wolves; const char* name; };
 inline constexpr District districts[]{
   {{-32,-35},{-46,-40},1,false,"Greyfield Farm"},

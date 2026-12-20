@@ -657,7 +657,7 @@ int main() {
     Require(std::abs(caster.PlayerAnimation().cast-animation::Gesture(.36f,.18f,.72f))<.0001f,
       "Cast recovery must agree across frame rates; rejected cooldown input must not restart it");
     const auto pose=BuildCharacterPose(0,0,false,caster.PlayerAnimation());
-    Require(pose.arms[0].end.y>1.2f,"Accepted Mend must raise the casting hand");
+    Require(pose.arms[0].end.y>1.2f,"Iron guard must raise an unshielded forearm");
     const auto save=caster.State().Save();
     Require(caster.RestoreSnapshot(save) && caster.PlayerAnimation().cast==0,"Loading must clear the casting gesture");
     for(int i=0;i<hz;++i) caster.ExecuteCommand({},1.f/hz);

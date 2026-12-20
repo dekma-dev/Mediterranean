@@ -139,7 +139,7 @@ void SceneWarnings() {
   Check(selected.count==8 && scene.Warnings().count==8,"Crowded snapshot warning budget/visibility differs");
   for(unsigned i=0;i<selected.count;++i) {
     const auto& original=*selected.rows[i].enemy;const auto& captured=scene.Warnings().rows[i];
-    Check(captured.actor.id==original.id && captured.threatens==selected.rows[i].threatens && captured.reach==original.WarningReach() &&
+    Check(captured.actor.id==original.id && captured.threatens==selected.rows[i].threatens && captured.advance==selected.rows[i].advance && captured.reach==original.Reach()+captured.advance &&
       captured.halfAngle==original.HalfAngle() && captured.interruptible==original.Interruptible(),
       "Published warning changed real damage footprint/order");
   }

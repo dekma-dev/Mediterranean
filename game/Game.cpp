@@ -1,4 +1,5 @@
 #include "game/CastEffects.h"
+#include "game/AttackWarning.h"
 #include "game/Localization.h"
 #include "game/Game.h"
 #include "game/RenderFrame.h"
@@ -58,7 +59,7 @@ void AdvanceGuard(animation::ClashMotion& pose,const presentation::PlayerFrame& 
   if(cancel || player.health<=0 || player.classId!=rpg::ClassId::Warrior ||
      player.dashing || !player.outfit.weapon) {pose={};return;}
   pose.blockAge=contact.blocked?std::clamp(contact.blockAge,0.f,dt):std::min(1.f,pose.blockAge+dt);
-  const bool ready=player.guardWindow>0 && player.barrier>0 && !player.attacking;
+  const bool ready=player.guardWindow>0 && player.barrier>0 && (!player.attacking || player.shieldTransfer);
   pose.guard=motion::Ease(pose.guard,ready?1.f:0.f,ready?22.f:14.f,dt);
   if(pose.guard<.001f)pose.guard=0;
   const bool eligible=player.attacking && (player.attackAbility==0 || player.attackAbility==12);
@@ -403,7 +404,11 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.movement={std::sin(movementYaw)*forward+std::cos(movementYaw)*right,
       std::cos(movementYaw)*forward-std::sin(movementYaw)*right};
     command.sprint=input.Held(VK_SHIFT); command.jump=input.Pressed(VK_SPACE);
-    command.nextTarget=input.Pressed(VK_TAB); command.interact=input.Pressed('E') && !closingMerchant && !closingQuest;
+    if(input.Pressed(VK_TAB)) {
+      if(input.Modifiers(VK_TAB)&KeyTransitions::Control)command.selectThreat=rpg::NextThreat(simulation_);
+      else command.nextTarget=true;
+    }
+    command.interact=input.Pressed('E') && !closingMerchant && !closingQuest;
     command.restart=input.Pressed('R');
     command.usePotion=command.usePotion || input.Pressed('Q'); command.equipWeapon=command.equipWeapon || input.Pressed('G');
     for (int i=0;i<10;++i) if (input.Pressed(i==9?'0':'1'+i)) {
@@ -533,6 +538,15 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const auto& playerFrame=scene_.Player();
   const auto* lockedTarget=scene_.FindActor(playerFrame.attackTarget);
   float strikeFacing=playerFrame.facing,focusWeight=0;
+  // Keep the blade on its first victim through impact. Then let the shield
+  // take over the shoulders while the feet continue the player's movement.
+  // A late key press starts its blend now, not at an earlier weapon marker.
+  // The first sample of a queued guard is exactly the contact frame.
+  const float pastContact=(playerFrame.attackSeconds-combat::Contact(playerFrame.heavy))/playerFrame.attackRate;
+  shieldTransferTime_=playerFrame.shieldTransfer?
+    std::clamp(shieldTransferTime_+dt,0.f,std::clamp(pastContact,0.f,.165f)):
+    shieldTransferTime_>0 && !playerFrame.attacking?std::min(.165f,shieldTransferTime_+dt):0;
+  const float shieldBlend=combat::Smooth(shieldTransferTime_/.165f);
   if(playerFrame.attacking && lockedTarget && lockedTarget->health>0 &&
       rpg::AdvancedClass(playerFrame.classId)) {
     const float x=lockedTarget->position.x-playerFrame.position.x;
@@ -542,10 +556,10 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
       const float contact=combat::Contact(playerFrame.heavy);
       const float follow=1-combat::Smooth((playerFrame.attackSeconds-contact-.055f)/
         (combat::Duration(playerFrame.heavy)-contact-.055f));
-      focusWeight=follow*combat::Smooth(playerFrame.attackSeconds/.055f);
+      focusWeight=(1-shieldBlend)*follow*combat::Smooth(playerFrame.attackSeconds/.055f);
       const float aim=std::atan2(x,z);
       const float delta=motion::AngleDelta(playerFrame.facing,aim);
-      strikeFacing+=delta*follow*combat::Smooth((range-.25f)/.42f);
+      strikeFacing+=delta*(1-shieldBlend)*follow*combat::Smooth((range-.25f)/.42f);
     }
   }
   if (command.restart || (wasDead && scene_.Player().health>0) || wasReplay!=scene_.Replay()) { worldView_.ResetWildlife(); ResetMotion(); return {}; }
@@ -560,7 +574,10 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   for (std::size_t i=0;i<step.events.count;++i) {
     const auto& event=step.events.values[i];
     // Attach shield hits and hostile beams after both poses have advanced.
-    if(plateHit(event))continue;
+    // Hurt still drives body recoil, HUD, and sound. A physical bite or
+    // tusk already emits sparks where it met the player, never at chest level.
+    if(event.kind==rpg::CombatVisualKind::Hurt && event.beastOutcome!=rpg::BeastOutcome::None)continue;
+    if(plateHit(event) || event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge)continue;
     if(event.kind==rpg::CombatVisualKind::EnemyLance || event.kind==rpg::CombatVisualKind::EnemyExecution)continue;
     if(event.kind==rpg::CombatVisualKind::SpellCast) {
       auto launch=playerAnimation_.pose;
@@ -626,7 +643,10 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   bool castStarted=false,dashImpact=false,dashFinished=false;
   float dashEndElapsed=0;
   for(std::size_t i=0;i<step.events.count;++i) {
-    castStarted|=step.events.values[i].kind==rpg::CombatVisualKind::Mend;
+    // Guard already has a physical left-arm action. Do not stack the
+    // two-handed healing gesture over a shield transfer.
+    castStarted|=step.events.values[i].kind==rpg::CombatVisualKind::Mend &&
+      !(playerFrame.classId==rpg::ClassId::Warrior && playerFrame.outfit.shield);
     const auto& event=step.events.values[i];
     if (event.kind==rpg::CombatVisualKind::DashImpact || event.kind==rpg::CombatVisualKind::DashStop) {
       dashImpact=event.kind==rpg::CombatVisualKind::DashImpact; dashFinished=true; dashEndElapsed=event.elapsed;
@@ -703,7 +723,30 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   playerAnimation_.authoredWeapon.Update(dt,scene_.Player().attackSeconds,scene_.Player().heavy,staff||prayer,
     scene_.Player().health>0&&hasWeapon&&(staff||blade||bow||prayer)&&!scene_.Player().dashing&&!command.haltMovement,scene_.Player().attackRate,bow,
     scene_.Player().attackAbility,heroStyle);
-  animation::ApplyWeapon(heroPose,playerAnimation_.authoredWeapon);
+  // The weapon controller normally follows through for 1.35 seconds,
+  // longer than gameplay recovery. Retire that tail in the controller
+  // itself so neither the first idle frame nor the next queued stroke
+  // can resurrect the already replaced sword pose.
+  auto& weaponMotion=playerAnimation_.authoredWeapon;
+  if(shieldBlend>0) {
+    weaponMotion.weight*=1-shieldBlend;
+    heroPose.carriedAttackWeight*=1-shieldBlend;
+    if(shieldBlend>=1 && !playerFrame.attacking) {
+      weaponMotion.tail=false;weaponMotion.cancelAge=1;
+      playerAnimation_.weaponReleaseAge=1;
+      shieldTransferTime_=0;
+    }
+  }
+  animation::ApplyWeapon(heroPose,weaponMotion);
+  if(shieldBlend>0) {
+    heroPose.heroTechnique*=1-shieldBlend;
+    if(shieldBlend>=1) {
+      // Clear the fallback swing too. Otherwise an empty clock means
+      // "untimed attack" and snaps the wrist back to full extension.
+      heroPose.attackSeconds=-1;
+      playerPose_.attack=playerPose_.attackVelocity=0;
+    }
+  }
   const auto& body=playerAnimation_.pose;
   const auto& player=scene_.Player();
   heroPose.focusPoint={};heroPose.focusWeight=focusWeight;
@@ -730,10 +773,19 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     if(enemy.health>0)actor.clock+=dt;
     auto& releaseAge=enemyActors_[i].animation.enemyReleaseAge;
     releaseAge=std::min(1.f,releaseAge+dt);
+    float obstruction=-1;
+    bool struck=false,released=false;
+    auto outcome=rpg::BeastOutcome::None;
     for(std::size_t eventIndex=0;eventIndex<step.events.count;++eventIndex) {
       const auto& event=step.events.values[eventIndex];
-      if(event.actor==enemy.id && (event.kind==rpg::CombatVisualKind::EnemySwing || event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge || event.kind==rpg::CombatVisualKind::EnemyLance))
+      if(event.actor==enemy.id && event.kind==rpg::CombatVisualKind::BeastCollision)
+        obstruction=std::clamp(event.elapsed,0.f,dt);
+      if(event.actor==enemy.id && (event.kind==rpg::CombatVisualKind::Hit || event.kind==rpg::CombatVisualKind::HeavyHit))
+        struck=true;
+      if(event.actor==enemy.id && (event.kind==rpg::CombatVisualKind::EnemySwing || event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge || event.kind==rpg::CombatVisualKind::EnemyLance)) {
+        released=true;outcome=event.beastOutcome;
         releaseAge=std::clamp(event.elapsed,0.f,dt);
+      }
     }
     if(!active || enemy.windup>0) releaseAge=1;
     const float strike=EnemyStrike(enemy,active,releaseAge);
@@ -748,10 +800,11 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
       enemy.health>0?std::clamp(movement.lateralAcceleration/50.f,-1.f,1.f):0.f,18.f,dt);
     applyImpacts(enemyActors_[i].animation,enemy.id,enemy.health>0,enemy.facing);
     AdvanceOpponent(actor.animation.pose.clash,enemy,playerFrame,clash,scene_.Warnings(),dt,active && !command.haltMovement);
+    actor.frontier.Advance(dt,enemy,movement,released?releaseAge:1.f,active,struck);
     if(enemy.Beast()) {
       const auto p=scene_.Player().position;
       const bool detailed=std::hypot(enemy.position.x-p.x,enemy.position.z-p.z)<40;
-      actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed);
+      actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
       for(unsigned contact=0;contact<actor.beast.feet.count;++contact)creatureSteps_.Add(actor.beast.feet.events[contact],p);
       actor.motion.phase=actor.beast.phase;
       actor.animation.pose.travel=actor.beast.travel;
@@ -781,24 +834,67 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
       playerAnimation_.pose,weaponForm,player.outfit.model);
     return *defender;
   };
+  const auto plateCenter=[&] {
+    return castfx::FromPose(guardPose(),{player.position.x,player.worldHeight,player.position.z},
+      playerPose_.facing,weaponForm,true,hasWeapon,player.health>0,player.outfit.model).focus;
+  };
+  // Publish one solution for the character draw, blade trails and impact.
+  // Once contact has happened the weapon recoils from that point, even
+  // when the player turns away or lowers the shield immediately.
+  for(std::size_t i=0;i<enemies.size();++i) {
+    auto& actor=enemyActors_[i];
+    const auto& reaction=actor.animation.pose.clash;
+    if(reaction.blockAge<.24f && clash.blocked!=actor.id) {
+      actor.brace=actor.brace>0?1-animation::SmoothStep((reaction.blockAge-.035f)/.205f):0;
+      continue;
+    }
+    actor.brace=0;
+    if(!player.outfit.shield || (reaction.approach<0 && reaction.blockAge>=.24f))continue;
+    authored::Gesture contact{};
+    MeetShield(contact,reaction,enemies[i],actor.motion.facing,player,playerPose_.facing,guardPose());
+    actor.plate=contact.braceTarget;actor.brace=contact.braceWeight;
+  }
   for(std::size_t i=0;i<step.events.count;++i) {
     const auto& event=step.events.values[i];
     if(plateHit(event)) {
       // Sparks leave the actual boss of the shield and stay in world space
       // when the player moves away or immediately starts the return cut.
-      const auto socket=castfx::FromPose(guardPose(),{player.position.x,player.worldHeight,player.position.z},
-        playerPose_.facing,weaponForm,true,hasWeapon,player.health>0,player.outfit.model).focus;
+      const auto socket=plateCenter();
       auto contact=event;
       contact.source={socket.x,socket.z};contact.sourceHeight=socket.y;
       contact.discipline=true;
       effects_.Emit(contact);
       continue;
     }
-    if(event.kind!=rpg::CombatVisualKind::EnemyLance && event.kind!=rpg::CombatVisualKind::EnemyExecution)continue;
+    const bool beast=event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge;
+    if(!beast && event.kind!=rpg::CombatVisualKind::EnemyLance && event.kind!=rpg::CombatVisualKind::EnemyExecution)continue;
     const auto enemy=std::find_if(enemies.begin(),enemies.end(),[&](const presentation::ActorFrame& e){return e.id==event.actor;});
     const auto actor=std::find_if(enemyActors_.begin(),enemyActors_.end(),[&](const presentation::Actor& a){return a.id==event.actor;});
     if(enemy!=enemies.end() && actor!=enemyActors_.end()) {
-      const auto origin=castfx::FromEnemy(*enemy,*actor).focus;effects_.Emit(event,&origin);
+      if(beast) {
+        if(event.beastOutcome==rpg::BeastOutcome::Obstructed)continue;
+        // Use the rendered jaw/tusk socket once. A dodge or retarget in the
+        // next frame cannot drag this strike through the air after the hero.
+        const auto mouth=actor->beast.Mouth(enemy->position,actor->motion.facing,
+          enemy->kind==rpg::EnemyKind::Wolf,float(actor->clock),actor->motion.attack);
+        auto contact=event;
+        if(player.outfit.shield && clash.blocked==event.actor) {
+          // The tusk or jaw path and the metal flash terminate at one
+          // world-space point, even if the defender immediately strafes.
+          const auto socket=plateCenter();
+          contact.destination={socket.x,socket.z};
+          contact.destinationHeight=socket.y-rpg::WorldMap::Height(contact.destination);
+        } else if(contact.beastOutcome==rpg::BeastOutcome::Hit || contact.beastOutcome==rpg::BeastOutcome::Absorbed ||
+           contact.beastOutcome==rpg::BeastOutcome::Partial) {
+          const auto center=event.destination;
+          const auto floor=rpg::WorldMap::Height(center);
+          const float base=event.destinationHeight;
+          contact.destinationHeight=std::clamp(mouth.y-floor,base+.31f,base+1.24f);
+        }
+        effects_.Emit(contact,&mouth);
+      } else {
+        const auto origin=castfx::FromEnemy(*enemy,*actor).focus;effects_.Emit(event,&origin);
+      }
     } else effects_.Emit(event);
   }
   for(unsigned i=0;i<creatureSteps_.count;++i)effects_.EmitFootstep(creatureSteps_.events[i],simulation_.Map());
@@ -830,10 +926,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
       const bool axe=enemy.kind==rpg::EnemyKind::Captain || enemy.kind==rpg::EnemyKind::Reaver;
       const auto asset=axe?authored::Asset::Orc:authored::Asset::Skeleton;
       const auto& bind=axe?authored::polearm::axe:authored::polearm::spear;
-      auto gesture=foe.Gesture();
-      const auto& contact=foe.animation.pose.clash;
-      if(player.outfit.shield && (contact.approach>=0 || contact.blockAge<.24f))
-        MeetShield(gesture,contact,enemy,foe.motion.facing,player,playerPose_.facing,guardPose());
+      const auto gesture=foe.Gesture();
       const auto rig=authored::Pose(asset,float(foe.clock),foe.motion.phase,foe.motion.attack,
         foe.animation.pose.travel,gesture);
       const auto world=XMLoadFloat4x4(&rig.joints[authored::polearm::socket])*XMMatrixRotationY(foe.motion.facing)*
@@ -855,7 +948,7 @@ void Game::UpdateFaces(float dt) {
   // Do not turn the eyes and head toward a newly selected actor while
   // the hands are still performing a committed strike on the old one.
   const auto& body=scene_.Player();
-  const auto target=body.attacking && rpg::AdvancedClass(body.classId)?
+  const auto target=body.attacking && !body.shieldTransfer && rpg::AdvancedClass(body.classId)?
     scene_.FindActor(body.attackTarget):scene_.Target();
   const bool talking=scene_.Dialogue()!=rpg::QuestId::None;
   const bool shopping=interface_.panel==ui::Panel::Merchant;
@@ -901,6 +994,7 @@ void Game::SetCameraOrbit(float yaw,float pitch,float distance) {
   UpdateCamera(0,true);
 }
 void Game::ResetMotion() {
+  shieldTransferTime_=0;
   InvalidateRenderLayout();
   scene_.Capture(simulation_,scene_.Sequence());
   soundEvents_.Reset();soundDelivery_.Reset();
@@ -975,8 +1069,6 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
     target.id=source.id;target.facing=source.motion.facing;target.attack=source.motion.attack;
     target.gait=source.motion.gait;target.phase=source.motion.phase;target.clock=source.clock;
     target.travel=source.animation.pose.travel;target.gesture=source.Gesture();target.defeat=source.defeat;
-    if(i<scene_.Combatants().size())MeetShield(target.gesture,source.animation.pose.clash,
-      scene_.Combatants()[i],target.facing,scene_.Player(),frame.facing_,frame.player_.pose);
   }
   if(scene_.Sparring()) {
     CharacterOutfit outfit;outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};

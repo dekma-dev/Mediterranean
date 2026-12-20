@@ -12,6 +12,7 @@
 #include "engine/Shadow.h"
 #include "engine/InstanceTransform.h"
 #include "engine/SurfaceStorage.h"
+#include "engine/Canopy.h"
 #include "engine/ShaderInterface.h"
 #include <cmath>
 #include <d3d11sdklayers.h>
@@ -22,6 +23,40 @@
 #include <algorithm>
 using namespace DirectX;
 using Microsoft::WRL::ComPtr;
+namespace {
+// Blender exports the joinery as separate hard-edged faces. Mark the long
+// rails at upload, before nonuniform house scaling can change their aspect.
+void MarkRails(visual::Geometry& mesh) {
+ for(std::size_t j=0;j<mesh.indices.size();j+=3) {
+   auto& a=mesh.vertices[mesh.indices[j]];
+   if(a.color.w!=float(visual::Material::Wood))continue;
+   auto& b=mesh.vertices[mesh.indices[j+1]];
+   auto& c=mesh.vertices[mesh.indices[j+2]];
+   const auto p=XMLoadFloat3(&a.position),q=XMLoadFloat3(&b.position),r=XMLoadFloat3(&c.position);
+   XMFLOAT3 size;
+   XMStoreFloat3(&size,XMVectorMax(p,XMVectorMax(q,r))-XMVectorMin(p,XMVectorMin(q,r)));
+   if(std::max(size.x,size.z)>std::max(.07f,size.y*1.45f)) {
+     for(auto* vertex:{&a,&b,&c})vertex->color.x=-std::abs(vertex->color.x);
+   }
+ }
+}
+// The four fitted animal coats use pairs of vertices along each lock. Reserve
+// the fractional bits of the GPU material word for strip coordinates. Neither
+// the RGB dye nor the serialized material IDs and bone weights are changed.
+void MapLocks(visual::Geometry& mesh,unsigned lod) {
+ const unsigned rows=lod?3:4,stride=rows*2;
+ if(mesh.vertices.size()%stride || mesh.indices.size()!=mesh.vertices.size()/stride*(stride-2)*3)return;
+ for(std::size_t j=0;j<mesh.indices.size();++j)
+   if(mesh.indices[j]/stride!=j/(3*(stride-2)))return;
+ for(unsigned j=0;j<mesh.vertices.size();++j) {
+   auto& dye=mesh.vertices[j].color;
+   if(dye.w!=float(visual::Material::Fur))continue;
+   const unsigned row=(j%stride)/2,seed=1+(j/stride)%63;
+   const unsigned code=seed*16+(j%2)*8+row*6/(rows-1);
+   dye.w+=code/1024.f;
+ }
+}
+}
 std::string Renderer::AdapterDiagnostics() const {
  ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; DXGI_ADAPTER_DESC desc{};
  if(!device_ || FAILED(device_.As(&dxgi)) || FAILED(dxgi->GetAdapter(&adapter)) || FAILED(adapter->GetDesc(&desc)))
@@ -205,7 +240,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  static_assert(sizeof(visual::HandPalette)==1024 && sizeof(visual::HandPalette)*visual::maxHands==65536,"Hand palettes must match HLSL and the D3D11 constant limit.");
  std::vector<Vertex> vertices; std::vector<std::uint32_t> indices;
  std::vector<visual::SkinInfluence> influences;
- try { (void)authored::Metadata(); }
+ atlas::Library fitted;
+ try { (void)authored::Metadata();fitted=atlas::Decode(atlas::EmbeddedBytes()); }
  catch(const std::exception& exception) {
   const std::string message=exception.what();error_=L"Blender collection: "+std::wstring(message.begin(),message.end());return false;
  }
@@ -216,13 +252,24 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  for(unsigned group=0;group<2;++group) for (unsigned i=0;i<meshCount;++i) {
   if(!ContinueLoading(keepLoading))return false;
   const auto kind=static_cast<visual::Mesh>(i);
-  const bool skinned=visual::IsBodyMesh(kind)||visual::IsSkinnedBoot(kind)||visual::IsGarmentMesh(kind)||visual::IsHandMesh(kind)||authored::Animated(i);
+  const bool skinned=visual::IsBodyMesh(kind)||visual::IsSkinnedBoot(kind)||visual::IsGarmentMesh(kind)||visual::IsHandMesh(kind)||authored::Animated(i)||atlas::Skinned(i);
   if(skinned!=(group==0))continue;
   visual::Geometry generated;
   const visual::Geometry* source=nullptr;
-  if(i>=authored::firstMesh){
+  if(atlas::IsMesh(i)) {
+   auto& part=fitted[i-atlas::first].mesh;
+   if(i>=atlas::Slot(atlas::Frontier::Wolf) && i<atlas::helmet)MapLocks(part,(i-atlas::first)%atlas::lods);
+   source=&part;
+  }
+  else if(i>=authored::firstMesh){
    try {generated=authored::DecodeMesh(authored::Asset((i-authored::firstMesh)/authored::lodCount),(i-authored::firstMesh)%authored::lodCount).geometry;}
    catch(const std::exception& exception){const std::string message=exception.what();error_=L"Blender mesh: "+std::wstring(message.begin(),message.end());return false;}
+   const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
+   const unsigned lod=(i-authored::firstMesh)%authored::lodCount;
+   if((asset==authored::Asset::Oak && lod==0) || (asset==authored::Asset::Pine && lod<=1))
+     visual::MapCanopy(generated,asset==authored::Asset::Pine);
+   if(asset==authored::Asset::Cottage || asset==authored::Asset::Inn ||
+      asset==authored::Asset::TrainingHall || asset==authored::Asset::Storehouse)MarkRails(generated);
    source=&generated;
   }
   else if(previewBody&&visual::IsBodyMesh(kind))source=&previewBody->mesh;
@@ -232,7 +279,11 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   for (auto index : mesh.indices) indices.push_back(index+static_cast<UINT>(vertices.size()));
   for (const auto& v : mesh.vertices) range.radius=std::max(range.radius,std::sqrt(v.position.x*v.position.x+v.position.y*v.position.y+v.position.z*v.position.z));
   vertices.insert(vertices.end(),mesh.vertices.begin(),mesh.vertices.end());
-  if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
+  if(atlas::IsMesh(i)) {
+    auto& part=fitted[i-atlas::first];
+    if(atlas::Skinned(i))influences.insert(influences.end(),part.influences.begin(),part.influences.end());
+    part={};
+  } else if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
     const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(visual::BodyMeshLevel(kind),visual::MeshBodyModel(kind)).influences;
     influences.insert(influences.end(),weights.begin(),weights.end());
   }
@@ -584,8 +635,20 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
  world_[selected].back().reserved=detail<3?1:0;world_[selected].back().body=255;
  // Static authored architecture and stores opt into Dawnwatch surfaces.
  // The same instance word is an actor index on animated assets.
- if(asset>=authored::Asset::Cottage && !authored::Animated(selected))
-   world_[selected].back().instance.surface.z=-18;
+ if(!authored::Animated(selected)) {
+   using A=authored::Asset;
+   float& tag=world_[selected].back().instance.surface.z;
+   switch(asset) {
+     case A::Oak:tag=-21;break;
+     case A::Pine:tag=-22;break;
+     case A::DeadTree:tag=-23;break;
+     case A::Stump:tag=-24;break;
+     case A::Cottage:case A::Storehouse:tag=-25;break;
+     case A::Inn:case A::TrainingHall:tag=-26;break;
+     case A::Tower:tag=-27;break;
+     default:tag=-18;break;
+   }
+ }
  if(authored::Animated(selected)) {
   auto& gpu=bodyPalettes_[bodyCount_];gpu={};bodyActors_[bodyCount_]=0;playerBodies_[bodyCount_]=false;
   for(unsigned bone=0;bone<visual::paletteBones;++bone) {
@@ -595,11 +658,26 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
   world_[selected].back().radius+=1.f;
  }
 }
-void Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture) {
+void Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture,atlas::Frontier model) {
  const auto before=bodyCount_;
  DrawAuthoredAsset(asset,position,{1,1,1},yaw,detail);
  if(bodyCount_==before) return;
- world_[authored::Slot(asset,detail>=3?0:std::min(detail,2u))].back().instance.color=tint;
+ auto& item=world_[authored::Slot(asset,detail>=3?0:std::min(detail,2u))].back();
+ item.instance.color=tint;
+ // A coat or harness follows the same palette, including the defeated pose.
+ // Defer automatic LOD until the final camera, just like its parent.
+ if(model==atlas::Frontier::Count) {
+   if(asset==authored::Asset::Wolf)model=atlas::Frontier::Wolf;
+   if(asset==authored::Asset::Boar)model=atlas::Frontier::Boar;
+ }
+ if(model<atlas::Frontier::Count && atlas::Base(model)==asset) {
+   // Both mesh and fittings share the same bind-space texture family.
+   // Normal columns' w components are unused by the direction transform.
+   item.instance.normal._14=asset==authored::Asset::Wolf?1.f:asset==authored::Asset::Boar?2.f:3.f;
+   item.radius=std::max(item.radius,meshes_[atlas::Slot(model)].radius+1.f);
+   if(detail>=3)item.reserved|=std::uint8_t((unsigned(model)+1)<<2);
+   else if(detail<atlas::lods)world_[atlas::Slot(model)+detail].push_back(item);
+ }
  const auto palette=authored::Pose(asset,time,gait,attack,travel,gesture);
  auto& gpu=bodyPalettes_[before];
  for(unsigned bone=0;bone<visual::paletteBones;++bone) {
@@ -709,7 +787,8 @@ void Renderer::DrawEye(const XMMATRIX& transform,const XMFLOAT3& iris,XMFLOAT2 g
 // Called immediately after DrawHead. Only follicle rows in the archive
 // carry root offsets. Copy the same identity to both shadow and colour draws.
 void Renderer::DrawFacialHair(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4& tint,float expression) {
- if(mesh<visual::Mesh::Brow0 || mesh>visual::Mesh::Moustache3 || !creatorCount_ || !FrameActive())return;
+ const bool classic=mesh>=visual::Mesh::CreatorBrows0 && mesh<=visual::Mesh::CreatorBrows3;
+ if((!classic && (mesh<visual::Mesh::Brow0 || mesh>visual::Mesh::Moustache3)) || !creatorCount_ || !FrameActive())return;
  auto& batch=world_[unsigned(mesh)];
  auto start=batch.size();
  DrawMeshTransformed(mesh,transform,tint,visual::Material::Hair);
@@ -722,14 +801,14 @@ void Renderer::DrawFacialHair(visual::Mesh mesh,const XMMATRIX& transform,const 
  item.radius+=.035f;
 }
 void Renderer::DrawHair(visual::Mesh mesh,const XMMATRIX& transform,const XMFLOAT4& tint,
-                        float length,XMFLOAT3 mid,XMFLOAT3 tip,bool hood) {
+                        float length,XMFLOAT3 mid,XMFLOAT3 tip,HairFit fit) {
  if(!visual::IsCreatorHair(mesh) || mesh>visual::Mesh::PortraitHair7 || (mesh>=visual::Mesh::CreatorBrows0 && mesh<=visual::Mesh::CreatorBrows3) || !FrameActive())return;
  auto& batch=world_[unsigned(mesh)];
  const auto start=batch.size();
  DrawMeshTransformed(mesh,transform,tint,visual::Material::Hair);
  if(batch.size()==start)return;
- // Sign selects the volume normal field. Magnitude selects cowl clearance.
- batch.back().instance.normal._44=(mesh>=visual::Mesh::PortraitHair0?-1.f:1.f)*(hood?2.f:1.f);
+ // Sign selects the volume normal field. Magnitude selects the lining profile.
+ batch.back().instance.normal._44=(mesh>=visual::Mesh::PortraitHair0?-1.f:1.f)*float(fit);
  if(!std::isfinite(length) || length<=0)return;
  // The spare translation column/row are ignored by the 3x3 normal transform.
  // Use the same instance data for both shadow cascades and color.
@@ -810,6 +889,13 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  item.body=255;
  return bodyCount_-1;
 }
+void Renderer::DrawAtlasPiece(atlas::Cut cut,atlas::Piece piece,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint) {
+ if(body>=bodyCount_ || cut>=atlas::Cut::Count || piece>=atlas::Piece::Count) {error_=L"Invalid VI garment owner.";frameFailed_=true;return;}
+ const auto slot=atlas::Slot(cut,bodyModels_[body]==visual::BodyModel::Female,piece);
+ Queue(visual::Mesh(slot),transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
+ auto& item=world_[slot].back();
+ item.body=std::uint8_t(body);item.instance.surface.z=float(body);item.radius=3.f;
+}
 void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint,float side,float back,float hem) {
  if(body>=bodyCount_ || !visual::IsGarmentMesh(mesh)) {error_=L"Invalid skinned garment owner.";frameFailed_=true;return;}
  const bool belt=mesh>=visual::Mesh::OldWarriorBelt && mesh<=visual::Mesh::OldMageBeltLow;
@@ -875,9 +961,13 @@ void Renderer::DrawStaticScene(visual::StaticScene& scene,const std::function<vo
   emit();
   for (unsigned mesh=0;mesh<meshCount;++mesh){
    const bool fixed=!visual::IsBodyMesh(visual::Mesh(mesh)) && !visual::IsSkinnedBoot(visual::Mesh(mesh)) && !visual::IsGarmentMesh(visual::Mesh(mesh)) &&
-     !visual::IsHandMesh(visual::Mesh(mesh)) && !authored::Animated(mesh);
-   for(std::size_t i=starts[mesh];i<world_[mesh].size();++i)
-    if(fixed && world_[mesh][i].instance.surface.w==0)world_[mesh][i].reserved|=2;
+     !visual::IsHandMesh(visual::Mesh(mesh)) && !authored::Animated(mesh) && !atlas::IsMesh(mesh);
+   for(std::size_t i=starts[mesh];i<world_[mesh].size();++i) {
+    auto& item=world_[mesh][i];
+    // The fabric awning (-20) waves with atmosphere time in DeformCloth.
+    // Its transform stays fixed but its depth must follow the current wave.
+    if(fixed && item.instance.surface.w==0 && item.instance.surface.z!=-20)item.reserved|=2;
+   }
    scene.batches_[mesh].assign(world_[mesh].begin()+starts[mesh],world_[mesh].end());
   }
   scene.ready_=true;
@@ -946,7 +1036,7 @@ bool Renderer::FlushWorld() {
    const auto& item=batch[i];
    const auto level=item.body<bodyCount_?bodyLevels[item.body]:0;
    if(level>item.maxDetail) { ++attachmentLodCounts_[1]; continue; }
-   const auto replacement=visual::AttachmentMesh(visual::Mesh(mesh),level);
+   const auto replacement=atlas::IsMesh(mesh) && level?visual::Mesh(atlas::Reduced(mesh)):visual::AttachmentMesh(visual::Mesh(mesh),level);
    if(unsigned(replacement)!=mesh) {
     // Keep bounds conservative even if a reduced ring samples a larger radius.
     auto reduced=item;
@@ -971,6 +1061,8 @@ bool Renderer::FlushWorld() {
    // their bounding sphere is tall. Keep authored LODs; change only selection.
    const bool tree=a>=unsigned(authored::Asset::Oak) && a<=unsigned(authored::Asset::DeadTree);
    const unsigned level=(item.reserved&1) || portrait_?0:authored::SelectLod(pixels*(tree?.55f:1.f));
+   const unsigned costume=item.reserved>>2;
+   if(costume && level<atlas::lods)world_[atlas::Slot(atlas::Frontier(costume-1))+level].push_back(item);
    if(level) world_[slot+level].push_back(item);else batch[retained++]=item;
   }
   batch.resize(retained);
@@ -1072,6 +1164,9 @@ bool Renderer::FlushWorld() {
  BindResources(RenderBindings::Stage::Vertex,shader::texture::creatorDeltas,1,creatorDeltaView_.GetAddressOf());
  ID3D11ShaderResourceView* creatorMaps[]={creatorTextures_[0].Get(),creatorTextures_[1].Get(),creatorTextures_[2].Get()};
  BindResources(RenderBindings::Stage::Pixel,shader::texture::creatorColor,3,creatorMaps);
+ // Close leaf and needle shells share coverage with the detail depth pass.
+ BindResources(RenderBindings::Stage::Pixel,shader::texture::materials,1,materialView_.GetAddressOf());
+ BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::surface,1,surfaceSampler_.GetAddressOf());
  BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::font,1,fontSampler_.GetAddressOf());
  if(handCount_) {
   D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -1134,7 +1229,12 @@ bool Renderer::FlushWorld() {
    const auto kind=static_cast<visual::Mesh>(batch.mesh);
    if(strands && !visual::IsCreatorHair(kind))continue;
    const bool cardHair=visual::IsCreatorHair(kind)||kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
-   const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cardHair?3:0;
+   // One far-cascade texel covers a whole spray. Its fixed hull is stable
+   // across camera LOD changes. Resolve individual gaps on the near map.
+   const bool foliage=batch.mesh==authored::Slot(authored::Asset::Pine) || batch.mesh==authored::Slot(authored::Asset::Pine,1) ||
+                      batch.mesh==authored::Slot(authored::Asset::Oak);
+   const bool cutout=cardHair || (foliage && pass==1);
+   const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh)||atlas::Skinned(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cutout?3:0;
    if(skin!=skinActive) {
     context_->IASetInputLayout(skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get());
     context_->VSSetShader(skin==3?hairShadowVertex_.Get():skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):

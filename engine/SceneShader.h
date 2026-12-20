@@ -245,7 +245,7 @@ struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; nointerpolat
 )" R"(
 void BendHair(inout InstanceIn i) {
  if(i.surface.w==-16 && i.surface.z<0) {
-   MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
+   if(i.tint.w>1)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
    float3 scale=float3(.265,.42,.26);
    if(i.n1.w!=0)i.p+=MouthMotion(i.p*scale+float3(0,1.71,.012),i.n1.w)/scale;
    return;
@@ -253,14 +253,58 @@ void BendHair(inout InstanceIn i) {
  if(i.surface.w!=-16)return;
  const float3 metric=float3(.265,.42,.26);
  float3 local=i.p*metric;
- // Compress the outer volume behind the temples, keeping the fringe
- // forward of the lining. Both shadow passes use this same deformation.
- bool hood=abs(i.n3.w)>1.5;
+ // The normal matrix's spare element encodes Renderer::HairFit. Work
+ // relative to the ear socket, before head pitch, stature and actor scale.
+ float lining=abs(i.n3.w);
+ bool covered=lining>1.5;
  float opening=smoothstep(-.015,.062,local.z);
- if(hood) {
-   float crown=smoothstep(.084,.133,local.y);
-   float3 fit=lerp(float3(.87,1,.81),float3(1,1,1),max(opening,crown));
-   local=(local-float3(0,.07,0))*fit+float3(0,.07,0);
+ if(covered) {
+   bool steel=lining>2.5 && lining<3.5;
+   bool hood=lining<2.5;
+   // The helmet falls away towards the nape. Only compress hair *above*
+   // the local rim, otherwise short cuts vanish into the neck at the back.
+   float rim=.088+.46*local.z;
+   float band=smoothstep(rim-.004,rim+.046,local.y);
+   float front=smoothstep(.018,.076,local.z);
+   // A cowl has headroom. Limit the outermost locks at the fabric instead
+   // of scaling the scalp and opening a bald patch above the temple.
+   float contact=max(smoothstep(.115,.146,abs(local.x)),smoothstep(.117,.167,-local.z));
+   float crown=smoothstep(.184,.232,local.y);
+   float3 cloth=float3(1-.10*contact,1-.12*crown,1-.09*contact);
+   float3 fit=hood?lerp(float3(1,1,1),cloth,smoothstep(-.110,.036,local.y)*(1-front)):
+                   lerp(float3(1,1,1),float3(.92,.74,.86),band);
+   float3 pivot=float3(0,.119,-.008);
+   local=(local-pivot)*fit+pivot;
+   if(!hood) {
+     // Comb the exposed fringe along the rounded brow. Keep the sideburns
+     // against the temples and never drag a lock across the eyes.
+     float fringe=front*smoothstep(.081,.127,local.y)*(1-smoothstep(.162,.210,local.y));
+     local.y-=fringe*(steel?.016:.009);
+     float brow=1-smoothstep(.053,.079,abs(local.x));
+     float sight=brow*smoothstep(.050,.086,local.z)*smoothstep(.045,.098,local.y);
+     float low=.108-local.y;
+     local.y+=sight*.5*(low+sqrt(low*low+.000018));
+     float r=max(.0001,length(local.xz));
+     float radius=.115-.013*abs(local.x)/r-.014*smoothstep(.106,.150,local.y);
+     local.xz*=1+fringe*max(0,radius-r)/r;
+     if(i.surface.z>0) {
+       // Turn face-framing locks behind the cheek guards. Roll the lock
+       // around the skull, then release it smoothly below the earlobe.
+       // The cheek pieces span 43..120 mm above the attachment. The
+       // rolled bottom edge lies closer to the ear than the centre plate.
+       float side=smoothstep(.052,.076,abs(local.x));
+       float cuff=side*smoothstep(-.137,.031,local.y)*(1-smoothstep(.100,.155,local.y));
+       float edge=.045+.007*smoothstep(.037,.080,local.y);
+       float d=local.z-edge;
+       float radius2=dot(local.xz,local.xz);
+       local.z-=cuff*.5*(d+sqrt(d*d+.00028));
+       float width=sqrt(max(0,radius2-local.z*local.z));
+       // Ease into the side of the lining instead of clipping the tips
+       // flat. Loose ends regain their original spread below the jaw.
+       float excess=width-.122;
+       local.x=sign(local.x)*(width-cuff*.41*(excess+sqrt(excess*excess+.00010)));
+     }
+   }
    i.p=local/metric;
    i.n/=fit;
  }
@@ -270,7 +314,15 @@ void BendHair(inout InstanceIn i) {
  // derivative of the same offset corrects the normals around the join.
  if(i.tint.z>.8) {
   float s=saturate((local.y-.012)/.05);
-  float3 tuck=float3(0,.012,.026)/metric;
+  // Translate an entire cross-section together. Clamping each vertex to the
+  // same depth collapses the braid to a thread when viewed from the side.
+  float3 tuck=float3(0,.008,covered?.011:.019)/metric;
+  if(covered && lining>2.5) {
+   float pull=saturate((local.y+.079)/.105);
+   float travel=.031/metric.z;
+   i.p.z+=travel*pull*pull*(3-2*pull);
+   i.n.y-=i.n.z*travel*6*pull*(1-pull)*metric.y/.105;
+  }
   i.p+=tuck*(s*s*(3-2*s));
   float rate=6*s*(1-s)*metric.y/.05;
   i.n.y-=dot(i.n,tuck)*rate/(1+tuck.y*rate);
@@ -287,7 +339,7 @@ void BendHair(inout InstanceIn i) {
  float3 freedom=float3(1-.70*flank,1,1-.40*flank);
  // Fabric traps the back of the hair. Ends beside the cheeks can
  // swing, but with much less travel than in an uncovered hairstyle.
- if(hood)freedom*=lerp(float3(.08,.16,.05),float3(.42,.64,.36),opening);
+ if(covered)freedom*=lerp(float3(.08,.16,.05),float3(.42,.64,.36),max(opening,1-smoothstep(-.065,.024,local.y)));
  float3 movement=freedom/metric*(extent/.215);
  i.p+=movement*offset;
  i.n.y+=dot(i.n,movement*slope)*metric.y/extent;
@@ -296,7 +348,26 @@ HairShadowOut VSHairShadow(InstanceIn i) {
  HairShadowOut o;
  BendHair(i);
  o.p=mul(mul(float4(i.p,1),float4x4(i.w0,i.w1,i.w2,i.w3)),wvp);
- o.hair=i.tint.rgb;o.creator=i.surface.w==-16?1:0;return o;
+ o.hair=i.tint.rgb;o.creator=i.surface.w==-16?1:0;
+ if((i.surface.z==-22 || i.surface.z==-21) && i.surface.w==0) {
+   o.creator=i.tint.w==8 && i.tint.x<0?(i.surface.z==-22?-1:-3):-2;
+   o.hair.x=-i.tint.x;
+ }
+ return o;
+}
+// Close foliage and its shadow share coverage. Blend back to the solid
+// spray before subpixel needles start opening holes across the crown.
+float4 LeafMask(float3 card,bool pine) {
+ float2 uv=card.xy;
+ uv.x+=sin(uv.y*6+card.z*11)*(.009+.025*card.z);
+ uv.y+=sin(uv.x*6+card.z*7)*(.014+.012*card.z);
+ uv=clamp(uv,.007,.993);
+ float4 field=materials.Sample(surfaceSampler,float3(uv,16));
+ float footprint=max(length(ddx(uv)),length(ddy(uv)));
+ float fade=pine?smoothstep(.085,.39,footprint):smoothstep(.025,.19,footprint);
+ clip(lerp(pine?field.r:field.g,.56,fade)-(pine?.342:.32));
+ field.g=lerp(field.g,.69,fade);
+ return field;
 }
 float HairPhase(float3 hair) {
  hair.z=round(hair.z*255)/255;
@@ -328,6 +399,10 @@ float HairEnds(float3 hair) {
  return smoothstep(reach-.024,reach+.05,tip)* (1-smoothstep(.83,1,edge));
 }
 void PSHairShadow(HairShadowOut i) {
+ if(i.creator<0) {
+   if(i.creator!=-2)LeafMask(i.hair,i.creator==-1);
+   return;
+ }
  clip((i.creator>0?CreatorHairCoverage(i.hair)*HairEnds(i.hair):HairCoverage(i.hair))-.40);
 }
 VOut VSWorld(InstanceIn i) {
@@ -406,8 +481,19 @@ VOut VSWorld(InstanceIn i) {
  // Metric object coordinates follow animated parts instead of sliding through
  // a world-space texture. Projection weights account for nonuniform scaling.
  float3 size=float3(length(i.w0.xyz),length(i.w1.xyz),length(i.w2.xyz));
- if(i.surface.w==0 && i.surface.z<=-18)
-  o.creator.xy=float2(-i.surface.z,frac(i.w3.x*.37+i.w3.z*.13));
+ if(i.surface.w==0 && i.surface.z<=-18) {
+  // Static instances carry a material family, a stable patch offset and
+  // the inverse vertical scale for features at authored sill/eave heights.
+  o.creator=float4(-i.surface.z,frac(i.w3.x*.37+i.w3.z*.13),0,1/max(.0001,size.y));
+  if(o.creator.x==25 || o.creator.x==26) {
+    bool pitch=undeformed.y>(o.creator.x==25?1.72:2.34);
+    // The old archive classifies alternate slates as worn metal. Keep the
+    // door ironwork and window shutters separate from both roof pitches.
+    if(pitch && o.material==13 && i.tint.b>i.tint.r*1.22){o.material=5;o.creator.z=1;}
+    if(!pitch && o.material==5)o.material=13;
+    if(o.material==3 && i.tint.r<0){o.tint.r=-o.tint.r;o.creator.z=1;}
+  }
+ }
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
  if(i.surface.w<=-11 && i.surface.w>=-13) {
   // Creator decals are authored in head-native metres, independent of stature,
@@ -566,6 +652,17 @@ VOut VSBody(SkinIn v) {
  uint bodyStyle=v.object.surface.x==14?(uint)v.object.surface.z+1:0;
  SkinBody(v.object,v.bones,v.weights);
  VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle;
+ if(v.object.surface.x==22 && o.material>17 && o.material<18) {
+   // MapLocks stores side, distance from root and the lock's stable seed.
+   uint bits=(uint)round(frac(o.material)*1024);
+   o.material=17;
+   o.hair=float3((bits>>3)&1,(bits&7)/6.0,(bits>>4)/64.0);
+ }
+ if(v.object.surface.x==22 && v.object.surface.w==0 && v.object.n0.w>0) {
+   o.creator.z=v.object.n0.w;
+   // The export split the very same pelt into Hair (front) and Fur (rear).
+   if(o.creator.z<=2 && o.material==12)o.material=17;
+ }
  if(v.object.surface.w==-17 && o.hero)
    o.creator.xyz=float3(-5,v.object.n3.x,v.object.n3.w-1);
  if(v.object.surface.w==-8 && v.object.n3.w<1.5) {
@@ -614,6 +711,7 @@ float Noise(float2 p) {
 }
 )"
 #include "engine/DawnwatchShader.inc"
+#include "engine/WorldSurfaceShader.inc"
 R"(
 // Ground-level daylight approximation: wavelength-dependent extinction, Rayleigh
 // phase and forward Mie scattering. Curvature bounds the horizon optical path.
@@ -884,43 +982,34 @@ float4 PSMain(VOut i) : SV_TARGET {
  }
  // Dedicated high resolution surfaces leave skin, scalp and all facial
  // expression paths on their frozen original material layers.
- int surfaceLayer=i.material==2?0:i.material==3?1:i.material==4?2:i.material==5?3:i.material==16?4:i.material==17?5:-1;
- [branch] if(surfaceLayer>=0) {
-  // Poly Haven measured coverage: bark 1 m, wood/plaster 2 m, stone 1.8 m.
-  float repeat=i.material==16?1:i.material==17?5:i.material==3||i.material==4?.5:i.material==2?1/1.8:1.2;
+ int surfaceLayer=i.material==2?0:i.material==3?1:i.material==4?2:i.material==16?3:-1;
+ [branch] if(i.material==17)Pelt(i,weights,albedo,roughness,heightDerivative);
+ else if(i.material==5)Slate(i,albedo,roughness,heightDerivative);
+ else if(surfaceLayer>=0) {
+  // Poly Haven measured coverage. Offset repeating patches per instance.
+  float repeat=i.material==16?1:i.material==2?1/1.8:.5;
   float3 q=i.tp*repeat;
-  float4 cx,cy,cz;float3 nx,ny,nz;
-  [branch] if(surfaceLayer==3 || surfaceLayer==5) {
-   int layer=surfaceLayer==3?0:1;
-   cx=surfaceColorSmall.Sample(surfaceSampler,float3(q.zy,layer));
-   cy=surfaceColorSmall.Sample(surfaceSampler,float3(q.xz,layer));
-   cz=surfaceColorSmall.Sample(surfaceSampler,float3(q.xy,layer));
-   nx=surfaceNormalSmall.Sample(surfaceSampler,float3(q.zy,layer)).xyz*2-1;
-   ny=surfaceNormalSmall.Sample(surfaceSampler,float3(q.xz,layer)).xyz*2-1;
-   nz=surfaceNormalSmall.Sample(surfaceSampler,float3(q.xy,layer)).xyz*2-1;
-  } else {
-   int layer=surfaceLayer==4?3:surfaceLayer;
-   cx=surfaceColor.Sample(surfaceSampler,float3(q.zy,layer));
-   cy=surfaceColor.Sample(surfaceSampler,float3(q.xz,layer));
-   cz=surfaceColor.Sample(surfaceSampler,float3(q.xy,layer));
-   nx=surfaceNormal.Sample(surfaceSampler,float3(q.zy,layer)).xyz*2-1;
-   ny=surfaceNormal.Sample(surfaceSampler,float3(q.xz,layer)).xyz*2-1;
-   nz=surfaceNormal.Sample(surfaceSampler,float3(q.xy,layer)).xyz*2-1;
+  if(i.creator.x>=21)q+=float3(.95,.59,.78)*i.creator.y;
+  if(i.material==16 && i.creator.x>=21) {
+    // Carry bark ridges outwards as the limbs diverge from the trunk.
+    float limb=smoothstep(.14,.73,length(i.tp.xz));
+    q.xz-=i.tp.xz*limb*.28;
+    q.y+=limb*length(i.tp.xz)*.53;
   }
+  bool rail=i.material==3 && i.creator.z==1;
+  float2 sideUV=rail?q.yz:q.zy,frontUV=rail?q.yx:q.xy;
+  float4 cx=surfaceColor.Sample(surfaceSampler,float3(sideUV,surfaceLayer));
+  float4 cy=surfaceColor.Sample(surfaceSampler,float3(q.xz,surfaceLayer));
+  float4 cz=surfaceColor.Sample(surfaceSampler,float3(frontUV,surfaceLayer));
+  float3 nx=surfaceNormal.Sample(surfaceSampler,float3(sideUV,surfaceLayer)).xyz;
+  float3 ny=surfaceNormal.Sample(surfaceSampler,float3(q.xz,surfaceLayer)).xyz;
+  float3 nz=surfaceNormal.Sample(surfaceSampler,float3(frontUV,surfaceLayer)).xyz;
   float4 tex=cx*weights.x+cy*weights.y+cz*weights.z;
-  float3 gradient=weights.x*float3(0,-nx.y,-nx.x)/max(nx.z,.25)+weights.y*float3(-ny.x,0,-ny.y)/max(ny.z,.25)+weights.z*float3(-nz.x,-nz.y,0)/max(nz.z,.25);
-  // Imported normals already encode metric surface slopes. Only the locally
-  // generated roof/fur fields store height slopes per texture repeat.
-  float normalScale=i.material==5||i.material==17?repeat:1;
-  heightDerivative=float2(dot(gradient,ddx(i.tp)),dot(gradient,ddy(i.tp)))*normalScale;
-  if(i.material==17)albedo=i.tint.rgb*tex.rgb;
-  else if(i.material==5) {
-   float luminance=max(dot(i.tint.rgb,float3(.2126,.7152,.0722)),.10);
-   float3 tint=lerp(1,i.tint.rgb/luminance,.28);
-   albedo=tex.rgb*tint;
-  }
-  else albedo=tex.rgb; // Preserve photographed color instead of the old mesh palette.
+  heightDerivative=(weights.x*FieldSlope(nx,sideUV)+weights.y*FieldSlope(ny,q.xz)+weights.z*FieldSlope(nz,frontUV))/repeat;
+  albedo=tex.rgb;
   roughness=max(.66,tex.a);
+  [branch] if(i.material==16 && i.creator.x>=21 && i.creator.x<=24)
+    Heartwood(i,geometric,albedo,roughness,heightDerivative);
  }
 )" R"(
  [branch] if(i.bodyStyle==0xffffffff) {
@@ -1043,8 +1132,23 @@ float4 PSMain(VOut i) : SV_TARGET {
     float2 combUV=float2(i.hair.x*14+.11*sin(i.hair.y*6+i.hair.x*19),1-i.hair.y);
     float combPhase=combUV.x*40;
     float groove=sin(combPhase)*(1-smoothstep(.7,3.4,fwidth(combPhase)));
-    float lightness=lerp(.64+.36*c.r+.10*fiber,.78+.12*groove,root);
-    albedo=i.tint.rgb*pow(max(.001,lightness),1/2.2);
+    float lightness=lerp(.43+.56*c.r+.08*fiber,.67+.17*groove,root);
+    float lockVariation=(clump-.5)*.24+.045*fiber;
+    float rootShade=lerp(.68,1,smoothstep(.01,.56,i.hair.y));
+    float3 pigment=i.tint.rgb;
+    if(i.creator.y!=2) {
+      // The silver slider controls coverage. Anchor the selection to the
+      // lock and texture strip so strands stay put when the camera moves.
+      float silver=1-i.tint.a;
+      float seed=frac(round(i.hair.z*255)*.618034+floor(i.hair.x*8)*.381966);
+      float rank=.09+.82*seed;
+      float wire=sin(i.hair.x*692+.34*sin(9*i.hair.y))*(1-smoothstep(.6,3.2,fwidth(i.hair.x)*692));
+      float grey=smoothstep(rank-.082,rank+.082,silver+wire*.06*silver*(1-silver));
+      float dye=lerp(silver,grey,.62*(1-root));
+      pigment=lerp(pigment,float3(.62,.63,.61),dye);
+      lockVariation+=.075*wire+.054*sin(i.hair.x*71+i.hair.y*2.8);
+    }
+    albedo=pigment*pow(max(.001,lightness),1/2.2)*lerp(rootShade*(1+lockVariation),.72,root);
     roughness=lerp(clamp(nm.a+.17,.45,.96),.70,root);
     if(i.creator.y>0) {
       // Sample along the actual comb rather than the projected screen.
@@ -1059,6 +1163,16 @@ float4 PSMain(VOut i) : SV_TARGET {
     if(root<.5 && i.creator.y==0)n=CreatorMappedNormal(n,i.wp,i.hair.xy,nm.rgb,.10);
   }
   hairTangent=i.hairDirection;
+  if(i.creator.x>0 && i.creator.y!=2 && root<.5) {
+    // Reconstruct the longitudinal tangent from constant-U curves. Fade
+    // back to the smooth comb field on subpixel and edge-on ribbons.
+    float2 du=float2(ddx(i.hair.x),ddy(i.hair.x));
+    float3 strand=ddy(i.wp)*du.x-ddx(i.wp)*du.y;
+    float q=dot(strand,strand);
+    strand*=rsqrt(max(1e-18,q));
+    float weight=.78*smoothstep(1e-17,1e-14,q)*(1-smoothstep(.045,.17,length(du)));
+    hairTangent=lerp(hairTangent,strand*(dot(hairTangent,strand)<0?-1:1),weight);
+  }
   hairTangent=dot(hairTangent,hairTangent)>1e-20?normalize(hairTangent):normalize(cross(geometric,float3(1,.001,0)));
  }
  [branch] if(i.bodyStyle==0xfffffffb) {
@@ -1101,8 +1215,22 @@ float4 PSMain(VOut i) : SV_TARGET {
   heightDerivative=0;
  }
 )" R"(
- [branch] if(i.creator.x>=18 && i.bodyStyle==0 && i.material>=2 && i.material<=5)
+ [branch] if(i.creator.x>=18 && i.bodyStyle==0 && i.material>=2 && i.material<=4)
   SettlementFinish(i,albedo,roughness,heightDerivative);
+ [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.creator.z==3 &&
+              ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21)))
+  CampaignWear(i,albedo,roughness,heightDerivative);
+ bool facade=i.creator.x==25 || i.creator.x==26;
+ [branch] if(facade && i.material==0 && i.tint.b>i.tint.r && i.tint.r<.15) {
+  // Old glass behind wooden mullions. Wavering panes pick up the overcast sky.
+  float2 pane=float2(i.tp.x+i.tp.z,i.tp.y);
+  float dirt=Noise(pane*21)*.4+Noise(pane*5)*.6;
+  float reflected=saturate(reflect(normalize(i.wp-eyeAndHud.xyz),geometric).y+.7*dirt);
+  albedo=lerp(float3(.122,.132,.114),float3(.287,.376,.425),reflected)*(.73+.43*dirt);
+  roughness=.26+.33*dirt;
+  float relief=.00076*dirt;
+  heightDerivative=float2(ddx(relief),ddy(relief));
+ }
  float cavity=1;
  if (i.material==1) {
   float broad=Noise(i.wp.xz*.16),fine=Noise(i.wp.xz*1.7);
@@ -1169,31 +1297,30 @@ float4 PSMain(VOut i) : SV_TARGET {
   heightDerivative+=float2(ddx(bankRelief),ddy(bankRelief));
   heightDerivative*=.58;
  }
- if (i.material==8) {
+ [branch] if (i.material==8 && (i.creator.x==21 || i.creator.x==22))
+  Canopy(i,albedo,roughness,heightDerivative);
+ else if (i.material==8) {
   float age=Noise(i.wp.xz*.32);
   float luminance=dot(albedo,float3(.2126,.7152,.0722));
   albedo=lerp(luminance.xxx,albedo,.72)*lerp(float3(.80,.88,.78),float3(.92,.91,.77),age);
   roughness=max(roughness,.86);
  }
- if (i.material==5) {
-  float weather=Noise(i.wp.xz*.63+i.wp.y*.15);
-  albedo=lerp(dot(albedo,float3(.2126,.7152,.0722)).xxx,albedo,.57)*(.73+.12*weather);
- }
  if (i.material==4) {
-  // Broad limewash variation and rain streaks on static plaster walls. Use
-  // both horizontal axes so weathering continues around building corners.
-  float wash=Noise(i.wp.xz*.65+i.wp.y*.12);
-  float streak=Noise(float2((i.wp.x+i.wp.z)*5.3,i.wp.y*.32));
-  float stain=(1-smoothstep(.12,1.65,i.wp.y))*(.35+.65*streak);
+  // Weathering starts at the local footing even on hills and rotated walls.
+  float3 wallPoint=facade?i.tp:i.wp;
+  float wash=Noise(wallPoint.xz*.65+wallPoint.y*.12);
+  float streak=Noise(float2((wallPoint.x+wallPoint.z)*5.3,wallPoint.y*.32));
+  float stain=(1-smoothstep(.12,1.65,wallPoint.y))*(.35+.65*streak);
   albedo*=lerp(.89,1.035,wash);
   albedo=lerp(dot(albedo,float3(.2126,.7152,.0722)).xxx,albedo,.70)*.91;
   albedo=lerp(albedo,albedo*float3(.63,.66,.53),stain*.65);
   albedo*=1-.065*smoothstep(.55,.85,streak);
   // Broken limewash exposes rough masonry near damp foundations. Project on
   // the dominant wall plane, with derivative-filtered joints at distant LODs.
-  float2 wall=float2(abs(geometric.x)>abs(geometric.z)?i.wp.z:i.wp.x,i.wp.y);
-  float erosion=Noise(wall*2.7+float2(13,4));
-  float peeled=(1-smoothstep(.25,1.35,i.wp.y))*smoothstep(.42,.64,erosion);
+  float3 wallNormal=facade?i.tn:geometric;
+  float2 wall=float2(abs(wallNormal.x)>abs(wallNormal.z)?wallPoint.z:wallPoint.x,wallPoint.y);
+  float erosion=Noise(wall*2.7+float2(13,4)+i.creator.y*23);
+  float peeled=(1-smoothstep(.25,1.35,wallPoint.y))*smoothstep(.42,.64,erosion);
   float2 courses=wall*float2(2.4,4.8);
   courses.x+=floor(courses.y)*.5;
   float2 cell=frac(courses);
@@ -1208,6 +1335,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   roughness=max(roughness,.91);
   cavity*=1-peeled*(1-face)*.22;
  }
+)" R"(
  // Convert the texture height derivative into a world-space surface gradient.
  // This works for rotated/nonuniform parts without stored tangent vertices.
  float3 dpdx=ddx(i.wp),dpdy=ddy(i.wp);
@@ -1235,7 +1363,18 @@ float4 PSMain(VOut i) : SV_TARGET {
    visibility=lerp(visibility,1,i.creator.y==2?.38:.54);
  float hemisphere=lerp(.20,.58,n.y*.5+.5);
  // A small transmitted-light term keeps the backs of opaque leaves readable.
- if (i.material==8) { hemisphere=max(hemisphere,.48); diffuse+=saturate(dot(-n,lightDir))*.32; }
+ if (i.material==8) {
+  bool tree=i.creator.x==21 || i.creator.x==22;
+  hemisphere=max(hemisphere,tree?.62:.48);
+  diffuse+=saturate(dot(-n,lightDir))*(tree?.53:.32);
+  if(tree)visibility=lerp(visibility,1,.14);
+ }
+ // Neighbouring fibres fill the gaps between a coat's overlapping locks.
+ if (i.material==17) {
+   hemisphere=max(hemisphere,.49);
+   diffuse=saturate((dot(n,lightDir)+.35)/1.35);
+   visibility=lerp(visibility,1,.095);
+ }
  float3 base=pow(saturate(albedo),2.2);
  float metal=i.material==18?.94:i.material==21?.88:i.material==7?.8:i.material==13?.62:0;
  float3 view=normalize(eyeAndHud.xyz-i.wp),halfVector=normalize(lightDir+view);
@@ -1294,8 +1433,8 @@ float4 PSMain(VOut i) : SV_TARGET {
   float longitudinal=pow(saturate(1-(th+.12)*(th+.12)),44);
   float secondary=pow(saturate(1-(th-.18)*(th-.18)),14);
   float root=i.hair.z>.999?1:0;
-  float sheen=i.creator.x>0?lerp(.80,.62,root):1-.94*root;
-  if(i.creator.y>0)sheen=i.creator.y==2?.20:.46;
+  float sheen=i.creator.x>0?lerp(.48,.14,root):1-.94*root;
+  if(i.creator.y==2)sheen=.09;
   specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*sheen;
  }
  float3 diffuseWeight=(1-fresnel)*(1-metal);
@@ -1306,7 +1445,7 @@ float4 PSMain(VOut i) : SV_TARGET {
   float wrapped=saturate((dot(n,lightDir)+.28)/1.28)/1.28;
   diffuseLight=lerp(diffuse.xxx,wrapped.xxx,float3(.28,.16,.09));
  }
- float clothSheen=(i.material==6 || i.material==15 || i.material==20)?.22*pow(1-nv,5):0;
+ float clothSheen=i.material==17?.29*pow(1-nv,3):(i.material==6 || i.material==15 || i.material==20)?.22*pow(1-nv,5):0;
  diffuseWeight*=1-clothSheen;
  float3 result=base*diffuseWeight*(ambient*cavity+sunlight*diffuseLight*visibility);
  result+=specular*sunlight*diffuse*visibility*3.14159265;

@@ -1,5 +1,6 @@
 #include "game/Localization.h"
 #include "game/Portraits.h"
+#include "game/FrontierLook.h"
 #include "engine/Utf8.h"
 #include "game/Interface.h"
 #include "game/SpellArtwork.h"
@@ -307,7 +308,8 @@ struct Canvas {
     const auto asset=friendly==0?authored::Asset::Guardian:friendly==2?authored::Asset::Mage:
      enemy->kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy->kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy->kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
      enemy->kind==rpg::EnemyKind::Captain || enemy->kind==rpg::EnemyKind::Reaver?authored::Asset::Orc:authored::Asset::Skeleton;
-    r.DrawAnimatedAsset(asset,{enemy && enemy->Beast()?-.18f:0,enemy && enemy->Beast()?.52f:0,enemy && enemy->Beast()?-.35f:0},enemy && enemy->Beast()?.35f:0,0,0,0,0,0);
+    r.DrawAnimatedAsset(asset,{enemy && enemy->Beast()?-.18f:0,enemy && enemy->Beast()?.52f:0,enemy && enemy->Beast()?-.35f:0},enemy && enemy->Beast()?.35f:0,0,0,0,0,0,
+      {1,1,1,1},{},enemy?presentation::FrontierLook(*enemy):atlas::Frontier::Count);
    } else {
     auto outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
     if(friendly>=0 || enemy) {outfit=CharacterOutfit{};outfit.weapon=false;outfit.helm=false;outfit.classId=friendly==1?rpg::ClassId::Scout:rpg::ClassId::Paladin;}
@@ -680,6 +682,12 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
    const auto& stageClass=rpg::DescribeClass(view.school);
    auto stage=CharacterSelection::StageBounds();
    stage.x-=170*view.zoom;stage.w+=340*view.zoom;stage.h+=100*view.zoom;
+   // Leave the top row of rehearsal controls clear in close-up. Keep the
+   // same framing when comparing hair with and without the helmet.
+   if(customize) {
+     const float inset=48.f*animation::SmoothStep((view.zoom-.65f)/.35f);
+     stage.y+=inset;stage.h-=inset;
+   }
    // Reserve vertical travel for the jump without cropping the landing.
    // The camera tracks the subject increasingly tightly towards face zoom.
    const float follow=1-animation::SmoothStep(view.zoom/.72f);
@@ -1069,7 +1077,10 @@ void RenderCharacterSelection(Renderer& renderer,const SelectionFrame& selection
      }else if(appearancePage==7) {
        c.Wrap(1012,489,232,"Blend the two faces. The second face takes over at 100%. Other edits stay in place.",13,muted,5);
      }else if(appearancePage==9) {
-       c.Wrap(1012,500,232,"Set independent brow and beard colors under Colors, Portrait pigments.",13,muted,4);
+       const char* tip=look.hairstyle==6?"Shaved is selected. Use the left hairstyle arrow to bring back hair.":
+         look.sex==rpg::Sex::Female?"Set brow color under Colors, Portrait pigments.":
+         "Set independent brow and beard colors under Colors, Portrait pigments.";
+       c.Wrap(1012,500,232,tip,13,muted,4);
      }else if(appearancePage>=2)c.Wrap(1012,535,232,"Drag a marker to shape the face. Use the wheel for fine adjustments.",12,muted,3);
      c.FitText(1045,595,169,rpg::portrait::titles[appearancePage],13,ink);
      c.Center(1060,619,140,std::to_string(appearancePage+1)+" / "+std::to_string(rpg::portrait::pages),10,muted);
@@ -1325,6 +1336,11 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const Rect lootBounds{22,474,std::min(300.f,actionTransform.X(328)-34),128};
  if(lootCard)plates.Reserve(lootBounds.x,lootBounds.y,lootBounds.w,lootBounds.h);
  const auto& incoming=s.Incoming();
+ const auto warningInk=[](const HudActor& actor) {
+   if(actor.kind==rpg::EnemyKind::Wolf)return Color{.52f,.86f,1,1};
+   if(actor.kind==rpg::EnemyKind::Boar)return Color{1,.62f,.20f,1};
+   return actor.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
+ };
  const auto anchors=CombatHudAnchors(!combatLayout);
  plates.Reserve(anchors.player.x-3,anchors.player.y,246,70);
  if(s.TargetActor() || s.FriendlyTarget()>=0) plates.Reserve(anchors.target.x,anchors.target.y,257,70);
@@ -1339,8 +1355,11 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(combatLayout && ReadOpportunity(s).phase!=OpportunityView::Phase::None){
   const auto rail=castTransform.Map(Rect{475,559,330,31});plates.Reserve(rail.x,rail.y,rail.w,rail.h);
  }
- if(combatLayout && incoming.count) {
-  const auto board=warningTransform.Map(Rect{438,s.Sparring() || s.SparringReportTime()>0?205.f:24.f,340,24+incoming.count*36.f});
+ const float counterAlpha=counterReceipt_.Opacity();
+ const float boardTop=s.Sparring() || s.SparringReportTime()>0?205.f:24.f;
+ const float boardHeight=incoming.count?24+incoming.count*36.f:0.f;
+ if(combatLayout && (incoming.count || counterAlpha>0)) {
+  const auto board=warningTransform.Map(Rect{438,boardTop,340,boardHeight+(counterAlpha>0?32.f:0.f)});
   plates.Reserve(board.x,board.y,board.w,board.h);
  }
  plates.Arrange();
@@ -1371,7 +1390,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     PaintedIcon(c,{x+128,y+16,12,12},icon);
    }
    if(s.VisibleEnemyCast(*actor)) {
-    const Color castColor=actor->Interruptible()?Color{.93f,.62f,.24f,1}:Color{.65f,.52f,.83f,1};
+    const Color castColor=warningInk(*actor);
     c.RectFill({x+19,y+30,106,5},{.035f,.025f,.02f,.94f});
     c.RectFill({x+20,y+31,104*std::clamp(1-actor->windup/actor->WindupDuration(),0.f,1.f),3},castColor);
     c.Center(x,y+36,144,std::string(actor->AttackName())+" "+Seconds(actor->windup)+"s",10,castColor);
@@ -1456,10 +1475,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   }
   if(incoming.count) {
    HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
-   const Rect board{438,s.Sparring() || s.SparringReportTime()>0?205.f:24.f,340,24+incoming.count*36.f};
+   const Rect board{438,boardTop,340,boardHeight};
    c.Gradient(board,{.025f,.022f,.019f,.88f},{.025f,.022f,.019f,.55f});
    c.Line(board.x,board.y,board.x+board.w,board.y,1,border);
-   c.FitText(board.x+8,board.y+3,324,"INCOMING ATTACKS / SELECT",11,gold);
+   c.FitText(board.x+8,board.y+3,324,"INCOMING ATTACKS / Ctrl+Tab",11,gold);
    layoutResult.regions.push_back({board,{},false});
    for(unsigned i=0;i<incoming.count;++i) {
     const auto& row=incoming.rows[i];const auto& enemy=row.actor;
@@ -1472,7 +1491,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
       c.RectFill(hit,selected?Color{.42f,.28f,.10f,.30f}:Color{.45f,.38f,.23f,.18f});
     if(selected) c.Line(hit.x,y,hit.x,y+29,2,gold);
     layoutResult.regions.push_back({hit,{Action::SelectThreat,int(enemy.id)},true});
-    const Color accent=enemy.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
+    const Color accent=warningInk(enemy);
     // A broken/open marker permits interruption; the enclosed shield means
     // movement is required. Shape distinguishes these even without colour.
     const float markerX=board.x+14,markerY=y+6;
@@ -1490,9 +1509,50 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.RectFill({board.x+9,y+15,320,3},{.1f,.08f,.06f,1});
     c.Gradient({board.x+9,y+15,320*progress,3},accent,{accent.x*.55f,accent.y*.55f,accent.z*.55f,1});
     c.Line(board.x+9+320*progress,y+14,board.x+9+320*progress,y+19,1,ink);
-    c.FitText(board.x+9,y+20,320,row.threatens?enemy.Counterplay():"CLEAR NOW - WATCH THE WARNING",10,row.threatens?accent:muted);
+    // Show the current camera-relative source even if the attacker has
+    // left the screen. Turning the camera must never reorder or steer casts.
+    const float bearing=std::atan2(enemy.position.x-s.Player().x,enemy.position.z-s.Player().z)-cameraYaw;
+    const float sn=std::sin(bearing),cs=std::cos(bearing);
+    const float bx=board.x+16,by=y+25;
+    const auto arrowInk=row.threatens?accent:muted;
+    c.Ring(bx,by,6,{.38f,.31f,.19f,.85f});
+    c.Line(bx-2*sn,by+2*cs,bx+5*sn,by-5*cs,1.7f,arrowInk);
+    for(int d:{-1,1})c.Line(bx+5*sn,by-5*cs,bx+sn+d*3*cs,by-cs+d*3*sn,1.5f,arrowInk);
+    const auto timing=CompareInterrupt(s,enemy);
+    const char* hint=row.threatens?enemy.Counterplay():"CLEAR NOW - WATCH THE WARNING";
+    Color hintInk=arrowInk;
+    if(timing.marker>=0) {
+      hintInk=timing.late?Color{1,.48f,.29f,1}:Color{1,.93f,.65f,1};
+      const float marker=board.x+9+320*timing.marker;
+      c.Line(marker,y+12,marker,y+21,2,hintInk);
+      hint=timing.late?"ENEMY STRIKES FIRST":"INTERRUPT IN FLIGHT";
+    } else if(s.ShieldThreat()==enemy.id && s.GuardWindow()>0) {
+      const auto p=s.Player();
+      const float angle=std::atan2(enemy.position.x-p.x,enemy.position.z-p.z)-s.Facing();
+      hint=std::cos(angle)<.25f?"TURNING THE SHIELD":
+        enemy.windup>=s.GuardWindow()?"GUARD EXPIRES FIRST":"SHIELD FACING ATTACK";
+      if(!row.threatens)hint="CLEAR NOW - WATCH THE WARNING";
+    } else if(selected && s.QueuedAttack()==3 && row.threatens)hint="SHIELD AFTER CONTACT";
+    c.FitText(board.x+29,y+20,297,hint,10,hintInk);
    }
   }
+ }
+ if(counterAlpha>0) {
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
+   const float y=boardTop+boardHeight+2;
+   const char* labels[]={"INTERRUPTED","PARRIED","RIPOSTE HIT"};
+   const bool done[]={true,counterReceipt_.blocked!=0,counterReceipt_.returned!=0};
+   const Color lit[]={{1,.70f,.34f,1},{.59f,.86f,1,1},{1,.91f,.57f,1}};
+   for(int k=0;k<3;++k) {
+     const float x=438+114.f*k;
+     const bool latest=done[k] && (k==2 || !done[k+1]);
+     const float flash=latest?1-combat::Smooth(counterReceipt_.age/.32f):0;
+     const Color tint=done[k]?lit[k]:Color{.57f,.54f,.46f,1};
+     const float f=.12f+.17f*flash;
+     c.Gradient({x,y,112,25},{tint.x*f,tint.y*f,tint.z*f,.95f*counterAlpha},{.04f,.026f,.021f,.83f*counterAlpha});
+     c.Center(x+2,y+5,108,labels[k],11,{tint.x,tint.y,tint.z,counterAlpha});
+     if(done[k])c.Line(x,y+24,x+112,y+24,1+flash,{tint.x,tint.y,tint.z,counterAlpha});
+   }
  }
  const float ux=anchors.player.x,uy=anchors.player.y;
  layoutResult.regions.push_back({{ux-3,uy,246,70},{},false});
@@ -1549,9 +1609,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const Rect cast{tx+8,ty+CombatHudLayout::castOffset,195,19};
    c.Frame(cast,{.12f,.035f,.02f,1},{.67f,.34f,.12f,1});
    c.Gradient({cast.x+3,cast.y+3,189*std::clamp(1-target.windup/target.WindupDuration(),0.f,1.f),13},
-     target.Interruptible()?Color{.76f,.42f,.11f,1}:Color{.53f,.35f,.72f,1},{.22f,.12f,.08f,1});
+     warningInk(target),{.22f,.12f,.08f,1});
    c.Center(cast.x,cast.y+3,cast.w,std::string(target.AttackName())+" / "+Seconds(target.windup)+"s",11,ink);
-   c.Center(cast.x-30,cast.y+cast.h+3,cast.w+60,std::string(target.Enraged()?"ENRAGED - ":"")+target.Counterplay(),10,ink);
+   const auto visibleEnd=incoming.rows.begin()+incoming.count;
+   const auto warning=std::find_if(incoming.rows.begin(),visibleEnd,[&](const auto& row){return row.actor.id==target.id;});
+   const bool clear=warning!=visibleEnd && !warning->threatens;
+   c.Center(cast.x-30,cast.y+cast.h+3,cast.w+60,clear?"CLEAR NOW - WATCH THE WARNING":
+     std::string(target.Enraged()?"ENRAGED - ":"")+target.Counterplay(),10,clear?muted:ink);
    layoutResult.regions.push_back({cast,{},false});
   }
   else if(targetCastReceipt_.actor==target.id && targetCastReceipt_.Opacity()>0) {
@@ -1801,15 +1865,17 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(opportunity.phase!=OpportunityView::Phase::None && !HasPanels()) {
    using P=OpportunityView::Phase;
    const bool collecting=opportunity.phase==P::Elements,guard=opportunity.phase==P::Guard,mobile=opportunity.phase==P::Casting;
+   const bool shieldQueued=opportunity.phase==P::GuardQueued;
    const float fraction=std::clamp(opportunity.remaining/opportunity.duration,0.f,1.f);
-   const float opacity=combat::Smooth(opportunity.remaining/.16f)*combat::Smooth((opportunity.duration-opportunity.remaining)/.10f);
+   const float opacity=shieldQueued?1.f:combat::Smooth(opportunity.remaining/.16f)*combat::Smooth((opportunity.duration-opportunity.remaining)/.10f);
    c.Skin({475,559,330,31},8,{1,1,1,opacity});
    c.Gradient({480,562,320,25},{classAccent.x*.24f,classAccent.y*.24f,classAccent.z*.24f,opacity*.9f},{.025f,.022f,.018f,opacity*.65f});
    AbilityArtwork(c,{480,562,25,25},opportunity.icon,s.Class(),opacity);
-   c.FitText(511,561,234,guard?"PARRY WINDOW":rpg::DisciplineName(s.Class()),12,{ink.x,ink.y,ink.z,opacity});
+   c.FitText(511,561,234,shieldQueued?"SHIELD QUEUED":guard?"PARRY WINDOW":rpg::DisciplineName(s.Class()),12,{ink.x,ink.y,ink.z,opacity});
    c.Center(753,561,45,Seconds(opportunity.remaining)+"s",11,{classAccent.x,classAccent.y,classAccent.z,opacity});
    std::string hint;
-   if(guard)hint="Face the incoming strike";
+   if(shieldQueued)hint="Finish the swing, then raise the shield";
+   else if(guard)hint=s.ShieldThreat()?"Turning to the selected attacker":"Face the incoming strike";
    else if(mobile)hint="Moving cast / already committed";
    else if(!collecting){const auto keys=OpportunityBindings(s);hint=keys.empty()?"Assign a matching spell from N":
      std::string(s.Class()==rpg::ClassId::Mage?"Moving cast: ":"Empowered hit: ")+keys;}

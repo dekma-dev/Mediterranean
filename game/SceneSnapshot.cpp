@@ -7,8 +7,8 @@ ActorFrame::ActorFrame(const rpg::Enemy& e) noexcept:
   position(e.position),home(e.home),id(e.id),kind(e.kind),state(e.state),rank(e.rank),
   health(e.health),hitFlash(e.hitFlash),movementDistance(e.movementDistance),facing(e.facing),
   windup(e.windup),stunned(e.stunned),rooted(e.rooted),snared(e.snared),exposed(e.exposed),contactHeight(e.ContactHeight()),
-  bossAttack(e.bossAttack),looted(e.looted),
-  windupDuration_(e.WindupDuration()),beast_(e.Beast()),boss_(e.Boss()) {}
+    bossAttack(e.bossAttack),looted(e.looted),
+    windupDuration_(e.WindupDuration()),beast_(e.Beast()),boss_(e.Boss()),elite_(e.elite) {}
 
 WarningBatch CaptureWarnings(const rpg::Simulation& s) {
   const auto selected=rpg::ReadAttackWarnings<WarningBatch::capacity>(s);
@@ -16,8 +16,8 @@ WarningBatch CaptureWarnings(const rpg::Simulation& s) {
   for(unsigned i=0;i<result.count;++i) {
     const auto& source=selected.rows[i];const auto& e=*source.enemy;
     const bool quake=e.Boss() && e.bossAttack==0;
-    result.rows[i]={ActorFrame(e),e.WarningReach(),e.HalfAngle(),
-      quake?rpg::Enemy::shockInner:0,quake?rpg::Enemy::shockOuter:0,e.Interruptible(),source.threatens};
+    result.rows[i]={ActorFrame(e),e.Reach()+source.advance,e.HalfAngle(),
+      quake?rpg::Enemy::shockInner:0,quake?rpg::Enemy::shockOuter:0,e.Interruptible(),source.threatens,source.advance};
   }
   return result;
 }
@@ -38,6 +38,7 @@ PlayerFrame CapturePlayer(const rpg::Simulation& s) {
   p.landingSpeed=s.LandingSpeed();p.landingElapsed=s.LandingElapsed();p.dashPhase=s.DashPhase();
   p.attackFlash=s.AttackFlash();p.hurtFlash=s.HurtFlash();p.attackSeconds=s.AttackSeconds();
   p.attackRate=s.AttackRate();p.recoveryProgress=s.RecoveryProgress();p.attackAbility=s.AttackAbility();p.attackTarget=s.AttackTargetId();
+  p.shieldThreat=s.ShieldThreat();p.shieldTransfer=s.ShieldTransfer();
   p.classId=s.Class();p.grounded=s.Grounded();p.dashing=s.Dashing();p.dashed=s.DashedThisUpdate();
   p.jumped=s.JumpedThisUpdate();
   p.attacking=s.Attacking();p.heavy=s.HeavyAttack();p.technique=s.TechniqueAttack();

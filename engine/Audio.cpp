@@ -532,7 +532,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(std::hypot(event.position.x-p.x,event.position.z-p.z)>18) continue;
     origin=event.position;
     height=std::max(event.height,map.Height(origin)+.08f);attached=~0u;
-    placed=event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
+    placed=event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
     if(event.kind==K::EnemyPrepare||event.kind==K::BossPrepare||event.kind==K::EnemySwing||event.kind==K::BeastBite||event.kind==K::BeastCharge)
       attached=event.actor;
     if(!placed){attached=0;height=state.Player().worldHeight+1.25f;}
@@ -560,7 +560,12 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     case K::BossPrepare:add(Cue::BossPrepare);break;
     case K::SpellCast:add(ReleaseCue(event.school,event.ability,event.heavy));break;
     case K::BeastBite:add(Cue::WolfBite);break;
-    case K::BeastCharge:add(Cue::BoarRush);break;
+    case K::BeastCollision:
+      height=map.Height(origin)+.32f;
+      add(Cue::LandDirt);add(Cue::HoofWood);break;
+    case K::BeastCharge:
+      if(event.beastOutcome!=rpg::BeastOutcome::Obstructed)add(Cue::BoarRush);
+      break;
     case K::EnemySwing:add(Cue::Enemy);break;
     case K::EnemyLance:add(Cue::Mind);break;
     case K::EnemyQuake:add(Cue::HeavyHit);break;

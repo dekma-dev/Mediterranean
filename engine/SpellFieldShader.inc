@@ -17,7 +17,9 @@ float FieldFracture(float2 p) {
 }
 float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
  float2 p=i.uv.xy*f.clock.z;
- float radius=length(p),forward=dot(p,f.shape.xy),side=dot(p,float2(f.shape.y,-f.shape.x));
+ float travel=f.details.z,along=dot(p,f.shape.xy);
+ p-=f.shape.xy*travel;
+ float radius=length(p),forward=along-travel,side=dot(p,float2(f.shape.y,-f.shape.x));
  float angle=abs(atan2(side,forward)),halfAngle=f.details.x;
  float cone=max(radius-f.clock.y,radius*sin(clamp(angle-halfAngle,-1.5707963,1.5707963)));
  if(halfAngle>3.1415)cone=radius-f.clock.y;
@@ -37,6 +39,37 @@ float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
  float3 ink=float3(.16,.055,.028),light=f.tint.rgb;
  float3 color=lerp(ink,light,saturate(rim+wave*.68+hatch*.24));
  color=lerp(color,float3(1,.87,.64)*light,rim*urgency*.32);
+ // Keep a solid outer edge on the actual contact area. A separate,
+ // feathered track shows where the hooves travel before contact.
+ if(f.details.w>.5) {
+  float bite=1-step(1.5,f.details.w);
+  float edge=abs(side),sweep=saturate((phase-.63)*2.7);
+  float narrow=FieldLine(edge-(.035+.26*(1-sweep)+.11*forward),.019);
+  float prong=FieldLine(edge-(.07+.16*forward),.024);
+  float sweepMark=lerp(prong,narrow,bite)*inside*smoothstep(0,.45,forward);
+  float teeth=FieldLine(abs(sd)-.105,.014)*inside;
+  float carving=max(sweepMark,teeth*.65);
+  color=lerp(color,light*1.3,carving);
+  alpha=max(alpha,.58*carving);
+  if(travel>.001) {
+   float lane=smoothstep(0,.11,along)*(1-smoothstep(-.09,0,forward));
+   // Split hoof marks move along the approach. Narrow broken edges
+   // distinguish the travel track from the filled tusk sector.
+   float rails=FieldLine(edge-.36,.011)*(.39+.25*sin(along*18));
+   float stepClock=(along-phase*1.7)/.61+step(0,side)*.50;
+   float toe=(frac(stepClock)-.5)*.61;
+   float split=abs(edge-.155-toe*.13);
+   float hoof=length(float2((split-.033+toe*.055)/.025,toe/.094));
+   float stamp=1-smoothstep(.70,1.18,hoof);
+   float fibre=FieldLine(edge-.26+.12*abs(toe),.010)*(1-smoothstep(.12,.30,abs(toe)));
+   float track=max(rails,max(fibre*.51,stamp*.93))*lane;
+   color=lerp(color,light*1.26,track);
+   alpha=max(alpha,track);
+  }
+  // The final wave warns of an imminent strike only on a threatening field.
+  color=lerp(color,float3(1,.21,.055),threat*urgency*wave*.82);
+  alpha=max(alpha,inside*(.13+wave*.2+.11*threat));
+ }
  float z=effectSceneDepth.Load(int3((int2)i.p.xy,0));
  float depth=28/max(.0001,280-z*279.9);
  return float4(color,alpha*i.fog*saturate((depth-i.viewDepth)/.02));
