@@ -86,6 +86,59 @@ inline PlayerCastView ReadPlayerCast(const rpg::Simulation& state) {
     std::max(0.f,(release-state.AttackSeconds())/state.AttackRate())};
 }
 
+// Selection and movement can change while the original projectile flies.
+// Keep this display on the original actor through impact or failure.
+struct ReleaseMeter {
+  enum class Phase { None, Preparing, Flying, Landed, Pinned, Pursuit, Absorbed, Cancelled, Missed };
+  Phase phase=Phase::None;
+  rpg::EntityId target=0;
+  int ability=-1;
+  float age=0,fraction=0,seconds=0;
+  rpg::CastFailure failure=rpg::CastFailure::None;
+  bool Active() const {return phase==Phase::Preparing || phase==Phase::Flying;}
+  float Opacity() const {
+    return phase==Phase::None?0:Active()?1:std::clamp((.75f-age)/.22f,0.f,1.f);
+  }
+  void Reset(){*this={};}
+  template<class State> const char* TargetName(const State& s) const {
+    for(const auto& e:s.Combatants())if(e.id==target)return e.Name();
+    if(s.Sparring() && s.SparringOpponent().id==target)return s.SparringOpponent().Name();
+    for(const auto& d:s.Dummies())if(d.id==target)return d.Name();
+    return "";
+  }
+  template<class State> void Update(float dt,const State& s) {
+    using K=rpg::CombatVisualKind;
+    if(!(dt>0 && dt<=.25f) || s.Health()<=0 || (s.Class()!=rpg::ClassId::Mage && s.Class()!=rpg::ClassId::Scout)){Reset();return;}
+    if(s.PreparingProjectile() || s.ProjectileInFlight()) {
+      target=s.AttackTargetId();ability=s.AttackAbility();age=0;
+      const bool casting=s.PreparingProjectile();
+      phase=casting?Phase::Preparing:Phase::Flying;
+      const float release=combat::StrokeStart(s.HeavyAttack());
+      const float start=casting?0:release,end=casting?release:combat::Contact(s.HeavyAttack());
+      fraction=std::clamp((s.AttackSeconds()-start)/(end-start),0.f,1.f);
+      seconds=std::max(0.f,(end-s.AttackSeconds())/s.AttackRate());
+      failure=s.ProjectileAim();
+      return;
+    }
+    age+=dt;
+    for(std::size_t n=0;n<s.VisualEventCount();++n) {
+      const auto& e=s.VisualEvents()[n];
+      if(e.school!=s.Class())continue;
+      if((e.kind==K::Hit || e.kind==K::HeavyHit) && e.primary && e.actor && e.actor==e.target) {
+        phase=e.pinned?Phase::Pinned:e.school==rpg::ClassId::Scout && e.discipline?Phase::Pursuit:Phase::Landed;
+        target=e.actor;ability=e.ability;
+      } else if(e.kind==K::BarrierHit && phase==Phase::Flying && e.actor==target) {
+        phase=Phase::Absorbed;
+      } else if((e.kind==K::CastCancelled || e.kind==K::SpellMiss) && e.target) {
+        phase=e.kind==K::SpellMiss?Phase::Missed:Phase::Cancelled;
+        target=e.target;ability=e.ability;
+      } else continue;
+      age=std::clamp(e.elapsed,0.f,dt);failure=e.castFailure;fraction=1;seconds=0;
+    }
+    if(Active() || age>=.75f || !rpg::ValidSpell(ability))Reset();
+  }
+};
+
 // A short receipt after a real release/cancellation, never a fabricated cast.
 // Driven by simulation updates so repeated renders cannot advance its lifetime.
 struct CastReceipt {

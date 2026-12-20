@@ -53,7 +53,9 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
   const float staffGrip=side||shield||!weapon?0:animation::Unit(pose.staffGripWeight);
   const float bowGrip=!side&&weapon&&!shield?(pose.fittedBowGrip?pose.bowStringGrip:pose.bowDraw*(1.1f-.1f*pose.bowDraw)):0;
   const bool gripping=side?weapon:shield||staffGrip>0||bowGrip>0;
-  const bool fitted=side&&weapon&&pose.fittedBladeGrip;
+  // The shield bar uses the same oval section as the sword. Its centre
+  // is inset from the palm, without the sword's longitudinal guard offset.
+  const bool fitted=(side?weapon:shield)&&pose.fittedBladeGrip;
   const bool ranged=weapon&&(pose.fittedStaffGrip||pose.fittedBowGrip);
   const bool rangedHolding=ranged&&side;
   const auto& arm=pose.arms[side];

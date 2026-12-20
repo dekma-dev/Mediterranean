@@ -3,6 +3,55 @@
 #include <algorithm>
 #include <cmath>
 
+// Rigid fittings are authored around local Y, with the chased face at +Z.
+// All coordinates below are in the same unscaled space as the final IK chains.
+namespace armor {
+using namespace DirectX;
+inline XMVECTOR Hinge(const LimbPose& chain,bool arm) {
+  const auto upper=XMLoadFloat3(&chain.joint)-XMLoadFloat3(&chain.root);
+  const auto lower=XMLoadFloat3(&chain.end)-XMLoadFloat3(&chain.joint);
+  const auto normal=arm?XMVector3Cross(lower,upper):XMVector3Cross(upper,lower);
+  // The live solver retains extension reserve. Also support straight bind poses.
+  if(XMVectorGetX(XMVector3LengthSq(normal))>1.e-11f)return XMVector3Normalize(normal);
+  const auto up=XMVector3Normalize(-lower);
+  const auto axis=std::abs(XMVectorGetX(up))<.9f?XMVectorSet(1,0,0,0):XMVectorSet(0,0,1,0);
+  return XMVector3Normalize(axis-up*XMVector3Dot(axis,up));
+}
+inline XMMATRIX Shell(FXMVECTOR right,FXMVECTOR up,FXMVECTOR centre,float width,
+                      float length,float depth,float inset) {
+  const auto front=XMVector3Cross(right,up);
+  return {right*width,up*length,front*depth,XMVectorSetW(centre+front*inset,1)};
+}
+struct LegPlates { XMMATRIX thigh,knee,greave; };
+inline LegPlates Leg(const LimbPose& chain,float fit) {
+  const auto hip=XMLoadFloat3(&chain.root),knee=XMLoadFloat3(&chain.joint),ankle=XMLoadFloat3(&chain.end);
+  const auto thigh=XMVector3Normalize(hip-knee),shin=XMVector3Normalize(knee-ankle);
+  const auto hinge=Hinge(chain,false);
+  // A floating poleyn pivots between the two lames. Keep its leather band
+  // around the hinge even when the calf folds behind the thigh in flight.
+  const auto bisector=XMVector3Normalize(thigh+shin);
+  const float flex=1.f-XMVectorGetX(XMVector3Dot(thigh,shin));
+  return {
+    Shell(hinge,thigh,XMVectorLerp(hip,knee,.34f),.215f*fit,.242f,.245f*fit,.010f*fit),
+    Shell(hinge,bisector,knee,.192f*fit,.186f,.166f*fit,(.022f+.007f*flex)*fit),
+    Shell(hinge,shin,XMVectorLerp(ankle,knee,.491f),.19f*fit,.291f,.19f*fit,.009f*fit)
+  };
+}
+inline XMMATRIX Bracer(const LimbPose& chain,const XMMATRIX& palm,float fit,float end) {
+  const auto wrist=XMLoadFloat3(&chain.end),elbow=XMLoadFloat3(&chain.joint);
+  const auto up=XMVector3Normalize(elbow-wrist);
+  const auto hinge=Hinge(chain,true);
+  // Transport the shell with the elbow plane. Only part of pronation
+  // reaches the straps. This bounded sine stays continuous when a weapon
+  // passes through vertical or the palm turns past a half rotation.
+  const float twist=.38f*XMVectorGetX(XMVector3Dot(palm.r[2],hinge));
+  const auto right=hinge*std::cos(twist)-XMVector3Cross(hinge,up)*std::sin(twist);
+  constexpr float start=.035f;
+  return Shell(right,up,XMVectorLerp(wrist,elbow,(start+end)*.5f),
+               .145f*fit,(end-start)*CharacterPose::forearm,.145f*fit,0);
+}
+}
+
 // Evaluate the hinge in torso space from the final arm solve. Elevation
 // includes forward reach, so a bow draw and a cross-body cast lift the shell
 // even when there is little lateral movement. No pole at an overhead pose.

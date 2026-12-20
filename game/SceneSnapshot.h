@@ -48,13 +48,14 @@ struct PlayerFrame {
   float height=0,worldHeight=0,verticalSpeed=0,facing=0,health=0;
   float movementDistance=0,groundMovementDistance=0,landingSpeed=0,landingElapsed=0;
   float dashPhase=0,attackFlash=0,hurtFlash=0,attackSeconds=-1,attackRate=1,recoveryProgress=0;
-  int attackAbility=-1;
+  int attackAbility=-1,dodgeSide=0;
   rpg::EntityId attackTarget=0,shieldThreat=0;
   bool shieldTransfer=false;
   rpg::ClassId classId=rpg::ClassId::Warrior;
   bool grounded=true,dashing=false,dashed=false,jumped=false,attacking=false,heavy=false;
   bool technique=false,signature=false,opening=false,recovery=false,retreat=false;
   float barrier=0,evasionSeconds=0,frostSeconds=0,disciplineSeconds=0,guardWindow=0;
+  rpg::RetreatPreview scoutExit{};
   rpg::Vec2 frostPosition{};
   unsigned elementMask=0;
   bool confluenceCast=false;

@@ -1,4 +1,5 @@
 #include "engine/FrontierMotion.h"
+#include "engine/ClipCurve.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
@@ -79,6 +80,19 @@ Pose Clip::At(float frame)const {
  if(travel>0)frame-=std::floor(frame/Last())*Last();
  const float t=std::clamp(frame,0.f,Last());
  const auto lo=std::min(unsigned(t),unsigned(keys.size()-2));
- return Mix(keys[lo],keys[lo+1],t-float(lo));
+ const clipcurve::Interval curve(lo,unsigned(keys.size()-1),travel>0,t-float(lo));
+ const auto &a=keys[curve.previous],&b=keys[lo],&c=keys[lo+1],&d=keys[curve.next];
+ if(curve.t<=0)return b;
+ if(curve.t>=1)return c;
+ Pose p;
+ p.shift=curve.Value(a.shift,b.shift,c.shift,d.shift);
+ p.turn=curve.Value(a.turn,b.turn,c.turn,d.turn);
+ p.shaft=curve.Axis(a.shaft,b.shaft,c.shaft,d.shaft);
+ for(unsigned j=0;j<2;++j) {
+   const auto &w=a.limb[j],&x=b.limb[j],&y=c.limb[j],&z=d.limb[j];
+   p.limb[j]={curve.Axis(w.upper,x.upper,y.upper,z.upper),curve.Axis(w.lower,x.lower,y.lower,z.lower),
+              curve.Value(w.foot,x.foot,y.foot,z.foot)};
+ }
+ return p;
 }
 }

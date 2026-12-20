@@ -33,15 +33,15 @@ void Slate(VOut i,out float3 albedo,out float roughness,out float2 slope) {
 }
 
 void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout float2 slope) {
- bool wolf=i.creator.z==1,boar=i.creator.z==2;
+ bool wolf=i.creator.z==1,boar=i.creator.z==2,mantle=i.creator.z==5;
  float3 p=i.tp;
- if((wolf || boar) && i.hair.z>0) {
+ if((wolf || boar || mantle) && i.hair.z>0) {
    // A strip tapers in geometry. Lay its fibres root to tip, split the
    // outline into a few wisps up close and converge to solid coverage
    // when the tuft is narrower than two pixels.
    float u=i.hair.x,t=i.hair.y,seed=i.hair.z;
    float width=1-smoothstep(.084,.54,fwidth(u));
-   float filament=u*5.45+.17*sin(t*6+seed*17)+seed*83;
+   float filament=u*(mantle?4.5:5.45)+.17*sin(t*6+seed*17)+seed*83;
    float reach=.72+.28*frac(floor(filament)*.618+seed*71);
    float edge=smoothstep(0,.108,min(u,1-u));
    float coverage=smoothstep(-.11,.095,reach-t)*edge;
@@ -53,6 +53,16 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
    float3 dye=i.tint.rgb*(boar?float3(1.18,1.23,1.31):float3(1.22,1.24,1.29));
    albedo=dye*lock.rgb*tip;
    roughness=lerp(.88,lock.a,t);
+   if(mantle) {
+     // Guard hairs over a dense, matte undercoat. Resolve narrow streaks
+     // only while the projected width of a tuft can actually carry them.
+     float grain=sin(6.2831853*filament+.48*sin(13*t+63*seed));
+     coverage*=smoothstep(-.92,-.11,grain+.42*(1-t));
+     float streak=grain*(1-smoothstep(.035,.12,fwidth(u)));
+     albedo=i.tint.rgb*lerp(float3(.95,.93,.90),1.23*lock.rgb,.54)*(.89+.115*t+.15*streak);
+     roughness=.89-.14*t+.03*streak;
+     slope*=.56;
+   }
    clip(lerp(1,coverage,width)-.39);
    return;
  }
@@ -187,6 +197,84 @@ void Heartwood(VOut i,float3 normal,inout float3 albedo,inout float roughness,in
 
 // Overlaid plate, leather and cloth use the bind position of the parent skin.
 // Edge burnishing follows convexity; oxidation favours shallow sheltered pits.
+)" R"(
+// Mantle sewing pattern in metres. The field, worn trim and the two rows
+// of stitches travel with the undeformed cloth on both body sizes.
+float ThreadLine(float d,float halfWidth,float px) {
+ return saturate(.5+(halfWidth-abs(d))/px)*saturate(2*halfWidth/px);
+}
+void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
+                      inout float roughness,inout float2 slope) {
+ bool guard=i.creator.y==1,scout=i.creator.y==2,mage=i.creator.y==3;
+ float2 p=float2(abs(i.tp.x),-i.tp.y);
+ float t=saturate(p.y/(guard?.88:.82));
+ float side=(guard?.11:.14)*t+.22-p.x;
+ float u=p.x/(.22+.11*t);
+ float hem=guard?.88-.035*(1+cos(9.42478*u)):.82;
+ float border=min(side,hem-p.y);
+ float wear=Noise(i.tp.xy*13+Noise(i.tp.xy*37)*.36);
+ float fibre=Noise(i.tp.xy*138);
+ float coarse=1-smoothstep(.001,.008,pixel);
+ float seam=ThreadLine(border-.019,.0031,pixel)+.7*ThreadLine(border-.027,.0016,pixel);
+ float stitch=ThreadLine(border-.009,.0012,pixel)*coarse*
+              smoothstep(-.8,.15,sin((side<hem-p.y?p.y:p.x)*864));
+ float motif=0,underlay=0;
+ if(guard) {
+   // An ogival frame surrounding a pointed cross and a split lower ray.
+   float2 q=p-float2(0,.356);float y=abs(q.y);
+   float arch=p.x-.124*(1-pow(saturate(y/.208),1.57));
+   float inset=p.x-.094*(1-pow(saturate(y/.165),1.35));
+   float outer=ThreadLine(arch,.0045,pixel)*(1-smoothstep(.205,.213,y));
+   float inner=ThreadLine(inset,.0018,pixel)*(1-smoothstep(.16,.167,y));
+   float spear=ThreadLine(p.x+.11*y-.017,.004,pixel)*(1-smoothstep(.124,.151,y));
+   float bar=ThreadLine(y+.39*p.x-.027,.0038,pixel)*(1-smoothstep(.056,.074,p.x));
+   float boss=abs(p.x)+y*.78;
+   float jewel=ThreadLine(boss-.028,.004,pixel);
+   float bud=ThreadLine(p.x+.52*abs(y-.182)-.014,.003,pixel);
+   motif=max(max(outer,inner),max(max(spear,bar),max(jewel,bud)));
+   underlay=(1-smoothstep(-.015,-.004,arch))*(1-smoothstep(.176,.21,y));
+ } else if(scout) {
+   // Split yew branches and a bodkin down the centre of the back.
+   float y=p.y-.376;
+   float shaft=ThreadLine(p.x,.0035,pixel)*(1-smoothstep(.141,.15,abs(y)));
+   float head=ThreadLine(p.x-.34*(y+.18),.004,pixel)*(1-smoothstep(-.10,-.09,y));
+   float limb=0;
+   [unroll] for(int k=0;k<3;++k) {
+     float h=y-k*.059;
+     float d=h+1.23*p.x-.116+2.4*p.x*p.x;
+     limb=max(limb,ThreadLine(d,.0048,pixel)*(1-smoothstep(.071-.01*k,.112-.014*k,p.x)));
+   }
+   motif=max(max(head,shaft),limb);
+ } else {
+   // A lobed rose window in silver thread or an elongated reliquary.
+   float2 q=p-float2(0,.376);
+   float r=max(.0001,length(q)),angle=atan2(q.y,q.x+.00001);
+   float flute=cos(angle*(mage?8:6));
+   float rim=ThreadLine(r-.090-.016*flute,.0038,pixel);
+   float flower=ThreadLine(r-.039-.028*flute,.0032,pixel);
+   float arch=ThreadLine(p.x+.72*abs(q.y)-.135,.0035,pixel);
+   float bud=ThreadLine(p.x+.58*abs(abs(q.y)-.161)-.016,.0028,pixel);
+   float crossbar=ThreadLine(min(abs(q.y),p.x),.004,pixel)*(1-smoothstep(.082,.105,r));
+   motif=max(max(rim,flower),mage?ThreadLine(r-.119,.0025,pixel):max(max(arch,bud),crossbar));
+   underlay=1-smoothstep(.085,.125,r);
+ }
+ float lining=1-smoothstep(.016,.024,border);
+ float3 wool=guard?float3(.316,.076,.060):scout?float3(.104,.172,.116):
+             mage?float3(.094,.107,.209):float3(.256,.073,.061);
+ wool*=1-.21*lining-.15*t+.12*underlay;
+ wool=lerp(wool,float3(.244,.154,.104),.36*smoothstep(.61,.95,t+.17*(wear-.5)));
+ float thread=saturate(max(motif,seam)+stitch);
+ float patina=saturate(.57+.42*wear+.36*(fibre-.5)*coarse);
+ float3 braid=lerp(float3(.32,.188,.096),float3(.72,.541,.302),patina);
+ if(mage)braid=lerp(float3(.205,.23,.265),float3(.56,.65,.72),patina);
+ if(scout)braid*=float3(.76,.84,.77);
+ thread*=.73+.27*smoothstep(.04,.48,fibre*.4+wear*.6);
+ albedo=lerp(wool*(.84+.22*wear+.09*fibre),braid,thread)*(.58+.53*detail);
+ float rise=.00087*thread+.00024*lining+.00012*fibre*coarse;
+ slope+=float2(ddx(rise),ddy(rise));
+ roughness=lerp(.89,.53+.17*wear,thread);
+}
+
 void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 slope) {
  bool plate=i.material==13 || i.material==18 || i.material==21;
  bool hide=i.material==14 || i.material==19;

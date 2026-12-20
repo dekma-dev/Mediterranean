@@ -1,10 +1,18 @@
 # Mediterranean Roadmap
 
+## 2026-12-20 — Scout draw, disengage and pursuit
+
+The scout can pin an attacker, choose an exit before the arrow leaves the bow and fire at a second threat on landing. The ground marker and cast bar show whether a short step, a tree or the nine-metre limit will interfere. [Ten recorded approaches](docs/blender-assets.md#moving-scout-review) cover both flanks, early and late cover, a cancelled draw, a chest blocking the step and a five-shot sequence.
+
+Next, bring the priest to the same two encounters. Compare a heal completed under pressure with one interrupted by movement. Make the player able to distinguish a ward absorbing a bite from a dodge or a heal, and check which enemy receives the next offensive cast after switching targets.
+
+## 2026-12-20 — Moving spell release and escape
+
+The mage can aim at a wolf, switch to a charging boar and blink away on release. The projectile keeps its original target. The player can cancel a preparation with X or break its line of sight by stepping behind cover. The [seven approaches](docs/blender-assets.md#moving-mage-review) show both outcomes from the player camera, including a paired escape at Old Pine Lodge.
+
 ## 2026-12-20 — Sword, shield and moving riposte
 
 The warrior can interrupt a wolf, select the boar mid-swing, turn into the charge and answer while strafing. Ctrl+Tab cycles the visible attack rows. The HUD distinguishes a predicted contact from a confirmed interrupt, parry or return hit. The [moving counter review](docs/blender-assets.md#moving-counters) includes the same approach without a guard and a late failure by the chest.
-
-Next, take a mobile caster through the two approaches. Cover cast commitment across target changes, deliberate cancellation, a failed line of sight and the distinction between a projectile already in flight and a spell still being prepared. Check each outcome from the ordinary player camera.
 
 ## 2026-12-20 — Mixed encounters at the caches
 

@@ -2,6 +2,7 @@
 #include "game/ImpactPressure.h"
 #include "game/ClassEffects.h"
 #include "game/SpellVfx.h"
+#include "game/SpellFlow.h"
 #include "game/CastEffects.h"
 #include "engine/Renderer.h"
 #include <algorithm>
@@ -15,6 +16,7 @@ bool Healing(K kind) { return kind==K::Mend || kind==K::Potion; }
 bool Dashing(K kind) { return kind==K::DashStart || kind==K::DashStop || kind==K::DashImpact; }
 bool HostileRelease(K kind) {return kind==K::EnemyQuake || kind==K::EnemyTempest || kind==K::EnemyExecution || kind==K::EnemyLance;}
 float BurstLife(const rpg::CombatVisualEvent& e) {
+  if(e.kind==K::CastCancelled || e.kind==K::SpellMiss)return .32f;
   if(e.kind==K::SpellCast)return std::clamp((std::isfinite(e.flight)?e.flight:0.f)+.16f,.16f,.95f);
   if(HostileRelease(e.kind) || e.kind==K::BeastCollision)return .72f;
   if(e.kind==K::DisciplineReady || e.kind==K::DisciplineSpent)return .65f;
@@ -64,7 +66,55 @@ void HealingPulse(Renderer& renderer,const rpg::CombatVisualEvent& event,float a
 }
 // Directional air rings and ballistic motes stay at the actual launch/contact
 // position. Ground grit is suppressed in flight; it is never a teleport beam.
+// The endpoints belong to the movement events, while the existing wake
+// samples the travelled path. An obstructed escape never draws a remote exit.
+void Slipstream(Renderer& r,const rpg::CombatVisualEvent& e,float age) {
+  const bool start=e.kind==K::DashStart;
+  const float t=Unit(age/.42f),light=combat::Smooth(t*10)*(1-combat::Smooth(t));
+  const float sn=std::sin(e.facing),cs=std::cos(e.facing);
+  const auto at=[&](float side,float up,float depth) -> XMFLOAT3 {
+    return {e.position.x+side*cs+sn*depth,e.height+up,e.position.z-side*sn+cs*depth};
+  };
+  // Two crossed sweeps leave a clear channel through the middle for the bolt.
+  const float open=start?1-combat::Smooth(t):combat::Smooth(t);
+  for(float side:{-1.f,1.f}) {
+    const auto arc=[&](float u) {
+      const float a=(u-.5f)*3.45f+side*(t-.5f)*.68f;
+      return at(side*std::cos(a)*(.27f+.52f*open),1.f+std::sin(a)*(.8f+.28f*open),
+        .35f*std::sin(a*2.2f)+(.16f-.54f*t)*(start?1.f:-1.f));
+    };
+    spellvfx::FilamentStream(r,arc,{sn,0,cs},.081f,1.5f,side+age*3,{.32f,.47f,1,.72f*light},16);
+    spellvfx::FilamentStream(r,arc,{sn,0,cs},.018f,1.f,age*4,{.76f,.95f,1,light},16);
+    for(int i=0;i<6;++i) {
+      const float u=(i+.5f)/6;
+      auto point=arc(u);
+      point.y+=t*(.48f+.3f*u);
+      const float drift=t*side*(.4f+.4f*u);
+      point.x+=drift*cs;point.z-=drift*sn;
+      r.DrawEffectStreak(point,{point.x+drift*.15f*cs,point.y+.09f,point.z-drift*.15f*sn},
+        .015f,{.68f,.86f,1,light});
+    }
+  }
+}
+void Disperse(Renderer& r,XMFLOAT3 p,float age,bool launched) {
+  const float t=Unit(age/.32f),fade=1-combat::Smooth(t);
+  // Unspent energy contracts back to the palm. A blocked projectile
+  // scatters out from the obstruction, without a hit decal or blast.
+  for(int i=0;i<14;++i) {
+    const float a=i*2.39996f;
+    const auto point=[&](float u) -> XMFLOAT3 {
+      const float radius=(launched?.03f+.51f*u:.31f*(1-u))*(.63f+.12f*(i%4));
+      const float angle=a+(launched?.22f:1.7f)*u;
+      return {p.x+std::sin(angle)*radius,p.y+radius*(float(i%5)-2)*.45f-.24f*u*u,p.z+std::cos(angle)*radius};
+    };
+    r.DrawEffectStreak(point(t),point(std::min(1.f,t+.18f)),.014f,{.68f,.81f,1,fade});
+  }
+  r.DrawEffectSprite(Renderer::EffectArt::Arcane,p,.34f*fade,.34f*fade,t*3,{.58f,.7f,1,.6f*fade});
+}
 void DashPulse(Renderer& renderer,const rpg::CombatVisualEvent& event,float age) {
+  if(event.school==rpg::ClassId::Mage && event.kind!=K::DashImpact) {
+    Slipstream(renderer,event,age);return;
+  }
   const bool start=event.kind==K::DashStart,impact=event.kind==K::DashImpact;
   const float phase=Unit(age/.42f),fade=(1-phase)*(1-phase);
   const float heading=event.facing+(rpg::ClassCombat(event.school).retreatDistance>0?3.14159265f:0);
@@ -229,9 +279,16 @@ void CombatEffects::TrackProjectiles(const presentation::SceneSnapshot& state) {
 }
 void CombatEffects::Emit(const rpg::CombatVisualEvent& incoming,const XMFLOAT3* spellOrigin) {
   auto event=incoming;
-  if(event.kind==K::UiClick || event.kind==K::CastStart || event.kind==K::ReserveReady || event.kind==K::CastCancelled ||
+  if(event.kind==K::SpellMiss && event.castFailure==rpg::CastFailure::Lost)return;
+  if(event.kind==K::UiClick || event.kind==K::CastStart || event.kind==K::ReserveReady ||
+    (event.kind==K::CastCancelled && ((event.school!=rpg::ClassId::Mage && event.school!=rpg::ClassId::Scout) || event.castFailure==rpg::CastFailure::None)) ||
     event.kind==K::EnemyPrepare || event.kind==K::BossPrepare) return;
   const float elapsed=std::isfinite(event.elapsed)?std::clamp(event.elapsed,0.f,.05f):0;
+  if(event.kind==K::SpellMiss) {
+    for(auto& b:bursts_)if(b.event.kind==K::SpellCast && Path(b) && b.event.target==event.target &&
+      b.event.ability==event.ability && b.event.school==event.school && std::abs(b.age-b.event.flight-elapsed)<.051f)
+      Path(b)->Advance(b.event,b.spellOrigin,b.event.flight,{event.position.x,event.height,event.position.z});
+  }
   if((event.kind==K::Hit || event.kind==K::HeavyHit) && event.primary) {
     for(auto& b:bursts_)if(b.event.kind==K::SpellCast && Path(b) && b.event.target==event.actor &&
       b.event.ability==event.ability && b.event.school==event.school && std::abs(b.age-b.event.flight-elapsed)<.051f) {
@@ -403,9 +460,19 @@ void CombatEffects::Illuminate(Renderer& renderer,const presentation::PlayerFram
    renderer.AddCombatLight(caster.focus,2.0f,tint(state.classId,state.attackAbility),power*1.8f);}
  }
  for(const auto& b:bursts_){
-  const auto& e=b.event;if(b.age>=BurstLife(e) || (e.school!=C::Mage && e.school!=C::Priest))continue;
+  const auto& e=b.event;if(b.age>=BurstLife(e))continue;
+  if(e.school==C::Scout) {
+    if(e.kind==K::SpellCast && e.flight>0 && b.age<e.flight && Path(b))
+      renderer.AddCombatLight(Path(b)->Point(Unit(b.age/e.flight)),1.35f,{.47f,1,.17f},1.8f);
+    if((e.kind==K::Hit || e.kind==K::HeavyHit) && e.primary)
+      renderer.AddCombatLight({e.position.x,e.height+.20f,e.position.z},2.25f,{1,.66f,.12f},5.8f*pulse(b.age,.29f));
+    continue;
+  }
+  if(e.school!=C::Mage && e.school!=C::Priest)continue;
   const float power=e.heavy?1.35f:1.f;const auto color=tint(e.school,e.ability);
-  if(e.kind==K::SpellCast && e.flight>0 && b.age<e.flight){
+  if(e.school==C::Mage && (e.kind==K::DashStart || e.kind==K::DashStop)){
+   renderer.AddCombatLight({e.position.x,e.height+.95f,e.position.z},2.4f,{.30f,.47f,1.f},3.1f*pulse(b.age,.4f));
+  }else if(e.kind==K::SpellCast && e.flight>0 && b.age<e.flight){
    const auto position=Path(b)?Path(b)->Point(Unit(b.age/e.flight)):spellvfx::ProjectilePosition(e,b.spellOrigin,Unit(b.age/e.flight));
    renderer.AddCombatLight(position,2.3f*power,color,2.2f*power);
   }else if(e.kind==K::Hit || e.kind==K::HeavyHit){
@@ -533,6 +600,25 @@ void CombatEffects::Render(Renderer& renderer,const castfx::Attachments* caster)
       continue;
     }
     if(e.kind==K::CastStart) continue;
+    if(e.kind==K::CastCancelled || e.kind==K::SpellMiss) {
+      const bool miss=e.kind==K::SpellMiss;
+      const auto stop=miss?XMFLOAT3{e.position.x,e.height,e.position.z}:burst.spellOrigin;
+      if(e.school==rpg::ClassId::Scout) {
+        // Loose fibres at the bow on let-down. Splinters rebound from cover
+        // only for a fired arrow, with no impact flash on the enemy.
+        const float t=Unit(burst.age/.32f),fade=1-combat::Smooth(t);
+        const float sn=std::sin(e.facing),cs=std::cos(e.facing);
+        for(int k=0;k<(miss?12:5);++k) {
+          const auto chip=[&](float v) {
+            const float side=std::sin(2.4f*k)*v*(miss?.42f:.13f);
+            const float back=v*(miss?.28f+.067f*(k%5):.06f);
+            return XMFLOAT3{stop.x+side*cs-back*sn,stop.y+v*(.17f*(k%4)-.51f*v),stop.z-side*sn-back*cs};
+          };
+          renderer.DrawEffectStreak(chip(t),chip(t+.085f),miss?.016f:.009f,{.98f,.73f,.38f,fade*.76f});
+        }
+      } else Disperse(renderer,stop,burst.age,miss);
+      continue;
+    }
     if(e.kind==K::SpellCast) {
       classfx::Projectile(renderer,e,burst.spellOrigin,burst.age,Path(burst));
       continue;

@@ -186,6 +186,12 @@ bool WorldMap::CanStand(Vec2 p,float radius) const {
 }
 
 Vec2 WorldMap::MoveAndSlide(Vec2 from,Vec2 displacement,float radius) const {
+  return Sweep(from,displacement,radius,true);
+}
+Vec2 WorldMap::MoveUntilContact(Vec2 from,Vec2 displacement,float radius) const {
+  return Sweep(from,displacement,radius,false);
+}
+Vec2 WorldMap::Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const {
   if (!CanStand(from,radius) || !std::isfinite(displacement.x) || !std::isfinite(displacement.z)) return from;
   // Sweep a circular actor against rectangle faces and rounded corners. The
   // residual vector loses only its inward normal component: no axis priority.
@@ -239,7 +245,7 @@ Vec2 WorldMap::MoveAndSlide(Vec2 from,Vec2 displacement,float radius) const {
     // simultaneous contact. Unconsumed motion is dropped after four contacts.
     if (!CanStand(next,radius)) break;
     from=next;
-    if (!collided) break;
+    if (!collided || !slide) break;
     displacement.x*=1-hit; displacement.z*=1-hit;
     const float inward=std::min(0.f,displacement.x*normal.x+displacement.z*normal.z);
     displacement.x-=normal.x*inward; displacement.z-=normal.z*inward;

@@ -43,7 +43,7 @@ PlayerFrame CapturePlayer(const rpg::Simulation& s) {
   p.jumped=s.JumpedThisUpdate();
   p.attacking=s.Attacking();p.heavy=s.HeavyAttack();p.technique=s.TechniqueAttack();
   p.signature=s.SignatureAttack();p.opening=s.OpeningAttack();p.recovery=s.CastingRecovery();
-  p.retreat=s.RetreatMobility();p.outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
+  p.scoutExit=s.ScoutExit();p.dodgeSide=s.DodgeSide();p.retreat=s.RetreatMobility();p.outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
   p.barrier=s.Barrier();p.evasionSeconds=s.EvasionSeconds();p.frostSeconds=s.FrostFieldSeconds();p.frostPosition=s.FrostFieldPosition();
   p.disciplineSeconds=s.DisciplineSeconds();p.guardWindow=s.GuardWindow();p.elementMask=s.ElementMask();p.confluenceCast=s.ConfluenceCast();
   return p;

@@ -4,6 +4,7 @@
 #include "game/CharacterView.h"
 #include "game/CharacterPose.h"
 #include "game/CharacterRig.h"
+#include "game/WeaponGrip.h"
 #include "game/AuthoredLocomotion.h"
 #include "game/FootPlacement.h"
 #include "platform/Win32Window.h"
@@ -12,6 +13,35 @@
 #include <stdexcept>
 namespace {
 void Check(bool ok,const char* reason){if(!ok)throw std::runtime_error(reason);}
+void ShieldChecks(const visual::Geometry& mesh) {
+ using namespace DirectX;
+ // A two-sided wood core needs the same projected area from either camera.
+ // Counting triangles alone missed the reversed rear winding.
+ float front=0,back=0;
+ for(std::size_t i=0;i<mesh.indices.size();i+=3) {
+   const auto& a=mesh.vertices[mesh.indices[i]];
+   if(a.color.w!=float(visual::Material::Wood))continue;
+   const auto& b=mesh.vertices[mesh.indices[i+1]];
+   const auto& c=mesh.vertices[mesh.indices[i+2]];
+   const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),
+                                   XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
+   const float area=.5f*XMVectorGetZ(normal);
+   if(area>0)front+=area;else back-=area;
+ }
+ Check(front>.30f && std::abs(front-back)<.001f,"Shield wood disappeared from behind");
+ // Both ends of the grasp and both sides of the oval must be present. The
+ // palm centre is offset from the board origin in the same units as the kit.
+ for(float along:{-.03f,.03f})for(unsigned k=0;k<16;++k) {
+   const float angle=k*XM_2PI/16;
+   float radius=0;
+   for(const auto& v:mesh.vertices) {
+     const auto p=v.position;
+     if(std::abs(p.y-.04f-along)>.012f || p.z>-.1f)continue;
+     radius=std::max(radius,(p.x-.035f)*std::cos(angle)+(p.z+.14f+weapongrip::swordPalmInset)*std::sin(angle));
+   }
+   Check(radius>.013f && radius<.022f,"Shield grip missing or outside the palm");
+ }
+}
 }
 int main(int argc,char** argv){try {
  using namespace DirectX;
@@ -28,6 +58,7 @@ int main(int argc,char** argv){try {
   }
  }
  Check(library.size()==33&&bytes<classart::geometryByteBudget,"Old-style class library budget");
+ for(const auto& mesh:library[unsigned(classart::Part::WarriorShield)])ShieldChecks(mesh);
  Check(playerbody::Collection()[0].mesh.indices.size()/3>=18000,"Dense anatomical body was not embedded");
  for(auto cls:{rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage})for(bool tunic:{false,true}) {
   auto outfit=CharacterOutfit::From(rpg::Inventory{},cls);outfit.tunic=tunic;

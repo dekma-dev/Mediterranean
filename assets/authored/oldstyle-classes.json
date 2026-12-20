@@ -32,12 +32,12 @@
       "name": "WarriorShoulder",
       "lods": [
         {
-          "vertices": 18214,
-          "triangles": 36104
+          "vertices": 20209,
+          "triangles": 39344
         },
         {
-          "vertices": 4329,
-          "triangles": 8296
+          "vertices": 4797,
+          "triangles": 8860
         }
       ]
     },
@@ -58,12 +58,12 @@
       "name": "WarriorShield",
       "lods": [
         {
-          "vertices": 15297,
-          "triangles": 29448
+          "vertices": 35405,
+          "triangles": 61900
         },
         {
-          "vertices": 4265,
-          "triangles": 7930
+          "vertices": 8107,
+          "triangles": 12488
         }
       ]
     },
@@ -331,12 +331,12 @@
       "name": "ScoutBelt",
       "lods": [
         {
-          "vertices": 2588,
-          "triangles": 4484
+          "vertices": 12193,
+          "triangles": 19826
         },
         {
-          "vertices": 1064,
-          "triangles": 1170
+          "vertices": 3035,
+          "triangles": 3916
         }
       ]
     },
@@ -357,12 +357,12 @@
       "name": "WarriorBracer",
       "lods": [
         {
-          "vertices": 4642,
-          "triangles": 8992
+          "vertices": 6497,
+          "triangles": 12016
         },
         {
-          "vertices": 1192,
-          "triangles": 2143
+          "vertices": 1612,
+          "triangles": 2651
         }
       ]
     },
@@ -370,12 +370,12 @@
       "name": "WarriorGreave",
       "lods": [
         {
-          "vertices": 4642,
-          "triangles": 8992
+          "vertices": 6497,
+          "triangles": 12016
         },
         {
-          "vertices": 1192,
-          "triangles": 2143
+          "vertices": 1612,
+          "triangles": 2651
         }
       ]
     },
@@ -383,12 +383,12 @@
       "name": "WarriorKnee",
       "lods": [
         {
-          "vertices": 4598,
-          "triangles": 8936
+          "vertices": 6453,
+          "triangles": 11960
         },
         {
-          "vertices": 1167,
-          "triangles": 2134
+          "vertices": 1587,
+          "triangles": 2642
         }
       ]
     },
@@ -396,12 +396,12 @@
       "name": "WarriorThigh",
       "lods": [
         {
-          "vertices": 4642,
-          "triangles": 8992
+          "vertices": 6497,
+          "triangles": 12016
         },
         {
-          "vertices": 1195,
-          "triangles": 2142
+          "vertices": 1615,
+          "triangles": 2650
         }
       ]
     },
@@ -409,12 +409,12 @@
       "name": "ScoutBracer",
       "lods": [
         {
-          "vertices": 8374,
-          "triangles": 16272
+          "vertices": 10579,
+          "triangles": 19800
         },
         {
-          "vertices": 2436,
-          "triangles": 4011
+          "vertices": 2784,
+          "triangles": 4431
         }
       ]
     },
@@ -422,25 +422,23 @@
       "name": "MageCuff",
       "lods": [
         {
-          "vertices": 6036,
-          "triangles": 11712
+          "vertices": 8591,
+          "triangles": 15816
         },
         {
-          "vertices": 1818,
-          "triangles": 2923
+          "vertices": 2238,
+          "triangles": 3431
         }
       ]
     }
   ],
-  "bytes": 35972412,
-  "sha256": "e2fb2742dadc8704c20c28b090ed4429cb17cde0ab90e324b3babcb4ed9e6207",
+  "bytes": 39056172,
+  "sha256": "8cbb9702cb253ec27388c531852dd60986aec9ed225ceded03298373eaf4c42a",
   "blend_sha256": "c536b1910b0438d3b75386a84a239f9c27f35891fe381e87ef3a9e11f60cfef5",
   "cloth_revision": "Reference 3: tailored starter/veteran clothing and waist-bound weighted hems",
-  "garment_weights_sha256": "64b9e188b741b10e39c11486a949af6e5f5caddcfa1354e97d6ab5bb394d1fd2",
+  "garment_weights_sha256": "870ab822283ca7bcee0b70aedd54c5ba2da65dc48fd52d8e2755fdb722000797",
   "preserved_parts": [
-    "WarriorShoulder",
     "WarriorHelm",
-    "WarriorShield",
     "WarriorSword",
     "WarriorVeteranSword",
     "ScoutShoulder",
@@ -457,14 +455,7 @@
     "ScoutSkirt",
     "MageSkirt",
     "WarriorBelt",
-    "ScoutBelt",
-    "MageBelt",
-    "WarriorBracer",
-    "WarriorGreave",
-    "WarriorKnee",
-    "WarriorThigh",
-    "ScoutBracer",
-    "MageCuff"
+    "MageBelt"
   ],
   "revision": "2026-12-03 v31: six class torso layers, metric cloth compression and drape; fitted sockets and other 27 parts retained",
   "garment_weights": {
@@ -483,8 +474,34 @@
       25,
       26
     ],
-    "bytes": 11273280,
-    "sha256": "64b9e188b741b10e39c11486a949af6e5f5caddcfa1354e97d6ab5bb394d1fd2"
+    "bytes": 11643712,
+    "sha256": "870ab822283ca7bcee0b70aedd54c5ba2da65dc48fd52d8e2755fdb722000797"
   },
-  "weapon_revision": "v24: laminated bow limbs, attached nocks/string, fitted grips, carved ash shafts and constructed crown settings; other 29 records and garment weights preserved"
+  "weapon_revision": "v24: laminated bow limbs, attached nocks/string, fitted grips, carved ash shafts and constructed crown settings; other 29 records and garment weights preserved",
+  "fittings": {
+    "source": "gothic-fittings.blend",
+    "sha256": "b516bff686adf56a065c96665a57e4058d0fd96cfe6dda64ba1eb8f3be98fbd1",
+    "parts": [
+      2,
+      4,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+    ],
+    "base_kit_sha256": "e2fb2742dadc8704c20c28b090ed4429cb17cde0ab90e324b3babcb4ed9e6207",
+    "revision": "Forged flutes, riveted plates and stitched cuffs. Two-sided oak shield with chased boss and a palm-fitted wrapped bar."
+  },
+  "quiver": {
+    "source": "ranger-quivers.blend",
+    "sha256": "c29fa365e81513a65dedba066af37bb8ef16fe7bdb663ee885f060474a4522c4",
+    "part": 25,
+    "lods": [
+      0,
+      1
+    ],
+    "attachment": "Chest. Retains the waist strap, buckle, pouches and their skin weights."
+  }
 }

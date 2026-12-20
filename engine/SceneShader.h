@@ -42,7 +42,7 @@ Texture2DArray surfaceNormalSmall : register(t20);
 // extent selects the analytic reference path for regression diagnostics.
 cbuffer CloudField : register(b3) { float4 cloudField; };
 struct CombatLight { float4 positionRadius; float4 colorPower; };
-cbuffer CombatLights : register(b4) { float4 combatLightCount; CombatLight combatLights[4]; };
+cbuffer CombatLights : register(b4) { float4 combatLightCount; CombatLight combatLights[4]; float4 canopyPlayer; float4 canopyOpponent; };
 struct SpellVolume { float4 centerKind; float4 rightRadius; float4 upRadius; float4 axisRadius; float4 clock; float4 tint; };
 cbuffer SpellVolumes : register(b5) { SpellVolume spellVolumes[24]; };
 SamplerState fontSampler : register(s2);
@@ -79,7 +79,7 @@ VOut VSMain(VIn i) {
  VOut o; o.portraitDetail=0; o.complexion=0; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
  o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
-float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
+float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple) {
  float t=saturate(-p.y/.88),t2=t*t,t3=t2*t;
  float2 mid=float2(surface.z,surface.w-.001);
  float2 edge=hem.xy;
@@ -96,8 +96,12 @@ float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
   p.y-=.046*edgeFit;
   p.x*=1-.23*seam;
  }
- float wave=hem.z*freeHem*(sin(ripple.x-7*t+3*u)+.45*sin(1.7*ripple.x-11*t-5*u));
- wave+=hem.z*.45*freeHem*sin(4*3.14159265*u+.55*ripple.x-3*t);
+ // The controller wraps at 2 pi. Integer harmonics keep both displacement
+ // and velocity continuous at that boundary. Delay the outside folds as
+ // the pinned cloth twists, with most of the billow at the free corners.
+ float phase=ripple.x-6.3*t+8*ripple.y*u*t;
+ float wave=hem.z*freeHem*(.76+.24*u*u)*(sin(phase+2.7*u)+.36*sin(2*phase-4*u+1.3*t));
+ wave+=hem.z*.36*freeHem*sin(4*3.14159265*u+phase+3*t);
  p.x+=bend.x+ripple.y*t2*sin(5*p.x);
  p.z-=max(0,bend.y)+wave+ripple.y*t2*p.x;
  p.y+=hem.z*.18*t2*sin(ripple.x-5*t+8*p.x);
@@ -105,10 +109,30 @@ float3 CloakPoint(float3 p,float4 surface,float3 hem,float3 ripple) {
  // stretch a hanging sheet to a longer length. Keep a smooth back envelope
  // around the torso/hips while preserving the pinned shoulder seam.
  p.y+=(.88-sqrt(max(.40,.88*.88-dot(edge,edge))))*t2;
+ if(surface.y>1.5) {
+  // The shoulder seam follows the clavicles. Let the free fabric hang
+  // towards gravity and trail in the direction of travel during a cut.
+  float release=smoothstep(.11,1,t);
+  float pitch=-hem.w*(.66*release);
+  float yaw=release*(1.9*ripple.y-.69*ripple.z);
+  float2 sc=float2(sin(pitch),cos(pitch));
+  p.yz=p.yz*sc.y+float2(-p.z,p.y)*sc.x;
+  sc=float2(sin(yaw),cos(yaw));
+  p.xz=p.xz*sc.y+float2(p.z,-p.x)*sc.x;
+ }
  float envelope=-.025-.070*sin(t*3.14159265)-.025*t2;
  float clear=max(.006-abs(p.z-envelope),0)/.006;
  float outside=min(p.z,envelope)-.0015*clear*clear;
  p.z=lerp(p.z,outside,smoothstep(0,.20,t)*(1-smoothstep(.18,.34,abs(p.x))));
+ // The fitted scout case rests on two saddles. Constrain cloth inside the
+ // diagonal footprint, then progressively release it below the iron shoe.
+ if(ripple.w<0 && surface.y>1.5) {
+  float lateral=abs(p.x-(.165-.395*t));
+  float strap=(1-smoothstep(.063,.177,lateral))*smoothstep(0,.12,t)*(1-smoothstep(.49,.79,t));
+  float clearance=-.067-.012*t+.005*sin(p.x*43+5*t);
+  float gap=max(.014-abs(clearance-p.z),0)/.014;
+  p.z=lerp(p.z,max(p.z,clearance)+.0035*gap*gap,strap);
+ }
  return p;
 }
 // Player-specific motion in head metres. Moustache and beard sample
@@ -154,7 +178,7 @@ float3 FaceDisplacement(float3 p,float blink,float expression,float player,float
  if(player>0 && expression!=0)delta+=MouthMotion(q,expression);
  return delta/float3(.265,.42,.26);
 }
-void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float3 ripple) {
+void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float4 ripple) {
  [branch] if(surface.w==0 && surface.z==-20) {
   // A pair of fabric waves travels across the unsupported span. Both
   // crossbars and side seams stay pinned in the shadow and colour passes.
@@ -226,17 +250,17 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  }
  [branch] if (surface.w>0) {
   float e=.0005;
-  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend.xyz,ripple)-CloakPoint(p-float3(e,0,0),surface,bend.xyz,ripple))/(2*e);
-  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend.xyz,ripple)-CloakPoint(p-float3(0,e,0),surface,bend.xyz,ripple))/(2*e);
-  float3 dz=float3(0,0,1);
+  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple)-CloakPoint(p-float3(e,0,0),surface,bend,ripple))/(2*e);
+  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple)-CloakPoint(p-float3(0,e,0),surface,bend,ripple))/(2*e);
+  float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple)-CloakPoint(p-float3(0,0,e),surface,bend,ripple))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p=CloakPoint(p,surface,bend.xyz,ripple);
+  p=CloakPoint(p,surface,bend,ripple);
  }
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
  if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
+ DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
  return mul(mul(float4(i.p,1),object),wvp);
 }
 // Player hair stores card UV and a constant clump seed in vertex RGB. The
@@ -424,7 +448,7 @@ VOut VSWorld(InstanceIn i) {
  float4x4 normals=float4x4(i.n0,i.n1,i.n2,i.n3);
  float3 undeformed=i.p,undeformedNormal=i.n;
  if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float3(i.n0.w,i.n1.w,i.n2.w));
+ DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
  float4 position=mul(float4(i.p,1),object);
  o.wp=position.xyz; o.p=mul(position,wvp);
  o.n=normalize(mul(float4(i.n,0),normals).xyz);
@@ -495,6 +519,14 @@ VOut VSWorld(InstanceIn i) {
   }
  }
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
+ if(o.hero && i.surface.w>0 && o.material==15) {
+   // Cloak coordinates before wind, articulation and actor stature. Reuse
+   // the otherwise idle attachment channels to keep the instance layout.
+   o.tp=undeformed;
+   o.creator.y=abs(i.paint.a);
+   o.creator.z=4;
+   o.tint=float4(i.paint.rgb,1);
+ }
  if(i.surface.w<=-11 && i.surface.w>=-13) {
   // Creator decals are authored in head-native metres, independent of stature,
   // portrait zoom and the parent's world scale.
@@ -574,12 +606,30 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
  [branch] if(i.surface.w==-17 && i.n3.x>.0001)BendBoot(i.p,i.n,i.n3.xyz);
  GarmentLag(i);
  uint actor=(uint)i.surface.z;
+ // Seat the mail in the leather welt in bind space, before either thigh
+ // rotates. The long coats and the gorget use different garment cuts.
+ if(i.surface.w==-8 && i.n3.z<.79 && i.tint.w==21) {
+  i.p.y+=.023;
+  i.p.z-=.010;
+ }
+ [branch] if(i.surface.x==22 && i.surface.w==0 && i.n0.w==5 && i.tint.w>17 && i.tint.w<18) {
+  // Same actor, simulation clock and turn impulse as the free cape. Keep
+  // both sides of each strip together and its sewn root exactly fixed.
+  uint code=(uint)round(frac(i.tint.w)*1024);
+  float t=(code&7)/6.0;
+  float4 flow=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_CONTACT_ROW+3];
+  float delay=1.6*t+.12*(code>>4);
+  float lift=flow.x*(flow.y*cos(delay)-flow.z*sin(delay));
+  float wind=flow.x*.22+.14*lift;
+  i.p+=t*t*float3(.19*flow.w+.056*lift,.16*lift,-wind);
+  i.n=normalize(i.n+t*float3(1.8*flow.w,2.7*lift,-3*wind));
+ }
  [branch] if(i.surface.w==-8 && i.n3.z>=.79) {
   float4 fit=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW];
   if(fit.z>0 && i.n3.w>1.5) {
    // The original buckle sits behind the skirt. Fit the strap and its
    // hardware together, tapering to the existing quiver socket above it.
-   float waist=1-smoothstep(.974,1.06,bind.y);
+   float waist=1-smoothstep(.974,1.0,bind.y);
    float2 scale=1+waist*float2(.083,.182+.024*fit.w);
    i.p.xz*=scale;i.n.xz/=scale;
    i.p.z+=.004*waist;
@@ -595,6 +645,12 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
    // clavicles, shoulder caps and undershirt outside this small region.
    float fold=smoothstep(1.468,1.526,bind.y)*(1-smoothstep(.125,.165,abs(bind.x)));
    i.p.xz*=1-.21*fold;i.p.y-=.022*fold;
+   // The legacy jacket remains visible on the arms and below the armour.
+   // Compress only the lining inside the new breast and stomach panels.
+   float lining=smoothstep(.911,.969,bind.y)*(1-smoothstep(1.407,1.49,bind.y));
+   lining*=1-smoothstep(.171,.248,abs(bind.x));
+   float2 inset=1-lining*float2(.135,.14+.17*smoothstep(-.075,.085,bind.z));
+   i.p.xz*=inset;i.n.xz/=inset;
   }
  }
  if(i.surface.x==14 && i.surface.y>1.5) {
@@ -662,6 +718,7 @@ VOut VSBody(SkinIn v) {
    o.creator.z=v.object.n0.w;
    // The export split the very same pelt into Hair (front) and Fur (rear).
    if(o.creator.z<=2 && o.material==12)o.material=17;
+   if(o.creator.z==5 && o.material!=17)o.creator.z=0;
  }
  if(v.object.surface.w==-17 && o.hero)
    o.creator.xyz=float3(-5,v.object.n3.x,v.object.n3.w-1);
@@ -915,6 +972,22 @@ float Shadow(float4 widePosition,float4 detailPosition,float sunFacing,float rec
  return lerp(farValue,nearValue,weight);
 }
 )" R"(
+// Screen-stable coverage shared by all overlapping leaf cards. An
+// independent threshold per layer would make a dense pine opaque again.
+// Only the colour pass sees this opening. Shadow maps keep the whole tree.
+float CanopyOpening(float3 delta,float4 subject) {
+ if(subject.w<=0)return 0;
+ float3 axis=subject.xyz-eyeAndHud.xyz;
+ float distance2=max(.001,dot(axis,axis));
+ float u=dot(delta,axis)/distance2;
+ if(u<=0 || u>=1)return 0;
+ float3 radial=delta-u*axis;
+ float radius=max(.04,u*subject.w);
+ float spread=dot(radial,radial)/(radius*radius);
+ float front=smoothstep(.06,.4,(1-u)*sqrt(distance2));
+ return (1-smoothstep(.42,1.65,spread))*front;
+}
+)" R"(
 float4 PSMain(VOut i) : SV_TARGET {
  if (eyeAndHud.w>.5) {
   float4 result=color*i.tint;
@@ -927,6 +1000,13 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>1.5) result*=mapArtwork.Sample(fontSampler,i.wp.xy);
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
+ }
+ [branch] if(eyeAndHud.w==0 && (i.creator.x==21 || i.creator.x==22) && canopyPlayer.w>0) {
+   float3 delta=i.wp-eyeAndHud.xyz;
+   float opening=max(CanopyOpening(delta,canopyPlayer),CanopyOpening(delta,canopyOpponent));
+   // Fixed interleaved threshold in pixel space, independent of frame time.
+   float threshold=frac(52.982*frac(dot(floor(i.p.xy),float2(.06711056,.00583715))));
+   clip(threshold-opening);
  }
  float strandOpacity=1;
  if(i.bodyStyle==0xfffffffc) {
@@ -1217,8 +1297,11 @@ float4 PSMain(VOut i) : SV_TARGET {
 )" R"(
  [branch] if(i.creator.x>=18 && i.bodyStyle==0 && i.material>=2 && i.material<=4)
   SettlementFinish(i,albedo,roughness,heightDerivative);
- [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.creator.z==3 &&
-              ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21)))
+ [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.creator.z==4 && i.material==15)
+  MantleEmbroidery(i,detail,stitchPixel,albedo,roughness,heightDerivative);
+ [branch] if(i.bodyStyle==0 && i.creator.x==0 &&
+             ((i.creator.z==3 && ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21))) ||
+              (i.hero && i.creator.z==0 && (i.material==13 || i.material==18 || i.material==19))))
   CampaignWear(i,albedo,roughness,heightDerivative);
  bool facade=i.creator.x==25 || i.creator.x==26;
  [branch] if(facade && i.material==0 && i.tint.b>i.tint.r && i.tint.r<.15) {

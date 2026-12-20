@@ -40,17 +40,28 @@ void MarkRails(visual::Geometry& mesh) {
    }
  }
 }
-// The four fitted animal coats use pairs of vertices along each lock. Reserve
+// Coats and shoulder pelts use pairs of vertices along each lock. Reserve
 // the fractional bits of the GPU material word for strip coordinates. Neither
 // the RGB dye nor the serialized material IDs and bone weights are changed.
-void MapLocks(visual::Geometry& mesh,unsigned lod) {
+void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInfluence>* mantle=nullptr) {
  const unsigned rows=lod?3:4,stride=rows*2;
- if(mesh.vertices.size()%stride || mesh.indices.size()!=mesh.vertices.size()/stride*(stride-2)*3)return;
- for(std::size_t j=0;j<mesh.indices.size();++j)
-   if(mesh.indices[j]/stride!=j/(3*(stride-2)))return;
- for(unsigned j=0;j<mesh.vertices.size();++j) {
-   auto& dye=mesh.vertices[j].color;
+ // A yoke also contains lining and metalwork. Only the final run of
+ // paired, tapered strips is a pelt. Leave ordinary triangles alone.
+ std::size_t first=mantle?mesh.vertices.size():0;
+ while(first && mesh.vertices[first-1].color.w==float(visual::Material::Fur))--first;
+ const auto count=mesh.vertices.size()-first,indices=count/stride*(stride-2)*3;
+ if(!count || count%stride || indices>mesh.indices.size() || (!mantle && indices!=mesh.indices.size()))return;
+ const auto start=mesh.indices.size()-indices;
+ for(std::size_t j=0;j<indices;++j) {
+   const auto id=mesh.indices[start+j];
+   if(id<first || (id-first)/stride!=j/(3*(stride-2)))return;
+ }
+ for(unsigned j=0;j<count;++j) {
+   auto& dye=mesh.vertices[first+j].color;
    if(dye.w!=float(visual::Material::Fur))continue;
+   // A lock follows the clavicle at its root, even when its tip extends
+   // onto the other side of a skin-weight boundary during a sword cut.
+   if(mantle)(*mantle)[first+j]=(*mantle)[first+j-j%stride];
    const unsigned row=(j%stride)/2,seed=1+(j/stride)%63;
    const unsigned code=seed*16+(j%2)*8+row*6/(rows-1);
    dye.w+=code/1024.f;
@@ -259,6 +270,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   if(atlas::IsMesh(i)) {
    auto& part=fitted[i-atlas::first].mesh;
    if(i>=atlas::Slot(atlas::Frontier::Wolf) && i<atlas::helmet)MapLocks(part,(i-atlas::first)%atlas::lods);
+   if(i<atlas::firstEnemy && (i-atlas::first)/atlas::lods%unsigned(atlas::Piece::Count)==unsigned(atlas::Piece::Yoke))
+     MapLocks(part,(i-atlas::first)%atlas::lods,&fitted[i-atlas::first].influences);
    source=&part;
   }
   else if(i>=authored::firstMesh){
@@ -597,6 +610,7 @@ void Renderer::PrepareCloudLight() {
  BindSamplers(RenderBindings::Stage::Vertex,shader::sampler::font,1,fontSampler_.GetAddressOf());
 }
 void Renderer::SetCamera(const XMFLOAT3& eye,const XMFLOAT3& target) {
+ canopyPlayer_=canopyOpponent_={};
  eye_=eye;
  auto view=XMMatrixLookAtLH(XMLoadFloat3(&eye),XMLoadFloat3(&target),XMVectorSet(0,1,0,0));
  auto projection=XMMatrixPerspectiveFovLH(XM_PIDIV4,static_cast<float>(width_)/height_,.1f,280.f);
@@ -717,7 +731,7 @@ void Renderer::DrawMesh(visual::Mesh mesh,const XMFLOAT3& p,const XMFLOAT3& s,co
  Queue(mesh,XMMatrixScaling(s.x,s.y,s.z)*XMMatrixRotationX(pitch)*XMMatrixRotationZ(roll)*XMMatrixRotationY(yaw)*
   XMMatrixTranslation(p.x,p.y,p.z),color,material,shadow,maxDetail);
 }
-void Renderer::DrawCloak(const XMFLOAT3& shoulder,float yaw,float pitch,float roll,float side,float back,bool guard,const XMFLOAT4& tint,const XMFLOAT4& profile,const XMFLOAT3& ripple) {
+void Renderer::DrawCloak(const XMFLOAT3& shoulder,float yaw,float pitch,float roll,float side,float back,bool guard,const XMFLOAT4& tint,const XMFLOAT4& profile,const XMFLOAT3& ripple,float chestTurn,atlas::Cut cut,bool quiver) {
  const auto mesh=guard?visual::Mesh::GuardCloak:visual::Mesh::Cloak;
  DrawMesh(mesh,shoulder,{1,1,1},tint,(tint.x==1&&tint.y==1&&tint.z==1)?visual::Material::Cloth:visual::Material::WornCloth,yaw,pitch,visual::ShadowMode::Cast,roll);
  auto& item=world_[static_cast<unsigned>(mesh)].back();
@@ -732,14 +746,21 @@ void Renderer::DrawCloak(const XMFLOAT3& shoulder,float yaw,float pitch,float ro
   item.instance.normal._42=std::clamp(profile.w,0.f,.39f);
   item.instance.normal._43=std::clamp(ripple.x,0.f,.04f);
   item.instance.normal._14=ripple.y;item.instance.normal._24=std::clamp(ripple.z,-.055f,.055f);
-  item.instance.normal._34=1;
  } else {
   item.instance.normal._41=item.instance.surface.z;
   item.instance.normal._42=item.instance.surface.w-.001f;
   item.instance.normal._43=0;
   item.instance.surface.z*=.25f;item.instance.surface.w=.001f+(item.instance.surface.w-.001f)*.25f;
-  item.instance.normal._14=item.instance.normal._24=0;item.instance.normal._34=1;
+  item.instance.normal._14=item.instance.normal._24=0;
  }
+ // Undeformed shoulder orientation is in the object matrix. The free sheet
+ // progressively sheds torso pitch and axial rotation towards the hem.
+ item.instance.normal._34=std::isfinite(chestTurn)?std::clamp(chestTurn,-1.15f,1.15f):0.f;
+ item.instance.normal._44=std::isfinite(pitch)?std::clamp(pitch,-.56f,.75f):0.f;
+ // Opaque cloth has no opacity channel to animate. Pass the actual cut
+ // independently of dye colour, so heraldry cannot change with the tint.
+ if(cut<atlas::Cut::Count && item.instance.surface.y>1.5f)
+   item.instance.color.w=float(1+unsigned(cut))*(quiver?-1.f:1.f);
  item.radius+=.54f; // Covers hem bend, side lag, twist and flutter together.
 }
 void Renderer::DrawBow(visual::Mesh mesh,const XMMATRIX& transform,float draw,float arrow,float pull,XMFLOAT2 nockShift) {
@@ -894,6 +915,7 @@ void Renderer::DrawAtlasPiece(atlas::Cut cut,atlas::Piece piece,unsigned body,co
  const auto slot=atlas::Slot(cut,bodyModels_[body]==visual::BodyModel::Female,piece);
  Queue(visual::Mesh(slot),transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[slot].back();
+ if(piece==atlas::Piece::Yoke)item.instance.normal._14=5.f; // fitted mantle, shared by colour and shadow
  item.body=std::uint8_t(body);item.instance.surface.z=float(body);item.radius=3.f;
 }
 void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint,float side,float back,float hem) {
@@ -1142,7 +1164,11 @@ bool Renderer::FlushWorld() {
   // not rewrite them; source geometry/transform/removal still invalidate.
  }
  // Shadow-only/fully culled scenes do not consume surface cloud lighting.
- const auto combatLightBlock=portrait_ || !combatLightingEnabled_?visual::TransientLightBlock{}:combatLights_.Block();
+ visual::TransientLightBlock combatLightBlock{};
+ if(!portrait_) {
+  if(combatLightingEnabled_)combatLightBlock=combatLights_.Block();
+  combatLightBlock.canopyPlayer=canopyPlayer_;combatLightBlock.canopyOpponent=canopyOpponent_;
+ }
  context_->UpdateSubresource(combatLightConstants_.Get(),0,nullptr,&combatLightBlock,0,0);
  context_->PSSetConstantBuffers(shader::slot::lights,1,combatLightConstants_.GetAddressOf());
  if (!portrait_ && batchCounts[colorPass]) PrepareCloudLight();

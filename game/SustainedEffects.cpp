@@ -56,6 +56,28 @@ void Evasion(Renderer& r,const presentation::PlayerFrame& s,float weight,float a
     r.DrawEffectStreak(at(n/10.f),at((n+1)/10.f),.018f,{.58f,.77f,.68f,weight*.27f*std::sin((n+.5f)*pi/10)});
   }
 }
+void Landing(Renderer& r,const presentation::PlayerFrame& s) {
+  const auto& preview=s.scoutExit;
+  if(!preview.visible)return;
+  const float dx=preview.end.x-s.position.x,dz=preview.end.z-s.position.z;
+  const float length=std::hypot(dx,dz);
+  if(length<.18f)return;
+  const float sn=dx/length,cs=dz/length;
+  const auto at=[&](float x,float z){
+    return Ground({preview.end.x+cs*x+sn*z,preview.end.z-sn*x+cs*z},.105f);
+  };
+  const bool risky=preview.obstructed || preview.aim==rpg::CastFailure::Range || preview.aim==rpg::CastFailure::Cover;
+  const XMFLOAT4 light=risky?XMFLOAT4{1,.32f,.12f,.92f}:XMFLOAT4{.62f,1,.49f,.9f};
+  const auto trail=XMFLOAT4{light.x,light.y,light.z,.48f};
+  // Low broken fletching on the slope, distinct from the continuous
+  // hostile sector. The crossbar marks a physical stop.
+  for(float side:{-1.f,1.f}) {
+    for(int i=0;i<2;++i)r.DrawEffectStreak(at(.30f*side,-.25f-i*.19f),at(0,.02f-i*.19f),.062f,light);
+    for(float d=.62f;d<length-.32f;d+=.46f)
+      r.DrawEffectStreak(at(side*.16f,-d),at(side*.16f,-d-.25f),.036f,trail);
+  }
+  if(preview.obstructed)r.DrawEffectStreak(at(-.42f,.06f),at(.42f,.06f),.075f,light);
+}
 void Field(Renderer& r,const presentation::PlayerFrame& s){
   if(s.frostSeconds<=0 || s.health<=0)return;
   spellvfx::FrostField(r,s.frostPosition,5-s.frostSeconds,s.frostSeconds);
@@ -114,7 +136,7 @@ void SustainedEffects::Render(Renderer& r,const rpg::Simulation& s,float time,fl
 void SustainedEffects::Render(Renderer& r,const presentation::PlayerFrame& s,float /*time*/,float facing) const {
   if(s.health<=0 || s.classId!=school_)return;
   const auto start=r.EffectVertices();
-  Barrier(r,s,player_[0].weight,player_[0].age,facing);Evasion(r,s,player_[1].weight,player_[1].age,facing);Field(r,s);
+  Barrier(r,s,player_[0].weight,player_[0].age,facing);Evasion(r,s,player_[1].weight,player_[1].age,facing);Field(r,s);Landing(r,s);
   for(const auto& a:actors_){
     if(!a.id || r.EffectVertices()-start>1700)continue;
     const bool beast=a.kind==rpg::EnemyKind::Boar || a.kind==rpg::EnemyKind::Wolf;
@@ -122,7 +144,28 @@ void SustainedEffects::Render(Renderer& r,const presentation::PlayerFrame& s,flo
     const float root=a.channels[0].weight,snare=a.channels[1].weight,stun=a.channels[2].weight,exposed=a.channels[3].weight;
     if(root>0 || snare>0){
       const float weight=std::max(root,snare*.55f),age=root>0?a.channels[0].age:a.channels[1].age;
-      if(s.classId==C::Mage){
+      if(s.classId==C::Scout && root>0) {
+        // Three stakes lock onto the terrain and draw a crossed cord taut
+        // around the legs. Unlike the mobile slow, this has a fixed footprint.
+        const float pull=combat::Smooth(age/.19f);
+        const float shock=std::sin(std::min(1.f,age/.28f)*pi);
+        for(int n=0;n<3;++n) {
+          const float theta=n*tau/3+a.id*.83f,sn=std::sin(theta),cs=std::cos(theta);
+          const float radius=(beast?.74f:.56f)+.12f*(1-pull);
+          const auto peg=Ground({p.x+sn*radius,p.z+cs*radius},.035f);
+          const auto shaft=Add(peg,{sn*.16f,.43f*root,cs*.16f});
+          r.DrawEffectStreak(peg,shaft,.032f,{.90f,.58f,.21f,.86f*root});
+          for(float side:{-1.f,1.f}) {
+            r.DrawEffectStreak(shaft,Add(shaft,{cs*.08f*side,-.12f*root,-sn*.08f*side}),
+              .025f,{.86f,1,.48f,.85f*root});
+            const auto knot=Add(p,{side*cs*.29f,.19f+pull*.16f,-side*sn*.29f});
+            const auto mid=Add(peg,{(knot.x-peg.x)*.5f,(knot.y-peg.y)*.5f+.22f*(1-pull),(knot.z-peg.z)*.5f});
+            const XMFLOAT4 cord{.68f,.97f,.33f,root*(.63f+.29f*shock)};
+            r.DrawEffectStreak(peg,mid,.023f,cord);r.DrawEffectStreak(mid,knot,.023f,cord);
+          }
+          if(shock>0)r.DrawEffectSprite(Art::Sparks,peg,.39f*shock,.35f*shock,theta,{1,.95f,.38f,.86f*shock});
+        }
+      }else if(s.classId==C::Mage){
         for(int n=0;n<6;++n){const float angle=n*tau/6+a.id*.17f;
           const auto at=Add(p,{std::sin(angle)*.38f,.19f+root*.12f,std::cos(angle)*.38f});
           r.DrawEffectSprite(Art::Ice,at,.065f+root*.018f,.18f+root*.17f,std::sin(angle)*.25f,{.46f,.75f,1,weight*.63f});

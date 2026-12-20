@@ -403,6 +403,8 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.steerFacing=(orbitButtons_&MK_RBUTTON) && input.Focused(); command.facingYaw=movementYaw;
     command.movement={std::sin(movementYaw)*forward+std::cos(movementYaw)*right,
       std::cos(movementYaw)*forward-std::sin(movementYaw)*right};
+    command.cancelCast=input.Pressed('X');
+    command.dodgeSide=int(right);
     command.sprint=input.Held(VK_SHIFT); command.jump=input.Pressed(VK_SPACE);
     if(input.Pressed(VK_TAB)) {
       if(input.Modifiers(VK_TAB)&KeyTransitions::Control)command.selectThreat=rpg::NextThreat(simulation_);
@@ -554,8 +556,14 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     const float range=std::hypot(x,z);
     if(range>.25f) {
       const float contact=combat::Contact(playerFrame.heavy);
-      const float follow=1-combat::Smooth((playerFrame.attackSeconds-contact-.055f)/
-        (combat::Duration(playerFrame.heavy)-contact-.055f));
+      // Unwind the upper body independently of the long spell cooldown.
+      // Finish the draw on the first target, then free the shoulders.
+      const bool ranged=playerFrame.classId==rpg::ClassId::Mage || playerFrame.classId==rpg::ClassId::Scout;
+      const float follow=ranged?
+        1-combat::Smooth((playerFrame.attackSeconds-combat::StrokeStart(playerFrame.heavy))/
+          ((playerFrame.classId==rpg::ClassId::Scout?.19f:.26f)*playerFrame.attackRate)):
+        1-combat::Smooth((playerFrame.attackSeconds-contact-.055f)/
+          (combat::Duration(playerFrame.heavy)-contact-.055f));
       focusWeight=(1-shieldBlend)*follow*combat::Smooth(playerFrame.attackSeconds/.055f);
       const float aim=std::atan2(x,z);
       const float delta=motion::AngleDelta(playerFrame.facing,aim);
@@ -579,6 +587,17 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     if(event.kind==rpg::CombatVisualKind::Hurt && event.beastOutcome!=rpg::BeastOutcome::None)continue;
     if(plateHit(event) || event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge)continue;
     if(event.kind==rpg::CombatVisualKind::EnemyLance || event.kind==rpg::CombatVisualKind::EnemyExecution)continue;
+    if(event.kind==rpg::CombatVisualKind::CastCancelled && (event.school==rpg::ClassId::Mage || event.school==rpg::ClassId::Scout) &&
+       event.castFailure!=rpg::CastFailure::None) {
+      // Capture the last charged hand, before the cancellation pose relaxes.
+      const auto& outfit=playerFrame.outfit;
+      const auto pose=BuildCharacterPose(0,playerPose_.gait,false,playerAnimation_.pose,
+        rpg::WeaponFor(event.school).form,outfit.model);
+      const auto sockets=castfx::FromPose(pose,{event.position.x,event.height,event.position.z},
+        playerPose_.facing,rpg::WeaponFor(event.school).form,false,outfit.weapon,true,outfit.model);
+      effects_.Emit(event,&sockets.focus);
+      continue;
+    }
     if(event.kind==rpg::CombatVisualKind::SpellCast) {
       auto launch=playerAnimation_.pose;
       launch.attackSeconds=-1; launch.cast=0;
@@ -669,6 +688,8 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   playerAnimation_.UpdateDash(dt,scene_.Player().dashing,scene_.Player().dashPhase,dashImpact,scene_.Player().health>0,dashFinished,dashEndElapsed);
   playerAnimation_.pose.attackSeconds=scene_.Player().attackSeconds;
   playerAnimation_.pose.retreat=scene_.Player().retreat;
+  if(playerFrame.dashing)playerAnimation_.pose.dodgeSide=float(playerFrame.dodgeSide);
+  else if(!playerAnimation_.pose.dash && !playerAnimation_.pose.dashBrake)playerAnimation_.pose.dodgeSide=0;
   if(rpg::DescribeClass(scene_.Player().classId).range>3 && scene_.Player().attacking)
     playerAnimation_.pose.attackSeconds=-1;
   playerAnimation_.actions.Update(dt,scene_.Player().classId,scene_.Player().attackSeconds,scene_.Player().heavy,
@@ -721,7 +742,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     heroPose.reactionAge=std::clamp(event.elapsed,0.f,dt);
   }
   playerAnimation_.authoredWeapon.Update(dt,scene_.Player().attackSeconds,scene_.Player().heavy,staff||prayer,
-    scene_.Player().health>0&&hasWeapon&&(staff||blade||bow||prayer)&&!scene_.Player().dashing&&!command.haltMovement,scene_.Player().attackRate,bow,
+    scene_.Player().health>0&&hasWeapon&&(staff||blade||bow||prayer)&&(!playerFrame.dashing || bow)&&!command.haltMovement,scene_.Player().attackRate,bow,
     scene_.Player().attackAbility,heroStyle);
   // The weapon controller normally follows through for 1.35 seconds,
   // longer than gameplay recovery. Retire that tail in the controller

@@ -20,6 +20,19 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
   const auto& view=review && !drawInterface_?*review:camera_;
   renderer.SetCamera(view.eye,view.target);
+  if(!review && scene_.Player().health>0) {
+    // Keep the normal orbit and zoom even when the player passes under
+    // branches. Never clear a view to an enemy through gameplay cover.
+    XMFLOAT4 opponent{};
+    const auto id=scene_.Player().attackTarget;
+    const auto* foe=id?scene_.FindActor(id):scene_.Target();
+    if(foe && foe->health>0 && foe->state!=rpg::EnemyState::Returning &&
+        hud_.Map().CanTravel(player,foe->position,.05f)) {
+      opponent={foe->position.x,rpg::WorldMap::Height(foe->position)+foe->contactHeight,
+        foe->position.z,foe->Beast()?1.32f:1.5f};
+    }
+    renderer.SetCanopySubjects({player.x,y+1.f,player.z,1.57f},opponent);
+  }
   SustainedEffects::Warnings(renderer,scene_.Warnings());
   for(unsigned i=0;i<scene_.Warnings().count;++i)
     if(warnings_[i])castfx::PrepareEnemy(renderer,scene_.Warnings().rows[i].actor,*warnings_[i]);

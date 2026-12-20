@@ -48,7 +48,7 @@ unsigned CuePriority(Cue cue) {
   if(IsStep(cue) || cue==Cue::UiClick)return 1;
   if(IsPreparation(cue) || cue==Cue::WarriorEffort || cue==Cue::Jump)return 2;
   if(cue==Cue::BossPrepare || cue==Cue::EnemyPrepare || cue==Cue::Interrupt || cue==Cue::Hurt)return 5;
-  if(cue==Cue::Hit || cue==Cue::HeavyHit || cue==Cue::ArrowImpact || cue==Cue::ArrowPierce ||
+  if(cue==Cue::Hit || cue==Cue::HeavyHit || cue==Cue::ArrowImpact || cue==Cue::ArrowPierce || cue==Cue::ArrowPin ||
      cue==Cue::FireImpact || cue==Cue::FrostImpact || cue==Cue::ArcaneImpact || cue==Cue::HolyImpact ||
      cue==Cue::MeteorImpact || cue==Cue::FirestormImpact || cue==Cue::HolySanctuary || cue==Cue::ShieldBlock)return 4;
   return 3;
@@ -126,6 +126,13 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
       case Cue::WarriorFinisher:layer(Cue::Heavy,0,1);layer(Cue::WarriorEffort,.012f,.48f,.95f);break;
       case Cue::ShieldReady:layer(Cue::BowDraw,0,.45f,.8f);layer(Cue::Hit,.07f,.62f,.72f);break;
       case Cue::ShieldBlock:layer(Cue::HeavyHit,0,1,1.18f);layer(Cue::ArrowImpact,.012f,.65f,.70f);break;
+      case Cue::ArrowPin:
+        // Impact first, two short wooden contacts as the tether catches.
+        layer(Cue::ArrowImpact,0,1,.93f);layer(Cue::StepWood,.052f,.52f,1.42f);
+        layer(Cue::StepWood,.096f,.39f,1.14f);layer(Cue::BowDraw,.076f,.32f,1.55f);break;
+      case Cue::BowLetDown:
+        layer(Cue::BowDraw,0,.68f,1.4f);layer(Cue::StepDirt,.042f,.18f,1.6f);
+        mix.resize(std::min(mix.size(),size_t(sampleRate*.19f)));break;
       case Cue::ScoutEvasion:layer(Cue::StepDirt,0,.8f,.82f);layer(Cue::BowDraw,.018f,.48f,1.14f);break;
       default:break;
     }
@@ -532,7 +539,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(std::hypot(event.position.x-p.x,event.position.z-p.z)>18) continue;
     origin=event.position;
     height=std::max(event.height,map.Height(origin)+.08f);attached=~0u;
-    placed=event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
+    placed=event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
     if(event.kind==K::EnemyPrepare||event.kind==K::BossPrepare||event.kind==K::EnemySwing||event.kind==K::BeastBite||event.kind==K::BeastCharge)
       attached=event.actor;
     if(!placed){attached=0;height=state.Player().worldHeight+1.25f;}
@@ -546,7 +553,11 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
       else {add(event.school==rpg::ClassId::Warrior?Cue::Heavy:ClassReleaseCue(event.school));if(event.school==rpg::ClassId::Warrior)add(Cue::WarriorEffort);}break;
     case K::UiClick:add(Cue::UiClick);break;
       case K::DisciplineReady:case K::ReserveReady:add(Cue::ReserveReady);break;
-    case K::CastCancelled:add(Cue::CastCancelled);break;
+    case K::SpellMiss:
+      if(event.castFailure!=rpg::CastFailure::Lost)
+        add(event.school==rpg::ClassId::Scout?Cue::StepWood:Cue::CastCancelled);
+      break;
+    case K::CastCancelled:add(event.school==rpg::ClassId::Scout?Cue::BowLetDown:Cue::CastCancelled);break;
     case K::CastStart:++preparationSerial;add(PreparationCue(event.school,event.ability));break;
     case K::EnemyPrepare: {
       auto cue=Cue::EnemyPrepare;
@@ -574,7 +585,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     case K::Hit:case K::HeavyHit:
       // A single area spell owns one large acoustic transient. Additional
       // victims retain spatial local contacts rather than stacking explosions.
-      add(ContactCue(event.school,event.primary?event.ability:(event.school==rpg::ClassId::Mage && event.ability==8?5:0),event.kind==K::HeavyHit));break;
+      add(event.pinned?Cue::ArrowPin:ContactCue(event.school,event.primary?event.ability:(event.school==rpg::ClassId::Mage && event.ability==8?5:0),event.kind==K::HeavyHit));break;
     case K::Hurt:add(Cue::Hurt);break;
     case K::BarrierHit:
       placed=true;

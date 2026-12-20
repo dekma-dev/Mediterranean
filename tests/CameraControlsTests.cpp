@@ -1,4 +1,8 @@
 #include "game/Game.h"
+#include "tests/EmberFixture.h"
+#include "tests/ArrowFixture.h"
+#include <fstream>
+#include <iterator>
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
 #include <cmath>
@@ -86,6 +90,80 @@ void ObstructedTravel(){
  d.frame.down['D']=false;d.Step(1.f/60,1);d.Settle();
  Check(std::abs(d.game->CameraRange()-5)<.001f,"Manual wheel zoom stopped working beside an obstacle");
 }
+void ScoutInput(){
+ for(int side:{-1,1}) {
+  Driver d;
+  Check(d.game->RestoreSnapshot(arrowtest::Start(2)),"Keyboard scout");
+  const auto& s=d.game->State();
+  auto& ui=const_cast<ui::Interface&>(d.game->HudInterface());
+  const int slot=side<0?2:3,strafe=side<0?'A':'D';
+  ui.AssignHotbar(5,side<0?5:10,s.Class());ui.AssignHotbar(2,slot,s.Class());ui.AssignHotbar(0,0,s.Class());
+  rpg::Command c;c.selectActor=434;d.game->ExecuteCommand(c,1.f/120);
+  const int pin=side<0?'6':'1';
+  d.frame.down[VK_CONTROL]=side>0;d.Button(pin,true);d.Button(pin,false);d.frame.down[VK_CONTROL]=false;
+  Check(s.PreparingProjectile() && s.AttackTargetId()==434,"Keyboard pin");
+  c.selectActor=433;d.game->ExecuteCommand(c,1.f/120);
+  for(int n=0;n<60 && !s.CanBufferAttack(2);++n)d.Step();
+  d.frame.down[strafe]=true;d.Button('1'+slot,true);d.Button('1'+slot,false);
+  Check(s.QueuedAttack()==2 && s.DodgeSide()==side && !s.Dashing(),"Strafe chord broke stationary shot");
+  d.Button(strafe,false);
+  for(int n=0;n<50 && !s.CanBufferAttack(0);++n)d.Step();
+  Check(s.Dashing() && s.DodgeSide()==side && s.CanBufferAttack(0),"No landing input window");
+  d.Button('1',true);d.Button('1',false);
+  Check(s.QueuedAttack()==0,"Keyboard landing follow-up lost");
+  for(int n=0;n<20 && s.Dashing();++n)d.Step();
+  Check(!s.Dashing() && s.AttackAbility()==0 && s.AttackTargetId()==433,"Landing fired at old target");
+ }
+}
+void MageInput(){
+ Driver d;
+ for(int cancel=0;cancel<2;++cancel){
+  Check(d.game->RestoreSnapshot(embertest::Start(1)),"Input mage");
+  const auto& s=d.game->State();
+  // Isolate the keyboard fixture from saved player bindings. Exercise
+  // both the default cell and a remap without saving the test layout.
+  auto& bindings=const_cast<ui::Interface&>(d.game->HudInterface());
+  bindings.AssignHotbar(1,1,s.Class());
+  bindings.AssignHotbar(cancel?2:7,2,s.Class());
+  bindings.AssignHotbar(cancel?7:2,3,s.Class());
+  const int blink=cancel?'3':'4';
+  rpg::Command select;select.selectActor=413;d.game->ExecuteCommand(select,1.f/120);
+  d.Button('2',true);d.Button('2',false);
+  Check(s.PreparingProjectile() && s.AttackTargetId()==413,"Keyboard flare");
+  for(int n=0;n<52 && !s.CanBufferAttack(2);++n)d.Step();
+  d.Button(blink,true);d.Button(blink,false);
+  Check(s.QueuedAttack()==2 && !s.Dashing(),"Keyboard blink buffer");
+  if(!cancel)for(int n=0;n<20 && s.PreparingProjectile();++n)d.Step();
+  d.Button('X',true);d.Button('X',false);
+  Check(s.QueuedAttack()<0 && (cancel?(!s.Attacking() && !s.Dashing() && !s.Cooldown(2)):
+      (s.ProjectileInFlight() && s.Dashing())),"Cancel key did not respect release");
+ }
+}
+void Canopy(Renderer& r,const std::filesystem::path& out){
+ using namespace DirectX;
+ r.SetCombatLightingEnabled(false);
+ const auto draw=[&](const char* name,int mode){
+   Check(r.BeginFrame(),"Canopy begin");
+   r.SetCamera({0,2,-9},{0,1,0});
+   if(mode==1)r.SetCanopySubjects({0,1,0,1.55f});
+   if(mode==2)r.SetCanopySubjects({0,1,-7,1.55f});
+   r.DrawAuthoredAsset(authored::Asset::Pine,{0,0,-4},{1,1,1},0);
+   XMFLOAT2 screen{};
+   Check(r.Project({0,1,0},screen) && std::abs(screen.x-.5f)<.001f &&
+     std::abs(screen.y-.5f)<.001f,"Tree moved the camera");
+   const auto file=out/name;
+   Check(r.Capture(file.wstring()) && r.EndFrame(false),"Canopy draw");
+   std::ifstream input(file,std::ios::binary);
+   return std::string(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
+ };
+ const auto original=draw("whole.png",0);
+ const auto cut=draw("window.png",1);
+ Check(!original.empty() && !cut.empty() && original!=cut,"Foreground tree never opened");
+ Check(draw("repeat.png",1)==cut,"Canopy shimmered at rest");
+ Check(draw("behind.png",2)==original,"Tree behind the player lost coverage");
+ Check(draw("reset.png",0)==original,"Sightline leaked to the next camera");
+ r.SetCombatLightingEnabled(true);
+}
 void NativePicking(Renderer& renderer,const std::filesystem::path& output){
  Driver d;
  const std::string fixture="MEDITERRANEAN 3\n12 -6 100 0 0 0\n2 0 0 0\n0\n0 0 0 0\n"
@@ -115,10 +193,10 @@ void NativePicking(Renderer& renderer,const std::filesystem::path& output){
 }
 }
 int main(int argc,char** argv){try{
- FreeLook();ButtonHandoffs();Cancellations();ObstructedTravel();
+ MageInput();ScoutInput();FreeLook();ButtonHandoffs();Cancellations();ObstructedTravel();
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- NativePicking(renderer,output);
+ Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

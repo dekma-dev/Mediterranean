@@ -33,7 +33,8 @@ inline std::vector<Buffer> Layouts() {
     {"CombatLights",slot::lights,sizeof(visual::TransientLightBlock),{
       NAMED(visual::TransientLightBlock,count,"combatLightCount"),
       {"combatLights",offsetof(visual::TransientLightBlock,lights),sizeof(visual::TransientLightBlock::lights),0,4,
-        {FIELD(visual::TransientLight,positionRadius),FIELD(visual::TransientLight,colorPower)}}}},
+        {FIELD(visual::TransientLight,positionRadius),FIELD(visual::TransientLight,colorPower)}},
+      FIELD(visual::TransientLightBlock,canopyPlayer),FIELD(visual::TransientLightBlock,canopyOpponent)}},
     {"SpellVolumes",slot::volumes,sizeof(Volumes),{{"spellVolumes",0,sizeof(Volumes),0,unsigned(std::tuple_size_v<Volumes>),{
       FIELD(Volume,centerKind),FIELD(Volume,rightRadius),FIELD(Volume,upRadius),FIELD(Volume,axisRadius),FIELD(Volume,clock),FIELD(Volume,tint)}}}},
     {"SpellGlow",slot::glow,sizeof(Glow),{NAMED(Glow,texel,"glowTexel"),NAMED(Glow,screen,"glowScreen"),NAMED(Glow,region,"glowRegion")}},

@@ -232,7 +232,11 @@ struct AuthoredWeaponController {
         // IV's final cut covers almost half a metre in the last source
         // frame. Spend more of the existing wind-up there, keeping the
         // first derivative at entry and hitting the same contact marker.
-        const float blade=impact*(loadTime+.46f*loadTime*loadTime*loadTime*(1-loadTime));
+        const float gather=loadTime*(1-loadTime);
+        // The overhead takes the long route around the shoulder. Distribute
+        // more of the rise over the early wind-up and give that descending
+        // arc time to travel. The correction and its slope vanish at impact.
+        const float blade=impact*(loadTime+.46f*loadTime*loadTime*gather+(heavy?.96f:0.f)*gather*gather);
         const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:style==0?blade:phase*impact/track.contact):
           impact+(phase-track.contact)*(1-impact)/(1-track.contact);
         auto sampled=take.At(t);

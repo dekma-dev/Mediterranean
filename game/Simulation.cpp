@@ -14,6 +14,11 @@ namespace rpg {
 namespace {
 float Length(Vec2 v) { return std::sqrt(v.x*v.x + v.z*v.z); }
 Vec2 Difference(Vec2 a, Vec2 b) { return {a.x-b.x,a.z-b.z}; }
+constexpr float sideAngle=1.04719755f;
+Vec2 RetreatAxis(float facing,int side) {
+  const float heading=facing-side*sideAngle;
+  return {-std::sin(heading),-std::cos(heading)};
+}
 }
 
 Simulation::Simulation() {
@@ -111,7 +116,7 @@ const Enemy* Simulation::DashTargetActor() const {
   return nullptr;
 }
 
-void Simulation::UseAbility(int index,float visualElapsed) {
+void Simulation::UseAbility(int index,float visualElapsed,int side) {
   if (!ValidSpell(index) || health_<=0) return;
   if(index>=8 && (!AdvancedClass(class_) || Level()<SpellLevel(index))) {message_=AbilityStatus(index);return;}
   if (cooldowns_[index]>0) { message_="That ability is cooling down."; return; }
@@ -119,7 +124,7 @@ void Simulation::UseAbility(int index,float visualElapsed) {
   if (Dashing()) { message_="Finish the dash before using another ability."; return; }
   if (CastingRecovery()) {message_="Finish or interrupt the current cast.";return;}
   if(index==3 && CanRaiseDuringRecovery()) {RaiseDuringRecovery(visualElapsed);return;}
-  if (Attacking()) { message_="Finish the weapon recovery before using another ability."; return; }
+  if (Attacking() && !(index==2 && CanEvadeAfterRelease())) { message_="Finish the weapon recovery before using another ability."; return; }
   if ((index<2 || index>=5) && PhysicalLauncher(WeaponFor(class_).form) && inventory_.Worn(GearSlot::Weapon)==Item::None) {
     message_="Equip your class weapon before firing."; return;
   }
@@ -136,16 +141,23 @@ void Simulation::UseAbility(int index,float visualElapsed) {
       message_=std::string(Spell(3).name)+" casting.";
     } else CompleteRecovery(visualElapsed);
   } else if (index==2) {
-    retreatThreat_=0;
+    retreatThreat_=0;dodgeSide_=0;
     if (RetreatMobility()) {
-      if (const auto* target=TargetActor(); target && target->health>0 && target->state!=EnemyState::Returning) {
+      // A selection change must never turn a pending escape towards the attacker.
+      const bool scout=class_==ClassId::Scout;
+      if(projectileReleased_)facing_=releaseYaw_;
+      const auto* target=projectileReleased_?(scout?AttackVictim():nullptr):TargetActor();
+      if (target && target->health>0 && target->state!=EnemyState::Returning) {
         const auto offset=Difference(target->position,player_);
-        if(Length(offset)>.001f) facing_=std::atan2(offset.x,offset.z);
+        if(!projectileReleased_ && Length(offset)>.001f) facing_=std::atan2(offset.x,offset.z);
         if(class_==ClassId::Scout && Length(offset)<=9.f) {
           retreatThreat_=target->id;retreatOrigin_=player_;retreatThreatPosition_=target->position;
         }
       }
-      retreatDirection_={-std::sin(facing_),-std::cos(facing_)};
+      // At sixty degrees the 3.8 m step still gains 1.9 m of separation.
+      // The actual, collision-limited displacement decides Pursuit.
+      dodgeSide_=scout?std::clamp(side,-1,1):0;
+      retreatDirection_=RetreatAxis(facing_,dodgeSide_);
       dashTarget_=retreatThreat_;dashTravelLeft_=CombatStyleInfo().retreatDistance;
     } else {
     switch (CheckDashTarget()) {
@@ -249,13 +261,99 @@ void Simulation::TurnShield(float dt,float frameTail) {
   facing_=motion::Turn(facing_,std::atan2(offset.x,offset.z),9.f,dt);
 }
 
-void Simulation::ResolveAttack(float elapsed) {
+Enemy* Simulation::AttackVictim() {
   Enemy* victim=nullptr;
   for(auto& dummy:dummies_) if(dummy.id==attackTarget_ && !(sparring_ && dummy.id==210)) victim=&dummy;
   for (auto& enemy : CombatantsMutable()) if (enemy.id==attackTarget_) victim=&enemy;
   const bool trainingTarget=sparring_ && trainer_.id==attackTarget_;
   if (trainingTarget) victim=&trainer_;
-  if (!victim || victim->health<=0 || victim->state==EnemyState::Returning ||
+  return victim;
+}
+
+CastFailure Simulation::CheckProjectileAim(const Enemy* victim,Vec2 from,float height) const {
+  if(!victim || victim->health<=0 || victim->state==EnemyState::Returning)return CastFailure::Lost;
+  if(height>1.5f || Length(Difference(victim->position,from))>Spell(attackAbility_).range)
+    return CastFailure::Range;
+  return HasLineOfSight(from,victim->position)?CastFailure::None:CastFailure::Cover;
+}
+const Enemy* Simulation::CommittedActor() const {
+  for(const auto& e:Combatants())if(e.id==attackTarget_)return &e;
+  if(sparring_ && attackTarget_==trainer_.id)return &trainer_;
+  for(const auto& d:dummies_)if(d.id==attackTarget_ && !(sparring_ && d.id==210))return &d;
+  return nullptr;
+}
+CastFailure Simulation::ProjectileAim() const {
+  return PreparingProjectile()?CheckProjectileAim(CommittedActor(),player_,height_):CastFailure::None;
+}
+RetreatPreview Simulation::ScoutExit() const {
+  RetreatPreview result;
+  if(class_!=ClassId::Scout || health_<=0 || (!Dashing() && queuedAttack_!=2))return result;
+  auto axis=retreatDirection_;
+  float distance=dashTravelLeft_;
+  if(!Dashing()) {
+    const auto* original=CommittedActor();
+    if(!original || ProjectileAim()!=CastFailure::None)return result;
+    const auto offset=Difference(original->position,player_);
+    const float yaw=Length(offset)>.001f?std::atan2(offset.x,offset.z):facing_;
+    axis=RetreatAxis(yaw,queuedSide_);
+    distance=CombatStyleInfo().retreatDistance;
+  }
+  result.visible=true;
+  const Vec2 move{distance*axis.x,distance*axis.z};
+  result.end=map_.MoveUntilContact(player_,move,.4f);
+  result.obstructed=Length(Difference(Difference(result.end,player_),move))>.001f;
+  const auto* next=TargetActor();
+  if(!next || next->health<=0 || next->state==EnemyState::Returning)result.aim=CastFailure::Lost;
+  else if(Length(Difference(next->position,result.end))>Spell(0).range)result.aim=CastFailure::Range;
+  else if(!HasLineOfSight(result.end,next->position))result.aim=CastFailure::Cover;
+  return result;
+}
+void Simulation::BreakProjectile(CastFailure reason,float elapsed) {
+  const auto slot=visualEventCount_;
+  EmitVisual(projectileReleased_?CombatVisualKind::SpellMiss:CombatVisualKind::CastCancelled,
+    player_,height_,facing_,0,elapsed);
+  if(slot<visualEventCount_) {
+    auto& event=visualEvents_[slot];
+    event.castFailure=reason;event.target=attackTarget_;event.ability=attackAbility_;
+    if(projectileReleased_) {
+      event.source=releaseOrigin_;event.sourceHeight=releaseHeight_;
+      // A missed bolt dissipates at the obstacle or range boundary, never
+      // at the caster's new position. A vanished victim has no impact.
+      if(const auto* victim=AttackVictim();victim && reason!=CastFailure::Lost) {
+        const auto d=Difference(victim->position,releaseOrigin_);
+        float lo=0,hi=1;
+        for(int i=0;i<12;++i) {
+          const float t=(lo+hi)*.5f;
+          const Vec2 p{releaseOrigin_.x+t*d.x,releaseOrigin_.z+t*d.z};
+          if(Length(d)*t<=Spell(attackAbility_).range && HasLineOfSight(releaseOrigin_,p))lo=t;
+          else hi=t;
+        }
+        event.position={releaseOrigin_.x+lo*d.x,releaseOrigin_.z+lo*d.z};
+        event.height=map_.Height(event.position)+victim->ContactHeight();
+      }
+    }
+  }
+  if(class_==ClassId::Scout)
+    message_=reason==CastFailure::Manual?"Bow lowered.":
+      reason==CastFailure::Movement?"Draw broken by movement.":
+      reason==CastFailure::Cover?"Arrow blocked by cover.":
+      reason==CastFailure::Range?"Target is out of ability range.":"Arrow target lost.";
+  else message_=reason==CastFailure::Manual?"Spell cancelled before release.":
+    reason==CastFailure::Movement?"Preparation interrupted by movement.":
+    reason==CastFailure::Cover?"Spell blocked by cover.":
+    reason==CastFailure::Range?"Target is out of ability range.":"Spell target lost.";
+  if(!projectileReleased_) {
+    CancelAttack();queuedAttack_=-1;queueRemaining_=0;
+  } else Emit(FeedbackKind::Miss,player_);
+}
+
+void Simulation::ResolveAttack(float elapsed) {
+  Enemy* victim=AttackVictim();
+  const Vec2 origin=projectileReleased_?releaseOrigin_:player_;
+  if(projectileReleased_) {
+    const auto failure=CheckProjectileAim(victim,releaseOrigin_,0);
+    if(failure!=CastFailure::None){BreakProjectile(failure,elapsed);return;}
+  } else if (!victim || victim->health<=0 || victim->state==EnemyState::Returning ||
       Length(Difference(victim->position,player_))>Spell(attackAbility_).range || height_>1.5f ||
       !HasLineOfSight(player_,victim->position)) {
     Emit(FeedbackKind::Miss,player_); message_="The committed strike missed."; return;
@@ -270,11 +368,12 @@ void Simulation::ResolveAttack(float elapsed) {
   const bool piercing=attackAbility_==9 && class_==ClassId::Scout;
   const bool area=attackAbility_==8 || (attackAbility_==9 && class_==ClassId::Mage) || (attackAbility_==11 && class_!=ClassId::Scout) || piercing;
   if(!area) return;
-  const auto line=Difference(centre,player_);const float lineLength=Length(line);
+  const float axis=projectileReleased_?releaseYaw_:facing_;
+  const auto line=Difference(centre,origin);const float lineLength=Length(line);
   const auto secondary=[&](Enemy& enemy) {
     if(enemy.id==primary || enemy.health<=0 || enemy.state==EnemyState::Returning) return;
-    const auto delta=Difference(enemy.position,player_);const float distance=Length(delta);
-    if(distance>Spell(attackAbility_).range || !HasLineOfSight(player_,enemy.position)) return;
+    const auto delta=Difference(enemy.position,origin);const float distance=Length(delta);
+    if(distance>Spell(attackAbility_).range || !HasLineOfSight(origin,enemy.position)) return;
     if(piercing) {
       if(lineLength<.01f) return;
       const float along=(delta.x*line.x+delta.z*line.z)/lineLength;
@@ -283,7 +382,7 @@ void Simulation::ResolveAttack(float elapsed) {
     } else if(class_==ClassId::Mage || class_==ClassId::Priest) {
       const float radius=attackAbility_==11?(class_==ClassId::Priest?3.5f:4.5f):3.f;
       if(Length(Difference(enemy.position,centre))>radius || !HasLineOfSight(centre,enemy.position)) return;
-    } else if(attackAbility_!=11 && distance>.01f && (delta.x*std::sin(facing_)+delta.z*std::cos(facing_))/distance<
+    } else if(attackAbility_!=11 && distance>.01f && (delta.x*std::sin(axis)+delta.z*std::cos(axis))/distance<
         std::cos(class_==ClassId::Warrior?1.2f:.48f)) return;
     if(!CourtProtected(enemy)) ++sweepHits;
     const float committedDamage=attackDamage_;
@@ -366,7 +465,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if(index==14 && class_==ClassId::Mage && (enemy.snared>0 || enemy.rooted>0)) {
     bonus+=HeavyDamage()*.35f;enemy.snared=enemy.rooted=0;
   }
-  if(index==1 && class_==ClassId::Scout && Length(Difference(enemy.position,player_))>4) bonus+=8;
+  if(index==1 && class_==ClassId::Scout && Length(Difference(enemy.position,releaseOrigin_))>4) bonus+=8;
   if(index==1 && class_==ClassId::Mage && enemy.health>enemy.MaxHealth()*.75f) bonus+=10;
   if(index==1 && class_==ClassId::Engineer && enemy.kind==EnemyKind::Captain) bonus+=12;
   if(index==1 && class_==ClassId::Demonologist) {health_-=std::min(5.f,std::max(0.f,health_-1));bonus+=10;}
@@ -402,7 +501,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     else classResource_=std::min(CombatStyleInfo().capacity,classResource_+1);
   }
   if(index==11 && class_==ClassId::Warrior) barrier_=std::max(barrier_,25.f);
-  if(index==11 && class_==ClassId::Scout && Length(Difference(enemy.position,player_))>6) bonus+=HeavyDamage()*.8f;
+  if(index==11 && class_==ClassId::Scout && Length(Difference(enemy.position,releaseOrigin_))>6) bonus+=HeavyDamage()*.8f;
   // Consume setup only at a valid contact, once per victim, including AoE.
   if(index==11 && class_==ClassId::Warrior && exposedAtContact) {
     bonus+=HeavyDamage()*.35f;enemy.exposed=0;barrier_=std::max(barrier_,40.f);
@@ -500,7 +599,12 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   Emit(FeedbackKind::Damage,enemy.position,static_cast<int>(damage));
   const auto eventBefore=visualEventCount_;
   EmitVisual((index==0 || index==7 || index==12)?CombatVisualKind::Hit:CombatVisualKind::HeavyHit,enemy.position,enemy.ContactHeight(),facing_,enemy.id,elapsed);
-  if(visualEventCount_>eventBefore) {visualEvents_[visualEventCount_-1].chain=chainSpent;visualEvents_[visualEventCount_-1].discipline=disciplineSpent || attackConfluence_;}
+  if(visualEventCount_>eventBefore) {
+    auto& event=visualEvents_[eventBefore];
+    event.chain=chainSpent;
+    event.discipline=disciplineSpent || attackConfluence_;
+    event.pinned=class_==ClassId::Scout && (index==5 || index==13) && enemy.health>0 && enemy.rooted>0;
+  }
   enemy.hitFlash=std::max(0.f,.2f-elapsed); enemy.damagedThisUpdate=true; attackFlash_=.2f;
   message_=attackEmpowered_?CombatStyleInfo().payoff:"Hit.";
   enemy.state=enemy.kind==EnemyKind::Dummy?EnemyState::Idle:EnemyState::Pursuing;
@@ -535,7 +639,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   }
 }
 
-void Simulation::UpdateCombat(float dt,bool advanceAttack) {
+void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight) {
   const auto enemies=[&](float remaining,float frameTail=0.f) {
     // Advance all actors to the next committed contact together. Processing a
     // whole frame per actor allowed a later fatal hit to cancel an earlier one
@@ -563,6 +667,41 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack) {
   const float before=attackAge_,after=before+dt*rate,contact=combat::Contact(heavy);
   // An earlier fatal counterattack cancels contact. Selection changes cannot
   // redirect an already committed stroke. Equal-time enemy contact wins.
+  const float stroke=combat::StrokeStart(heavy);
+  // Stop exactly at the launch boundary. The target can step into cover
+  // during the wind-up. After release only its path from this origin counts.
+  if(PreparingProjectile() && after+1e-6f>=stroke) {
+    const float first=std::clamp((stroke-before)/rate,0.f,dt);
+    const float tail=dt-first;
+    enemies(first,tail);
+    if(Attacking()) {
+      // Movement has integrated the full step. Sample the cast at the
+      // crossing, not the end of a long frame around a corner.
+      const float u=dt>0?first/dt:0;
+      const Vec2 launch{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u};
+      const float altitude=fromHeight+(height_-fromHeight)*u;
+      const auto* victim=AttackVictim();
+      const auto failure=CheckProjectileAim(victim,launch,altitude);
+      if(failure!=CastFailure::None)BreakProjectile(failure,tail);
+      else {
+        releaseOrigin_=launch;releaseHeight_=map_.Height(launch)+altitude;projectileReleased_=true;
+        attackAge_=stroke;
+        const auto aim=Difference(victim->position,launch);
+        const float yaw=Length(aim)>.001f?std::atan2(aim.x,aim.z):facing_;
+        releaseYaw_=yaw;
+        EmitVisual(CombatVisualKind::SpellCast,launch,altitude,yaw,0,tail);
+        // Queue mobility against the release, independent of the HUD target.
+        // Start movement on the next movement step, after sampling the socket.
+        if(queuedAttack_==2) {
+          queuedAttack_=-1;queueRemaining_=0;
+          UseAbility(2,0,queuedSide_);
+        }
+      }
+    }
+    // At most one split. The remainder sees a released or cancelled cast.
+    if(tail>0)UpdateCombat(tail,Attacking(),player_,height_);
+    return;
+  }
   const bool contactReached=before<contact && after+1e-6f>=contact;
   if (contactReached) {
     const float first=std::clamp((contact-before)/rate,0.f,dt);
@@ -576,8 +715,7 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack) {
     enemies(dt-first);
   } else enemies(dt);
   if (!Attacking()) return;
-  const float stroke=combat::StrokeStart(heavy);
-  if (before<stroke && after>=stroke)
+  if (!projectileReleased_ && before<stroke && after>=stroke)
     EmitVisual(ClassInfo().range>3?CombatVisualKind::SpellCast:heavy?CombatVisualKind::HeavyStrike:CombatVisualKind::Strike,
       player_,height_,facing_,0,std::max(0.f,(after-stroke)/rate));
   attackAge_=contactReached?std::max(after,contact):after;
@@ -597,7 +735,7 @@ const char* Simulation::AbilityStatus(int index) const {
   if ((index==6 || index==11) && !EmpoweredReady()) return "LOW RESERVE";
   if (Dashing()) return "DASHING";
   if (CastingRecovery()) return "CASTING";
-  if (Attacking() && !(index==3 && CanRaiseDuringRecovery())) return "RECOVERING";
+  if (Attacking() && !(index==3 && CanRaiseDuringRecovery()) && !(index==2 && CanEvadeAfterRelease())) return "RECOVERING";
   if ((index<2 || index>=5) && PhysicalLauncher(WeaponFor(class_).form) && inventory_.Worn(GearSlot::Weapon)==Item::None) return "NO WEAPON";
   if(SteadyAttack(index) && (!Grounded() || Length(movementVelocity_)>.15f)) return "STAND STILL";
   if (index==3) {
@@ -957,6 +1095,8 @@ void Simulation::Update(float seconds,const Command& command) {
   // a cast or change protection, inventory capacity or campaign rewards.
   if(command.toggleVisibility==GearSlot::Head)appearance_.hideHelm=!appearance_.hideHelm;
   if(command.toggleVisibility==GearSlot::Back)appearance_.hideCloak=!appearance_.hideCloak;
+  if(command.cancelCast && PreparingProjectile())BreakProjectile(CastFailure::Manual,0);
+  const auto stepOrigin=player_;const float stepHeight=height_;
   const bool advanceAttack=Attacking(),advanceRecovery=CastingRecovery(),reserveWasReady=EmpoweredReady();
   if (command.restart) { const auto name=nickname_;const auto look=appearance_;CreateCharacter(class_,name,look);return; }
   for (auto& feedback : feedback_) feedback.age+=dt;
@@ -989,7 +1129,13 @@ void Simulation::Update(float seconds,const Command& command) {
   // Accepted attacks and active dashes keep their committed heading.
   if (steering && !guardFoe_ && attackFlash_==0 && !Dashing()) facing_=std::remainder(command.facingYaw,6.2831853f);
   const float length=Length(command.movement);
-  const bool moving=std::isfinite(command.movement.x) && std::isfinite(command.movement.z) &&
+  // A strafe chord inside the nock window chooses the exit side. It must
+  // not first move the feet and cancel the stationary shot it was paired with.
+  if(class_==ClassId::Scout && queuedAttack_==2 && command.dodgeSide!=0)
+    queuedSide_=std::clamp(command.dodgeSide,-1,1);
+  const bool brace=class_==ClassId::Scout && PreparingProjectile() && SteadyAttack(attackAbility_) &&
+    (queuedAttack_==2 || (command.ability==2 && command.queueAttack && CanBufferAttack(2)));
+  const bool moving=!brace && std::isfinite(command.movement.x) && std::isfinite(command.movement.z) &&
     std::isfinite(length) && length>.001f;
   if(CastingRecovery() && (moving || command.jump || command.haltMovement || !Grounded())) {
     EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_);
@@ -997,8 +1143,11 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   if(HeavyAttack() && SteadyAttack(attackAbility_) && attackAge_<combat::StrokeStart(true) &&
       (moving || command.jump || !Grounded())) {
-    if(!PhysicalLauncher(WeaponFor(class_).form)) EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_);
-    CancelAttack();message_="Preparation interrupted by movement.";
+    if(PreparingProjectile())BreakProjectile(CastFailure::Movement,0);
+    else {
+      if(!PhysicalLauncher(WeaponFor(class_).form)) EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_);
+      CancelAttack();message_="Preparation interrupted by movement.";
+    }
   }
   const float pace=moving && steering?motion::DirectionalPace(
     (command.movement.x*std::sin(facing_)+command.movement.z*std::cos(facing_))/length):1.f;
@@ -1008,7 +1157,7 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   // Apply takeoff before horizontal integration, and switch traction at the
   // actual landing instant rather than at the following frame boundary.
-  if (command.haltMovement) StopMovement();
+  if (command.haltMovement) StopMovement(true);
   else if (command.jump && !Dashing()) jumpBuffer_=.12f;
   const auto launch=[&]() {
     jumpBuffer_=0;
@@ -1074,7 +1223,8 @@ void Simulation::Update(float seconds,const Command& command) {
   if(command.selectActor) {
     const auto selectable=[&](Vec2 p) {return Length(Difference(p,player_))<=22 && HasLineOfSight(player_,p);};
     for(int i=0;i<friendlyCount;++i) if(command.selectActor==friendlyBase+i && selectable(FriendlyPosition(i))) {
-      CancelAttack(); queuedAttack_=-1; queueRemaining_=0; target_=-1; friendlyTarget_=i; message_=std::string(FriendlyName(i))+" / Friendly";
+      if(!ProjectileInFlight())CancelAttack();
+      queuedAttack_=-1; queueRemaining_=0; target_=-1; friendlyTarget_=i; message_=std::string(FriendlyName(i))+" / Friendly";
     }
     for(int i=0;i<int(Combatants().size());++i) if(CombatantsMutable()[i].id==command.selectActor && CombatantsMutable()[i].health>0 && selectable(CombatantsMutable()[i].position)) {
       target_=i; friendlyTarget_=-1;
@@ -1095,8 +1245,8 @@ void Simulation::Update(float seconds,const Command& command) {
     guardFoe_=other && other->id!=attackTarget_ && VisibleEnemyCast(*other) &&
       Length(Difference(other->position,player_))<=6.f?other->id:0;
   }
-  const bool dashMotion=Dashing() || (command.ability==2 && !Attacking() && cooldowns_[2]==0 &&
-    !command.haltMovement && CheckDashTarget()==DashCheck::Ready);
+  const bool dashMotion=Dashing() || (command.ability==2 && (!Attacking() || CanEvadeAfterRelease()) && cooldowns_[2]==0 &&
+    !command.haltMovement && (RetreatMobility() || CheckDashTarget()==DashCheck::Ready));
   const bool locked=command.haltMovement || dashMotion;
   if(locked)movementVelocity_={};
   if(!inFlight) {
@@ -1148,7 +1298,7 @@ void Simulation::Update(float seconds,const Command& command) {
   jumpBuffer_=std::max(0.f,jumpBuffer_-dt);
   // Establish the movement state before ground-only interactions. Otherwise a
   // purchase or training request on the activation frame sees an idle actor.
-  if (command.ability==2 && !command.haltMovement) UseAbility(2,dt);
+  if (command.ability==2 && !command.haltMovement && !(command.queueAttack && CanBufferAttack(2))) UseAbility(2,dt,command.dodgeSide);
   if(command.collectLoot) CollectNearbyLoot();
   else if (command.interact) Interact();
   if (!command.interact && !command.collectLoot) ConfirmQuest(command.questAction);
@@ -1184,7 +1334,8 @@ void Simulation::Update(float seconds,const Command& command) {
   bool buffered=false;
   if(command.queueAttack && !command.haltMovement && CanBufferAttack(command.ability)) {
       queuedAttack_=command.ability;
-      queuedTarget_=queuedAttack_==3?0:TargetActor()->id;
+      queuedSide_=class_==ClassId::Scout && queuedAttack_==2?std::clamp(command.dodgeSide,-1,1):0;
+      queuedTarget_=(queuedAttack_==2 || queuedAttack_==3)?0:TargetActor()->id;
       queueRemaining_=BufferWindow(queuedAttack_)+.03f;buffered=true;
       message_=std::string(Spell(command.ability).name)+" queued.";
   }
@@ -1208,7 +1359,10 @@ void Simulation::Update(float seconds,const Command& command) {
       const float distance=std::min(dashTravelLeft_,gap*fraction);
       const Vec2 travel=range>.00001f?Vec2{offset.x/range*distance,offset.z/range*distance}:Vec2{};
       const auto before=player_;
-      Move(player_,travel,.4f);
+      // Stop at the first contact. Sliding for the remainder of a frame
+      // made the landing depend on frame time and disagree with the preview.
+      if(class_==ClassId::Scout)player_=map_.MoveUntilContact(player_,travel,.4f);
+      else Move(player_,travel,.4f);
       const auto actual=Difference(player_,before);
       blocked=Length(Difference(actual,travel))>.0001f;
       dashTravelLeft_=std::max(0.f,dashTravelLeft_-Length(actual));
@@ -1222,8 +1376,14 @@ void Simulation::Update(float seconds,const Command& command) {
       if(class_==ClassId::Scout && retreatThreat_ && target && target->health>0 && target->state!=EnemyState::Returning &&
           length>.001f && (travel.x*away.x+travel.z*away.z)/length>=1.5f) {
         const float elapsed=endedEarly?0:dt-step;
+        // Convert only a completed retreat into a new draw. Do not
+        // truncate a slow arrow that has yet to reach its contact clock.
+        if(projectileReleased_ && !ProjectileInFlight())CancelAttack();
         discipline_.Prime(5,elapsed);
         EmitVisual(CombatVisualKind::DisciplineReady,player_,height_+1.f,facing_,0,elapsed);
+      }
+      else if(class_==ClassId::Scout && (queuedAttack_==0 || queuedAttack_==12)) {
+        queuedAttack_=-1;queueRemaining_=0;
       }
       retreatThreat_=0;
       if(!blocked && !endedEarly && HasTalent(Talent::SecondWind)) barrier_=std::max(barrier_,18.f);
@@ -1239,7 +1399,7 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   UpdateBeasts(dt);
   UpdateFrostField(dt);
-  UpdateCombat(dt,advanceAttack);
+  UpdateCombat(dt,advanceAttack,stepOrigin,stepHeight);
   UpdateRitual(dt);
   UpdateCourt(dt,command);
   UpdateSupplies(dt,command);
@@ -1247,11 +1407,12 @@ void Simulation::Update(float seconds,const Command& command) {
      TargetActor()->id!=guardFoe_ || !VisibleEnemyCast(*TargetActor())))guardFoe_=0;
   if(queuedAttack_>=0) {
     const auto* target=TargetActor();
-    const bool invalid=queuedAttack_==3?!ShieldEquippedForStroke():
+    const bool invalid=queuedAttack_==2?!PreparingProjectile():
+      queuedAttack_==3?!ShieldEquippedForStroke():
       !target || target->id!=queuedTarget_ || target->health<=0 || target->state==EnemyState::Returning;
     if(command.haltMovement || health_<=0 || invalid)
       queuedAttack_=-1;
-    else if(!Attacking() && cooldowns_[queuedAttack_]==0) {
+    else if(!Attacking() && !Dashing() && cooldowns_[queuedAttack_]==0) {
       // Readiness can cross in the same frame as the buffer deadline. The
       // accepted action gets its ordinary validation before expiring it.
       const int ability=queuedAttack_;queuedAttack_=-1;queueRemaining_=0;UseAbility(ability);
@@ -1543,7 +1704,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
         DamagePlayer(enemy.Damage(),contactDistance>.001f?std::atan2(delta.x,delta.z):enemy.facing,elapsed,enemy.id,beastRelease);
         if(frost) enemy.snared=std::max(enemy.snared,2.f);
       }
-      else Emit(FeedbackKind::Miss,enemy.position);
+      else Emit(FeedbackKind::Miss,player_,0,true);
       enemy.attackCooldown=std::max(0.f,enemy.AttackInterval()*(enemy.Enraged()?.65f:1.f)-afterContact);
     }
     return;

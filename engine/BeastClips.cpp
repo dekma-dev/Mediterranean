@@ -1,4 +1,5 @@
 #include "engine/BeastClips.h"
+#include "engine/ClipCurve.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
@@ -37,11 +38,14 @@ Sample Blend(Sample a,Sample b,float weight) {
 Sample At(const Clip& clip,unsigned bone,float frame) {
  const float t=std::clamp(std::isfinite(frame)?frame:0.f,0.f,clip.End());
  const unsigned low=std::min(unsigned(t),clip.count-2);
- const auto read=[&](unsigned index) {
-   const auto& sample=clip.keys[index*clip.bones+bone];
-   return Sample{XMLoadFloat4(&sample.rotation),XMLoadFloat3(&sample.shift)};
- };
- return Blend(read(low),read(low+1),t-float(low));
+ const clipcurve::Interval curve(low,clip.count-1,clip.stride>0,t-float(low));
+ const auto read=[&](unsigned i)->const Joint& {return clip.keys[i*clip.bones+bone];};
+ const auto &a=read(curve.previous),&b=read(low),&c=read(low+1),&d=read(curve.next);
+ if(curve.t<=0)return {XMLoadFloat4(&b.rotation),XMLoadFloat3(&b.shift)};
+ if(curve.t>=1)return {XMLoadFloat4(&c.rotation),XMLoadFloat3(&c.shift)};
+ const auto pos=curve.Value(a.shift,b.shift,c.shift,d.shift);
+ return {curve.Rotation(XMLoadFloat4(&a.rotation),XMLoadFloat4(&b.rotation),XMLoadFloat4(&c.rotation),XMLoadFloat4(&d.rotation)),
+         XMLoadFloat3(&pos)};
 }
 }
 std::string_view Embedded() {

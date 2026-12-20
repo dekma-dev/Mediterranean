@@ -112,7 +112,10 @@ const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
     // arming doublet underneath follows the same spine/clavicles as the body;
     // making every warrior vertex rigid pulled its neckline away from the skin.
     const bool flexibleCloth=vertex.color.w==float(visual::Material::ArmingCloth);
-    result[part][lod][i]=visual::ArticulateTorso(vertex.position,result[part][lod][i],warriorChest&&!flexibleCloth);
+    // The case, standoffs, shafts and fletchings form a single chest
+    // attachment above the waist. Do not bend them across the clavicle.
+    const bool quiver=part==unsigned(Part::ScoutBelt) && vertex.position.y>1.f;
+    result[part][lod][i]=visual::ArticulateTorso(vertex.position,result[part][lod][i],quiver || (warriorChest&&!flexibleCloth));
    }
   return result;}();
  const unsigned index=unsigned(mesh)-unsigned(visual::Mesh::OldWarriorChest);return weights[index/2][index%2];

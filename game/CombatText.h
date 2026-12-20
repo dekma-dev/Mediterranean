@@ -33,7 +33,10 @@ inline CombatTextView ReadCombatText(const rpg::CombatFeedback& feedback) {
     case rpg::FeedbackKind::Absorb:view.text="ABSORB "+amount;view.color={.70f,.84f,1};view.x-=54;view.y+=70;view.size*=.8f;break;
     case rpg::FeedbackKind::Experience:view.text="XP "+amount;view.color={.68f,.74f,1};view.y-=46;view.size*=.8f;break;
     case rpg::FeedbackKind::LevelUp:view.text="LEVEL "+amount+" / N: BUILD";view.y-=74;break;
-    case rpg::FeedbackKind::Miss:view.text="MISSED";view.color={.8f,.8f,.8f};view.size*=.85f;break;
+    case rpg::FeedbackKind::Miss:
+      if(feedback.incoming){view.text="DODGED";view.color={.62f,.94f,.93f};view.x-=42;view.y+=22;}
+      else {view.text="MISSED";view.color={.8f,.8f,.8f};}
+      view.size*=.85f;break;
     case rpg::FeedbackKind::Interrupt:view.text="INTERRUPTED";view.color={.4f,.85f,1};view.y-=26;view.size*=.85f;break;
   }
   return view;

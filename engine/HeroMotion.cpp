@@ -1,4 +1,5 @@
 #include "engine/HeroMotion.h"
+#include "engine/ClipCurve.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
@@ -122,6 +123,25 @@ Pose Clip::At(float phase)const {
   if(!std::isfinite(phase))phase=0;
   const float f=(loop?phase-std::floor(phase):std::clamp(phase,0.f,1.f))*Frames();
   const unsigned i=std::min(unsigned(f),unsigned(keys.size()-2));
-  return Blend(keys[i],keys[i+1],f-i);
+  const clipcurve::Interval curve(i,unsigned(keys.size()-1),loop,f-i);
+  const auto &a=keys[curve.previous],&b=keys[i],&c=keys[i+1],&d=keys[curve.next];
+  if(curve.t<=0)return b;
+  if(curve.t>=1)return c;
+  Pose p{};
+  p.shift=curve.Value(a.shift,b.shift,c.shift,d.shift);
+  p.pelvis=curve.Value(a.pelvis,b.pelvis,c.pelvis,d.pelvis);
+  p.chest=curve.Value(a.chest,b.chest,c.chest,d.chest);
+  p.head=curve.Value(a.head,b.head,c.head,d.head);
+  for(unsigned j=0;j<2;++j) {
+    const auto &w=a.side[j],&x=b.side[j],&y=c.side[j],&z=d.side[j];
+    p.side[j]={curve.Value(w.reach,x.reach,y.reach,z.reach),curve.Axis(w.elbow,x.elbow,y.elbow,z.elbow),
+               curve.Value(w.foot,x.foot,y.foot,z.foot)};
+  }
+  p.weapon=curve.Rotation(a.weapon,b.weapon,c.weapon,d.weapon);
+  p.guard=curve.Rotation(a.guard,b.guard,c.guard,d.guard);
+  for(unsigned j=0;j<p.drape.size();++j)p.drape[j]=curve.Value(a.drape[j],b.drape[j],c.drape[j],d.drape[j]);
+  p.nock=curve.Value(a.nock,b.nock,c.nock,d.nock);
+  p.expression=curve.Value(a.expression,b.expression,c.expression,d.expression);
+  return p;
 }
 }

@@ -409,6 +409,19 @@ void Contact(Renderer& r,const rpg::CombatVisualEvent& e,float age){
   r.DrawEffectSprite(Art::Sparks,p,.19f*power,.28f*power,e.facing,{.86f,.76f,.48f,flash*.75f});
   Dust(r,p,age,power*.70f,e.actor+unsigned(e.ability));
   if(e.school==C::Scout){const ContactFrame frame(p,e.facing);
+   // Skim the surface towards the incoming shaft so the contact light
+   // does not disappear inside a wolf's ribcage. Only a real hit gets it.
+   const float glint=Envelope(age,.23f,.015f);
+   const auto front=frame.At(0,.09f,-.26f);
+   const float breadth=e.pinned?.93f:e.discipline?.84f:.64f;
+   r.DrawEffectGlow(front,breadth*glint,{1,.77f,.16f,.93f*glint});
+   r.DrawEffectGlow(front,.40f*glint,{1,.99f,.60f,glint});
+   for(int k=0;k<7;++k){
+     const float angle=k*tau/7+.26f;
+     const float span=(.26f+age*2.8f)*(k%2?.77f:1.f);
+     const auto ray=frame.At(std::cos(angle)*span,.09f+std::sin(angle)*span,-.28f);
+     r.DrawEffectStreak(front,ray,.043f,{1,.92f,.42f,.84f*glint});
+   }
    for(unsigned n=0;n<(e.heavy?6u:3u);++n){const float a=n*tau/6+Rand(e.actor+n)*.3f;
     const auto at=[&](float t){return frame.At(std::cos(a)*t*.70f,std::sin(a)*t*.85f-2.5f*t*t,-t*(.9f+Rand(e.actor+n*11)));};
     r.DrawEffectStreak(at(std::max(0.f,age-.035f)),at(age),.013f,{.65f,.52f,.32f,Envelope(age,.36f,.009f)*.8f});
@@ -439,6 +452,35 @@ void Flight(Renderer& r,const rpg::CombatVisualEvent& e,XMFLOAT3 origin,float ag
  const float length=std::max(.01f,std::sqrt(std::pow(e.destination.x-origin.x,2.f)+std::pow(e.destination.z-origin.z,2.f)+std::pow(rpg::WorldMap::Height(e.destination)+e.destinationHeight-origin.y,2.f)));
  const float sx=std::sin(e.facing),cx=std::cos(e.facing);
  if(e.school==C::Scout){
+  // Leave a short, fading record of the actual path. At low frame rates
+  // a quick shot may be airborne for just two frames. Never join the tip
+  // to the player's later position or draw a chord through a bent trail.
+  const float linger=1-combat::Smooth(after/.125f);
+  const bool pin=e.ability==5 || e.ability==13;
+  const float lead=std::max(0.f,t-std::min(1.f,5.6f/length)*(1-combat::Smooth(after/.13f)));
+  if(linger>0 && t>lead) {
+    // Crossed strips share their edge vertices. The strand stays connected
+    // in profile and from above without a chain of faded end caps.
+    const auto ribbon=[&](XMFLOAT3 axis,float radius,XMFLOAT4 tint) {
+      auto p=point(lead);
+      auto left=p,right=p;
+      float alpha=0;
+      for(int k=1;k<=12;++k) {
+        const float f=k/12.f;
+        const auto q=point(lead+(t-lead)*f);
+        const float w=radius*std::sqrt(f)*linger;
+        const auto a=Add(q,{-axis.x*w,-axis.y*w,-axis.z*w});
+        const auto b=Add(q,{axis.x*w,axis.y*w,axis.z*w});
+        const float next=linger*combat::Smooth(f*1.6f);
+        r.DrawEffectRibbon(left,right,b,a,tint,alpha,next);
+        left=a;right=b;alpha=next;
+      }
+    };
+    const XMFLOAT4 green=pin?XMFLOAT4{.46f,1,.18f,.74f}:XMFLOAT4{.60f,.94f,.33f,.60f};
+    ribbon({cx,0,-sx},.18f,green);ribbon({0,1,0},.15f,green);
+    ribbon({cx,0,-sx},.042f,{.96f,1,.66f,.88f});
+    r.DrawEffectGlow(head,.24f*linger,{.85f,1,.41f,.92f*linger});
+  }
   const float arrowFade=1-combat::Smooth(after/.025f);if(arrowFade<=0)return;
   const int count=e.ability==8?5:e.ability==12?2:e.ability==14?3:1;
   for(int n=0;n<count;++n){

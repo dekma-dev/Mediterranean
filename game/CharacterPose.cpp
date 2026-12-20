@@ -150,7 +150,8 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   const float travel=animation::Unit(dynamics.travel);
   const float dash=animation::Unit(dynamics.dash),brake=animation::Unit(dynamics.dashBrake);
   const float dashImpact=animation::Unit(dynamics.dashImpact);
-  const float driveSign=dynamics.retreat?-1.f:1.f;
+  const float sidestep=dynamics.retreat?animation::Signed(dynamics.dodgeSide):0;
+  const float driveSign=dynamics.retreat?-(1-.5f*std::abs(sidestep)):1.f;
   // The drive/bracing pose takes priority over an earlier attack or cast pose.
   const float burst=std::max(dash,brake);
   const bool carried=dynamics.attackSeconds<0 && dynamics.carriedAttackWeight>0;
@@ -314,6 +315,9 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   pose.upperRoll+=gaitClip.torso.z*authoredWeight+idleClip.torso.z*idleWeight;
   // Lateral contacts roll away from the blow and twist the shoulders slightly.
   // This remains above the pelvis; the existing limb IK retains foot support.
+  // Bank into the departing step, then counterbalance over the outside boot.
+  pose.upperRoll-=sidestep*(dash*.26f-brake*.14f-dashImpact*.09f);
+  pose.upperYaw+=sidestep*(dash*.16f-brake*.07f);
   pose.upperRoll-=animation::Signed(dynamics.hitSide)*.10f;
   pose.upperYaw+=animation::Signed(dynamics.hitSide)*.07f;
   // The shoulders counter the planted-leg transfer; descending opens the
@@ -517,6 +521,14 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       (1-animation::Unit(dynamics.takeoff)*(i==0?.45f:.9f));
     auto& target=targets[i];
     target={side*(CharacterPose::standingHalfWidth+air*.015f),.17f+step*step*.055f+lift,stride*.22f+air*(i==0?.13f:-.10f)*(1-descent)};
+    if(sidestep!=0 && burst>0) {
+      const bool lead=side*sidestep>0;
+      const float reach=lead?(.17f*brake+.11f*dash*(1-drive)):(.12f*dash*(1+drive));
+      // The outside foot opens into the catch while the trailing knee folds.
+      target.x+=side*reach*(1-air);
+      target.y+=dash*(lead?.075f:.13f)*(1-air);
+      pose.footYaw[i]+=sidestep*(lead?.33f:.14f)*burst;
+    }
     if(authoredAir>0) {
       const auto delta=jumpClip.feet[i];const XMFLOAT3 authored{side*.18f+delta.x,.17f+delta.y,delta.z};
       target={target.x+(authored.x-target.x)*authoredAir,target.y+(authored.y-target.y)*authoredAir,target.z+(authored.z-target.z)*authoredAir};

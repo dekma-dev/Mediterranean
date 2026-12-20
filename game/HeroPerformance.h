@@ -30,7 +30,31 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
     if(w<=0)continue;
     const auto planted=[&](A gait) {
       const auto& clip=take(gait);
-      return clip.At(s.authoredPhase+clip.Marker(0));
+      const float phase=s.authoredPhase+clip.Marker(0);
+      auto step=clip.At(phase);
+      // The load trails the shoulder. Take a second sample of the same
+      // wrapped stride, independent of display rate or previous render pass.
+      // Keep the support legs, body trajectory and attack markers untouched.
+      using namespace DirectX;
+      const float runWeight=Unit(s.runBlend);
+      const auto trail=clip.At(phase-(.047f+.030f*runWeight));
+      for(unsigned side=0;side<2;++side) {
+        auto& arm=step.side[side];
+        const auto& past=trail.side[side];
+        const float load=side?.49f:.34f;
+        XMStoreFloat3(&arm.reach,XMVectorLerp(XMLoadFloat3(&arm.reach),XMLoadFloat3(&past.reach),load));
+        XMStoreFloat3(&arm.elbow,XMVector3Normalize(XMVectorLerp(XMLoadFloat3(&arm.elbow),XMLoadFloat3(&past.elbow),.20f)));
+      }
+      auto blade=XMQuaternionSlerp(XMLoadFloat4(&step.weapon),XMLoadFloat4(&trail.weapon),.65f);
+      if(s.heroStyle==0) {
+        // A travelling sword rests low and outboard. The attack, guard and
+        // jump layers take ownership after the carry has been composed.
+        const float lower=(.08f+.25f*runWeight)*(1-Unit(s.authoredReady));
+        blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(lower,.36f*lower,0));
+      }
+      XMStoreFloat4(&step.weapon,XMQuaternionNormalize(blade));
+      XMStoreFloat4(&step.guard,XMQuaternionSlerp(XMLoadFloat4(&step.guard),XMLoadFloat4(&trail.guard),.55f));
+      return step;
     };
     sum+=w;
     pose=hero::Blend(pose,hero::Blend(planted(walk[i]),planted(run[i]),Unit(s.runBlend)),w/sum);
@@ -149,11 +173,16 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
     mix(pose.drape[1],stride.drape[1],.37f);
     mix(pose.drape[2],stride.drape[2],.54f);
   }
-  const float priority=Unit(s.authoredBlend)*(1-Unit(std::max(s.dash,s.dashBrake)))*
+  const float available=(1-Unit(std::max(s.dash,s.dashBrake)))*
     (1-Unit(std::max(s.cast,s.action.open))*(1-stroke)*(1-result.cover)*(1-result.counter));
+  const float priority=available*Unit(s.authoredBlend);
   result.weight=priority*(.72f+.21f*result.action-.16f*Unit(moving)*(1-result.action)-.10f*ready);
   // Preserve the cross-body paths of backhands, sweeps and return cuts.
-  result.arms=priority*(1-.88f*Unit(s.heroTechnique)*stroke*(1-result.counter));
+  // On spawn there is no previous prop pose to blend out. Start on the
+  // equipped rig's own idle and accelerate into its gait. Fading through the
+  // generic hand basis crossed a quaternion half-turn ~90 ms into the run.
+  const float grip=s.authoredEquipment==playerclips::Equipment::None?priority:available;
+  result.arms=grip*(1-.88f*Unit(s.heroTechnique)*stroke*(1-result.counter));
   return result;
 }
 }

@@ -5,6 +5,11 @@
 #include "game/Game.h"
 #include "game/HandPose.h"
 #include "game/WeaponGrip.h"
+#include "game/PreviewMotion.h"
+#include "game/ArmorPose.h"
+#include "engine/ClipCurve.h"
+#include "engine/ClassArt.h"
+#include "engine/FemaleArt.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
 #include <filesystem>
@@ -139,15 +144,86 @@ struct Walker {
   animation::State state;animation::FootPlacement feet;
   rpg::Vec2 position{};
   Walker(){feet.Reset(position,0);}
-  void Update(float dt,float speed,float forward,float right,bool imported=true){
+  void Update(float dt,float speed,float forward,float right,bool imported=true,
+              playerclips::Equipment equipment=playerclips::Equipment::None){
     position.x+=right*speed*dt;position.z+=forward*speed*dt;
     state.Update(dt,0,0,speed*dt,true,0);
     state.locomotion.Update(dt,speed*dt,forward,right,0,true,0,0,true);
     state.pose.motion=state.locomotion.pose;
-    if(imported)animation::ApplyAuthoredLocomotion(state,dt);
+    if(imported)animation::ApplyAuthoredLocomotion(state,dt,equipment);
     feet.Update(dt,position,0,true,true,state.pose);
   }
 };
+void FittingChecks() {
+  // Clamping at extrema and the shared loop tangent matter most at foot contact.
+  for(unsigned i=0;i<=100;++i) {
+    const clipcurve::Interval curve(1,4,true,i*.01f);
+    const float value=curve.Value(-3.f,.1f,.11f,4.f);
+    Check(value>=.099999f && value<=.110001f,"Foot curve overshot a short contact");
+    Check(curve.Value(1.f,0.f,0.f,-1.f)==0,"Foot curve moved a planted interval");
+    const auto q=XMQuaternionRotationRollPitchYaw(.3f,.8f,-.4f);
+    Check(std::abs(XMVectorGetX(XMVector4Dot(q,curve.Rotation(-q,q,-q,q))))>.99999f,
+          "Quaternion sign changed a constant weapon rotation");
+  }
+  float worstStep=0,largestSeam=0,worstGait=0;
+  for(int style=0;style<4;++style) {
+    for(unsigned j=0;j<unsigned(hero::Action::Jump);++j) {
+      const auto& clip=hero::Get(style,hero::Action(j));
+      const float step=.005f/clip.Frames();
+      const auto a=clip.At(-step),b=clip.At(0),c=clip.At(step);
+      for(unsigned side=0;side<2;++side) {
+        const auto d=XMLoadFloat3(&a.side[side].reach)+XMLoadFloat3(&c.side[side].reach)-
+          XMLoadFloat3(&b.side[side].reach)*2;
+        largestSeam=std::max(largestSeam,XMVectorGetX(XMVector3Length(d)));
+      }
+    }
+  }
+  for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage}) {
+    const ui::PreviewWeapon equipped(id);
+    const bool shield=id==rpg::ClassId::Warrior;
+    for(bool female:{false,true})for(unsigned route=0;route<5;++route) {
+      Walker walk;animation::AuthoredWeaponController controller;
+      XMFLOAT3 prior[2]{};
+      constexpr float dt=1.f/240;
+      for(int frame=0;frame<410;++frame) {
+        const float age=frame*dt-.20f;
+        const auto item=shield?playerclips::Equipment::Sword:equipped.bow?playerclips::Equipment::Bow:playerclips::Equipment::Staff;
+        walk.Update(dt,route==4?0.f:6.f,route==0?1.f:route==1?-1.f:0.f,route==2?1.f:route==3?-1.f:0.f,true,item);
+        equipped.Advance(controller,dt,route==4 && age<combat::Duration(true)?age:-1,true,true,1,0);
+        auto sample=walk.state.pose;
+        equipped.Apply(sample,controller,sample.authoredClock,true);
+        const auto pose=BuildCharacterPose(0,0,shield,sample,equipped.form,
+          female?visual::BodyModel::Female:visual::BodyModel::Male);
+        for(unsigned side=0;side<2;++side) {
+          const auto& leg=pose.legs[side];
+          const auto plates=armor::Leg(leg,female?.80f:1.f);
+          const auto cap=XMVector3Normalize(plates.knee.r[1]);
+          const auto thigh=XMVector3Normalize(plates.thigh.r[1]),shin=XMVector3Normalize(plates.greave.r[1]);
+          Check(std::abs(XMVectorGetX(XMVector3Dot(cap,thigh-shin)))<.0001f,"Knee plate left the hinge bisector");
+          Check(XMVectorGetX(XMVector3Length(plates.knee.r[3]-XMLoadFloat3(&leg.joint)))<.037f,
+                "Knee band separated from its hinge");
+          const auto hand=BuildHandPose(pose,side,true,shield,0);
+          const auto arm=armor::Bracer(pose.arms[side],XMLoadFloat4x4(&hand.frame),female?.80f:1.f,shield?.83f:.52f);
+          for(const auto* plate:{&plates.thigh,&plates.knee,&plates.greave,&arm}) {
+            Check(XMVectorGetX(XMMatrixDeterminant(*plate))>0,"Folded or reflected plate");
+            Check(std::abs(XMVectorGetX(XMVector3Dot(plate->r[1],plate->r[2])))<.00001f,"Sheared plate");
+          }
+          XMFLOAT3 rim;XMStoreFloat3(&rim,arm.r[3]+arm.r[2]*.5f+arm.r[1]*.35f);
+          if(frame>0) {
+            const auto step=Distance(prior[side],rim);
+            if(route==4)worstStep=std::max(worstStep,step);
+            else worstGait=std::max(worstGait,step);
+          }
+          prior[side]=rim;
+        }
+      }
+    }
+  }
+  std::cout<<"Wrapped arm second difference "<<largestSeam<<" m, maximum bracer step at 240 Hz, gait "
+           <<worstGait<<" m, heavy attack "<<worstStep<<" m\n";
+  Check(largestSeam<.00003f,"Arm velocity kink at a wrapped key");
+  Check(worstGait<.025f && worstStep<.05f,"Bracer snapped across the elbow during a stride or cut");
+}
 void HeelAcceptanceChecks(){
   for(int hz:{30,60,144}){
     Walker walker;std::array<XMFLOAT3,2> previous{};bool supported[2]={},heelPivot[2]={};
@@ -882,7 +958,156 @@ void CaptureWeapon(Renderer& renderer,const std::filesystem::path& root,bool sta
   }
   Check(renderer.ValidateDebugMessages(),"Weapon capture GPU diagnostics");
 }
-enum class CaptureSet { All, Gait, Sword, Staff };
+// Fixed cameras and identical contact phases for comparing gear against the
+// underlying rig. Use actual character and equipment passes, including shadows.
+void CaptureFittings(Renderer& renderer,const std::filesystem::path& root) {
+  for(unsigned variant=0;variant<4;++variant) {
+    rpg::Appearance look;look.sex=(variant&1)?rpg::Sex::Female:rpg::Sex::Male;
+    const auto id=variant==2?rpg::ClassId::Scout:variant==3?rpg::ClassId::Mage:rpg::ClassId::Warrior;
+    auto kit=CharacterOutfit::From(rpg::Inventory{},id,look);
+    kit.helm=kit.weapon=kit.tunic=kit.armor=kit.shoulders=kit.belt=kit.gloves=kit.trousers=kit.boots=true;
+    kit.shield=variant<2;
+    const ui::PreviewWeapon equipped(id);
+    animation::AuthoredWeaponController controller;
+    const auto capture=[&](std::string label,animation::Sample sample,float yaw,XMFLOAT3 eye,XMFLOAT3 target) {
+      equipped.Apply(sample,controller,sample.authoredClock,true);
+      Check(renderer.BeginFrame(),"Fitting frame");
+      renderer.SetCamera(eye,target);
+      renderer.DrawMesh(visual::Mesh::Box,{0,-.1f,0},{12,.2f,12},{.23f,.22f,.21f,1},visual::Material::Stone);
+      DrawCharacter(renderer,{},0,yaw,{.4f,.45f,.5f,1},0,0,kit,sample,1);
+      const auto path=root/(std::to_string(variant)+"-"+label+".png");
+      Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Fitting capture");
+    };
+    capture("idle",{},.48f,{0,1.36f,2.45f},{0,.96f,0});
+    capture("hand",{},1.28f,{0,1.31f,1.22f},{0,1.06f,0});
+    capture("back",{},2.38f,{0,1.4f,1.45f},{0,1.22f,0});
+    Walker walk;
+    for(int frame=0;frame<96;++frame) {
+      walk.Update(1.f/60,6,1,0);
+      if(frame<60 || (variant && frame%9))continue;
+      capture("run-"+std::to_string(frame),walk.state.pose,-1.04f,{0,1.15f,2.42f},{0,.94f,0});
+      if(!variant && frame%6==0)capture("knee-"+std::to_string(frame),walk.state.pose,-.84f,{0,.62f,1.18f},{0,.5f,0});
+    }
+    for(int frame=0;frame<42;++frame) {
+      const float t=frame/30.f;equipped.Advance(controller,1.f/30,t<combat::Duration(true)?t:-1,true,true,1,0);
+      if(variant && frame%7)continue;
+      animation::Sample sample;sample.authoredClock=t;
+      capture("strike-"+std::to_string(frame),sample,-.56f,{0,1.34f,2.74f},{0,1.12f,0});
+    }
+  }
+  Check(renderer.ValidateDebugMessages(),"Fitting diagnostics");
+}
+void MantleGeometryChecks() {
+  const auto archive=atlas::Decode(atlas::EmbeddedBytes());
+  for(bool female:{false,true}) {
+    for(auto cut:{atlas::Cut::Warrior,atlas::Cut::Scout}) {
+      const auto slot=atlas::Slot(cut,female,atlas::Piece::Yoke)-atlas::first;
+      std::vector<XMFLOAT3> roots;
+      for(unsigned lod=0;lod<2;++lod) {
+        const auto& g=archive[slot+lod].mesh;
+        const unsigned stride=lod?6:8;
+        auto first=g.vertices.size();
+        while(first && g.vertices[first-1].color.w==float(visual::Material::Fur))--first;
+        const auto count=g.vertices.size()-first;
+        Check(first && count && count%stride==0,"Unpaired mantle vertices");
+        const auto indices=count/stride*(stride-2)*3;
+        Check(indices<g.indices.size(),"Mantle backing lost its triangles");
+        for(std::size_t i=0;i<indices;++i) {
+          const auto id=g.indices[g.indices.size()-indices+i];
+          Check(id>=first && (id-first)/stride==i/(3*(stride-2)),"Fur shares a vertex between locks");
+        }
+        for(std::size_t i=0;i<count/stride;++i) {
+          const auto a=g.vertices[first+i*stride].position,b=g.vertices[first+i*stride+1].position;
+          const XMFLOAT3 root{(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f};
+          if(!lod)roots.push_back(root);
+          else Check(i<roots.size() && Distance(roots[i],root)<.001f,"Pelt roots migrate on LOD switch");
+        }
+      }
+    }
+    for(unsigned lod=0;lod<2;++lod) {
+      const auto part=classart::Part::ScoutBelt;
+      const auto id=classart::Mesh(part,lod);
+      const auto& fitted=femaleart::Garment(femaleart::GarmentMesh(id));
+      const auto& g=female?fitted.mesh:classart::Collection()[unsigned(part)][lod];
+      const auto& skin=female?fitted.influences:classart::GarmentInfluences(id);
+      Check(skin.size()==g.vertices.size(),"Quiver skin length");
+      // Compare actual case and shaft cross sections at the lip. In the
+      // previous male kit these were separated by over 15 cm.
+      XMFLOAT3 caseSum{},shaftSum{};
+      unsigned rim=0,shafts=0;
+      for(std::size_t j=0;j<g.vertices.size();++j) {
+        const auto& v=g.vertices[j];const auto p=v.position;
+        if(p.y<1.f)continue;
+        Check(skin[j].bones[0]==1 && skin[j].weights.x>.9999f,"Quiver creases with arm or spine");
+        if(p.y<1.445f || p.y>1.502f)continue;
+        const bool wood=v.color.w==float(visual::Material::Wood);
+        auto& sum=wood?shaftSum:caseSum;
+        sum.x+=p.x;sum.z+=p.z;
+        if(wood)++shafts;else ++rim;
+      }
+      Check(shafts && rim,"Arrow shafts or case missing at the mouth");
+      Check(std::hypot(shaftSum.x/shafts-caseSum.x/rim,shaftSum.z/shafts-caseSum.z/rim)<.026f,
+            "Arrow cluster outside the quiver");
+    }
+  }
+}
+void CaptureMantles(Renderer& renderer,const std::filesystem::path& root) {
+  constexpr rpg::ClassId ids[]={rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage,rpg::ClassId::Priest};
+  for(unsigned variant=0;variant<8;++variant) {
+    rpg::Appearance look;look.sex=variant>=4?rpg::Sex::Female:rpg::Sex::Male;
+    const auto id=ids[variant%4];
+    auto kit=CharacterOutfit::From(rpg::Inventory{},id,look);
+    kit.weapon=kit.armor=kit.shoulders=kit.gloves=kit.cloak=kit.tunic=kit.belt=kit.trousers=kit.boots=true;
+    kit.helm=kit.shield=false;
+    const ui::PreviewWeapon weapon(id);
+    animation::AuthoredWeaponController controller;
+    Walker walk;
+    animation::Sample rest;
+    weapon.Apply(rest,controller,0,true);
+    const auto capture=[&](std::string label,float yaw,float h,float depth,const animation::Sample& sample) {
+      const float fit=visual::ModelScale(kit.model);
+      Check(renderer.BeginFrame(),"Mantle frame");
+      renderer.SetCamera({0,(h+.10f)*fit,depth*fit},{0,h*fit,0});
+      renderer.DrawMesh(visual::Mesh::Box,{0,-.1f,0},{12,.2f,12},{.22f,.20f,.18f,1},visual::Material::Stone);
+      DrawCharacter(renderer,{},0,yaw,{.4f,.45f,.5f,1},0,0,kit,sample,1);
+      const auto path=root/(std::to_string(variant)+"-"+label+".png");
+      Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Mantle capture");
+    };
+    capture("front",-.22f,1.35f,.97f,rest);
+    capture("profile",1.17f,1.32f,.93f,rest);
+    capture("rear",2.87f,1.28f,1.09f,rest);
+    capture("mantle",3.02f,1.085f,1.69f,rest);
+    capture("distance",-.38f,.97f,9.f,rest);
+    capture("waist",.41f,.94f,.98f,rest);
+    kit.cloak=false;capture("open",-.32f,1.35f,.98f,rest);kit.cloak=true;
+    if(id==rpg::ClassId::Scout) {
+      kit.cloak=false;capture("saddle",2.74f,1.27f,1.39f,rest);kit.cloak=true;
+      capture("quiver",2.80f,1.34f,1.22f,rest);
+      for(int f=0;f<52;++f) {
+        walk.Update(1.f/30,f<20?5.f:0,1,0,true,playerclips::Equipment::Bow);
+        auto& sample=walk.state.pose;
+        const float t=(f-20)/30.f;
+        weapon.Advance(controller,1.f/30,t>=0 && t<combat::Duration(false)?t:-1,false,true,1,0);
+        weapon.Apply(sample,controller,sample.authoredClock,true);
+        if(f%5==0)capture("draw-"+std::to_string(f),1.98f,1.15f,1.85f,sample);
+      }
+    }
+    if(variant!=0 && variant!=4)continue;
+    for(int f=0;f<114;++f) {
+      const float age=(f-42)/30.f;
+      const float pace=f<41?5.6f:f<50?5.6f*(50-f)/9.f:0;
+      walk.Update(1.f/30,pace,1,0,true,playerclips::Equipment::Sword);
+      auto& sample=walk.state.pose;
+      weapon.Advance(controller,1.f/30,age>=0 && age<combat::Duration(true)?age:-1,true,true,1,0);
+      weapon.Apply(sample,controller,sample.authoredClock,true);
+      if(f<18 || (variant && f%7))continue;
+      capture("move-"+std::to_string(f),2.24f,1.05f,2.25f,sample);
+      if(f%9==0)capture("lift-"+std::to_string(f),-.76f,1.29f,1.24f,sample);
+    }
+  }
+  Check(renderer.ValidateDebugMessages(),"Mantle graphics diagnostics");
+}
+enum class CaptureSet { All, Gait, Sword, Staff, Fittings, Mantles };
 void Captures(CaptureSet set=CaptureSet::All) {
   const auto root=std::filesystem::current_path()/"authored-locomotion-check";std::filesystem::create_directories(root);
   Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Authored locomotion comparison",false),"Hidden comparison window");
@@ -890,6 +1115,8 @@ void Captures(CaptureSet set=CaptureSet::All) {
   if(set==CaptureSet::All || set==CaptureSet::Gait)CaptureGaits(renderer,root);
   if(set==CaptureSet::All || set==CaptureSet::Sword)CaptureWeapon(renderer,root,false);
   if(set==CaptureSet::All || set==CaptureSet::Staff)CaptureWeapon(renderer,root,true);
+  if(set==CaptureSet::Fittings)CaptureFittings(renderer,root);
+  if(set==CaptureSet::Mantles)CaptureMantles(renderer,root);
 }
 }
 int main(int argc,char** argv){try{
@@ -897,14 +1124,18 @@ int main(int argc,char** argv){try{
   if(argc==2&&std::string_view(argv[1])=="--weapons-only") {WeaponMotionChecks();std::cout<<"PASS: v2 weapon motion\n";return 0;}
   if(argc==2) {
     const std::string_view mode=argv[1];
+    if(mode=="--fittings-only") {FittingChecks();return 0;}
     if(mode=="--capture-only") {Captures();return 0;}
     if(mode=="--capture-gait") {Captures(CaptureSet::Gait);return 0;}
     if(mode=="--capture-sword") {Captures(CaptureSet::Sword);return 0;}
     if(mode=="--capture-staff") {Captures(CaptureSet::Staff);return 0;}
+    if(mode=="--capture-fittings") {Captures(CaptureSet::Fittings);return 0;}
+    if(mode=="--capture-mantles") {MantleGeometryChecks();Captures(CaptureSet::Mantles);return 0;}
   }
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
   LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
+  FittingChecks();MantleGeometryChecks();
   if(!(argc==2&&std::string_view(argv[1])=="--motion-only"))Captures();
   std::cout<<"PASS: imported gait loops, directional weapon carry, equipped jumps, combat guards, contacts, transition continuity, gameplay isolation and native comparison\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

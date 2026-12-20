@@ -1299,7 +1299,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const bool engaged=actor && (actor->state==rpg::EnemyState::Pursuing || actor->state==rpg::EnemyState::Returning || actor->health<actor->MaxHealth());
   nearbyCombat=nearbyCombat || (actor && actor->state==rpg::EnemyState::Pursuing && distance<12);
   if(friendly || actor)
-   plates.Add({id,x,y-3,144,actor?(casting?53.f:32.f):17.f,distance,selected?4:casting?3:engaged?2:friendly?1:0});
+   plates.Add({id,x,y-3,144,actor?(casting?53.f:32.f):17.f,distance,selected?4:(casting || (releaseMeter_.Active() && releaseMeter_.target==id))?3:engaged?2:friendly?1:0});
  };
  for(const auto& enemy:s.Combatants()) if(enemy.health>0) worldTarget(enemy.id,enemy.position,enemy.Name(),false,&enemy);
  for(const auto& dummy:s.Dummies()) if(!(s.Sparring() && dummy.id==210)) worldTarget(dummy.id,dummy.position,dummy.Name(),false,&dummy);
@@ -1349,7 +1349,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(showTracker)plates.Reserve(tracker.x,tracker.y,tracker.w,tracker.h);
  const auto dockBounds=actionTransform.Map(Rect{328,592,624,118});
  plates.Reserve(dockBounds.x,dockBounds.y,dockBounds.w,dockBounds.h);
- if(combatLayout && (ReadPlayerCast(s).ability>=0 || castReceipt_.Opacity()>0 || ReadWorldInteraction(s).Active() || worldInteraction_.Opacity()>0)) {
+ if(combatLayout && (ReadPlayerCast(s).ability>=0 || castReceipt_.Opacity()>0 || releaseMeter_.Opacity()>0 || ReadWorldInteraction(s).Active() || worldInteraction_.Opacity()>0)) {
   const auto meter=castTransform.Map(Rect{445,510,360,48});plates.Reserve(meter.x,meter.y,meter.w,meter.h);
  }
  if(combatLayout && ReadOpportunity(s).phase!=OpportunityView::Phase::None){
@@ -1384,6 +1384,20 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Gradient({x+21,y+18,102*fraction,7},returning?Color{.4f,.43f,.46f,1}:Color{.72f,.32f,.20f,1},{.23f,.065f,.035f,1});
    c.Line(x+20,y+16,x+124,y+16,1,target.selected?gold:border);
    c.Center(x+22,y+16,100,std::to_string(int(std::ceil(fraction*100)))+"%",10,ink);
+   if(releaseMeter_.Active() && releaseMeter_.target==plate.id) {
+     const bool flying=releaseMeter_.phase==ReleaseMeter::Phase::Flying;
+     const auto light=flying?Color{1,.76f,.32f,1}:s.Class()==rpg::ClassId::Scout?Color{.68f,1,.44f,1}:Color{.50f,.84f,1,1};
+     c.Line(x+20,y+28,x+124,y+28,2,{.03f,.03f,.04f,.92f});
+     const float location=x+20+104*releaseMeter_.fraction;
+     c.Line(x+20,y+28,location,y+28,1.6f,light);
+     c.Diamond(location,y+28,2.5f,3,light);
+   }
+   if(actor->rooted>0 && s.Class()==rpg::ClassId::Scout) {
+     // The actual pin timer remains on the victim after switching opponents.
+     c.Skin({x-27,y+13,45,18},8,{1,1,1,.94f});
+     c.Center(x-26,y+14,42,Seconds(actor->rooted)+"s",11,{.90f,1,.56f,1});
+     c.Line(x-24,y+29,x-24+39*std::clamp(actor->rooted*.5f,0.f,1.f),y+29,2,{.73f,.92f,.25f,1});
+   }
    if(actor->elite || actor->Boss()) c.Diamond(x+12,y+21,4,5,gold);
    if(actor->stunned>0 || actor->rooted>0 || actor->snared>0 || actor->exposed>0) {
     const int icon=actor->stunned>0 || actor->exposed>0?24:22;
@@ -1896,7 +1910,66 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Center(505,505,270,"EVASION / "+Seconds(s.EvasionSeconds())+"s",12,classAccent);
  const auto cast=ReadPlayerCast(s);
  const float receipt=castReceipt_.Opacity();
- if(cast.ability>=0 || receipt>0) {
+ if(releaseMeter_.Opacity()>0 && !ReadWorldInteraction(s).Active() && cast.ability!=3) {
+   using P=ReleaseMeter::Phase;using F=rpg::CastFailure;
+   const auto& m=releaseMeter_;const float a=m.Opacity();
+   const bool prep=m.phase==P::Preparing,flight=m.phase==P::Flying;
+   const bool failed=m.failure!=F::None || m.phase==P::Absorbed;
+   const bool bow=s.Class()==rpg::ClassId::Scout;
+   const Color light=failed?Color{1,.42f,.28f,a}:bow && prep?Color{.77f,.88f,.43f,a}:prep?Color{.42f,.82f,1,a}:
+     flight?Color{1,.72f,.27f,a}:Color{.63f,.94f,.62f,a};
+   const char* stage=bow?(
+      m.phase==P::Missed?"Arrow missed":m.phase==P::Absorbed?"Arrow deflected":
+      m.failure==F::Cover?"Line blocked":m.failure==F::Range?"OUT OF RANGE":
+      m.failure==F::Lost?"Arrow target lost":m.failure==F::Movement?"Draw broken":
+      m.failure==F::Manual?"Bow lowered":m.phase==P::Pinned?"Pinned":
+      m.phase==P::Pursuit?"Pursuit hit":prep?"Drawing bow":flight?"Arrow in flight":"Arrow hit"):
+      m.failure==F::Cover?"Cover blocks spell":m.failure==F::Range?"OUT OF RANGE":
+      m.failure==F::Lost?"Spell target lost":m.failure==F::Movement?"Interrupted":
+      m.failure==F::Manual?"Cast cancelled":m.phase==P::Absorbed?"Spell absorbed":
+      prep?"Preparing spell":flight?"In flight":"Spell landed";
+   c.Gradient({445,511,360,45},{.052f,.045f,.038f,.96f*a},{.02f,.025f,.036f,.88f*a});
+   c.Skin({445,517,35,35},8,{1,1,1,a});
+   AbilityArtwork(c,{448,520,29,29},m.ability,s.Class(),a);
+   c.FitText(485,514,134,stage,11,light);
+   c.FitText(623,514,106,m.TargetName(s),11,{ink.x,ink.y,ink.z,a});
+   if(prep)c.Center(730,514,72,"X / Cancel",10,{1,.87f,.66f,a});
+   else if(flight && s.Dashing())c.Center(730,514,72,"Evading",10,{.65f,.90f,1,a});
+   c.Skin({481,531,322,22},8,{1,1,1,a});
+   const float w=312*m.fraction;
+   c.Gradient({486,535,w,14},{light.x*.64f,light.y*.63f,light.z*.54f,a},{light.x*.28f,light.y*.25f,light.z*.23f,a});
+   if(m.Active()){
+     c.Line(486+w,534,486+w,550,1.5f,light);
+     if(prep && !failed && s.Cooldown(2)<=0) {
+       const float start=1-.22f*s.AttackRate()/combat::StrokeStart(s.HeavyAttack());
+       c.Line(486+312*std::max(0.f,start),550,798,550,2,{.66f,.85f,1,a});
+     }
+   }
+   c.FitText(489,535,144,s.Spell(m.ability).name,11,{ink.x,ink.y,ink.z,a});
+   const auto& landing=s.ScoutExit();
+   if(landing.visible && (landing.obstructed || landing.aim==F::Range || landing.aim==F::Cover)) {
+     const char* warning=landing.obstructed?"Short step":landing.aim==F::Range?"Beyond range":"Line blocked";
+     c.FitText(637,535,107,warning,10,{1,.55f,.32f,a});
+   } else if(s.QueuedAttack()==2) {
+     const char* direction=bow?(s.DodgeSide()<0?"Step left":s.DodgeSide()>0?"Step right":"Step back"):"Blink queued";
+     c.FitText(637,535,107,direction,10,{1,.88f,.49f,a});
+   } else if(bow && s.Dashing()) {
+     if(s.QueuedAttack()==0 || s.QueuedAttack()==12)
+       c.FitText(637,535,m.Active()?107.f:156.f,"Shot on landing",10,{1,.88f,.49f,a});
+     else for(int slot=0;slot<hotbarSlots;++slot) {
+       const int action=HotbarSpell(slot,s.Class());
+       if((action==0 || action==12) && s.CanBufferAttack(action)) {
+         c.FitText(637,535,107,BindingLabel(slot)+" / "+s.Spell(action).name,10,{.85f,1,.53f,a});break;
+       }
+     }
+   } else if(!failed && (s.CanBufferAttack(2) || (flight && s.CanEvadeAfterRelease()))) {
+     for(int slot=0;slot<hotbarSlots;++slot)if(HotbarSpell(slot,s.Class())==2) {
+       c.FitText(637,535,107,BindingLabel(slot)+(bow?" + A / D":" / "+std::string(s.Spell(2).name)),10,{1,.89f,.67f,a});break;
+     }
+   }
+   if(m.Active())c.Center(745,535,51,Seconds(m.seconds)+"s",11,{ink.x,ink.y,ink.z,a});
+   layoutResult.regions.push_back({{445,511,360,45},{},false});
+ } else if(cast.ability>=0 || receipt>0) {
    const int ability=cast.ability>=0?cast.ability:castReceipt_.ability;
    const bool preparing=cast.ability>=0;
    const float opacity=preparing?1.f:receipt;

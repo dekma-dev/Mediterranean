@@ -109,6 +109,7 @@ public:
   const NavigationRoute& Navigation()const{return navigation_;}
   template<class State> void UpdateCombatFeedback(float dt,const State& simulation) {
     castReceipt_.Update(dt,simulation);
+    releaseMeter_.Update(dt,simulation);
     worldInteraction_.Update(dt,simulation);
     questActivity_.Update(dt,simulation);
     targetCastReceipt_.Update(dt,simulation);
@@ -123,7 +124,7 @@ public:
         damageDirection_.Hit(event.facing,std::clamp(event.elapsed,0.f,dt));
     }
   }
-  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();counterReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
+  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();releaseMeter_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();counterReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
   const ComboPractice& Practice()const{return practice_;}
   int PracticeSlot(rpg::ClassId id)const {
     const int skill=practice_.Next();
@@ -182,6 +183,7 @@ private:
   HealthTrail playerHealth_,targetHealth_;
   DamageDirection damageDirection_;
   CastReceipt castReceipt_;
+  ReleaseMeter releaseMeter_;
   WorldInteractionReceipt worldInteraction_;
   NavigationRoute navigation_;
   QuestActivity questActivity_;

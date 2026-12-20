@@ -1,8 +1,8 @@
 {
   "format": "FGK1",
   "license": "New torso tailoring derived from Blender Studio realistic female base v1.4.1 (CC0-1.0); skirts and belts derived from the existing project wardrobe",
-  "bytes": 32043856,
-  "sha256": "ae9aee5c6756985840e65a551b20ff0238ec26794ceeb10ccef1dbe936408cc7",
+  "bytes": 33094168,
+  "sha256": "d0e6cfb40f3276b8f1d6bfdef4daed8df15b744a4d477e97b3740629d9366ca4",
   "meshes": [
     {
       "part": 0,
@@ -148,15 +148,15 @@
       "part": 25,
       "name": "Ranger belt",
       "lod": 0,
-      "vertices": 2588,
-      "triangles": 4484
+      "vertices": 12193,
+      "triangles": 19826
     },
     {
       "part": 25,
       "name": "Ranger belt",
       "lod": 1,
-      "vertices": 1073,
-      "triangles": 1170
+      "vertices": 3041,
+      "triangles": 3916
     },
     {
       "part": 26,
@@ -261,6 +261,32 @@
       "vertices": 7260,
       "triangles": 12999,
       "normal_repairs": 1
+    },
+    {
+      "part": 25,
+      "name": "Ranger belt",
+      "lod": 0,
+      "vertices": 12193,
+      "triangles": 19826,
+      "normal_repairs": 0
+    },
+    {
+      "part": 25,
+      "name": "Ranger belt",
+      "lod": 1,
+      "vertices": 3041,
+      "triangles": 3916,
+      "normal_repairs": 0
     }
-  ]
+  ],
+  "quiver": {
+    "source": "ranger-quivers.blend",
+    "sha256": "c29fa365e81513a65dedba066af37bb8ef16fe7bdb663ee885f060474a4522c4",
+    "part": 25,
+    "lods": [
+      0,
+      1
+    ],
+    "attachment": "Chest. Retains the waist strap, buckle, pouches and their skin weights."
+  }
 }

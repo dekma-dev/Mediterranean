@@ -12,8 +12,10 @@ struct TransientLight {
 struct TransientLightBlock {
  DirectX::XMFLOAT4 count{};
  std::array<TransientLight,4> lights{};
+ // Colour-pass sight lines, independent of the optional light budget.
+ DirectX::XMFLOAT4 canopyPlayer{},canopyOpponent{};
 };
-static_assert(sizeof(TransientLightBlock)==144);
+static_assert(sizeof(TransientLightBlock)==176);
 // A frame-local top four. Stable geometric tie breaking makes dense effects
 // independent of event submission order; no per-light textures or shadow maps.
 class TransientLights {

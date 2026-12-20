@@ -75,6 +75,7 @@ struct Sample {
   facial::Pose face;
   ActionChannels action;
   bool retreat=false;
+  float dodgeSide=0; // Preserve the leading side into the catch step.
   float flightPhase=-1; // Actual ballistic progress; -1 keeps preview fallback.
   float flightArms=-1,armLandingSeconds=-1; // Independent contact/recovery blend.
   float armContactWeight=1,armDepartureBlend=0;

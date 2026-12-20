@@ -1,5 +1,23 @@
 # Mediterranean Progress
 
+## 2026-12-20 — Scout archery across two threats
+
+The scout and mage share a projectile release clock. The scout checks the original target from the launch position even when a change of direction, selection or camera follows. Passing behind a tree before the release breaks aim. After release the archer can move behind it while the shot travels. An obstacle on the line from launch to target can still stop the shot.
+
+Disengage accepts a side during the last 220 ms of the draw. Its landing preview uses the same collision sweep as the movement. The threat at the start of the step determines whether the scout earns Pursuit. The new selection determines the follow-up target. The HUD warns about distance and cover, then the game checks again on landing. An angled catch step, an arrow trail from the bow, separate pin and slow effects and distinct sounds for letting down the bow and pinning an enemy make the timing easier to follow. An enemy missing the player now reports the dodge over the player.
+
+In the Old Pine Lodge test the stationary scout finished with 49 of 90 health. Taking the right exit and returning fire left 90. Farther up the ridge, changing sides before release kept the boar in range. At 30, 60, 120 and 144 Hz the corrected route landed five shots and the uncorrected route landed three. ClassCombatTests checks the sequence. MovingCombatTests follows the draw, trajectory, contact, target and sound events. CameraControlsTests checks the keys with both the original and a rearranged bar. See the [review instructions](docs/blender-assets.md#moving-scout-review).
+
+## 2026-12-20 — Mage release, escape and cover
+
+The simulation checks aim at the instant the mage releases a spell, including when release falls partway through a movement step. Range and line of sight for the projectile and its splash now start at that position. The mage can leave cover, cast, then step back while the bolt travels. If the original foe disappears or crosses behind a solid obstacle, the projectile can still miss. Switching targets never transfers the hit.
+
+X cancels preparation and clears a pending escape. Slipstream accepts a command during the last 220 ms of preparation or while the spell is airborne. The HUD tracks the committed enemy separately from selection, reports a blocked aim and changes from preparation to flight. The hand effect collapses on cancellation. A blocked projectile disperses along its path. A blink leaves separate spirals at departure and arrival. A stable screen pattern opens a narrow view through foreground trees without moving the camera or altering shadows and collision.
+
+The paired Old Pine Lodge runs ended at 39/80 health standing still and 80/80 with a queued escape. Both hit wolf 413 on local frame 40 while boar 414 was selected. The same sprint near the chest blocked an early cast and allowed a later departure after release. See [Moving mage review](docs/blender-assets.md#moving-mage-review) for the reproducible sequence.
+
+Validation covered 26 targeted CTest suites across the final runs, including simulation at 30, 60, 120 and 144 Hz, hand attachment, default and reordered hotbars, camera isolation, shader contracts, audio events and Russian text. Debug and Release both passed the native startup check. The seven recorded takes use scripted player commands in the live client.
+
 ## 2026-12-20 — Moving interrupt, shield turn and riposte
 
 With a sword and shield equipped, a warrior can queue Iron guard in the last 220 ms before blade contact or raise it during recovery. The first attack retains its victim through a target change. After sword contact a selected second attacker winding up within 6 m guides a turn capped at 9 rad/s. The camera stays under player control. A frontal parry opens an early input window of up to 460 ms for a basic reply during the remaining recovery. The first attack still takes its full duration. Guard begins its cooldown only when it activates.

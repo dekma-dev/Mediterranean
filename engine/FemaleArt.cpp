@@ -1,4 +1,5 @@
 #include "engine/FemaleArt.h"
+#include "engine/ClassArt.h"
 #include <Windows.h>
 #include <cmath>
 #include <cstring>
@@ -63,7 +64,8 @@ const Library& Collection() {
  static const auto library=[] {auto result=Decode(EmbeddedBytes());
   for(unsigned part=0;part<garmentCount;++part)for(auto& lod:result[part])for(std::size_t i=0;i<lod.influences.size();++i) {
    const auto& v=lod.mesh.vertices[i];const bool rigid=part<2 && v.color.w!=float(visual::Material::ArmingCloth);
-   lod.influences[i]=visual::ArticulateTorso(v.position,lod.influences[i],rigid);
+   const bool quiver=parts[part]==unsigned(classart::Part::ScoutBelt) && v.position.y>1.f;
+   lod.influences[i]=visual::ArticulateTorso(v.position,lod.influences[i],rigid || quiver);
   }
   return result;}();return library;
 }

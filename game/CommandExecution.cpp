@@ -23,6 +23,7 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
   f.Add(state.CastingRecovery());f.Add(state.RecoveryProgress());f.Add(state.DisciplineSeconds());f.Add(state.GuardWindow());
   f.Add(state.AttackTargetId());f.Add(state.QueuedAttack());f.Add(state.ShieldTransfer());f.Add(state.ShieldThreat());
+  f.Add(state.ProjectileInFlight());f.Add(state.ReleaseOrigin());f.Add(state.ReleaseHeight());f.Add(state.ReleaseYaw());f.Add(state.DodgeSide());
   f.Add(state.ElementMask());f.Add(state.PotionCooldown());f.Add(state.Target());f.Add(state.QuestDialogue());f.Add(state.DialogueStage());
   for(int i=0;i<int(spells.size());++i)f.Add(state.Cooldown(i));
   const auto actor=[&](const Enemy& e){
@@ -33,12 +34,12 @@ std::uint64_t Observe(const Simulation& state) {
     f.Add(e.lostSightTime);f.Add(e.searchFacing);f.Add(e.repathTimer);f.Add(e.waypoint);f.Add(e.path.size());for(auto p:e.path)f.Add(p);
   };
   for(const auto& e:state.Combatants())actor(e);actor(state.SparringOpponent());for(const auto& e:state.Dummies())actor(e);
-  f.Add(state.Feedback().size());for(const auto& e:state.Feedback()){f.Add(e.position);f.Add(e.kind);f.Add(e.amount);f.Add(e.age);f.Add(e.sequence);}
+  f.Add(state.Feedback().size());for(const auto& e:state.Feedback()){f.Add(e.position);f.Add(e.kind);f.Add(e.amount);f.Add(e.age);f.Add(e.sequence);f.Add(e.incoming);}
   f.Add(state.VisualEventCount());f.Add(state.VisualEventsDropped());
   for(std::size_t i=0;i<state.VisualEventCount();++i){const auto& e=state.VisualEvents()[i];
     f.Add(e.kind);f.Add(e.position);f.Add(e.height);f.Add(e.facing);f.Add(e.actor);f.Add(e.elapsed);f.Add(e.destination);f.Add(e.school);
     f.Add(e.ability);f.Add(e.flight);f.Add(e.source);f.Add(e.sourceHeight);f.Add(e.heavy);f.Add(e.empowered);f.Add(e.technique);
-    f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.evaded);f.Add(e.target);
+    f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.pinned);f.Add(e.evaded);f.Add(e.target);f.Add(e.beastOutcome);f.Add(e.castFailure);
   }
   return f.value;
 }

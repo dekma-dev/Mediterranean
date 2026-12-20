@@ -1,5 +1,65 @@
 # Blender collection in the native renderer
 
+## Shoulder mantles, baldrics and back quivers
+
+The editable sources for this pass are `assets/authored/gothic-mantles.blend`
+and `assets/authored/ranger-quivers.blend`. Both use metres and the existing
+collection bind pose. Locations arrange the models for inspection. Export
+local coordinates as (X, Z, -Y), including the same rotation for normals.
+The distance collections start hidden. The original collection, face meshes
+and animation takes are unchanged.
+
+* In the mantle file, `VI_record` is the record number in
+  `appearance06.masset` (resource 311). Keep `VI_material`, linear `Paint`,
+  custom normals and the Chest and Pelvis groups. Each cut occupies four
+  records in the order near tunic, distant tunic, near yoke, distant yoke.
+  This source covers the warrior and ranger tunics plus all eight yokes.
+  Preserve the other records when exporting. The cloak slot owns the
+  shoulder covering, brooches and chains. The tunic owns the baldric.
+* In fur-bearing yokes, the final vertices and triangles form individual
+  strips. Store pairs from root to tip, four pairs per near strip and three
+  per distant strip. The reduced set uses the first 1,160 guides in order.
+  The renderer applies the root's skin weights to the whole lock, then
+  drives tip motion from the wearer's cloth sample in both render passes.
+* In the quiver file, the two body sizes replace the back assembly of
+  ScoutBelt (part 25) in the respective kits. Retain the old belt and
+  pouches below 1 m. The quiver, its straps and shafts above 1 m share
+  chest joint 1. Keep the corresponding weights in resource 306 for the
+  male kit and inside resource 308 for the female kit. The belt owns the
+  quiver even with the cape hidden. Cape clearance is a fitted deformation
+  around its footprint, without a general cloth collision solver.
+* Run `AuthoredLocomotionTests --motion-only` for the guide, skin and shaft
+  checks. Run `AuthoredLocomotionTests --capture-mantles` for PNGs in
+  `authored-locomotion-check`. This compares outfitted and uncovered
+  torsos, different viewing distances, bow draws and a running sword cut.
+
+## Gothic fittings and motion sampling
+
+Use `assets/authored/gothic-fittings.blend` for the warrior shield, pauldron,
+bracer, thigh plate, knee and greave, plus the scout bracer and mage cuff.
+The scout belt and its weights also use the quiver source described above.
+The other 24 class parts retain their previous sources.
+The near and distance collections share the same sockets. The distance
+collections are hidden on open. Each object's location and scale stage the
+parts for inspection. Export local mesh coordinates as (X, Z, -Y) and keep
+`kit_index`, `lod`, the per-vertex `KIT1_material` and `Paint` attributes.
+The paint attribute stores linear colour. Convert to the kit's gamma 2.2
+vertex values on export. The runtime reads `oldstyle-classes.kit` from
+resource 305. Its manifest records the source hashes and both mesh counts.
+
+The shield bar runs along local Y at X = 35 mm, Z = -151 mm. In palm
+space its axis is 11 mm behind the origin. The bar, fittings and wood
+share one rigid transform. `armor::Leg` uses the solved hinge for the
+poleyn and both adjacent plates. `armor::Bracer` follows elbow flexion
+and part of the wrist twist. The cloak pattern uses cloth coordinates
+before the wind and movement deformation.
+
+Run `AuthoredLocomotionTests --fittings-only` for the joint and clip checks.
+`AuthoredLocomotionTests --capture-fittings` writes matched DirectX views of
+both warrior body types, the scout and the mage to `authored-locomotion-check`
+under the working directory. The combat contact times and movement distances
+are still owned by the simulation.
+
 ## Motion Atlas VI in the client (2026-12-20)
 
 The runtime uses parts fitted from `assets/authored/motion-atlas-v6/Heroes_Motion.blend` and
@@ -45,6 +105,28 @@ The local Blender study `.blender-local/integration-06/Creator_Hair_Fits.blend`
 contains one collection per cut and detail level plus the reference heads and steel
 wireframes. For a different style enable its collection and hide the previous one.
 The headgear deformation and secondary motion run in the client.
+
+## Moving scout review
+
+Run `SpellMotionReview <directory> --arrows` for `arrows.mp4`, marked PNGs and `arrows.csv`. Use `--arrows-stills` for the marked frames and CSV alone. Each take lasts three seconds. The client runs four 120 Hz input steps per 30 fps frame. The fixture specifies the starting approach and commands. The game resolves the encounter, including movement, enemy decisions, collision, damage and the timing of sound events. The capture uses the existing character and bow.
+
+- Takes 0 and 1 start at Old Pine Lodge with wolf 413 and boar 414. Compare the portrait with the draw target, then compare health at local frame 89.
+- Takes 2 and 3 change only the retreat side in Slate Quarry. Take 8 repeats take 2 from the side at four metres. Check the hand at release, the leading leg, the landing and the next launch.
+- Takes 4 and 5 pass the same pine. Compare local frame 12. Take 6 cancels a queued escape before the draw completes. Take 7 starts the step just after release and hits the chest before the arrow reaches wolf 415.
+- Take 9 opens with Quick Shot and Twin Shot on the move. The scout plants to pin wolf 413, switches to boar 414 and changes the exit from right to left before releasing. The last two hits should land on the boar. ClassCombatTests also runs the same input without correcting the direction.
+
+Both indices start at zero. Subtract 90 times `take` from `frame` for the local frame. Each nonempty `pose` corresponds to `<take>-<pose>.png`. Compare the selected actor in `selected` with the committed actor in `spell`. The `queued` column gives the pending ability or -1. The `side` column gives left (-1), straight or idle (0), or right (+1). The `root` and `pursuit` columns give the remaining seconds on the original target and the scout respectively.
+
+## Moving mage review
+
+Run `SpellMotionReview <directory> --ember` for a 525-frame movie with game audio, marked PNGs and `ember.csv`. Use `--ember-stills` for the CSV and marked images alone. Each take starts a fresh mage at a fixed approach, sets the ordinary camera orbit once and drives the game at 120 Hz. The movie samples every fourth step, giving 75 frames per take at 30 fps. Enemy movement, damage, collision and animation come from the game.
+
+- Takes 0 and 1 start at Old Pine Lodge. Follow the spell from the casting hand to wolf 413 while the portrait changes to boar 414. Compare local frame 40 in both takes. Only take 1 queues a blink.
+- Take 2 tracks a moving cast in Slate Quarry. Take 3 cancels after queuing the escape. Check that the hand relaxes and no arrival effect appears.
+- Takes 4 and 5 use the same pine and sprint path. The second run delays the first step by 28 simulation ticks. Check the cast breaking in the first and the bolt landing behind the departing mage in the second.
+- Take 6 blinks two movie frames after release. Check that the original spell stays in flight through the turn.
+
+The CSV uses zero-based take numbers and global frame numbers. Subtract 75 times the take number for local time in frames. Compare `selected` with `spell` for the selected and committed actor IDs. The `flight`, `queued` and `health` columns give the state after the four input steps. A marked image names one event even when release and blink share a frame.
 
 ## Moving counters
 

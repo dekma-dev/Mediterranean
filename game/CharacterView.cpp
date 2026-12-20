@@ -79,16 +79,17 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     };
     const bool vestments=clothing::Vestments(outfit);
     const bool tailored=oldStyle || vestments;
+    const auto cut=vestments?atlas::Cut::Priest:oldStyle?atlas::Cut(oldstyle::Index(outfit.classId)):atlas::Cut::Count;
     auto palette=BuildCharacterRig(pose,outfit,color);
-    if(palette.deformation.z>0 && dynamics.cloak.active && std::isfinite(dynamics.cloak.flutter) &&
-       std::isfinite(dynamics.cloak.phase) && std::isfinite(dynamics.cloak.twist)) {
+    if(palette.deformation.z>0 && pose.mantle.active && std::isfinite(pose.mantle.flutter) &&
+       std::isfinite(pose.mantle.phase) && std::isfinite(pose.mantle.twist)) {
       // The cloth controller belongs to the character, even with the cape
       // unequipped. Store its continuous phase, independent of render time.
       auto& cloth=palette.joints[visual::contactSlot];
-      cloth._41=std::clamp(dynamics.cloak.flutter,0.f,.04f);
-      cloth._42=std::sin(dynamics.cloak.phase);
-      cloth._43=std::cos(dynamics.cloak.phase);
-      cloth._44=std::clamp(dynamics.cloak.twist,-.055f,.055f);
+      cloth._41=std::clamp(pose.mantle.flutter,0.f,.04f);
+      cloth._42=std::sin(pose.mantle.phase);
+      cloth._43=std::cos(pose.mantle.phase);
+      cloth._44=std::clamp(pose.mantle.twist,-.055f,.055f);
     }
     const auto body=renderer.DrawBody({p.x,base,p.z},yaw,palette,actor,outfit.model,playerFace);
     const auto attachments=renderer.AttachToBody(body);
@@ -96,7 +97,6 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const auto index=vestments?2u:oldstyle::Index(outfit.classId);
       const auto fabric=vestments?clothing::VestmentPaint(outfit):classPaint;
       if(playerFace) {
-        const auto cut=vestments?atlas::Cut::Priest:atlas::Cut(index);
         // VI cloth carries its own base colours. The old priest undercoat
         // still uses the mage cut and its separate undyed conversion.
         const auto paint=outfit.appearance.dye?fabric:XMFLOAT4{1,1,1,1};
@@ -168,9 +168,12 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       // collar and ease out below it to clear the belt during a stride.
       const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
       renderer.DrawCloak(upper({0,1.49f,seam}),yaw+pose.upperYaw,pose.upperPitch+(playerFace?.068f:0.f),pose.upperRoll,
-        dynamics.clothSide,dynamics.clothBack,guard,oldStyle?(guard?XMFLOAT4{.62f,.52f,.45f,1}:outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.48f,.68f,.46f,1}:XMFLOAT4{.67f,.48f,.67f,1}):XMFLOAT4{1,1,1,1},
+        dynamics.clothSide,dynamics.clothBack,guard,
+        vestments?XMFLOAT4{.70f,.31f,.23f,1}:!oldStyle?XMFLOAT4{1,1,1,1}:
+        guard?XMFLOAT4{.62f,.52f,.45f,1}:outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.48f,.68f,.46f,1}:XMFLOAT4{.67f,.48f,.67f,1},
         {pose.mantle.midSide,pose.mantle.midBack,pose.mantle.hemSide,pose.mantle.hemBack},
-        pose.mantle.active?XMFLOAT3{pose.mantle.flutter,pose.mantle.phase,pose.mantle.twist}:XMFLOAT3{});
+        pose.mantle.active?XMFLOAT3{pose.mantle.flutter,pose.mantle.phase,pose.mantle.twist}:XMFLOAT3{},
+        pose.upperYaw,cut,cut==atlas::Cut::Scout && outfit.belt);
       if(!tailored)for (float side : {-1.f,1.f})
         part(M::Torso,side*.13f,1.49f,.015f,{.12f,.09f,.39f},{.12f,.24f,.36f,1},S::Cloth);
       if(!tailored)part(M::Sphere,0,1.48f,.195f,{.09f,.065f,.03f},{.72f,.54f,.24f,1},S::Metal);
@@ -310,7 +313,17 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       // The authored boot already has its own shaft and stitched rim. Extra
       // primitive rings floated around the calf and broke ankle continuity.
       const auto elbow=world(arm.joint),hand=world(arm.end);
-      if(guard && outfit.armor) {
+      if(guard && outfit.armor && oldStyle) {
+        const auto plates=armor::Leg(leg,fittingWidth);
+        const auto plate=[&](M mesh,const XMMATRIX& socket) {
+          renderer.DrawMeshTransformed(mesh,socket*actorTransform,{1,1,1,1},S::Count);
+        };
+        if(outfit.trousers && outfit.tunic)plate(M::OldWarriorThigh,plates.thigh);
+        if(outfit.boots) {
+          plate(M::OldWarriorGreave,plates.greave);
+          plate(M::OldWarriorKnee,plates.knee);
+        }
+      } else if(guard && outfit.armor) {
         const XMFLOAT3 forward{std::sin(yaw),0,std::cos(yaw)};
         const auto offset=[&](XMFLOAT3 a,float depth) {return XMFLOAT3{a.x+forward.x*depth,a.y,a.z+forward.z*depth};};
         const auto along=[](XMFLOAT3 a,XMFLOAT3 b,float t) {return XMFLOAT3{a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};};
@@ -320,19 +333,17 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           // Each half follows its thigh, retaining the opening during a stride.
           auto cloth=XMFLOAT4{.31f,.105f,.065f,1};
           if(outfit.appearance.dye) {const auto& dye=rpg::tunicDyes[outfit.appearance.dye];cloth={dye.r,dye.g,dye.b,1};}
-          if(!oldStyle)renderer.DrawMeshBetween(M::CoatPanel,offset(along(hip,knee,.95f),-.01f),offset(hip,-.01f),
+          renderer.DrawMeshBetween(M::CoatPanel,offset(along(hip,knee,.95f),-.01f),offset(hip,-.01f),
             .22f,.17f,cloth,S::Cloth,forward);
-          renderer.DrawMeshBetween(oldStyle?M::OldWarriorThigh:M::GuardPlate,offset(along(hip,knee,.54f),oldStyle?.025f:.13f),offset(along(hip,knee,.04f),oldStyle?.025f:.14f),
-            (oldStyle?.215f:.235f)*fittingWidth,(oldStyle?.245f:.18f)*fittingWidth,oldStyle?XMFLOAT4{1,1,1,1}:XMFLOAT4{.43f,.435f,.405f,1},oldStyle?S::Count:S::WornMetal,forward);
+          renderer.DrawMeshBetween(M::GuardPlate,offset(along(hip,knee,.54f),.13f),offset(along(hip,knee,.04f),.14f),
+            .235f*fittingWidth,.18f*fittingWidth,{.43f,.435f,.405f,1},S::WornMetal,forward);
         }
         if(outfit.boots) {
-          renderer.DrawMeshBetween(oldStyle?M::OldWarriorGreave:M::GuardPlate,offset(along(ankle,knee,.12f),oldStyle?.025f:.07f),offset(along(ankle,knee,.87f),oldStyle?.025f:.08f),
-            .19f*fittingWidth,.19f*fittingWidth,oldStyle?XMFLOAT4{1,1,1,1}:XMFLOAT4{.43f,.435f,.405f,1},oldStyle?S::Count:S::WornMetal,forward);
-          if(oldStyle)renderer.DrawMeshBetween(M::OldWarriorKnee,offset(along(ankle,knee,.70f),.045f),offset(along(ankle,knee,1.22f),.045f),
-            .19f*fittingWidth,.16f*fittingWidth,{1,1,1,1},S::Count,forward);
-          else renderer.DrawMesh(M::GuardPlate,offset(knee,.10f),{.22f,.19f,.22f},{.43f,.435f,.405f,1},S::WornMetal,yaw);
+          renderer.DrawMeshBetween(M::GuardPlate,offset(along(ankle,knee,.12f),.07f),offset(along(ankle,knee,.87f),.08f),
+            .19f*fittingWidth,.19f*fittingWidth,{.43f,.435f,.405f,1},S::WornMetal,forward);
+          renderer.DrawMesh(M::GuardPlate,offset(knee,.10f),{.22f,.19f,.22f},{.43f,.435f,.405f,1},S::WornMetal,yaw);
         }
-        if(outfit.gloves && !oldStyle)
+        if(outfit.gloves)
           renderer.DrawMeshBetween(M::GuardPlate,offset(along(hand,elbow,.12f),.055f),offset(along(hand,elbow,.80f),.055f),
             .17f,.17f,{.43f,.435f,.405f,1},S::WornMetal,forward);
       }
@@ -345,9 +356,9 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const XMFLOAT3 cuff{hand.x+(elbow.x-hand.x)*.32f,hand.y+(elbow.y-hand.y)*.32f,hand.z+(elbow.z-hand.z)*.32f};
         if(tailored) {
           const bool scout=outfit.classId==rpg::ClassId::Scout;
-          const auto along=[&](float t){return XMFLOAT3{hand.x+(elbow.x-hand.x)*t,hand.y+(elbow.y-hand.y)*t,hand.z+(elbow.z-hand.z)*t};};
-          renderer.DrawMeshBetween(guard?M::OldWarriorBracer:scout?M::OldScoutBracer:M::OldMageCuff,
-            along(.06f),along(guard?.83f:scout?.76f:.52f),.145f*fittingWidth,.145f*fittingWidth,{1,1,1,1},S::Count,{std::sin(yaw),0,std::cos(yaw)});
+          const auto socket=armor::Bracer(arm,XMLoadFloat4x4(&fingers.frame),fittingWidth,guard?.83f:scout?.76f:.52f);
+          renderer.DrawMeshTransformed(guard?M::OldWarriorBracer:scout?M::OldScoutBracer:M::OldMageCuff,
+            socket*actorTransform,{1,1,1,1},S::Count);
         } else renderer.DrawSegment(cuff,hand,.205f,.22f,leather,S::Leather);
       }
       // Anatomical skin now continues into the palm on the wrist skin joint.

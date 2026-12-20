@@ -304,7 +304,7 @@ inline SpellInfo ClassSpell(ClassId id,int index) {
  if(index==2 && ClassCombat(id).retreatDistance>0) {
   result.range=ClassCombat(id).retreatDistance;result.recovery=ClassCombat(id).retreatDuration;
   result.targeting="No target required / backward escape";
-  result.description=id==ClassId::Scout?"Retreat with collision. Move at least 1.5 metres away from a selected threat within nine metres to prepare Pursuit shot: your next basic hit within five seconds gains 45% basic damage and a two-second slow.":"Step backward while facing the threat. Travel follows collision and stops at walls. No teleport or invulnerability.";
+  result.description=id==ClassId::Scout?"Step back, or hold A or D for a diagonal retreat. Queue during the last 0.22 s of a draw. Moving 1.5 m away from a foe within 9 m grants Pursuit for 5 s. Queue a basic shot before landing for 45% extra basic damage and a 2 s slow. Walls stop the step.":"Step backward while facing the threat. Travel follows collision and stops at walls. No teleport or invulnerability.";
  }
  if(index==3) {
    result.contact=ClassRecoveryCast(id); result.recovery=result.contact+.3f;

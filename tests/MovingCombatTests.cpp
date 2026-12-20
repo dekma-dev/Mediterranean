@@ -2,10 +2,13 @@
 #include "game/RenderFrame.h"
 #include "engine/Polearm.h"
 #include "game/HandPose.h"
+#include "game/ArmorPose.h"
 #include "game/ClassClothing.h"
 #include "engine/Renderer.h"
 #include "tests/FieldCombatFixture.h"
 #include "tests/CounterFixture.h"
+#include "tests/EmberFixture.h"
+#include "tests/ArrowFixture.h"
 #include "game/SpellTrajectory.h"
 #include <iostream>
 #include <stdexcept>
@@ -56,14 +59,8 @@ float SurfaceGap(const CharacterPose& p,bool shield,bool female) {
    frame.r[3]=XMVectorSetW(XMLoadFloat3(&palm),1);
    frame=XMMatrixTranslation(-.035f,-.04f,.14f)*frame;
  }else{
-   const auto wrist=XMLoadFloat3(&p.arms[0].end),elbow=XMLoadFloat3(&p.arms[0].joint);
-   const auto a=XMVectorLerp(wrist,elbow,.06f),b=XMVectorLerp(wrist,elbow,.52f);
-   const auto up=XMVector3Normalize(b-a);
-   auto right=XMVector3Cross(up,XMVectorSet(0,0,1,0));
-   if(XMVectorGetX(XMVector3LengthSq(right))<.0001f)right=XMVector3Cross(up,XMVectorSet(1,0,0,0));
-   right=XMVector3Normalize(right);
-   const float width=female?.116f:.145f;
-   frame=XMMATRIX(right*width,b-a,XMVector3Cross(right,up)*width,XMVectorSetW((a+b)*.5f,1));
+   const auto hand=BuildHandPose(p,0,true,false,p.handCast);
+   frame=armor::Bracer(p.arms[0],XMLoadFloat4x4(&hand.frame),female?.8f:1.f,.52f);
  }
  const auto local=frame*XMMatrixInverse(nullptr,WeaponFrame(p));
  float nearest=100;
@@ -470,6 +467,121 @@ void ActualContacts(){
   Check(game.RestoreSnapshot(Hero(school).Save()) && !game.Effects().ProjectilePath(100),"Load retained a committed projectile");
  }
 }
+void MovingArrows(){
+ using K=CombatVisualKind;using P=ui::ReleaseMeter::Phase;
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ auto frame=std::make_unique<presentation::RenderFrame>();
+ for(unsigned i=0;i<std::size(arrowtest::runs);++i) {
+   const auto a=arrowtest::Approach(i);
+   Check(game.RestoreSnapshot(arrowtest::Start(i)),"Arrow approach");
+   game.SetCameraOrbit(a.yaw,.45f,10);game.TakeSoundEvents();
+   ui::ReleaseMeter meter;
+   int contacts=0,draws=0,caught=0,soundPins=0,lowered=0;
+   float forwardError=0,maxDraw=0;
+   bool cancelled=false;
+   for(int n=0;n<350;++n) {
+     game.ExecuteCommand(arrowtest::Input(i,n,120),1.f/120);
+     const auto audio=game.TakeSoundEvents();
+     for(unsigned j=0;j<audio.count;++j) {
+       soundPins+=audio.cues[j]==sound::Cue::ArrowPin;
+       lowered+=audio.cues[j]==sound::Cue::BowLetDown;
+     }
+     const auto& s=game.State();const auto& body=game.Scene().Player();
+     Check(game.CaptureRenderFrame(*frame,true),"Arrow publication");
+     const auto& h=frame->Hud();meter.Update(1.f/120,h);
+     Check(std::abs(frame->View().yaw-a.yaw)<.001f && s.DodgeSide()==h.DodgeSide() &&
+       s.DodgeSide()==body.dodgeSide && h.ScoutExit().visible==body.scoutExit.visible &&
+       h.ScoutExit().aim==body.scoutExit.aim && h.ScoutExit().end.x==body.scoutExit.end.x &&
+       h.ScoutExit().end.z==body.scoutExit.end.z,"Input side, destination or orbit changed on publication");
+     if(body.dashing) {
+       Check(game.PlayerAnimation().dodgeSide==arrowtest::runs[i].side,"Pose missed the leading side");
+       ++caught;
+     }
+     if(meter.Active())Check(meter.target==(contacts?a.boar:a.wolf) &&
+       meter.target==s.AttackTargetId() && meter.TargetName(h)[0],"Meter jumped to selected opponent");
+     if(meter.phase==P::Cancelled) {
+       cancelled=true;Check(!s.Dashing() && !game.Effects().ProjectilePath(a.wolf),"Let-down left arrow in flight");
+     }
+     if(s.PreparingProjectile() && contacts==0) {
+       const auto& sample=game.PlayerAnimation();const auto& outfit=body.outfit;
+       const auto pose=BuildCharacterPose(0,game.PlayerPose().gait,outfit.shield,sample,WeaponFor(body.classId).form,outfit.model);
+       maxDraw=std::max(maxDraw,pose.bowDraw);
+       if(pose.bowDraw>.95f && pose.bowArrow>.9f) {
+         using namespace DirectX;
+         const auto at=pose.BowNockPoint();
+         const auto line=XMVector3Normalize(XMLoadFloat3(&sample.focusPoint)-XMLoadFloat3(&at));
+         const auto shaft=XMVector3Cross(XMLoadFloat3(&pose.weaponRight),XMLoadFloat3(&pose.weaponDirection));
+         forwardError=std::max(forwardError,XMVectorGetX(XMVector3Length(line-shaft)));
+         ++draws;
+       }
+     }
+     for(unsigned j=0;j<s.VisualEventCount();++j) {
+       const auto& e=s.VisualEvents()[j];
+       if(e.kind==K::SpellCast) {
+         const auto* victim=game.Scene().FindActor(e.target);
+         Check(victim && meter.phase==P::Flying,"Release without a flight");
+         const float yaw=std::atan2(victim->position.x-body.position.x,victim->position.z-body.position.z);
+         const float error=std::abs(motion::AngleDelta(game.PlayerPose().facing,yaw));
+         if(contacts)Check(error<.19f,"Return shot facing the first opponent");
+       }
+       if(e.kind!=K::Hit && e.kind!=K::HeavyHit)continue;
+       const auto* path=game.Effects().ProjectilePath(e.actor);
+       Check(path && Distance(path->Point(1),{e.position.x,e.height,e.position.z})<.002f &&
+         meter.phase==(e.pinned?P::Pinned:e.discipline?P::Pursuit:P::Landed),"Arrow endpoint or receipt disagrees with contact");
+       ++contacts;
+     }
+   }
+   const bool pair=i>=1 && i<=3,pin=i<4 || i==7;
+   std::cout<<"Scout "<<i<<" draw "<<maxDraw<<" aligned samples "<<draws<<" error "<<forwardError
+     <<" contacts "<<contacts<<" pinned "<<soundPins<<" lowered "<<lowered<<'\n';
+   Check(!pin || (draws && forwardError<.04f),"Bow never aligned to the first opponent");
+   Check((caught>0)==(pair || i==7) && cancelled==(i==4 || i==6) &&
+     contacts==(pair?2:cancelled?0:1) && soundPins==int(pin) && lowered==int(cancelled) &&
+     meter.Opacity()==0,"Missing or repeated pin, let-down or step");
+ }
+}
+void MovingSpells(){
+ using K=CombatVisualKind;using P=ui::ReleaseMeter::Phase;
+ auto owner=std::make_unique<Game>();auto& game=*owner;
+ game.Initialize();auto frame=std::make_unique<presentation::RenderFrame>();
+ for(unsigned i=0;i<std::size(embertest::takes);++i) {
+   const auto& t=embertest::takes[i];
+   Check(game.RestoreSnapshot(embertest::Start(i)),"Moving caster restore");
+   game.SetCameraOrbit(t.yaw,.45f,10);
+   ui::ReleaseMeter meter;bool charging=false,flying=false,landed=false,stopped=false;
+   for(int n=0;n<294;++n) {
+     game.ExecuteCommand(embertest::Input(i,n,120),1.f/120);game.TakeSoundEvents();
+     const auto& s=game.State();
+     Check(game.CaptureRenderFrame(*frame,true),"Moving caster publication");
+     const auto& h=frame->Hud();
+     meter.Update(1.f/120,h);
+     Check(std::abs(frame->View().yaw-t.yaw)<.001f && h.ProjectileInFlight()==s.ProjectileInFlight() &&
+       h.PreparingProjectile()==s.PreparingProjectile() && h.CanEvadeAfterRelease()==s.CanEvadeAfterRelease(),
+       "Changing target moved camera or lost the flight");
+     if(meter.Active())Check(meter.target==t.target && meter.TargetName(h)[0] && meter.seconds>=0 &&
+       meter.fraction>=0 && meter.fraction<=1,"Mage meter followed selection");
+     charging|=meter.phase==P::Preparing;
+     if(meter.phase==P::Flying) {
+       flying=true;Check(game.Effects().ProjectilePath(t.target),"In-flight target lost its bolt");
+     }
+     if(meter.phase==P::Cancelled) {
+       stopped=true;Check(meter.failure==(i==3?CastFailure::Manual:CastFailure::Cover) &&
+         !game.Effects().ProjectilePath(t.target),"Bad fizzle in meter");
+     }
+     for(unsigned k=0;k<s.VisualEventCount();++k){
+       const auto& e=s.VisualEvents()[k];
+       if(e.kind!=K::Hit && e.kind!=K::HeavyHit)continue;
+       const auto* path=game.Effects().ProjectilePath(t.target);
+       Check(e.actor==t.target && path && Distance(path->Point(1),{e.position.x,e.height,e.position.z})<.002f &&
+         meter.phase==P::Landed,"Visible contact or impact meter missed original target");
+       landed=true;
+     }
+   }
+   const bool cancelled=i==3 || i==4;
+   Check(charging && stopped==cancelled && flying!=cancelled && landed==flying && meter.Opacity()==0,
+     "Cast readout sequence or expiry");
+ }
+}
 void MovingCounters(){
  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
  auto frame=std::make_unique<presentation::RenderFrame>();
@@ -546,5 +658,5 @@ void LostTarget(){
  Check(inspected && !game.Effects().ProjectilePath(100),"Lost flight did not drain");
 }
 }
-int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");MovingCounters();History();FrontierMotion();PolearmBlock();ContestedGuard();GuardAndReturn();MobileReleases();ActualContacts();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
+int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");MovingSpells();MovingArrows();MovingCounters();History();FrontierMotion();PolearmBlock();ContestedGuard();GuardAndReturn();MobileReleases();ActualContacts();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

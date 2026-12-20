@@ -77,10 +77,12 @@ public:
   bool CanStand(Vec2 position, float radius) const;
   bool CanTravel(Vec2 from, Vec2 to, float radius) const;
   Vec2 MoveAndSlide(Vec2 from,Vec2 displacement,float radius) const;
+  Vec2 MoveUntilContact(Vec2 from,Vec2 displacement,float radius) const;
   std::vector<Vec2> FindPath(Vec2 from, Vec2 to, float radius = .45f) const;
   void RecoverOldSceneryPosition(Vec2& position,float radius,int savedVersion) const;
   const char* AreaName(Vec2 position) const;
 private:
+  Vec2 Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const;
   explicit WorldMap(bool build);
   void BuildLocation();
   void BuildGroundCover();

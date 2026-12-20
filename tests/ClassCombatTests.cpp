@@ -1,4 +1,6 @@
 #include "tests/AppearanceFixture.h"
+#include "tests/EmberFixture.h"
+#include "tests/ArrowFixture.h"
 #include "game/Simulation.h"
 #include <cmath>
 #include <cstdlib>
@@ -79,6 +81,183 @@ void Mobility() {
   save.replace(p,save.find('\n',p)-p,"0 "+std::to_string(-WorldMap::halfDepth+1.5f)+" 50 0 0 0");
   Check(wall.Load(save),"Boundary fixture");Command escape;escape.ability=2;wall.Update(.01f,escape);
   Tick(wall,.5f);Check(wall.CanStand(wall.Player()) && wall.Player().z>=-WorldMap::halfDepth+.399f,"Escape crossed island boundary");
+}
+void ScoutPursuit() {
+  using K=CombatVisualKind;
+  for(int hz:{30,60,120,144})for(bool correct:{false,true}) {
+    const auto run=arrowtest::pursuitRun;
+    Simulation s;Check(s.Load(arrowtest::Start(run)),"Pursuit route");
+    int hits=0;bool warned=false,adjusted=false;
+    for(int n=0;n<hz*3;++n) {
+      auto c=arrowtest::Input(run,n,hz);
+      if(!correct && c.dodgeSide<0)c.dodgeSide=0;
+      s.Update(1.f/hz,c);
+      const auto exit=s.ScoutExit();
+      if(s.QueuedAttack()==2) {
+        Check(exit.visible && !exit.obstructed,"Exit preview missing");
+        if(s.DodgeSide()>0 && exit.aim==CastFailure::Range)warned=true;
+        if(s.DodgeSide()<0 && exit.aim==CastFailure::None)adjusted=true;
+      }
+      for(unsigned k=0;k<s.VisualEventCount();++k) {
+        const auto& e=s.VisualEvents()[k];
+        if(e.kind!=K::Hit && e.kind!=K::HeavyHit)continue;
+        constexpr int order[]={0,12,5,0,12};
+        Check(hits<5 && e.ability==order[hits] && e.actor==(hits<3?413:414) &&
+          e.pinned==(hits==2) && e.discipline==(hits==3),"Wrong target or shot in pursuit");
+        ++hits;
+      }
+    }
+    std::cout<<"Pursuit "<<hz<<" corrected "<<correct<<" warned "<<warned<<" adjusted "<<adjusted<<" hits "<<hits<<'\n';
+    Check(warned && adjusted==correct && hits==(correct?5:3),"Pursuit range forecast");
+  }
+}
+void ScoutRoutes() {
+  using K=CombatVisualKind;
+  for(int hz:{30,60,120,144})for(unsigned i=0;i<std::size(arrowtest::runs);++i) {
+    const auto& run=arrowtest::runs[i];const auto actors=arrowtest::Approach(i);
+    const bool pair=i>=1 && i<=3,cancelled=i==4 || i==6;
+    Simulation s;Check(s.Load(arrowtest::Start(i)),"Scout route restore");
+    int fired=0,hits=0,cancels=0,dashes=0,ready=0,spent=0,blocked=0;
+    float yaw=0;Vec2 origin{},predicted{};bool sawLanding=false;
+    for(int n=0;n<hz*3;++n) {
+      auto cmd=arrowtest::Input(i,n,hz);
+      if(i==5 && s.ProjectileInFlight())cmd.cancelCast=true;
+      s.Update(1.f/hz,cmd);
+      if(s.Dashing() && !sawLanding) {
+        const auto preview=s.ScoutExit();
+        Check(preview.visible && preview.obstructed==(i==7),"Collision preview ignored the first wall");
+        predicted=preview.end;sawLanding=true;
+      }
+      if(cmd.ability==2 && i!=7)Check(s.QueuedAttack()==2 && !s.Dashing() &&
+        s.DodgeSide()==run.side && s.Cooldown(2)==0,"Disengage spent or lost its side while drawing");
+      if(cmd.ability==0 && pair)Check(s.QueuedAttack()==0 && s.Dashing(),"Pursuit press lost on landing");
+      for(unsigned k=0;k<s.VisualEventCount();++k) {
+        const auto& e=s.VisualEvents()[k];
+        if(e.kind==K::SpellCast) {
+          Check(e.target==(fired?actors.boar:actors.wolf),"Shot redirected during draw");
+          if(!fired){origin=e.position;yaw=e.facing;}
+          ++fired;
+        } else if(e.kind==K::CastCancelled) {
+          ++cancels;Check(e.castFailure==(i==4?CastFailure::Cover:CastFailure::Manual) &&
+            e.target==actors.wolf && s.Cooldown(2)==0 && s.QueuedAttack()<0,"Cancelled draw kept a step");
+        } else if(e.kind==K::Hit || e.kind==K::HeavyHit) {
+          Check(e.actor==(hits?actors.boar:actors.wolf) && e.pinned==(!hits && run.shot==5) &&
+            e.discipline==(hits==1),"Wrong arrow, pin or Pursuit receipt");
+          if(!hits)Check(std::hypot(e.source.x-origin.x,e.source.z-origin.z)<.001f,"Arrow moved with archer");
+          for(const auto& a:s.Combatants())if(a.id==e.actor && e.pinned)
+            Check(a.rooted>1.94f && a.rooted<=2,"Root missing on confirmed hit");
+          ++hits;
+        } else if(e.kind==K::DashStart){++dashes;Check(fired==1,"Dash before loose");}
+        else if(e.kind==K::DashImpact)++blocked;
+        else if(e.kind==K::DisciplineReady)++ready;
+        else if(e.kind==K::DisciplineSpent)++spent;
+      }
+    }
+    Check(fired==hits && hits==(cancelled?0:pair?2:1) && cancels==int(cancelled) &&
+      dashes==int(pair || i==7) && blocked==int(i==7) && ready==int(pair) && spent==int(pair) &&
+      s.QueuedAttack()<0 && !s.Dashing(),"Missing or duplicate scout outcome");
+    if(sawLanding)Check(std::hypot(s.Player().x-predicted.x,s.Player().z-predicted.z)<.002f &&
+      !s.ScoutExit().visible,"Step drifted beyond landing mark");
+    if(pair) {
+      const float x=s.Player().x-origin.x,z=s.Player().z-origin.z;
+      Check(std::abs(std::hypot(x,z)-3.8f)<.005f && (x*std::cos(yaw)-z*std::sin(yaw))*run.side>3.24f &&
+        s.Health()==s.MaxHealth(),"Wrong landing direction or encounter timing");
+    }
+    if(i==0)Check(s.Health()==49,"Standing scout should take both attacks");
+  }
+  // Forced obstruction after release. A vanished victim cannot be rooted
+  // and the shot is not transferred to the next selection.
+  for(int mode=0;mode<3;++mode) {
+    Simulation s;Duel(s,ClassId::Scout);
+    auto& victim=const_cast<Enemy&>(s.Enemies()[0]);victim.windup=0;victim.attackCooldown=4;
+    Command shoot;shoot.ability=5;s.Update(.001f,shoot);
+    for(int n=0;n<100 && !s.ProjectileInFlight();++n)s.Update(.01f,{});
+    Check(s.ProjectileInFlight(),"Pin never fired");
+    if(mode==0)victim.health=0;
+    if(mode==1){victim.position={-4,18};victim.home=victim.position;victim.stunned=1;}
+    std::vector<CombatVisualEvent> events;
+    Tick(s,.45f,120,&events);int misses=0,hits=0;
+    for(const auto& e:events) {
+      if(e.kind==K::SpellMiss){++misses;Check(e.castFailure==(mode?CastFailure::Range:CastFailure::Lost),"Arrow miss reason");}
+      if(e.kind==K::HeavyHit){++hits;Check(e.pinned,"Pin contact");}
+    }
+    Check(misses==int(mode!=2) && hits==int(mode==2) && (victim.rooted>0)==(mode==2),"Miss created a pin");
+  }
+}
+void MageRoutes() {
+  using K=CombatVisualKind;
+  for(int hz:{30,60,120,144}) for(unsigned i=0;i<std::size(embertest::takes);++i) {
+    const auto& t=embertest::takes[i];
+    Simulation s;Check(s.Load(embertest::Start(i)),"Moving mage fixture");
+    int spells=0,cancels=0,dashes=0,hits=0;
+    bool queue=false,behindCover=false;Vec2 launch{};float releasedAt=0,flight=0;
+    for(int n=0;n<hz*5/2;++n) {
+      auto cmd=embertest::Input(i,n,hz);
+      if(i==1 && s.ProjectileInFlight())cmd.cancelCast=true; // cannot recall a fired bolt
+      s.Update(1.f/hz,cmd);
+      if(cmd.selectActor==t.next && t.next)
+        Check(s.TargetActor() && s.TargetActor()->id==t.next && s.AttackTargetId()==t.target,"Retarget moved the cast");
+      if(s.QueuedAttack()==2) {
+        Check(!s.Dashing() && s.Cooldown(2)==0 && s.PreparingProjectile(),"Speculative blink");queue=true;
+      }
+      for(unsigned j=0;j<s.VisualEventCount();++j) {
+        const auto& e=s.VisualEvents()[j];const float moment=float(n+1)/hz-e.elapsed;
+        if(e.kind==K::SpellCast) {
+          ++spells;launch=e.position;releasedAt=moment;flight=e.flight;
+          Check(e.target==t.target && e.ability==t.ability && s.ProjectileInFlight() &&
+            std::hypot(launch.x-e.source.x,launch.z-e.source.z)<.0001f,"Release origin or identity mismatch");
+        }
+        if(e.kind==K::DashStart) {
+          Check(spells==1 && s.ProjectileInFlight() && s.Cooldown(2)>0,"Blink bypassed release");
+          ++dashes;
+        }
+        if(e.kind==K::CastCancelled) {
+          ++cancels;Check(e.target==t.target && e.ability==t.ability && e.castFailure==
+            (i==3?CastFailure::Manual:CastFailure::Cover),"Wrong fizzle reason");
+          Check(s.Cooldown(2)==0 && !s.Attacking() && s.QueuedAttack()<0 && s.Cooldown(t.ability)>0,
+            "Cancellation spent blink or erased the spell cooldown");
+        }
+        if(e.kind==K::Hit || e.kind==K::HeavyHit) {
+          ++hits;
+          Check(spells==1 && e.primary && e.actor==t.target && e.target==t.target &&
+            std::abs(moment-releasedAt-flight)<.0001f,"Impact time or victim changed");
+          Check(std::hypot(launch.x-e.source.x,launch.z-e.source.z)<.0001f,"Fired bolt followed the player");
+          behindCover=!s.Map().CanTravel(s.Player(),e.position,.05f);
+        }
+      }
+    }
+    const bool cancelled=i==3 || i==4;
+    Check(spells==int(!cancelled) && hits==spells && cancels==int(cancelled) && queue==(i==1 || i==3) &&
+      dashes==int(i==1 || i==6) && s.QueuedAttack()<0 && !s.ProjectileInFlight(),"Missing or duplicate mage event");
+    if(i==0 || i==1)Check(s.Health()==(i==1?80:39),"Wrong damage after dodging the pair");
+    if(i==5)Check(behindCover,"Cover pair no longer tests the release origin");
+  }
+  for(int mode=0;mode<5;++mode) {
+    Simulation s;Duel(s,ClassId::Mage);Command fire;fire.ability=0;
+    auto& victim=const_cast<Enemy&>(s.Enemies()[0]);victim.windup=0;victim.attackCooldown=1;
+    s.Update(.001f,fire);
+    for(int n=0;n<50 && !s.ProjectileInFlight();++n)s.Update(.01f,{});
+    Check(s.ProjectileInFlight(),"No in-flight fixture");
+    if(mode==0){Simulation restored;Check(restored.Load(s.Save()),"Active mage snapshot invalid");
+      Check(!restored.ProjectileInFlight() &&
+      !restored.Attacking() && !restored.CanEvadeAfterRelease(),"Save resurrected a projectile");continue;}
+    if(mode==1)victim.health=0;
+    if(mode==2){victim.position={-4,18};victim.home=victim.position;victim.rooted=1;}
+    int hits=0,misses=0;
+    for(int n=0;n<35;++n) {
+      Command c;c.haltMovement=mode==3;c.cancelCast=mode==4;
+      s.Update(.01f,c);
+      for(unsigned k=0;k<s.VisualEventCount();++k){
+        const auto& e=s.VisualEvents()[k];
+        if(e.kind==K::Hit)++hits;
+        if(e.kind==K::SpellMiss) {
+          ++misses;Check(e.target==100 && e.castFailure==(mode==1?CastFailure::Lost:CastFailure::Range),
+            "Missed bolt got the wrong reason");
+        }
+      }
+    }
+    Check(hits==(mode>=3) && misses==(mode<=2) && s.ClassResource()==hits,"Miss granted embers or input recalled bolt");
+  }
 }
 void Preparation() {
   for(auto id:{ClassId::Scout,ClassId::Mage,ClassId::Engineer,ClassId::Priest,ClassId::Necromancer,ClassId::Psionic}) {
@@ -393,4 +572,4 @@ void Openings() {
     Check(!s.Load(bad) && s.Save()==stable,"Invalid setup cooldown must reject atomically");
   }
 }
-int main() {Cadence();Mobility();Preparation();Reserves();Recovery();DefensiveIdentity();BufferedAttacks();Techniques();Signatures();Openings();std::cout<<"PASS: class clocks, retreat collision, casting movement, empowered combat, recovery wards and buffered input.\n";}
+int main() {MageRoutes();ScoutRoutes();ScoutPursuit();Cadence();Mobility();Preparation();Reserves();Recovery();DefensiveIdentity();BufferedAttacks();Techniques();Signatures();Openings();std::cout<<"PASS: class clocks, retreat collision, casting movement, empowered combat, recovery wards and buffered input.\n";}

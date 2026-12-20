@@ -103,6 +103,8 @@ struct Command {
   float facingYaw=0;
   bool collectLoot=false; // Explicit loot-card request; never opens NPC dialogue.
   GearSlot toggleVisibility=GearSlot::None;
+  bool cancelCast=false; // Lower a drawn bow or abandon a prepared spell.
+  int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
 };
 enum class Quest { Available, Active, Return, Complete };
 struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0; };
@@ -115,6 +117,7 @@ struct CombatFeedback {
   float age = 0;
   // Presentation identity survives older feedback expiring; never persisted.
   std::uint64_t sequence=0;
+  bool incoming=false; // A hostile miss is a successful dodge for the player.
 };
 
 // An encounter rehearsal never contributes to campaign rewards or save progress.
@@ -125,7 +128,8 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss };
+enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost };
 // Outcome of this specific animal's committed contact. The owning event
 // survives retargets and simultaneous hits without reading the player's HP.
 enum class BeastOutcome : unsigned char { None, Hit, Absorbed, Evaded, Miss, Partial, Obstructed };
@@ -147,11 +151,19 @@ struct CombatVisualEvent {
   float destinationHeight=1.25f; // relative to ground, captured from the committed target
   bool discipline=false; // accepted class opportunity, not speculative input
   bool primary=true; // One main spectacle/sound per action; secondary victims retain local hits.
+  bool pinned=false; // A living victim actually received the arrow's root.
   bool evaded=false; // Confirmed evasion, distinct from an absorbed defensive hit.
   EntityId target=0; // Committed victim; later UI selection cannot redirect flight.
   BeastOutcome beastOutcome=BeastOutcome::None;
+  CastFailure castFailure=CastFailure::None;
 };
 
+// Preview only. The next shot always revalidates the current victim on landing.
+struct RetreatPreview {
+  Vec2 end{};
+  bool visible=false,obstructed=false;
+  CastFailure aim=CastFailure::None;
+};
 class Simulation {
 public:
   static constexpr int saveVersion=29; // Independent authored pigment sources.
@@ -222,7 +234,7 @@ public:
   float MovementDistance() const { return movementDistance_; } // excludes dash/respawn
   Vec2 MovementVelocity() const { return movementVelocity_; }
   float GroundMovementDistance() const { return groundMovementDistance_; }
-  void StopMovement() { supplySite_=-1;supplyCharge_=0;courtChannel_=0;courtChannelSite_=-1;queuedAttack_=-1; queueRemaining_=0; recoveryCast_=0; movementVelocity_={}; movementDistance_=groundMovementDistance_=0; jumpBuffer_=0; dashRemaining_=dashTravelLeft_=0; dashTarget_=retreatThreat_=0; CancelAttack(); }
+  void StopMovement(bool preserveFlight=false) { supplySite_=-1;supplyCharge_=0;courtChannel_=0;courtChannelSite_=-1;queuedAttack_=-1; queueRemaining_=0; recoveryCast_=0; movementVelocity_={}; movementDistance_=groundMovementDistance_=0; jumpBuffer_=0; dashRemaining_=dashTravelLeft_=0; dashTarget_=retreatThreat_=0; if(!preserveFlight || !ProjectileInFlight())CancelAttack(); }
   int QueuedAttack() const { return queuedAttack_; }
   // Iron guard occupies the shield arm after contact. The weapon stays
   // committed to its target and cannot start another stroke any earlier.
@@ -239,10 +251,19 @@ public:
     return guardTransfer_ && DisciplineSeconds()>0 && (index==0 || index==12)?.46f:.22f;
   }
   bool CanBufferAttack(int index) const {
+    if(index==2) {
+      if(!PreparingProjectile() || health_<=0 || Dashing() || cooldowns_[2]>0)return false;
+      const float until=(combat::StrokeStart(HeavyAttack())-attackAge_)/AttackRate();
+      return until>0 && until<=BufferWindow(2);
+    }
     if(index==3) {
       if(!ShieldEquippedForStroke() || health_<=0 || cooldowns_[3]>0 || Dashing() || CastingRecovery())return false;
       const float until=(combat::Contact(HeavyAttack())-attackAge_)/AttackRate();
       return until>0 && until<=.22f;
+    }
+    if(LandingShot(index)) {
+      const auto* enemy=TargetActor();
+      return health_>0 && enemy && enemy->health>0 && enemy->state!=EnemyState::Returning;
     }
     const bool focused=class_==ClassId::Warrior || class_==ClassId::Scout || class_==ClassId::Mage || class_==ClassId::Priest;
     if(!ValidSpell(index) || (index!=0 && index!=1 && !(focused && index>=5)) ||
@@ -255,6 +276,22 @@ public:
   bool CastingRecovery() const { return recoveryCast_>0; }
   float RecoveryCastDuration() const { return ClassRecoveryCast(class_)/(1+BuildBonus(build_,&TalentInfo::castSpeed)); }
   float RecoveryProgress() const { return CastingRecovery()?1-recoveryCast_/RecoveryCastDuration():0; }
+  bool PreparingProjectile() const {
+    return (class_==ClassId::Mage || class_==ClassId::Scout) && Attacking() && !projectileReleased_;
+  }
+  RetreatPreview ScoutExit() const;
+  int DodgeSide() const { return Dashing()?dodgeSide_:queuedAttack_==2?queuedSide_:0; }
+  float ReleaseYaw() const { return releaseYaw_; }
+  bool LandingShot(int index) const {
+    if(class_!=ClassId::Scout || !Dashing() || !retreatThreat_ || (index!=0 && index!=12))return false;
+    const float flight=ProjectileInFlight()?(combat::Contact(HeavyAttack())-attackAge_)/AttackRate():0;
+    return dashRemaining_<=BufferWindow(index) && flight<=dashRemaining_ && cooldowns_[index]<=dashRemaining_;
+  }
+  bool ProjectileInFlight() const {return projectileReleased_ && attackAge_<combat::Contact(HeavyAttack());}
+  bool CanEvadeAfterRelease() const {return projectileReleased_ && !Dashing() && health_>0 && cooldowns_[2]<=0;}
+  Vec2 ReleaseOrigin() const {return releaseOrigin_;}
+  float ReleaseHeight() const {return releaseHeight_;}
+  CastFailure ProjectileAim() const;
   bool Attacking() const { return attackAbility_>=0; }
   int AttackAbility() const { return attackAbility_; }
   EntityId AttackTargetId() const { return attackTarget_; }
@@ -459,15 +496,20 @@ private:
   enum class DashCheck { Ready, NoTarget, Returning, TooClose, TooFar, Blocked };
   DashCheck CheckDashTarget() const;
   const Enemy* DashTargetActor() const;
-  void UseAbility(int index,float visualElapsed=0);
+  void UseAbility(int index,float visualElapsed=0,int side=0);
+  Enemy* AttackVictim();
+  const Enemy* CommittedActor() const;
+  CastFailure CheckProjectileAim(const Enemy* target,Vec2 from,float height) const;
+  void BreakProjectile(CastFailure reason,float elapsed);
   void ResolveAttack(float elapsed);
   void ResolveContact(Enemy& enemy,float elapsed);
-  void UpdateCombat(float dt,bool advanceAttack);
+  void UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight);
   void RaiseDuringRecovery(float elapsed);
   void TurnShield(float dt,float frameTail);
   void CancelAttack() {
     guardTransfer_=false;guardFoe_=0;
-    if(queuedAttack_==3){queuedAttack_=-1;queueRemaining_=0;}
+    projectileReleased_=false;releaseOrigin_={};releaseHeight_=releaseYaw_=0;
+    if(queuedAttack_==2 || queuedAttack_==3){queuedAttack_=-1;queueRemaining_=0;}
     attackAbility_=-1; attackAge_=attackDamage_=attackFlash_=0; attackTarget_=0; attackEmpowered_=attackConfluence_=false; }
   void LearnTalent(int index);
   void ResetTalents();
@@ -485,7 +527,7 @@ private:
   float ChargeBudget(const Enemy&,float seconds) const;
   void MoveEnemy(Enemy& enemy,Vec2 displacement,bool steer=true);
   void SeparateEnemies(float dt);
-  void Emit(FeedbackKind kind,Vec2 position,int amount = 0);
+  void Emit(FeedbackKind kind,Vec2 position,int amount=0,bool incoming=false);
   void RestoreForLevel(int previousLevel);
   void Respawn();
   void DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker,CombatVisualEvent* beastStrike);
@@ -507,6 +549,11 @@ private:
   Vec2 retreatDirection_{};
   EntityId dashTarget_=0; // accepted target identity; selection may change during travel
   int attackAbility_=-1;
+  bool projectileReleased_=false;
+  float releaseYaw_=0;
+  int queuedSide_=0,dodgeSide_=0;
+  Vec2 releaseOrigin_{};
+  float releaseHeight_=0;
   EntityId attackTarget_=0;
   float attackAge_=0,attackDamage_=0;
   int classResource_=0;

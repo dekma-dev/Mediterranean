@@ -53,6 +53,11 @@ public:
   std::size_t MeshBytes() const { return meshBytes_; }
   std::size_t MaterialBytes() const { return materialBytes_+terrainBytes_; }
   void SetCamera(const DirectX::XMFLOAT3& eye, const DirectX::XMFLOAT3& target);
+  // Optional world-camera sight lines. xyz is the centre of a subject
+  // and w the radius in metres. SetCamera clears both for other views.
+  void SetCanopySubjects(DirectX::XMFLOAT4 player,DirectX::XMFLOAT4 opponent={}) {
+    canopyPlayer_=player;canopyOpponent_=opponent;
+  }
   void SetShadowFocus(const DirectX::XMFLOAT3& focus);
   void SetAtmosphereTime(double seconds);
   void AddCombatLight(DirectX::XMFLOAT3 position,float radius,DirectX::XMFLOAT3 color,float power){combatLights_.Add(position,radius,color,power,eye_);}
@@ -74,7 +79,8 @@ public:
     const DirectX::XMFLOAT4& color,visual::Material material,float yaw = 0,float pitch = 0,
     visual::ShadowMode shadow = visual::ShadowMode::Cast,float roll = 0,unsigned maxDetail=2);
   void DrawCloak(const DirectX::XMFLOAT3& shoulder,float yaw,float pitch,float roll,float side,float back,bool guard=false,
-                 const DirectX::XMFLOAT4& tint={1,1,1,1},const DirectX::XMFLOAT4& profile={},const DirectX::XMFLOAT3& ripple={});
+                 const DirectX::XMFLOAT4& tint={1,1,1,1},const DirectX::XMFLOAT4& profile={},const DirectX::XMFLOAT3& ripple={},
+                 float chestTurn=0,atlas::Cut cut=atlas::Cut::Count,bool quiver=false);
   void DrawBow(visual::Mesh mesh,const DirectX::XMMATRIX& transform,float draw,float arrow,float pull=-1,DirectX::XMFLOAT2 nockShift={});
   void DrawCoatPanel(visual::Mesh mesh,DirectX::XMFLOAT3 hem,DirectX::XMFLOAT3 waist,DirectX::XMFLOAT3 knee,
     float width,float depth,DirectX::XMFLOAT3 facing,const DirectX::XMFLOAT4& paint={1,1,1,1});
@@ -434,6 +440,7 @@ private:
   DirectX::XMFLOAT4X4 viewProjection_{};
   std::array<DirectX::XMFLOAT4X4,visual::shadowLayers> shadowProjection_{};
   DirectX::XMFLOAT3 eye_{};
+  DirectX::XMFLOAT4 canopyPlayer_{},canopyOpponent_{};
   float atmospherePhase_=0;
   int width_ = 1, height_ = 1;
   UINT drawCalls_ = 0;

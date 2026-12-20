@@ -84,9 +84,9 @@ void Simulation::LearnTalent(int index) {
  message_=std::string("Learned ")+TalentDefinition(index).name+".";
 }
 
-void Simulation::Emit(FeedbackKind kind,Vec2 position,int amount) {
+void Simulation::Emit(FeedbackKind kind,Vec2 position,int amount,bool incoming) {
   if (feedback_.size()==24) feedback_.erase(feedback_.begin());
-  feedback_.push_back({position,kind,amount,0,++feedbackSequence_});
+  feedback_.push_back({position,kind,amount,0,++feedbackSequence_,incoming});
 }
 
 void Simulation::EmitVisual(CombatVisualKind kind,Vec2 position,float height,float facing,EntityId actor,float elapsed) {
@@ -94,15 +94,24 @@ void Simulation::EmitVisual(CombatVisualKind kind,Vec2 position,float height,flo
   if (visualEventCount_<visualEvents_.size()) {
     auto& event=visualEvents_[visualEventCount_++];event={kind,position,map_.Height(position)+height,facing,actor,elapsed};event.school=class_;
     event.source=player_;event.sourceHeight=WorldHeight();
+    if(class_==ClassId::Scout && (kind==CombatVisualKind::DashStart || kind==CombatVisualKind::DashStop ||
+        kind==CombatVisualKind::DashImpact))event.facing=std::atan2(-retreatDirection_.x,-retreatDirection_.z);
     const bool attack=kind==CombatVisualKind::SpellCast || kind==CombatVisualKind::Strike ||
       kind==CombatVisualKind::HeavyStrike || kind==CombatVisualKind::Hit || kind==CombatVisualKind::HeavyHit;
     event.ability=attack?attackAbility_:-1;
     if(attack)event.target=attackTarget_;
-    if(kind==CombatVisualKind::CastStart)event.ability=Attacking()?attackAbility_:CastingRecovery()?3:-1;
+    if(kind==CombatVisualKind::CastStart) {
+      event.ability=Attacking()?attackAbility_:CastingRecovery()?3:-1;
+      if(Attacking())event.target=attackTarget_;
+    }
     event.opening=attack && OpeningAttack();event.signature=attack && SignatureAttack();event.technique=attack && TechniqueAttack();event.heavy=attack && HeavyAttack();event.empowered=attack && attackEmpowered_;
     event.discipline=attack && attackConfluence_;
-    if(kind==CombatVisualKind::Hit || kind==CombatVisualKind::HeavyHit)event.primary=actor==attackTarget_;
+    if(kind==CombatVisualKind::Hit || kind==CombatVisualKind::HeavyHit) {
+      event.primary=actor==attackTarget_;
+      if(projectileReleased_){event.source=releaseOrigin_;event.sourceHeight=releaseHeight_;}
+    }
     if(kind==CombatVisualKind::SpellCast) {
+      if(projectileReleased_) {event.source=releaseOrigin_;event.sourceHeight=releaseHeight_;}
       for(const auto& enemy:Combatants()) if(enemy.id==attackTarget_) {event.destination=enemy.position;event.destinationHeight=enemy.ContactHeight();}
       if(sparring_ && trainer_.id==attackTarget_) event.destination=trainer_.position;
       for(const auto& dummy:dummies_) if(dummy.id==attackTarget_) event.destination=dummy.position;
@@ -121,7 +130,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if (health_<=0) return;
   if(class_==ClassId::Scout && evasion_>0) {
     if(beastStrike)beastStrike->beastOutcome=BeastOutcome::Evaded;
-    evasion_=0;Emit(FeedbackKind::Miss,player_);
+    evasion_=0;Emit(FeedbackKind::Miss,player_,0,true);
     const auto before=visualEventCount_;
     EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
     if(visualEventCount_>before)visualEvents_[before].evaded=true;
