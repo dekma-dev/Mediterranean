@@ -53,6 +53,7 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
   const float staffGrip=side||shield||!weapon?0:animation::Unit(pose.staffGripWeight);
   const float bowGrip=!side&&weapon&&!shield?(pose.fittedBowGrip?pose.bowStringGrip:pose.bowDraw*(1.1f-.1f*pose.bowDraw)):0;
   const bool gripping=side?weapon:shield||staffGrip>0||bowGrip>0;
+  const bool balance=!side&&!gripping&&weapon&&pose.fittedBladeGrip;
   // The shield bar uses the same oval section as the sword. Its centre
   // is inset from the palm, without the sword's longitudinal guard offset.
   const bool fitted=(side?weapon:shield)&&pose.fittedBladeGrip;
@@ -91,7 +92,8 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
     // Construct the roll in this orthonormal frame. Projecting a blended
     // palm reference onto fingerAxis's plane flips when both nearly align.
     // Relaxed palms face inward; casting untwists them without that pole.
-    const float twist=(side?-1.f:1.f)*(1-reach)*1.57079633f;
+    const float pronation=balance?.29f*std::clamp((arm.end.z-arm.root.z)*2.f,-1.f,1.f):0.f;
+    const float twist=(side?-1.f:1.f)*(1-reach)*(1.57079633f-pronation);
     const auto across=radialAxis*std::cos(twist)-normal*std::sin(twist);
     const auto palm=normal*std::cos(twist)+radialAxis*std::sin(twist);
     frame={across,fingerAxis,palm,XMVectorSet(0,0,0,1)};
@@ -137,7 +139,10 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
       constexpr float littleAngles[3]={.70f,1.30f,1.90f};
       const float closed=fitted?weapongrip::swordCurl[finger][bone]:rangedHolding?
         (pose.fittedBowGrip?weapongrip::bowCurl:weapongrip::staffCurl)[finger][bone]:finger==3?littleAngles[bone]:closedAngles[bone];
-      float angle=.07f+result.curl*(closed-.07f);
+      // The little and ring fingers close first. Preserve every fitted
+      // contact and keep the casting hand fully open when requested.
+      const float bias=balance?(float(finger)-1.f)*.29f*result.curl*(1-result.curl):0.f;
+      float angle=.07f+(result.curl+bias)*(closed-.07f);
       if(ranged&&!side&&pose.fittedStaffGrip) {
         const float resting=.07f+relaxed*(closed-.07f);
         angle=resting+(weapongrip::staffCurl[finger][bone]-resting)*staffGrip;

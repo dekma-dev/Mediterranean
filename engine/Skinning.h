@@ -24,6 +24,10 @@ struct BodyPalette {
   DirectX::XMFLOAT4 deformation{}; // X: volume, Y: underlayer, Z: tailoring, W: female cut
 };
 inline constexpr unsigned contactSlot=RPG_SKIN_CONTACT_ROW/RPG_SKIN_JOINT_ROWS;
+inline constexpr unsigned drapeSlot=RPG_SKIN_DRAPE_ROW/RPG_SKIN_JOINT_ROWS;
+inline constexpr unsigned drapeSlots=(RPG_SKIN_DRAPE_WIDTH*RPG_SKIN_DRAPE_COUNT+RPG_SKIN_JOINT_ROWS-1)/RPG_SKIN_JOINT_ROWS;
+static_assert(drapeSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_DRAPE_ROW && drapeSlot>=contactSlot+2 &&
+              drapeSlot+drapeSlots<=paletteBones);
 static_assert(contactSlot>=bodyBones && contactSlot+2<=paletteBones &&
               contactSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_CONTACT_ROW);
 enum class Tailoring : unsigned { None, Guard, Ranger, Magus, Celebrant };

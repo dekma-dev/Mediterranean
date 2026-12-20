@@ -5,6 +5,7 @@
 #include "game/AttackWarning.h"
 #include "game/AttackSurface.h"
 #include "game/SpellVfx.h"
+#include "game/AttackMotion.h"
 #include "engine/Renderer.h"
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,56 @@ XMFLOAT3 Ground(rpg::Vec2 p,float lift=.07f){return {p.x,rpg::WorldMap::Height(p
 void Seal(Renderer& r,rpg::Vec2 p,float radius,float angle,XMFLOAT4 c){
   const auto at=[&](float x,float z){return Ground({p.x+(std::cos(angle)*x-std::sin(angle)*z)*radius,p.z+(std::sin(angle)*x+std::cos(angle)*z)*radius},.055f);};
   r.DrawEffectSurface(Art::Seal,at(-1,-1),at(-1,1),at(1,1),at(1,-1),c);
+}
+// The same three apertures grow during the prayer and close into a shell
+// when the player releases early. Keep the centre clear at combat distance.
+void LightWard(Renderer& r,const presentation::PlayerFrame& s,float facing) {
+  const bool raised=s.prayerSeconds>0 && s.prayerWard>0;
+  if(s.classId!=C::Priest || (!raised && !s.recovery))return;
+  const float age=raised?rpg::Simulation::prayerDuration-s.prayerSeconds:s.recoveryProgress*1.5f;
+  const float open=raised?combat::Smooth(age/.15f):0.f;
+  const float fade=raised?combat::Smooth(s.prayerSeconds/.18f):combat::Smooth(s.recoveryProgress/.16f);
+  const float radius=raised?.72f+.47f*open+.12f*std::sin(open*pi):.91f+.08f*s.recoveryProgress;
+  const auto point=[&](float a,float radial,float y){
+    const float x=s.position.x+std::sin(a)*radial,z=s.position.z+std::cos(a)*radial;
+    const float foot=std::max(s.worldHeight-.21f,rpg::WorldMap::Height({x,z}));
+    return XMFLOAT3{x,foot+(s.worldHeight-foot)*Unit(y*1.7f)+y,z};
+  };
+  const XMFLOAT4 light=raised?XMFLOAT4{.54f,.91f,1,fade}:XMFLOAT4{1,.78f,.36f,fade};
+  Seal(r,s.position,1.34f*radius,age*.11f,{light.x,light.y,light.z,.60f*fade});
+  // Each pair of ribs corresponds to one charge threshold. When raised the
+  // tips converge over the head and the glass trails behind the leading edge.
+  for(int n=0;n<6;++n){
+    const float angle=facing+n*tau/6+age*(raised?.55f:.22f);
+    const float charge=raised?1.f:combat::Smooth((s.recoveryProgress-.25f*(1+n%3)+.075f)/.075f);
+    const float scale=raised?.24f+open*.76f:.10f+charge*.31f;
+    const auto at=[&](float u,float side) {
+      const float curve=std::sin(u*pi);
+      const float width=(.42f+.08f*curve)*(1-u*u*u);
+      const float dome=raised?1-.84f*u*u:.81f+.25f*curve;
+      return point(angle+side*width,radius*(dome+.08f*curve),.085f+scale*u*2.35f);
+    };
+    for(int k=0;k<6;++k){
+      const float u=k/6.f,v=(k+1)/6.f;
+      const float a=fade*(.15f+.85f*charge);
+      if(raised && k<5)r.DrawEffectRibbon(at(u,-1),at(u,1),at(v,1),at(v,-1),
+        {.13f,.47f,.84f,a*.13f},1-u,1-v);
+      for(int side:{-1,1})r.DrawEffectStreak(at(u,float(side)),at(v,float(side)),raised?.016f:.012f,
+        {light.x,light.y,light.z,a*(raised?.74f:.91f)});
+    }
+    const auto jewel=at(raised?.58f:1.f,0);
+    r.DrawEffectSprite(Art::Arcane,jewel,.115f,.135f,angle,{.95f,1,1,charge*fade*.91f});
+    if(!raised)continue;
+    for(int side:{-1,1}) {
+      r.DrawEffectStreak(at(.36f,0),at(.56f,side*.54f),.012f,{.99f,.79f,.42f,fade*.9f});
+      r.DrawEffectStreak(at(.56f,side*.54f),at(.76f,0),.012f,{1,.94f,.65f,fade*.76f});
+    }
+  }
+  if(raised) {
+    auto cap=point(0,0,.085f+2.35f*(.24f+.76f*open));
+    r.DrawEffectSprite(Art::Arcane,cap,.28f,.22f,age,{.68f,.9f,1,.75f*fade});
+    r.DrawEffectStreak(Add(cap,{0,-.2f,0}),Add(cap,{0,.3f,0}),.023f,{1,.96f,.72f,.95f*fade});
+  }
 }
 void Barrier(Renderer& r,const presentation::PlayerFrame& s,float weight,float age,float facing){
   if(weight<=0)return;
@@ -106,7 +157,7 @@ void SustainedEffects::Update(const presentation::SceneSnapshot& s,float dt){
   if(!std::isfinite(dt) || dt<=0)return;dt=std::min(dt,.05f);
   if(s.Player().classId!=school_){Reset();school_=s.Player().classId;}
   if(s.Player().health<=0){Reset();return;}
-  player_[0].Step(s.Player().barrier>0?1.f:0.f,dt);player_[1].Step(s.Player().evasionSeconds,dt);
+  player_[0].Step(s.Player().barrier>s.Player().prayerWard?1.f:0.f,dt);player_[1].Step(s.Player().evasionSeconds,dt);
   struct Candidate{const presentation::ActorFrame* enemy=nullptr;float distance=0;bool target=false;};
   std::array<Candidate,maxActors> selected{};std::size_t count=0;
   const auto before=[](const Candidate& a,const Candidate& b){return a.target!=b.target?a.target:a.distance!=b.distance?a.distance<b.distance:a.enemy->id<b.enemy->id;};
@@ -136,7 +187,10 @@ void SustainedEffects::Render(Renderer& r,const rpg::Simulation& s,float time,fl
 void SustainedEffects::Render(Renderer& r,const presentation::PlayerFrame& s,float /*time*/,float facing) const {
   if(s.health<=0 || s.classId!=school_)return;
   const auto start=r.EffectVertices();
-  Barrier(r,s,player_[0].weight,player_[0].age,facing);Evasion(r,s,player_[1].weight,player_[1].age,facing);Field(r,s);Landing(r,s);
+  LightWard(r,s,facing);
+  if(s.prayerWard<=0 && !(s.classId==C::Priest && s.recovery))
+    Barrier(r,s,player_[0].weight,player_[0].age,facing);
+  Evasion(r,s,player_[1].weight,player_[1].age,facing);Field(r,s);Landing(r,s);
   for(const auto& a:actors_){
     if(!a.id || r.EffectVertices()-start>1700)continue;
     const bool beast=a.kind==rpg::EnemyKind::Boar || a.kind==rpg::EnemyKind::Wolf;
@@ -202,7 +256,7 @@ void SustainedEffects::Warnings(Renderer& r,const presentation::WarningBatch& ch
   for(unsigned i=0;i<chosen.count;++i){const auto& row=chosen.rows[i];const auto& e=row.actor;
     const Renderer::AttackField field{row.reach,row.halfAngle,e.facing,row.inner,row.outer,
       Unit(1-e.windup/e.WindupDuration()),row.interruptible,row.threatens,row.advance,
-      e.kind==rpg::EnemyKind::Boar?Renderer::AttackTrace::Charge:
+      e.kind==rpg::EnemyKind::Boar && !e.followUp?Renderer::AttackTrace::Charge:
       e.kind==rpg::EnemyKind::Wolf?Renderer::AttackTrace::Bite:Renderer::AttackTrace::Standard};
     r.DrawAttackField({e.position.x,e.position.z},field,presentation::AttackSurface(e.position,field.Extent()));
   }

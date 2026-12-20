@@ -49,25 +49,36 @@ struct Enemy {
   // Transient contact latch. One obstruction cue per rush, regardless of
   // how many substeps the collider subsequently spends against the wall.
   bool rushing=false,braced=false;
+  bool followUp=false; // Current or next stroke in an uninterrupted hunt.
+  Vec2 seenStride{}; // Last observed direction, never sampled behind cover.
+  bool Pouncing() const { return followUp && kind==EnemyKind::Wolf; }
+  bool Sweeping() const { return followUp && kind==EnemyKind::Boar; }
+  bool Advances() const { return Pouncing() || (kind==EnemyKind::Boar && !followUp); }
+  static constexpr float memorySeconds=5.f,leapSeconds=.34f;
+  bool Searching() const {return state==EnemyState::Pursuing && lostSightTime>0;}
+  void ForgetHunt() {
+    followUp=rushing=braced=hasSeenPlayer=false;lastSeenPlayer=seenStride={};
+    lostSightTime=searchFacing=assistance=0;
+  }
   bool Beast() const {return kind==EnemyKind::Wolf || kind==EnemyKind::Boar;}
   float ContactHeight() const {return kind==EnemyKind::Wolf?.72f:kind==EnemyKind::Boar?.85f:1.25f;}
   bool Boss() const { return kind==EnemyKind::Captain && rank>0; }
   bool Enraged() const { return Boss() && health>0 && health<=MaxHealth()*.4f; }
   float MaxHealth() const { return Beast()?(kind==EnemyKind::Boar?95.f:80.f)+rank*16.f+(elite?90.f:0):kind==EnemyKind::Dummy?200.f:Boss()?240.f+rank*32.f:(kind==EnemyKind::Trainer?180.f:kind==EnemyKind::Captain?120.f:kind==EnemyKind::Reaver?105.f:80.f)+rank*18.f; }
-  float WindupDuration() const { return kind==EnemyKind::Boar?1.45f:kind==EnemyKind::Wolf?.8f:Boss()?1.5f:kind==EnemyKind::Trainer?.9f:kind==EnemyKind::Captain?1.f:kind==EnemyKind::Reaver?1.15f:kind==EnemyKind::Wraith?1.1f:.7f; }
+  float WindupDuration() const { return Pouncing()?1.10f:Sweeping()?1.05f:kind==EnemyKind::Boar?1.45f:kind==EnemyKind::Wolf?.8f:Boss()?1.5f:kind==EnemyKind::Trainer?.9f:kind==EnemyKind::Captain?1.f:kind==EnemyKind::Reaver?1.15f:kind==EnemyKind::Wraith?1.1f:.7f; }
   float AttackInterval() const { return kind==EnemyKind::Boar?3.4f:kind==EnemyKind::Wolf?1.8f:kind==EnemyKind::Captain?2.4f:kind==EnemyKind::Reaver?2.7f:kind==EnemyKind::Wraith?1.2f:1.4f; }
   float Damage() const { return (kind==EnemyKind::Boar?16.f:kind==EnemyKind::Wolf?9.f:Boss()?28.f:kind==EnemyKind::Captain?16.f:kind==EnemyKind::Reaver?20.f:kind==EnemyKind::Wraith?15.f:8.f)+rank*2.f+(elite?6.f:0)+(Enraged()?10.f:0.f); }
   bool Interruptible() const { return !Boss() || bossAttack!=1; }
-  float CastRange() const { return kind==EnemyKind::Boar?4.8f:Boss()?6.5f:kind==EnemyKind::Wraith?6.5f:kind==EnemyKind::Reaver?2.7f:2.f; }
-  float Reach() const { return Boss() && bossAttack==1?3.8f:Boss() && bossAttack==2?8.f:kind==EnemyKind::Wraith?7.f:kind==EnemyKind::Reaver?3.2f:attackReach; }
-  float HalfAngle() const { return kind==EnemyKind::Boar?.38f:Boss() && bossAttack==1?3.14159265f:Boss() && bossAttack==2?.22f:kind==EnemyKind::Wraith?.16f:kind==EnemyKind::Reaver?1.65f:attackHalfAngle; }
+  float CastRange() const { return Pouncing()?4.4f:Sweeping()?2.65f:kind==EnemyKind::Boar?4.8f:Boss()?6.5f:kind==EnemyKind::Wraith?6.5f:kind==EnemyKind::Reaver?2.7f:2.f; }
+  float Reach() const { return Pouncing()?1.95f:Sweeping()?2.9f:Boss() && bossAttack==1?3.8f:Boss() && bossAttack==2?8.f:kind==EnemyKind::Wraith?7.f:kind==EnemyKind::Reaver?3.2f:attackReach; }
+  float HalfAngle() const { return Pouncing()?.67f:Sweeping()?1.63f:kind==EnemyKind::Boar?.38f:Boss() && bossAttack==1?3.14159265f:Boss() && bossAttack==2?.22f:kind==EnemyKind::Wraith?.16f:kind==EnemyKind::Reaver?1.65f:attackHalfAngle; }
   static constexpr float shockInner=2.8f,shockOuter=5.8f;
   bool Hits(float distance,float dot) const {
     return (distance<=Reach() && dot>=std::cos(HalfAngle())) ||
       (Boss() && bossAttack==0 && distance>=shockInner && distance<=shockOuter);
   }
-  const char* AttackName() const { return kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
-  const char* Counterplay() const { return kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
+  const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
+  const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const { if(kind==EnemyKind::Wolf) return elite?"PACK LEADER":"GREY WOLF";if(kind==EnemyKind::Boar) return elite?"BRISTLE MATRIARCH":"WILD BOAR";if(kind==EnemyKind::Dummy) return "TRAINING DUMMY"; if(Boss() && rank==16)return "BOSS: IRON REGENT";if(Boss() && rank==15)return "BOSS: MIST WARDEN";if(Boss()) return rank>=8?"BOSS: ASHEN OVERLORD":"BOSS: OATHBREAKER";if(kind==EnemyKind::Reaver) return "ASH REAVER";if(kind==EnemyKind::Wraith) return "VEIL HUNTER";return kind==EnemyKind::Trainer?"SPARRING GUARD":kind==EnemyKind::Captain?"RAIDER CAPTAIN":"RAIDER"; }
   static constexpr float attackReach = 2.4f, attackHalfAngle = 1.f;
 };
@@ -78,6 +89,16 @@ template<class T> struct EnemyRange {
   T& operator[](std::size_t i) const {return i<count?first[i]:second[i-count];}
   struct Iterator {const EnemyRange* range;std::size_t i;T& operator*() const{return (*range)[i];}Iterator& operator++(){++i;return *this;}bool operator!=(const Iterator& b)const{return i!=b.i;}};
   Iterator begin() const{return {this,0};}Iterator end() const{return {this,size()};}
+};
+struct FieldCare {
+  static constexpr float interval=.9f, respite=1.5f;
+  static constexpr int wraps=4;
+  int hunting=0,searching=0,returning=0;
+  float searchLeft=0,wait=0,elapsed=0;
+  int ticks=0;
+  bool active=false;
+  bool Threatened() const { return hunting+searching>0; }
+  void Stop() {active=false;ticks=0;elapsed=0;}
 };
 struct Command {
   Vec2 movement;
@@ -104,6 +125,7 @@ struct Command {
   bool collectLoot=false; // Explicit loot-card request; never opens NPC dialogue.
   GearSlot toggleVisibility=GearSlot::None;
   bool cancelCast=false; // Lower a drawn bow or abandon a prepared spell.
+  bool firstAid=false;
   int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
 };
 enum class Quest { Available, Active, Return, Complete };
@@ -128,8 +150,8 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss };
-enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick };
+enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost, Damage };
 // Outcome of this specific animal's committed contact. The owning event
 // survives retargets and simultaneous hits without reading the player's HP.
 enum class BeastOutcome : unsigned char { None, Hit, Absorbed, Evaded, Miss, Partial, Obstructed };
@@ -156,6 +178,9 @@ struct CombatVisualEvent {
   EntityId target=0; // Committed victim; later UI selection cannot redirect flight.
   BeastOutcome beastOutcome=BeastOutcome::None;
   CastFailure castFailure=CastFailure::None;
+  // Resolved amounts survive a second contact in the same update.
+  float restored=0,absorbed=0,wardGain=0;
+  bool prayerContact=false,prayerBroken=false,followUp=false;
 };
 
 // Preview only. The next shot always revalidates the current victim on landing.
@@ -185,8 +210,20 @@ public:
   int ClassResource() const { return classResource_; }
   bool EmpoweredReady() const { return classResource_>=CombatStyleInfo().capacity; }
   bool EmpoweredAttack() const { return Attacking() && attackEmpowered_; }
+  const FieldCare& Care() const {return care_;}
   float EvasionSeconds() const { return evasion_; }
-  float Barrier() const { return barrier_; }
+  float Barrier() const { return barrier_+prayer_.strength; }
+  static constexpr float prayerDuration=1.25f,prayerThreshold=.25f;
+  float PrayerWard() const { return prayer_.strength; }
+  float PrayerSeconds() const { return prayer_.remaining; }
+  bool PrayerAnswered() const {return prayer_.answered;}
+  bool CanFoldPrayer() const {
+    return class_==ClassId::Priest && CastingRecovery() && RecoveryProgress()+1e-6f>=prayerThreshold;
+  }
+  float PrayerCapacity() const {
+    if(!CanFoldPrayer())return 0;
+    return RecoveryProgress()+1e-6f>=.75f?40.f:RecoveryProgress()+1e-6f>=.50f?32.f:24.f;
+  }
   bool RetreatMobility() const { return CombatStyleInfo().retreatDistance>0; }
   float MobilityDuration() const { return CombatStyleInfo().retreatDuration; }
   float AttackRate() const { if(attackAbility_>=8) return AdvancedRate(class_,attackAbility_); return ClassAttackRate(class_,HeavyAttack())*(attackAbility_==7?.85f:attackAbility_==6?.7f:attackAbility_==5?.8f:1.f); }
@@ -234,7 +271,7 @@ public:
   float MovementDistance() const { return movementDistance_; } // excludes dash/respawn
   Vec2 MovementVelocity() const { return movementVelocity_; }
   float GroundMovementDistance() const { return groundMovementDistance_; }
-  void StopMovement(bool preserveFlight=false) { supplySite_=-1;supplyCharge_=0;courtChannel_=0;courtChannelSite_=-1;queuedAttack_=-1; queueRemaining_=0; recoveryCast_=0; movementVelocity_={}; movementDistance_=groundMovementDistance_=0; jumpBuffer_=0; dashRemaining_=dashTravelLeft_=0; dashTarget_=retreatThreat_=0; if(!preserveFlight || !ProjectileInFlight())CancelAttack(); }
+  void StopMovement(bool preserveFlight=false) { care_.Stop(); supplySite_=-1;supplyCharge_=0;courtChannel_=0;courtChannelSite_=-1;queuedAttack_=-1; queueRemaining_=0; recoveryCast_=0; movementVelocity_={}; movementDistance_=groundMovementDistance_=0; jumpBuffer_=0; dashRemaining_=dashTravelLeft_=0; dashTarget_=retreatThreat_=0; if(!preserveFlight || !ProjectileInFlight())CancelAttack(); }
   int QueuedAttack() const { return queuedAttack_; }
   // Iron guard occupies the shield arm after contact. The weapon stays
   // committed to its target and cannot start another stroke any earlier.
@@ -252,7 +289,7 @@ public:
   }
   bool CanBufferAttack(int index) const {
     if(index==2) {
-      if(!PreparingProjectile() || health_<=0 || Dashing() || cooldowns_[2]>0)return false;
+      if(class_==ClassId::Priest || !PreparingProjectile() || health_<=0 || Dashing() || cooldowns_[2]>0)return false;
       const float until=(combat::StrokeStart(HeavyAttack())-attackAge_)/AttackRate();
       return until>0 && until<=BufferWindow(2);
     }
@@ -260,6 +297,11 @@ public:
       if(!ShieldEquippedForStroke() || health_<=0 || cooldowns_[3]>0 || Dashing() || CastingRecovery())return false;
       const float until=(combat::Contact(HeavyAttack())-attackAge_)/AttackRate();
       return until>0 && until<=.22f;
+    }
+    if(class_==ClassId::Priest && CastingRecovery() && (index==0 || index==1)) {
+      const auto* victim=TargetActor();
+      return health_>0 && !Dashing() && recoveryCast_<=BufferWindow(index) &&
+        cooldowns_[index]<=recoveryCast_ && victim && victim->health>0 && victim->state!=EnemyState::Returning;
     }
     if(LandingShot(index)) {
       const auto* enemy=TargetActor();
@@ -277,7 +319,7 @@ public:
   float RecoveryCastDuration() const { return ClassRecoveryCast(class_)/(1+BuildBonus(build_,&TalentInfo::castSpeed)); }
   float RecoveryProgress() const { return CastingRecovery()?1-recoveryCast_/RecoveryCastDuration():0; }
   bool PreparingProjectile() const {
-    return (class_==ClassId::Mage || class_==ClassId::Scout) && Attacking() && !projectileReleased_;
+    return (class_==ClassId::Mage || class_==ClassId::Scout || class_==ClassId::Priest) && Attacking() && !projectileReleased_;
   }
   RetreatPreview ScoutExit() const;
   int DodgeSide() const { return Dashing()?dodgeSide_:queuedAttack_==2?queuedSide_:0; }
@@ -288,7 +330,7 @@ public:
     return dashRemaining_<=BufferWindow(index) && flight<=dashRemaining_ && cooldowns_[index]<=dashRemaining_;
   }
   bool ProjectileInFlight() const {return projectileReleased_ && attackAge_<combat::Contact(HeavyAttack());}
-  bool CanEvadeAfterRelease() const {return projectileReleased_ && !Dashing() && health_>0 && cooldowns_[2]<=0;}
+  bool CanEvadeAfterRelease() const {return class_!=ClassId::Priest && projectileReleased_ && !Dashing() && health_>0 && cooldowns_[2]<=0;}
   Vec2 ReleaseOrigin() const {return releaseOrigin_;}
   float ReleaseHeight() const {return releaseHeight_;}
   CastFailure ProjectileAim() const;
@@ -503,7 +545,7 @@ private:
   void BreakProjectile(CastFailure reason,float elapsed);
   void ResolveAttack(float elapsed);
   void ResolveContact(Enemy& enemy,float elapsed);
-  void UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight);
+  void UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight,bool advanceHeal=false);
   void RaiseDuringRecovery(float elapsed);
   void TurnShield(float dt,float frameTail);
   void CancelAttack() {
@@ -558,6 +600,14 @@ private:
   float attackAge_=0,attackDamage_=0;
   int classResource_=0;
   bool attackEmpowered_=false;
+  struct Prayer {
+    float strength=0,remaining=0;
+    bool answered=false;
+  } prayer_;
+  FieldCare care_;
+  void UpdateCare(float dt,const Command& command);
+  void FoldPrayer();
+  void InterruptRecovery(CastFailure reason,float elapsed=0);
   float barrier_=0,recoveryCast_=0,evasion_=0;
   void CompleteRecovery(float visualElapsed=0);
   float movementDistance_ = 0;

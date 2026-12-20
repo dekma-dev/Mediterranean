@@ -130,6 +130,15 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
         // Impact first, two short wooden contacts as the tether catches.
         layer(Cue::ArrowImpact,0,1,.93f);layer(Cue::StepWood,.052f,.52f,1.42f);
         layer(Cue::StepWood,.096f,.39f,1.14f);layer(Cue::BowDraw,.076f,.32f,1.55f);break;
+      case Cue::Pounce:
+        layer(Cue::LandDirt,0,.82f,1.14f);layer(Cue::WolfBite,.033f,.96f,.86f);
+        layer(Cue::PawGrass,.14f,.38f,1.32f);break;
+      case Cue::TuskSweep:
+        layer(Cue::BoarRush,0,.86f,.83f);layer(Cue::HoofDirt,.075f,.70f,.75f);
+        layer(Cue::HoofDirt,.16f,.53f,1.14f);break;
+      case Cue::Bandage:
+        layer(Cue::StepGrass,0,.6f,.68f);layer(Cue::BowDraw,.025f,.24f,1.52f);
+        layer(Cue::StepGrass,.128f,.51f,1.09f);break;
       case Cue::BowLetDown:
         layer(Cue::BowDraw,0,.68f,1.4f);layer(Cue::StepDirt,.042f,.18f,1.6f);
         mix.resize(std::min(mix.size(),size_t(sampleRate*.19f)));break;
@@ -138,6 +147,12 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
     }
     if(cue>=Cue::MeteorFall)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::HolySanctuary?1.8f:1.5f))));
     if(cue>=Cue::ShieldReady)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::ShieldBlock?.32f:.52f))));
+    // Keep the new contacts percussive. The final 25 ms fade below also
+    // applies to the shortened tails, including the cloth pull.
+    if(cue==Cue::Pounce || cue==Cue::TuskSweep || cue==Cue::Bandage) {
+      const float seconds=cue==Cue::Pounce?.28f:cue==Cue::TuskSweep?.32f:.24f;
+      mix.resize(std::min(mix.size(),size_t(sampleRate*seconds)));
+    }
     float peak=1;for(float x:mix)peak=std::max(peak,std::abs(x));const float gain=26000.f/peak;
     std::vector<std::int16_t> pcm(mix.size());
     for(size_t n=0;n<mix.size();++n){const float edge=std::min({1.f,float(n)/(sampleRate*.002f),float(mix.size()-1-n)/(sampleRate*.025f)});pcm[n]=std::int16_t(mix[n]*gain*edge);}
@@ -570,12 +585,13 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     }
     case K::BossPrepare:add(Cue::BossPrepare);break;
     case K::SpellCast:add(ReleaseCue(event.school,event.ability,event.heavy));break;
-    case K::BeastBite:add(Cue::WolfBite);break;
+    case K::WrapStart:case K::WrapTick:add(Cue::Bandage);break;
+    case K::BeastBite:add(event.followUp?Cue::Pounce:Cue::WolfBite);break;
     case K::BeastCollision:
       height=map.Height(origin)+.32f;
       add(Cue::LandDirt);add(Cue::HoofWood);break;
     case K::BeastCharge:
-      if(event.beastOutcome!=rpg::BeastOutcome::Obstructed)add(Cue::BoarRush);
+      if(event.beastOutcome!=rpg::BeastOutcome::Obstructed)add(event.followUp?Cue::TuskSweep:Cue::BoarRush);
       break;
     case K::EnemySwing:add(Cue::Enemy);break;
     case K::EnemyLance:add(Cue::Mind);break;
@@ -587,8 +603,10 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
       // victims retain spatial local contacts rather than stacking explosions.
       add(event.pinned?Cue::ArrowPin:ContactCue(event.school,event.primary?event.ability:(event.school==rpg::ClassId::Mage && event.ability==8?5:0),event.kind==K::HeavyHit));break;
     case K::Hurt:add(Cue::Hurt);break;
+    case K::PrayerWard:add(Cue::HolySanctuary);break;
     case K::BarrierHit:
       placed=true;
+      if(event.prayerContact){add(event.prayerBroken?Cue::HolyJudgment:Cue::HolyImpact);break;}
       add(event.actor!=0?Cue::Ward:event.school==rpg::ClassId::Warrior?Cue::ShieldBlock:
         event.school==rpg::ClassId::Mage?Cue::FrostImpact:event.school==rpg::ClassId::Priest?Cue::HolyImpact:
         event.school==rpg::ClassId::Scout?Cue::ScoutEvasion:Cue::Ward);break;

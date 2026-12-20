@@ -309,7 +309,8 @@ inline SpellInfo ClassSpell(ClassId id,int index) {
  if(index==3) {
    result.contact=ClassRecoveryCast(id); result.recovery=result.contact+.3f;
    result.targeting=ClassHealer(id)?"Self / missing health / stationary cast":"Self / defensive preparation";
-   result.description=ClassHealer(id)?"Stand still to cast healing. Movement, jumping, damage or Escape interrupts it. Healing occurs only on completion.":
+   result.description=id==ClassId::Priest?"Stand still to heal. Press again after each quarter mark for a 24, 32 or 40 point ward lasting 1.25 s instead. The first absorption grants Benediction. Queue Radiance or Rebuke in the final 0.22 s of healing. X cancels.":
+     ClassHealer(id)?"Stand still to cast healing. Movement, jumping, damage or Escape interrupts it. Healing occurs only on completion.":
      id==ClassId::Scout?"Evade the next hit within three seconds. Does not heal or make you invulnerable to later attacks.":
      id==ClassId::Warrior?"With a shield, queue guard up to 0.22 s before impact or raise it during recovery. Ctrl+Tab selects another wind-up. Absorb a frontal hit in 0.8 s for Riposte. Your next basic hit in 5 s adds 50% basic damage and a 12-point ward.":
      id==ClassId::Mage?"Raise a frost ward. Attacks that strike it slow the attacker. Does not heal.":

@@ -10,6 +10,58 @@
 #include "engine/Renderer.h"
 #include <cmath>
 #include <algorithm>
+namespace {
+// Project the solved knee and hip into the actual hanging frame. This is a
+// render-time envelope only. Repeated camera and depth passes cannot add energy.
+void FitMantle(visual::BodyPalette& palette,const CharacterPose& pose,float seam,bool guard) {
+  using namespace DirectX;
+  static_assert(animation::cloakLinks+1==RPG_SKIN_DRAPE_COUNT);
+  static_assert(RPG_SKIN_DRAPE_WIDTH==5);
+  const auto origin=pose.UpperPoint({0,1.49f,seam});
+  const auto local=XMMatrixTranslation(-origin.x,-origin.y,-origin.z)*
+    XMMatrixTranspose(XMMatrixRotationRollPitchYaw(pose.upperPitch+.068f,pose.upperYaw,pose.upperRoll));
+  std::array<XMFLOAT3,2> hip{},knee{};
+  for(int k=0;k<2;++k) {
+    XMStoreFloat3(&hip[k],XMVector3TransformCoord(XMLoadFloat3(&pose.legs[k].root),local));
+    XMStoreFloat3(&knee[k],XMVector3TransformCoord(XMLoadFloat3(&pose.legs[k].joint),local));
+  }
+  for(int row=0;row<=animation::cloakLinks;++row) {
+    const float t=float(row)/animation::cloakLinks;
+    const float pinned=1-animation::SmoothStep(t/.39f);
+    std::array<XMFLOAT3,RPG_SKIN_DRAPE_WIDTH> grid{};
+    for(int k=0;k<2;++k) {
+      const auto& d=pose.mantle.edges[k][row];
+      const auto& f=pose.mantle.folds[k][row];
+      const auto& collar=pose.shoulderOffset[k];
+      grid[k*4]={d.x+.54f*pinned*collar.x,d.y+.74f*pinned*collar.y,d.z+.63f*pinned*collar.z};
+      grid[1+k*2]={f.x+.25f*pinned*collar.x,f.y+.35f*pinned*collar.y,f.z+.31f*pinned*collar.z};
+    }
+    // Project only the fold that is crossing the back of a moving thigh.
+    // Include lateral travel and the same centre deflection as CloakPoint.
+    const auto bend=[&](float mid,float hem) {
+      return t*t*((8*mid-hem)+t*(2*hem-8*mid));
+    };
+    const float side=bend(pose.mantle.midSide,pose.mantle.hemSide);
+    const float back=.025f+.115f*t*t+std::max(0.f,bend(pose.mantle.midBack,pose.mantle.hemBack));
+    for(int x=0;x<RPG_SKIN_DRAPE_WIDTH;++x) {
+      auto& d=grid[x];
+      const float lateral=side+(x-2)*(.11f+(guard?.055f:.07f)*t)+d.x;
+      float clearance=0;
+      if(t>.42f)for(int k=0;k<2;++k) {
+        const float along=std::clamp((hip[k].y+(guard?.88f:.82f)*t-d.y)/std::max(.08f,hip[k].y-knee[k].y),0.f,1.f);
+        const float leg=hip[k].x+along*(knee[k].x-hip[k].x);
+        const float overlap=1-animation::SmoothStep(std::abs(lateral-leg)/.205f);
+        const float depth=hip[k].z+along*(knee[k].z-hip[k].z)-.137f;
+        clearance=std::max(clearance,overlap*std::clamp(d.z-back-depth,0.f,.135f));
+      }
+      d.z-=clearance*animation::SmoothStep((t-.42f)/.32f);
+      const unsigned index=row*RPG_SKIN_DRAPE_WIDTH+x;
+      auto& target=palette.joints[visual::drapeSlot+index/4].m[index%4];
+      target[0]=d.x;target[1]=d.y;target[2]=d.z;target[3]=0;
+    }
+  }
+}
+}
 CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::ClassId id,rpg::Appearance look) {
  return {inventory.Worn(rpg::GearSlot::Chest)==rpg::Item::Ward,inventory.Worn(rpg::GearSlot::Weapon)==rpg::Item::Watchguard,
   inventory.Worn(rpg::GearSlot::Weapon)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Chest)!=rpg::Item::None,
@@ -81,6 +133,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     const bool tailored=oldStyle || vestments;
     const auto cut=vestments?atlas::Cut::Priest:oldStyle?atlas::Cut(oldstyle::Index(outfit.classId)):atlas::Cut::Count;
     auto palette=BuildCharacterRig(pose,outfit,color);
+    const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
+    if(playerFace&&outfit.cloak&&pose.mantle.active)FitMantle(palette,pose,seam,guard);
     if(palette.deformation.z>0 && pose.mantle.active && std::isfinite(pose.mantle.flutter) &&
        std::isfinite(pose.mantle.phase) && std::isfinite(pose.mantle.twist)) {
       // The cloth controller belongs to the character, even with the cape
@@ -166,7 +220,6 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     if (outfit.cloak) {
       // The cloth already has a rearward drape. Start the seam under the
       // collar and ease out below it to clear the belt during a stride.
-      const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
       renderer.DrawCloak(upper({0,1.49f,seam}),yaw+pose.upperYaw,pose.upperPitch+(playerFace?.068f:0.f),pose.upperRoll,
         dynamics.clothSide,dynamics.clothBack,guard,
         vestments?XMFLOAT4{.70f,.31f,.23f,1}:!oldStyle?XMFLOAT4{1,1,1,1}:
@@ -179,9 +232,9 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       if(!tailored)part(M::Sphere,0,1.48f,.195f,{.09f,.065f,.03f},{.72f,.54f,.24f,1},S::Metal);
     }
     if (outfit.tunic && !guard && !tailored) {
-      const XMFLOAT3 seam[]={{0,1.02f,.15f},{0,1.064f,.16f},{0,1.198f,.183f},{0,1.371f,.175f},{0,1.448f,.145f}};
+      const XMFLOAT3 placket[]={{0,1.02f,.15f},{0,1.064f,.16f},{0,1.198f,.183f},{0,1.371f,.175f},{0,1.448f,.145f}};
       for (int i=0;i<4;++i) renderer.DrawMeshBetween(M::Box,
-        upper(seam[i]),upper(seam[i+1]),
+        upper(placket[i]),upper(placket[i+1]),
         .022f,.009f,{.63f,.50f,.25f,1},S::Cloth,{std::sin(yaw),0,std::cos(yaw)});
       part(M::Torso,0,1.51f,0,{.25f,.065f,.24f},leather,S::Leather);
     }

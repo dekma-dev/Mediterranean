@@ -11,3 +11,7 @@
 // Human slots 19 and 20 hold the solved leg envelopes, in actor metres.
 // Other actor types own all 32 slots and never select the wardrobe shader.
 #define RPG_SKIN_CONTACT_ROW 76
+// Row-major cloth grid. Each sample is a float4 in shoulder space.
+#define RPG_SKIN_DRAPE_ROW 84
+#define RPG_SKIN_DRAPE_COUNT 7
+#define RPG_SKIN_DRAPE_WIDTH 5

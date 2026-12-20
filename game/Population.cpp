@@ -71,7 +71,7 @@ void Simulation::UpdateBeasts(float dt) {
       // Never materialize beside the player or restore through a load/reset trick.
       if(e.respawn==0 && Distance(player_,e.home)>22 && Distance(player_,e.position)>22) {
         e.position=e.home;e.kind=intended;e.health=e.MaxHealth();e.state=EnemyState::Idle;e.looted=false;
-        e.windup=e.attackCooldown=e.movementSpeed=0;e.path.clear();
+        e.windup=e.attackCooldown=e.movementSpeed=0;e.path.clear();e.ForgetHunt();
       }
       continue;
     }
@@ -133,8 +133,18 @@ std::string Simulation::SaveWilderness() const {
   for(int index:{population::pineBoar,population::slateWolf})
     if(beasts_[index].kind==Species(index,3))visitors|=population::VisitorBit(index);
   if(visitors)out<<"PACKS "<<visitors<<'\n';
+  std::uint64_t follow=0;
+  for(const auto& e:beasts_)if(e.followUp && e.health>0 && e.state==EnemyState::Pursuing)
+    follow|=std::uint64_t(1)<<(e.id-population::beastBase);
+  if(follow)out<<"FOLLOWUPS "<<follow<<'\n';
   for(const auto& e:beasts_)out<<e.id<<' '<<e.position.x<<' '<<e.position.z<<' '<<std::max(0.f,e.health)<<' '
     <<int(e.state)<<' '<<e.looted<<' '<<e.attackCooldown<<' '<<e.windup<<' '<<e.facing<<' '<<e.respawn<<'\n';
+  // Optional records keep existing wilderness saves readable. Store only
+  // observed positions, never the player's current location behind cover.
+  for(const auto& e:beasts_)if(e.health>0 && e.Searching() && e.hasSeenPlayer)
+    out<<"TRAIL "<<e.id<<' '<<e.lostSightTime<<' '<<e.lastSeenPlayer.x<<' '<<e.lastSeenPlayer.z<<' '
+      <<e.seenStride.x<<' '<<e.seenStride.z<<' '<<e.searchFacing<<'\n';
+  if(!care_.Threatened() && care_.wait>0)out<<"RESPITE "<<care_.wait<<'\n';
   return out.str();
 }
 bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
@@ -152,14 +162,17 @@ bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
   unsigned visitors=0;
   in>>std::ws;
   if(in.peek()=='P' && (!(in>>tag>>visitors) || tag!="PACKS" || !visitors || visitors>3))return false;
+  in>>std::ws;std::uint64_t follow=0;
+  if(in.peek()=='F' && (!(in>>tag>>follow) || tag!="FOLLOWUPS" || !follow || follow>all))return false;
   for(auto& e:beasts_) {
     e.kind=Species(int(e.id-population::beastBase),visitors);
+    e.followUp=(follow & (std::uint64_t(1)<<(e.id-population::beastBase)))!=0;
     EntityId id=0;int state=0,looted=0;
     if(!(in>>id>>e.position.x>>e.position.z>>e.health>>state>>looted>>e.attackCooldown>>e.windup>>e.facing>>e.respawn))return false;
     // Preserve the leash validation before relocating a newly covered save.
     if(!std::isfinite(e.position.x) || !std::isfinite(e.position.z) || Distance(e.position,e.home)>28)return false;
     map_.RecoverOldSceneryPosition(e.position,.45f,savedVersion);
-    if(id!=e.id || !map_.CanStand(e.position,.45f) || Distance(e.position,e.home)>28 ||
+    if((e.followUp && state!=1) || id!=e.id || !map_.CanStand(e.position,.45f) || Distance(e.position,e.home)>28 ||
       !valid(e.health,0,e.MaxHealth()) || state<0 || state>3 || looted<0 || looted>1 ||
       ((state==3)!=(e.health==0)) || (looted && e.health>0) ||
       !valid(e.attackCooldown,0,4) || !valid(e.windup,0,e.WindupDuration()) || !valid(e.facing,-3.142f,3.142f) ||
@@ -168,6 +181,28 @@ bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
     if((e.health==0 && !(beastKills_&bit)) || (looted && !(beastLoot_&bit)))return false;
     e.state=EnemyState(state);e.looted=looted!=0;
   }
+  // The profile pass reads the wilderness twice. Validate the order within
+  // this record and reject duplicate or orphaned trail entries.
+  EntityId previous=0;
+  in>>std::ws;
+  while(in.peek()=='T') {
+    EntityId id=0;
+    if(!(in>>tag>>id) || tag!="TRAIL" || id<=previous || id<population::beastBase ||
+      id-population::beastBase>=beasts_.size())return false;
+    auto& e=beasts_[id-population::beastBase];
+    if(e.state!=EnemyState::Pursuing ||
+       !(in>>e.lostSightTime>>e.lastSeenPlayer.x>>e.lastSeenPlayer.z>>e.seenStride.x>>e.seenStride.z>>e.searchFacing) ||
+       !valid(e.lostSightTime,0,Enemy::memorySeconds) || e.lostSightTime==0 ||
+       !valid(e.searchFacing,-3.142f,3.142f) || !valid(Distance(e.lastSeenPlayer,e.home),0,28.f) ||
+       !map_.CanStand(e.lastSeenPlayer,.4f))return false;
+    const float stride=std::hypot(e.seenStride.x,e.seenStride.z);
+    if(stride!=0 && !valid(stride,.999f,1.001f))return false;
+    e.hasSeenPlayer=true;
+    previous=id;
+    in>>std::ws;
+  }
+  if(in.peek()=='R' && (!(in>>tag>>care_.wait) || tag!="RESPITE" ||
+     !valid(care_.wait,0,FieldCare::respite) || !care_.wait))return false;
   in>>std::ws;return in.eof();
 }
 }

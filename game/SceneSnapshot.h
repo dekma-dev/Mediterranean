@@ -16,7 +16,8 @@ struct ActorFrame {
   float health=0,hitFlash=0,movementDistance=0,facing=0,windup=0,stunned=0;
   float rooted=0,snared=0,exposed=0,contactHeight=0;
   unsigned bossAttack=0;
-  bool looted=false;
+  bool looted=false,followUp=false;
+  float searchLeft=0;
   ActorFrame()=default;
   ActorFrame(const rpg::Enemy& enemy) noexcept;
   bool Beast() const {return beast_;}
@@ -54,6 +55,7 @@ struct PlayerFrame {
   rpg::ClassId classId=rpg::ClassId::Warrior;
   bool grounded=true,dashing=false,dashed=false,jumped=false,attacking=false,heavy=false;
   bool technique=false,signature=false,opening=false,recovery=false,retreat=false;
+  float prayerSeconds=0,prayerWard=0,wrapPhase=0;
   float barrier=0,evasionSeconds=0,frostSeconds=0,disciplineSeconds=0,guardWindow=0;
   rpg::RetreatPreview scoutExit{};
   rpg::Vec2 frostPosition{};

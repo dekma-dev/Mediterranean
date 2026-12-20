@@ -119,6 +119,7 @@ const Enemy* Simulation::DashTargetActor() const {
 void Simulation::UseAbility(int index,float visualElapsed,int side) {
   if (!ValidSpell(index) || health_<=0) return;
   if(index>=8 && (!AdvancedClass(class_) || Level()<SpellLevel(index))) {message_=AbilityStatus(index);return;}
+  if(index==3 && CanFoldPrayer()) {FoldPrayer();return;}
   if (cooldowns_[index]>0) { message_="That ability is cooling down."; return; }
   if ((index==6 || index==11) && !EmpoweredReady()) {message_="Build a full class reserve first.";return;}
   if (Dashing()) { message_="Finish the dash before using another ability."; return; }
@@ -213,10 +214,39 @@ void Simulation::UseAbility(int index,float visualElapsed,int side) {
   cooldowns_[index]=AbilityCooldown(index);
 }
 
+void Simulation::FoldPrayer() {
+  // A second deliberate press spends the existing cast. Keep the original
+  // cooldown and track this short layer separately from durable protection.
+  const auto capacity=PrayerCapacity();
+  prayer_={capacity,prayerDuration,false};
+  recoveryCast_=0;
+  queuedAttack_=-1;queueRemaining_=0;
+  const auto slot=visualEventCount_;
+  EmitVisual(CombatVisualKind::PrayerWard,player_,height_,facing_);
+  if(slot<visualEventCount_) {
+    auto& e=visualEvents_[slot];e.ability=3;e.wardGain=capacity;
+  }
+  message_="Prayer turned into a ward.";
+}
+
+void Simulation::InterruptRecovery(CastFailure reason,float elapsed) {
+  if(!CastingRecovery())return;
+  recoveryCast_=0;
+  queuedAttack_=-1;queueRemaining_=0;
+  const auto slot=visualEventCount_;
+  EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_,0,elapsed);
+  if(slot<visualEventCount_) {
+    auto& e=visualEvents_[slot];e.ability=3;e.castFailure=reason;
+  }
+  message_=reason==CastFailure::Manual?"Spell cancelled before release.":
+    reason==CastFailure::Damage?"Cast interrupted by damage.":"Cast interrupted by movement.";
+}
+
 void Simulation::CompleteRecovery(float visualElapsed) {
   recoveryCast_=0;
   bool benediction=false;
   if(health_<=ClassRecoveryCost(class_)) {message_="Not enough health for the pact.";return;}
+  const float oldHealth=health_,oldBarrier=barrier_;
   health_-=ClassRecoveryCost(class_);
   if(ClassHealer(class_)) {
     const float requested=MendHealingNow(),healed=std::min(requested,MaxHealth()-health_);health_+=healed;
@@ -230,7 +260,11 @@ void Simulation::CompleteRecovery(float visualElapsed) {
   if(class_==ClassId::Scout) evasion_=3;
   if(class_==ClassId::Demonologist) cooldowns_[1]=std::max(0.f,cooldowns_[1]-2);
   if(class_==ClassId::Psionic) classResource_=CombatStyleInfo().capacity;
+  const auto slot=visualEventCount_;
   EmitVisual(CombatVisualKind::Mend,player_,height_,facing_,0,visualElapsed);
+  if(slot<visualEventCount_ && class_==ClassId::Priest) {
+    auto& e=visualEvents_[slot];e.ability=3;e.restored=std::max(0.f,health_-oldHealth);e.wardGain=barrier_-oldBarrier;
+  }
   if(benediction)EmitVisual(CombatVisualKind::DisciplineReady,player_,height_+1.f,facing_,0,visualElapsed);
   message_=std::string(Spell(3).name)+(ClassHealer(class_)?" completed.":" raised protection.");
 }
@@ -623,7 +657,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   }
   if (enemy.health<=0) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
-    enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;
+    enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
     if (trainingTarget) { EndSparring("Victory"); return; }
     if(enemy.Beast()) {BeastDefeated(enemy,previousLevel);return;}
     if(FrontierActive()) {
@@ -639,13 +673,13 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   }
 }
 
-void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight) {
+void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight,bool advanceHeal) {
   const auto enemies=[&](float remaining,float frameTail=0.f) {
     // Advance all actors to the next committed contact together. Processing a
     // whole frame per actor allowed a later fatal hit to cancel an earlier one
     // just because its actor appeared first in the vector.
     while (remaining>0 && health_>0) {
-      float step=remaining;
+      float step=prayer_.remaining>0?std::min(remaining,prayer_.remaining):remaining;
       for (const auto& enemy : CombatantsMutable())
         if (enemy.health>0 && enemy.windup>0) step=std::min(step,enemy.windup);
       if (sparring_ && trainer_.windup>0) step=std::min(step,trainer_.windup);
@@ -658,9 +692,25 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
         dummy.snared=std::max(0.f,dummy.snared-step); dummy.rooted=std::max(0.f,dummy.rooted-step);
         dummy.stunned=std::max(0.f,dummy.stunned-step); dummy.exposed=std::max(0.f,dummy.exposed-step);
       }
+      if(prayer_.remaining>0) {
+        prayer_.remaining-=step;
+        if(prayer_.remaining<=1e-6f)prayer_={};
+      }
       remaining=tail;
     }
   };
+  // Resolve hostile contacts up to the heal, then apply its protection
+  // before advancing later contacts. An exact tie goes to the attacker.
+  if(advanceHeal && CastingRecovery()) {
+    const float first=std::min(dt,recoveryCast_),tail=dt-first;
+    enemies(first,tail);
+    if(CastingRecovery()) {
+      recoveryCast_-=first;
+      if(recoveryCast_<=1e-6f)CompleteRecovery(tail);
+    }
+    enemies(tail);
+    return;
+  }
   if (!advanceAttack || !Attacking()) { enemies(dt); return; }
   const bool heavy=HeavyAttack();
   const float rate=AttackRate();
@@ -731,6 +781,7 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
 const char* Simulation::AbilityStatus(int index) const {
   if (!ValidSpell(index) || health_<=0 || (index>=8 && !AdvancedClass(class_))) return "DISABLED";
   if(Level()<SpellLevel(index)) return index==13?"REQUIRES LEVEL 3":index==14?"REQUIRES LEVEL 4":index==8?"REQUIRES LEVEL 5":index==9?"REQUIRES LEVEL 8":index==10?"REQUIRES LEVEL 6":"REQUIRES LEVEL 10";
+  if(index==3 && CanFoldPrayer())return "READY";
   if (cooldowns_[index]>0) return "COOLDOWN";
   if ((index==6 || index==11) && !EmpoweredReady()) return "LOW RESERVE";
   if (Dashing()) return "DASHING";
@@ -1095,7 +1146,8 @@ void Simulation::Update(float seconds,const Command& command) {
   // a cast or change protection, inventory capacity or campaign rewards.
   if(command.toggleVisibility==GearSlot::Head)appearance_.hideHelm=!appearance_.hideHelm;
   if(command.toggleVisibility==GearSlot::Back)appearance_.hideCloak=!appearance_.hideCloak;
-  if(command.cancelCast && PreparingProjectile())BreakProjectile(CastFailure::Manual,0);
+  if(command.cancelCast && CastingRecovery())InterruptRecovery(CastFailure::Manual);
+  else if(command.cancelCast && PreparingProjectile())BreakProjectile(CastFailure::Manual,0);
   const auto stepOrigin=player_;const float stepHeight=height_;
   const bool advanceAttack=Attacking(),advanceRecovery=CastingRecovery(),reserveWasReady=EmpoweredReady();
   if (command.restart) { const auto name=nickname_;const auto look=appearance_;CreateCharacter(class_,name,look);return; }
@@ -1138,8 +1190,7 @@ void Simulation::Update(float seconds,const Command& command) {
   const bool moving=!brace && std::isfinite(command.movement.x) && std::isfinite(command.movement.z) &&
     std::isfinite(length) && length>.001f;
   if(CastingRecovery() && (moving || command.jump || command.haltMovement || !Grounded())) {
-    EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_);
-    recoveryCast_=0;message_="Cast interrupted by movement.";
+    InterruptRecovery(CastFailure::Movement);
   }
   if(HeavyAttack() && SteadyAttack(attackAbility_) && attackAge_<combat::StrokeStart(true) &&
       (moving || command.jump || !Grounded())) {
@@ -1399,7 +1450,7 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   UpdateBeasts(dt);
   UpdateFrostField(dt);
-  UpdateCombat(dt,advanceAttack,stepOrigin,stepHeight);
+  UpdateCombat(dt,advanceAttack,stepOrigin,stepHeight,advanceRecovery);
   UpdateRitual(dt);
   UpdateCourt(dt,command);
   UpdateSupplies(dt,command);
@@ -1412,7 +1463,7 @@ void Simulation::Update(float seconds,const Command& command) {
       !target || target->id!=queuedTarget_ || target->health<=0 || target->state==EnemyState::Returning;
     if(command.haltMovement || health_<=0 || invalid)
       queuedAttack_=-1;
-    else if(!Attacking() && !Dashing() && cooldowns_[queuedAttack_]==0) {
+    else if(!CastingRecovery() && !Attacking() && !Dashing() && cooldowns_[queuedAttack_]==0) {
       // Readiness can cross in the same frame as the buffer deadline. The
       // accepted action gets its ordinary validation before expiring it.
       const int ability=queuedAttack_;queuedAttack_=-1;queueRemaining_=0;UseAbility(ability);
@@ -1422,10 +1473,6 @@ void Simulation::Update(float seconds,const Command& command) {
       if(!buffered)queueRemaining_=std::max(0.f,queueRemaining_-dt);
       if(queueRemaining_==0)queuedAttack_=-1;
     }
-  }
-  if(CastingRecovery()) {
-    if(damagedThisUpdate_ || health_<=0) {recoveryCast_=0;EmitVisual(CombatVisualKind::CastCancelled,player_,height_,facing_);message_="Cast interrupted by damage.";}
-    else if(advanceRecovery) {const float remaining=recoveryCast_;recoveryCast_=std::max(0.f,remaining-dt);if(recoveryCast_==0) CompleteRecovery(std::max(0.f,dt-remaining));}
   }
   if (health_>0) SeparateEnemies(dt);
   if (Channeling()) {
@@ -1444,7 +1491,54 @@ void Simulation::Update(float seconds,const Command& command) {
     }
   }
   if (questDialogue_!=QuestId::None && !CanTalkToKeeper()) CloseQuestDialogue();
+  UpdateCare(dt,command);
   if(!reserveWasReady && EmpoweredReady() && health_>0) EmitVisual(CombatVisualKind::ReserveReady,player_,height_,facing_);
+}
+
+void Simulation::UpdateCare(float dt,const Command& command) {
+  auto& care=care_;
+  if(health_<=0 || ReplayActive() || sparring_) {care={};return;}
+  care.hunting=care.searching=care.returning=0;care.searchLeft=0;
+  for(const auto& actor:Combatants()) {
+    if(actor.health<=0)continue;
+    if(actor.Searching()) {
+      ++care.searching;
+      care.searchLeft=std::max(care.searchLeft,Enemy::memorySeconds-actor.lostSightTime);
+    } else if(actor.state==EnemyState::Pursuing)++care.hunting;
+    else if(actor.state==EnemyState::Returning)++care.returning;
+  }
+  if(care.Threatened() || damagedThisUpdate_ || Attacking() || CastingRecovery() || Dashing())
+    care.wait=FieldCare::respite;
+  else care.wait=std::max(0.f,care.wait-dt);
+  const bool interrupted=command.cancelCast || command.haltMovement || command.jump ||
+    command.interact || command.usePotion || command.ability>=0 || Length(command.movement)>.001f ||
+    !Grounded() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || questDialogue_!=QuestId::None;
+  if(interrupted || care.wait>0 || health_>=MaxHealth()) {
+    if(command.firstAid && !interrupted)message_=care.wait>0?"Break pursuit before dressing wounds.":"Already at full health.";
+    care.Stop();
+    return;
+  }
+  if(command.firstAid) {
+    if(care.active){care.Stop();return;}
+    care.active=true;
+    EmitVisual(CombatVisualKind::WrapStart,player_,height_,facing_);
+    message_="Dressing wounds. Move or press X to stop.";
+  }
+  if(!care.active)return;
+  care.elapsed+=dt;
+  const float due=FieldCare::interval*(care.ticks+1);
+  if(care.elapsed+.00001f<due)return;
+  ++care.ticks;
+  const float restored=std::min(MaxHealth()-health_,std::ceil(MaxHealth()/FieldCare::wraps));
+  health_+=restored;
+  Emit(FeedbackKind::Heal,player_,int(restored));
+  const auto slot=visualEventCount_;
+  EmitVisual(CombatVisualKind::WrapTick,player_,height_,facing_,0,std::max(0.f,care.elapsed-due));
+  if(slot<visualEventCount_)visualEvents_[slot].restored=restored;
+  if(care.ticks==FieldCare::wraps || health_>=MaxHealth()){
+    care.Stop();
+    message_="Wounds dressed.";
+  }
 }
 
 void Simulation::SeparateEnemies(float dt) {
@@ -1517,13 +1611,13 @@ float Simulation::SweepFraction(const Enemy& enemy,Vec2 delta) const {
   return low;
 }
 float Simulation::ChargeBudget(const Enemy& enemy,float seconds) const {
-  // Integrate just the mobile portion of the final 400 ms. Root and snare
+  // Integrate the committed stride of a leap or rush. Root and snare
   // expiry can lie inside that window even when the boar is still gathering.
   const float end=std::min(seconds,enemy.windup);
-  const float start=std::max({enemy.rooted,enemy.windup-.4f,0.f});
+  const float start=std::max({enemy.rooted,enemy.windup-(enemy.Pouncing()?Enemy::leapSeconds:.4f),0.f});
   if(end<=start)return 0;
   const float slowed=std::clamp(enemy.snared-start,0.f,end-start);
-  const float travel=7.f*(end-start-.55f*slowed);
+  const float travel=(enemy.Pouncing()?8.f:7.f)*(end-start-.55f*slowed);
   const auto toPlayer=Difference(player_,enemy.position);
   const float sn=std::sin(enemy.facing),cs=std::cos(enemy.facing);
   const float along=toPlayer.x*sn+toPlayer.z*cs;
@@ -1531,7 +1625,7 @@ float Simulation::ChargeBudget(const Enemy& enemy,float seconds) const {
   return across<.85f?std::min(travel,std::max(0.f,along-1.2f)):travel;
 }
 float Simulation::ForecastCharge(const Enemy& enemy) const {
-  if(enemy.kind!=EnemyKind::Boar || enemy.windup<=0 || enemy.stunned>0)return 0;
+  if(!enemy.Advances() || enemy.windup<=0 || enemy.stunned>0)return 0;
   const float advance=ChargeBudget(enemy,enemy.windup);
   if(advance<=0)return 0;
   return advance*SweepFraction(enemy,{std::sin(enemy.facing)*advance,std::cos(enemy.facing)*advance});
@@ -1634,6 +1728,11 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   } else enemy.assistance=0;
   if(enemy.state==EnemyState::Pursuing && perception) {
     if(sight) {
+      if(enemy.Searching()){enemy.path.clear();enemy.waypoint=0;enemy.repathTimer=0;}
+      const auto stride=Difference(player_,enemy.lastSeenPlayer);
+      const float len=Length(stride);
+      enemy.seenStride=enemy.hasSeenPlayer && !enemy.Searching() && len>.00001f && len<.6f?
+        Vec2{stride.x/len,stride.z/len}:Vec2{};
       enemy.lastSeenPlayer=player_;enemy.hasSeenPlayer=true;enemy.lostSightTime=0;
       enemy.searchFacing=std::atan2(player_.x-enemy.position.x,player_.z-enemy.position.z);
     } else {
@@ -1641,18 +1740,19 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
         enemy.lastSeenPlayer=enemy.position;enemy.searchFacing=enemy.facing;enemy.hasSeenPlayer=true;
         enemy.path.clear();enemy.waypoint=0;enemy.repathTimer=0;
       }
-      enemy.lostSightTime=std::min(5.f,enemy.lostSightTime+dt);
-      if(enemy.lostSightTime>=5.f && enemy.windup<=0 && enemy.rooted<=0 && enemy.stunned<=0)
+      if(!enemy.Searching()){enemy.path.clear();enemy.waypoint=0;enemy.repathTimer=0;}
+      enemy.lostSightTime=std::min(Enemy::memorySeconds,enemy.lostSightTime+dt);
+      if(enemy.lostSightTime>=Enemy::memorySeconds && enemy.windup<=0 && enemy.rooted<=0 && enemy.stunned<=0)
         enemy.state=EnemyState::Returning;
     }
   }
   if (enemy.state==EnemyState::Pursuing && (Length(Difference(player_,enemy.home))>(enemy.Beast()?20.f:13.f) || health_<=0))
     enemy.state=EnemyState::Returning;
-  if (enemy.state==EnemyState::Returning) {enemy.windup=0;enemy.hasSeenPlayer=false;enemy.lostSightTime=0;}
+  if (enemy.state==EnemyState::Returning) {enemy.windup=0;enemy.ForgetHunt();}
   if (enemy.state==EnemyState::Returning && Length(Difference(enemy.position,enemy.home))<.015f) {
     enemy.position=enemy.home; enemy.health=enemy.MaxHealth(); enemy.state=EnemyState::Idle; enemy.path.clear();
     enemy.bossAttack=enemy.nextBossAttack=0;
-    enemy.patrolReturning=false;enemy.patrolWait=2.f;
+    enemy.patrolReturning=false;enemy.patrolWait=2.f;enemy.attackCooldown=enemy.movementSpeed=0;
   }
   if (enemy.state==EnemyState::Idle) { AdvanceSupplyPatrol(enemy,dt); return; }
   if(enemy.stunned>0 && (enemy.windup<=0 || enemy.Interruptible())) {enemy.windup=enemy.movementSpeed=0;return;}
@@ -1660,7 +1760,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   // move away, or interrupt it with heavy strike before the impact is resolved.
   if (enemy.windup>0) {
     enemy.movementSpeed=0;
-    if(enemy.kind==EnemyKind::Boar && enemy.rooted<=0) {
+    if(enemy.Advances() && enemy.rooted<=0) {
       const auto before=enemy.position;
       const float travel=ChargeBudget(enemy,dt);
       const Vec2 direction{std::sin(enemy.facing),std::cos(enemy.facing)};
@@ -1672,7 +1772,8 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
          !map_.CanTravel(before,{before.x+direction.x*travel,before.z+direction.z*travel},.45f)) {
         enemy.braced=true;
         const float tail=std::max(0.f,dt-enemy.windup);
-        const float overshoot=(travel-moved)/(enemy.snared>0?3.15f:7.f);
+        const float speed=(enemy.Pouncing()?8.f:7.f)*(enemy.snared>0?.45f:1.f);
+        const float overshoot=(travel-moved)/speed;
         const Vec2 contact{enemy.position.x+direction.x*.43f,enemy.position.z+direction.z*.43f};
         EmitVisual(CombatVisualKind::BeastCollision,contact,.26f,enemy.facing,enemy.id,
                    frameTail+std::min(dt,tail+overshoot));
@@ -1692,6 +1793,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       const float contactDistance=Length(delta);
       auto* beastRelease=enemy.Beast() && releaseIndex<visualEventCount_?&visualEvents_[releaseIndex]:nullptr;
       if(beastRelease)beastRelease->beastOutcome=enemy.braced?BeastOutcome::Obstructed:BeastOutcome::Miss;
+      if(beastRelease)beastRelease->followUp=enemy.followUp;
       if (InStrike(enemy,0)) {
         const bool frost=class_==ClassId::Mage && barrier_>0;
         // Circular and annular attacks can land beside or behind the caster.
@@ -1706,6 +1808,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       }
       else Emit(FeedbackKind::Miss,player_,0,true);
       enemy.attackCooldown=std::max(0.f,enemy.AttackInterval()*(enemy.Enraged()?.65f:1.f)-afterContact);
+      if(enemy.Beast())enemy.followUp=!enemy.followUp;
     }
     return;
   }
@@ -1808,6 +1911,15 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       }
     }
   }
+  // Once a wolf reaches the trail, check the last visible direction of travel.
+  // Stop short of solid scenery and never sample the hidden player's heading.
+  if(searching && enemy.kind==EnemyKind::Wolf && enemy.lostSightTime>.28f &&
+      Length(enemy.seenStride)>.5f) {
+    for(float lead:{2.7f,1.8f,.9f}) {
+      const Vec2 p{goal.x+enemy.seenStride.x*lead,goal.z+enemy.seenStride.z*lead};
+      if(Length(Difference(p,enemy.home))<19.5f && map_.CanTravel(goal,p,.45f)) {goal=p;break;}
+    }
+  }
   const float remaining=Length(Difference(goal,enemy.position));
   enemy.repathTimer-=dt;
   if (map_.CanTravel(enemy.position,goal,.45f)) {
@@ -1825,11 +1937,14 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   // Consume reached waypoints in the same update instead of idling for a frame.
   while (enemy.waypoint<enemy.path.size() && Length(Difference(enemy.path[enemy.waypoint],enemy.position))<.001f)
     ++enemy.waypoint;
-  const float standOff=enemy.kind==EnemyKind::Boar?3.4f:enemy.Boss()?3.8f:enemy.kind==EnemyKind::Wraith?5.5f:1.6f;
-  // In range of a visible defender, turn a ready boar onto its charge
+  // Preserve the end of the missed charge before closing to sweep range.
+  const bool closeForSweep=enemy.Sweeping() && enemy.attackCooldown<=enemy.AttackInterval()-.8f;
+  const float standOff=closeForSweep?2.25f:enemy.kind==EnemyKind::Boar?3.4f:
+    enemy.Boss()?3.8f:enemy.kind==EnemyKind::Wraith?5.5f:1.6f;
+  // In range of a visible defender, turn a charging or leaping beast onto its
   // line. A route round a crate can point to the opposite side of the
   // player and cross the acceptance angle only between updates.
-  const bool aimRush=enemy.kind==EnemyKind::Boar && clearSight && distance<=enemy.CastRange() &&
+  const bool aimRush=enemy.Advances() && clearSight && distance<=enemy.CastRange() &&
     enemy.attackCooldown<=0 && height_<1.5f && health_>0;
   const bool navigating=!aimRush && !(clearSight && distance<=standOff) && remaining>.001f && enemy.waypoint<enemy.path.size();
   const auto heading=aimRush?Difference(player_,enemy.position):
@@ -1863,8 +1978,10 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     if(enemy.Boss()) {enemy.bossAttack=enemy.nextBossAttack;enemy.nextBossAttack=(enemy.nextBossAttack+1)%3;}
     enemy.rushing=enemy.braced=false;
     enemy.windup=enemy.WindupDuration(); enemy.path.clear(); enemy.movementSpeed=0;
+    const auto slot=visualEventCount_;
     EmitVisual(enemy.Boss()?CombatVisualKind::BossPrepare:CombatVisualKind::EnemyPrepare,
       enemy.position,0,enemy.facing,enemy.id,frameTail);
+    if(slot<visualEventCount_)visualEvents_[slot].followUp=enemy.followUp;
   }
 }
 
@@ -2111,6 +2228,7 @@ bool Simulation::Load(const std::string& data) {
   }
   input >> std::ws;
   if (!input.eof()) return false;
+  candidate.UpdateCare(0,{});
   candidate.message_="Progress loaded. Camera, jump, and unfinished anchor channel reset.";
   *this=std::move(candidate);
   return true;

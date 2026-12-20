@@ -280,8 +280,9 @@ void CombatEffects::TrackProjectiles(const presentation::SceneSnapshot& state) {
 void CombatEffects::Emit(const rpg::CombatVisualEvent& incoming,const XMFLOAT3* spellOrigin) {
   auto event=incoming;
   if(event.kind==K::SpellMiss && event.castFailure==rpg::CastFailure::Lost)return;
+  if(event.kind==K::WrapStart || event.kind==K::WrapTick)return;
   if(event.kind==K::UiClick || event.kind==K::CastStart || event.kind==K::ReserveReady ||
-    (event.kind==K::CastCancelled && ((event.school!=rpg::ClassId::Mage && event.school!=rpg::ClassId::Scout) || event.castFailure==rpg::CastFailure::None)) ||
+    (event.kind==K::CastCancelled && ((event.school!=rpg::ClassId::Mage && event.school!=rpg::ClassId::Scout && event.school!=rpg::ClassId::Priest) || event.castFailure==rpg::CastFailure::None)) ||
     event.kind==K::EnemyPrepare || event.kind==K::BossPrepare) return;
   const float elapsed=std::isfinite(event.elapsed)?std::clamp(event.elapsed,0.f,.05f):0;
   if(event.kind==K::SpellMiss) {
@@ -453,6 +454,8 @@ void CombatEffects::Illuminate(Renderer& renderer,const presentation::PlayerFram
   return {1,.25f,.055f};
  };
  const auto pulse=[](float age,float lifetime){return combat::Smooth(age/.018f)*std::pow(Unit(1-age/lifetime),2.f);};
+ if(state.prayerSeconds>0)renderer.AddCombatLight({caster.root.x,caster.root.y+1,caster.root.z},
+   2.8f,{.22f,.62f,1},2.4f*Unit(state.prayerSeconds*6));
  if(state.classId==C::Mage || state.classId==C::Priest){
   const bool recovery=state.recovery;
   const float progress=recovery?state.recoveryProgress:state.attacking?state.attackSeconds/combat::StrokeStart(state.heavy):-1;
@@ -477,8 +480,13 @@ void CombatEffects::Illuminate(Renderer& renderer,const presentation::PlayerFram
    renderer.AddCombatLight(position,2.3f*power,color,2.2f*power);
   }else if(e.kind==K::Hit || e.kind==K::HeavyHit){
    renderer.AddCombatLight({e.position.x,e.height,e.position.z},3.1f*power,color,6.f*power*pulse(b.age,.56f));
+  }else if(e.kind==K::PrayerWard || e.prayerContact) {
+   renderer.AddCombatLight({e.position.x,e.height+(e.prayerContact?0.f:.95f),e.position.z},3.45f,
+     {.45f,.78f,1},(e.prayerBroken?9.f:6.f)*pulse(b.age,.41f));
   }else if(e.kind==K::Mend){
-   renderer.AddCombatLight({caster.root.x,caster.root.y+.9f,caster.root.z},3.2f,color,3.2f*pulse(b.age,.75f));
+   if(e.school==C::Priest && e.restored>0)
+     renderer.AddCombatLight({caster.root.x,caster.root.y+1.25f,caster.root.z},4.75f,{1,.76f,.38f},8.f*pulse(b.age,.72f));
+   else renderer.AddCombatLight({caster.root.x,caster.root.y+.9f,caster.root.z},3.2f,color,3.2f*pulse(b.age,.75f));
   }
  }
 }
@@ -600,6 +608,30 @@ void CombatEffects::Render(Renderer& renderer,const castfx::Attachments* caster)
       continue;
     }
     if(e.kind==K::CastStart) continue;
+    if(e.kind==K::PrayerWard) {
+      if(!caster || !caster->alive)continue;
+      const float t=Unit(burst.age/burstLife),fade=1-combat::Smooth(t);
+      const auto root=caster->root;
+      // The two hands fan out in opposite directions and meet at the crown.
+      for(int side:{-1,1}){
+        const auto hand=side<0?caster->left:caster->right;
+        const auto spiral=[&](float u){
+          const float angle=e.facing+side*(1.55f+u*3.1f+t);
+          const float lift=std::sin(3.14159265f*u);
+          return XMFLOAT3{hand.x+(root.x-hand.x)*u+std::sin(angle)*lift*1.1f,
+            hand.y+(root.y+2.56f-hand.y)*u+lift*.28f,
+            hand.z+(root.z-hand.z)*u+std::cos(angle)*lift*1.1f};
+        };
+        const auto end=std::min(1.f,.17f+t*2.7f);
+        for(int j=0;j<14;++j) {
+          const float u=end*j/14.f;
+          const auto start=spiral(u),next=spiral(end*(j+1)/14.f);
+          renderer.DrawEffectStreak(start,next,.075f,{.34f,.65f,1,fade*.36f});
+          renderer.DrawEffectStreak(start,next,.020f,{1,.97f,.71f,fade});
+        }
+      }
+      continue;
+    }
     if(e.kind==K::CastCancelled || e.kind==K::SpellMiss) {
       const bool miss=e.kind==K::SpellMiss;
       const auto stop=miss?XMFLOAT3{e.position.x,e.height,e.position.z}:burst.spellOrigin;
@@ -615,6 +647,14 @@ void CombatEffects::Render(Renderer& renderer,const castfx::Attachments* caster)
             return XMFLOAT3{stop.x+side*cs-back*sn,stop.y+v*(.17f*(k%4)-.51f*v),stop.z-side*sn-back*cs};
           };
           renderer.DrawEffectStreak(chip(t),chip(t+.085f),miss?.016f:.009f,{.98f,.73f,.38f,fade*.76f});
+        }
+      } else if(e.school==rpg::ClassId::Priest) {
+        const float t=Unit(burst.age/.32f);
+        for(int n=0;n<12;++n){
+          const float angle=2.4f*n,d=.09f+.048f*(n%5);
+          const auto fall=[&](float u){return XMFLOAT3{stop.x+d*std::cos(angle)*u,
+            stop.y+u*(.21f+.06f*(n%3))-u*u,stop.z+d*std::sin(angle)*u};};
+          renderer.DrawEffectStreak(fall(t),fall(t+.13f),.016f,{1,.82f,.47f,1-t});
         }
       } else Disperse(renderer,stop,burst.age,miss);
       continue;

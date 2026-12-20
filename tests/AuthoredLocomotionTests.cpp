@@ -144,13 +144,17 @@ struct Walker {
   animation::State state;animation::FootPlacement feet;
   rpg::Vec2 position{};
   Walker(){feet.Reset(position,0);}
-  void Update(float dt,float speed,float forward,float right,bool imported=true,
+  void Advance(float dt,float speed,float forward,float right,bool imported=true,
               playerclips::Equipment equipment=playerclips::Equipment::None){
     position.x+=right*speed*dt;position.z+=forward*speed*dt;
     state.Update(dt,0,0,speed*dt,true,0);
     state.locomotion.Update(dt,speed*dt,forward,right,0,true,0,0,true);
     state.pose.motion=state.locomotion.pose;
     if(imported)animation::ApplyAuthoredLocomotion(state,dt,equipment);
+  }
+  void Update(float dt,float speed,float forward,float right,bool imported=true,
+              playerclips::Equipment equipment=playerclips::Equipment::None){
+    Advance(dt,speed,forward,right,imported,equipment);
     feet.Update(dt,position,0,true,true,state.pose);
   }
 };
@@ -1051,6 +1055,81 @@ void MantleGeometryChecks() {
     }
   }
 }
+// Record the hand, point and torso on the simulation clock so the same
+// contact can be inspected even when comparing different capture rates.
+void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}) {
+  const auto id=rpg::ClassId::Warrior;
+  auto kit=CharacterOutfit::From(rpg::Inventory{},id);
+  kit.weapon=kit.armor=kit.shoulders=kit.gloves=kit.cloak=kit.tunic=kit.belt=kit.trousers=kit.boots=true;
+  kit.helm=kit.shield=false;
+  const ui::PreviewWeapon weapon(id);
+  constexpr float dt=1.f/120;
+  std::ofstream log;
+  if(capture) {
+    log.open(root/"stride.csv");
+    Check(bool(log),"Stride trace file");
+    log<<"heavy,t,phase,yaw,pitch,roll,shift,hip,gripX,gripY,gripZ,tipX,tipY,tipZ,heelL,heelR,mid,hem,edgeL,edgeR\n";
+  }
+  for(bool heavy:{false,true}) {
+    Walker walk;
+    animation::AuthoredWeaponController controller;
+    XMFLOAT3 lastGrip{},lastTip{};
+    float gripSpeed=0,tipSpeed=0,split=0;
+    float rear=0,front=0;
+    for(int f=-252;f<=180;++f) {
+      const float age=f*dt;
+      const float speed=heavy?5.6f*std::clamp((.18f-age)/.32f,0.f,1.f):0;
+      walk.Advance(dt,speed,1,0,true,playerclips::Equipment::Sword);
+      auto& sample=walk.state.pose;
+      weapon.Advance(controller,dt,age>=0 && age<combat::Duration(heavy)?age:-1,heavy,true,1,0);
+      weapon.Apply(sample,controller,sample.authoredClock,true);
+      walk.feet.Update(dt,walk.position,0,true,true,sample);
+      if(f< -120)continue;
+      const auto p=BuildCharacterPose(0,0,false,sample);
+      const auto a=p.WeaponPoint(0),b=p.WeaponPoint(.96f);
+      const float left=p.mantle.edges[0].back().z,right=p.mantle.edges[1].back().z;
+      if(heavy && age<-.2f){
+        const float reach=p.arms[0].end.z-p.legs[0].root.z;
+        rear=std::min(rear,reach);front=std::max(front,reach);
+      }
+      if(age>=0 && age<.63f){
+        gripSpeed=std::max(gripSpeed,Distance(lastGrip,a)/dt);
+        tipSpeed=std::max(tipSpeed,Distance(lastTip,b)/dt);
+        split=std::max(split,std::abs(left-right));
+      }
+      lastGrip=a;lastTip=b;
+      if(heavy && f==36)
+        Check(std::max(p.legs[0].end.y,p.legs[1].end.y)<.205f,"Trailing foot still high at the overhead contact");
+      if(age>=.30f && age<=.56f)for(int i=0;i<2;++i)if(walk.feet.Planted(i)) {
+        const auto& end=p.legs[i].end;
+        const auto& anchor=sample.feet[i];
+        Check(Distance(end,{anchor.x,anchor.y,anchor.z})<.005f,"Sword follow-through moved a planted boot");
+      }
+      if(!capture)continue;
+      auto& renderer=*capture;
+      log<<heavy<<','<<age<<','<<sample.authoredPhase<<','<<p.upperYaw<<','<<p.upperPitch<<','<<p.upperRoll<<','
+         <<p.bodyShift<<','<<p.bodyLift<<','<<a.x<<','<<a.y<<','<<a.z<<','<<b.x<<','<<b.y<<','<<b.z<<','
+         <<p.legs[0].end.y<<','<<p.legs[1].end.y<<','<<p.mantle.midBack<<','<<p.mantle.hemBack<<','<<left<<','<<right<<'\n';
+      if(f%2 || (!heavy && (f< -6 || f>78)))continue;
+      const auto shot=[&](const std::string& tag,float yaw,float depth,float height=1.035f) {
+        Check(renderer.BeginFrame(),"Stride frame");
+        renderer.SetCamera({0,height+.025f,depth},{0,height,0});
+        renderer.DrawMesh(visual::Mesh::Box,{0,-.1f,0},{12,.2f,12},{.22f,.20f,.18f,1},visual::Material::Stone);
+        DrawCharacter(renderer,{},0,yaw,{.4f,.45f,.5f,1},0,0,kit,sample,1);
+        auto file=root/(tag+"-"+std::to_string(f+120)+".png");
+        Check(renderer.Capture(file.wstring()) && renderer.EndFrame(false),"Stride capture");
+      };
+      if(heavy)shot("stride",2.27f,2.67f);
+      if(!heavy || (f>=-12 && f<=92))shot(heavy?"power":"cut",-.91f,2.92f);
+      if(heavy && f%12==0)shot("train",3.09f,2.16f);
+      if(heavy && f>=-12 && f<=108)shot("arc",-1.27f,3.92f,1.37f);
+    }
+    Check(gripSpeed<(heavy?13.f:17.f) && tipSpeed<(heavy?38.f:48.f),"Sword carry snaps during lift or contact");
+    Check(split>.038f,"Cloak corners ignored the swing of the equipped hero");
+    if(heavy)Check(rear<-.10f && front>.32f,"The free arm never passes the hip during a run");
+  }
+  if(capture)Check(capture->ValidateDebugMessages(),"Stride graphics diagnostics");
+}
 void CaptureMantles(Renderer& renderer,const std::filesystem::path& root) {
   constexpr rpg::ClassId ids[]={rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage,rpg::ClassId::Priest};
   for(unsigned variant=0;variant<8;++variant) {
@@ -1107,7 +1186,7 @@ void CaptureMantles(Renderer& renderer,const std::filesystem::path& root) {
   }
   Check(renderer.ValidateDebugMessages(),"Mantle graphics diagnostics");
 }
-enum class CaptureSet { All, Gait, Sword, Staff, Fittings, Mantles };
+enum class CaptureSet { All, Gait, Sword, Staff, Fittings, Mantles, Stride };
 void Captures(CaptureSet set=CaptureSet::All) {
   const auto root=std::filesystem::current_path()/"authored-locomotion-check";std::filesystem::create_directories(root);
   Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Authored locomotion comparison",false),"Hidden comparison window");
@@ -1117,6 +1196,7 @@ void Captures(CaptureSet set=CaptureSet::All) {
   if(set==CaptureSet::All || set==CaptureSet::Staff)CaptureWeapon(renderer,root,true);
   if(set==CaptureSet::Fittings)CaptureFittings(renderer,root);
   if(set==CaptureSet::Mantles)CaptureMantles(renderer,root);
+  if(set==CaptureSet::Stride)StrideChecks(&renderer,root);
 }
 }
 int main(int argc,char** argv){try{
@@ -1131,11 +1211,12 @@ int main(int argc,char** argv){try{
     if(mode=="--capture-staff") {Captures(CaptureSet::Staff);return 0;}
     if(mode=="--capture-fittings") {Captures(CaptureSet::Fittings);return 0;}
     if(mode=="--capture-mantles") {MantleGeometryChecks();Captures(CaptureSet::Mantles);return 0;}
+    if(mode=="--capture-stride") {Captures(CaptureSet::Stride);return 0;}
   }
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
   LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
-  FittingChecks();MantleGeometryChecks();
+  FittingChecks();MantleGeometryChecks();StrideChecks();
   if(!(argc==2&&std::string_view(argv[1])=="--motion-only"))Captures();
   std::cout<<"PASS: imported gait loops, directional weapon carry, equipped jumps, combat guards, contacts, transition continuity, gameplay isolation and native comparison\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

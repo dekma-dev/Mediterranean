@@ -12,6 +12,7 @@
 #include "game/UiSkin.h"
 #include "game/EncounterView.h"
 #include "game/CombatHud.h"
+#include "game/CombatText.h"
 #include "engine/Renderer.h"
 #include <algorithm>
 #include <array>
@@ -37,9 +38,14 @@ template<unsigned Segments> const std::array<Point,Segments+1>& CirclePoints() {
 }
 const Color ink{.97f,.93f,.80f,1},muted{.78f,.74f,.65f,1},gold{.86f,.67f,.30f,1};
 const Color dark{.055f,.044f,.032f,.99f},border{.39f,.34f,.24f,1},blue{.23f,.46f,.63f,1};
+std::string Tenths(float value) {
+ std::ostringstream text;
+ text<<std::fixed<<std::setprecision(1)<<std::ceil(std::max(0.f,value)*10)/10;
+ return text.str();
+}
 std::string Seconds(float value) {
  std::ostringstream text;
- if (value<1) text<<std::fixed<<std::setprecision(1)<<std::ceil(std::max(0.f,value)*10)/10;
+ if (value<1) return Tenths(value);
  else text<<int(std::ceil(value));
  return text.str();
 }
@@ -1247,7 +1253,30 @@ void Interface::Render(Renderer& renderer,const HudSnapshot& s,float time,bool d
  if(Draw(renderer,s,time,debug,cameraYaw,result))ApplyLayout(std::move(result));
  else InvalidateHitRegions();
 }
-bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool debug,float cameraYaw,HudLayout& layoutResult) const {
+static void DrawCombatNumbers(Renderer& renderer,const WorldPlates& plates,const std::vector<rpg::CombatFeedback>& feedbacks) {
+  CombatTextLayout numbers;
+  const Layout textLayout(float(renderer.Width()),float(renderer.Height()));
+  for (std::size_t i=0;i<feedbacks.size();++i) {
+    const auto& feedback=feedbacks[i];
+    const auto view=ReadCombatText(feedback);if(view.opacity<=0)continue;
+    DirectX::XMFLOAT2 screen;
+    if (!renderer.Project({feedback.position.x,rpg::WorldMap::Height(feedback.position)+2.25f,feedback.position.z},screen)) continue;
+    const float size=view.size*textLayout.scale;
+    const float width=renderer.TextWidth(view.text,size);
+    screen.x+=(view.x*textLayout.scale-width*.5f)/renderer.Width();screen.y+=view.y*textLayout.scale/renderer.Height();
+    if(screen.x<.015f || screen.x+width/renderer.Width()>.985f || screen.y<.045f || screen.y>.80f)continue;
+    const auto placed=numbers.Place({textLayout.LocalX(screen.x*renderer.Width()),textLayout.LocalY(screen.y*renderer.Height()),
+      width/textLayout.scale,view.size*13.f},plates);
+    screen.x=(placed.x*textLayout.scale+textLayout.x)/renderer.Width();
+    screen.y=(placed.y*textLayout.scale+textLayout.y)/renderer.Height();
+    const float edge=std::max(1.f,textLayout.scale);
+    for(const auto offset:{DirectX::XMFLOAT2{-edge,0},DirectX::XMFLOAT2{edge,0},DirectX::XMFLOAT2{0,-edge},DirectX::XMFLOAT2{0,edge}})
+      renderer.DrawText(screen.x+offset.x/renderer.Width(),screen.y+offset.y/renderer.Height(),view.text,{.025f,.018f,.012f,view.opacity*.9f},size);
+    renderer.DrawText(screen.x,screen.y,view.text,{view.color[0],view.color[1],view.color[2],view.opacity},size);
+  }
+}
+bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool debug,float cameraYaw,HudLayout& layoutResult,
+ const std::vector<rpg::CombatFeedback>& feedbacks) const {
  layoutResult.Reset();if(!renderer.FrameActive())return false;
  layoutResult.selected=selected;layoutResult.selectedBag=selectedBag;layoutResult.selectedTalent=selectedTalent;
  layoutResult.questPage=questPage;layoutResult.questTextKey=questTextKey_;
@@ -1337,6 +1366,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(lootCard)plates.Reserve(lootBounds.x,lootBounds.y,lootBounds.w,lootBounds.h);
  const auto& incoming=s.Incoming();
  const auto warningInk=[](const HudActor& actor) {
+   if(actor.followUp)return actor.kind==rpg::EnemyKind::Wolf?Color{.75f,.7f,1,1}:Color{1,.42f,.25f,1};
    if(actor.kind==rpg::EnemyKind::Wolf)return Color{.52f,.86f,1,1};
    if(actor.kind==rpg::EnemyKind::Boar)return Color{1,.62f,.20f,1};
    return actor.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
@@ -1350,7 +1380,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto dockBounds=actionTransform.Map(Rect{328,592,624,118});
  plates.Reserve(dockBounds.x,dockBounds.y,dockBounds.w,dockBounds.h);
  if(combatLayout && (ReadPlayerCast(s).ability>=0 || castReceipt_.Opacity()>0 || releaseMeter_.Opacity()>0 || ReadWorldInteraction(s).Active() || worldInteraction_.Opacity()>0)) {
-  const auto meter=castTransform.Map(Rect{445,510,360,48});plates.Reserve(meter.x,meter.y,meter.w,meter.h);
+  const auto meter=castTransform.Map(s.Class()==rpg::ClassId::Priest?Rect{438,506,384,52}:Rect{445,510,360,48});plates.Reserve(meter.x,meter.y,meter.w,meter.h);
  }
  if(combatLayout && ReadOpportunity(s).phase!=OpportunityView::Phase::None){
   const auto rail=castTransform.Map(Rect{475,559,330,31});plates.Reserve(rail.x,rail.y,rail.w,rail.h);
@@ -1362,7 +1392,17 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const auto board=warningTransform.Map(Rect{438,boardTop,340,boardHeight+(counterAlpha>0?32.f:0.f)});
   plates.Reserve(board.x,board.y,board.w,board.h);
  }
+ const auto& care=s.Care();
+ const bool showHunt=combatLayout && s.Health()>0 && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+   counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
+   (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
+ const Rect pursuitBoard{463,boardTop,290,45};
+ if(showHunt){
+  const auto box=warningTransform.Map(pursuitBoard);
+  plates.Reserve(box.x,box.y,box.w,box.h);
+ }
  plates.Arrange();
+ DrawCombatNumbers(renderer,plates,feedbacks);
  for(std::size_t i=0;i<plates.count;++i) {
   const auto& plate=plates.rows[i];if(!plate.visible) continue;
   const auto found=std::find_if(worldTargets.begin(),worldTargets.begin()+worldCount,[&](const auto& t){return t.id==plate.id;});
@@ -1374,6 +1414,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Line(x+72,y+plate.height,plate.anchorX,plate.anchorY,.7f,{accent.x,accent.y,accent.z,.55f});
   c.Center(x+3,y,138,target.name,11,accent);
   if(target.selected) {
+   if(actor && actor->windup<=0 && actor->state!=rpg::EnemyState::Returning && actor->kind!=rpg::EnemyKind::Dummy) {
+     const float inset=2.f*std::sin(time*5);
+     const Color red=actor->searchLeft>0?gold:Color{1,.24f,.105f,1};
+     for(float side:{-1.f,1.f}) {
+       const float start=x+72+side*(45+inset);
+       for(float d:{4.f,1.8f}) {
+         const Color edge=d>3?Color{.11f,.018f,.007f,1}:red;
+         c.Line(start,y+32,start-side*11,y+38,d,edge);
+         c.Line(start-side*11,y+38,start-side*24,y+38,d,edge);
+       }
+     }
+   }
    c.Line(x+1,y+4,x+5,y+9,1.5f,gold);c.Line(x+5,y+9,x+1,y+14,1.5f,gold);
    c.Line(x+143,y+4,x+139,y+9,1.5f,gold);c.Line(x+139,y+9,x+143,y+14,1.5f,gold);
   }
@@ -1487,6 +1539,41 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Line(x,y,640+std::sin(angle-.055f)*174,340-std::cos(angle-.055f)*112,2,{1,.65f,.35f,alpha});
    c.Line(x,y,640+std::sin(angle+.055f)*174,340-std::cos(angle+.055f)*112,2,{1,.65f,.35f,alpha});
   }
+ if(showHunt){
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
+   const float x=pursuitBoard.x,y=pursuitBoard.y;
+   const Color brass{.90f,.67f,.33f,1},sage{.60f,.95f,.71f,1},fire{1,.55f,.34f,1};
+   const bool search=care.searching>0;
+   const bool clear=!care.Threatened();
+   const bool wounded=s.Health()<s.MaxHealth();
+   const auto tone=clear?sage:care.hunting?fire:brass;
+   const char* heading=care.active?"Dressing wounds":care.hunting?"In pursuit":search?"Searching the trail":
+     care.wait>0?"Pursuit broken":care.returning?"Returning home":"First aid";
+   const char* sub=care.active?"Move or press X to stop":care.hunting?(search?"Another enemy is searching":"Break sight or leave their ground"):
+     search?"Stay out of sight":care.wait>0?"Catching breath":wounded?"H   Dress wounds":"Out of combat";
+   const float focus=care.active?care.elapsed/(rpg::FieldCare::interval*rpg::FieldCare::wraps):
+     care.hunting?1.f:search?care.searchLeft/rpg::Enemy::memorySeconds:
+     care.wait>0?1-care.wait/rpg::FieldCare::respite:1.f;
+   c.Gradient(pursuitBoard,{.073f,.048f,.028f,.94f},{.025f,.021f,.017f,.85f});
+   const bool canWrap=clear && wounded && care.wait<=0 && !s.Attacking() &&
+     !s.CastingRecovery() && !ReadWorldInteraction(s).Active();
+   const bool hover=canWrap && pursuitBoard.Contains(drawMouseX,drawMouseY);
+   if(hover)c.RectFill(pursuitBoard,{.38f,.46f,.23f,.22f});
+   c.Line(x,y,x+290,y,1,hover?sage:brass);
+   c.Line(x,y+44,x+290,y+44,1,hover?sage:border);
+   c.Skin({x+5,y+5,35,35},8);
+   PaintedIcon(c,{x+8,y+8,29,29},clear?4:search?21:18);
+   c.FitText(x+46,y+3,171,heading,14,tone);
+   c.FitText(x+46,y+21,232,sub,11,ink);
+   const std::string value=care.active?std::to_string(care.ticks)+" / 4":care.hunting?std::to_string(care.hunting):
+     search?Tenths(care.searchLeft)+"s":care.wait>0?Tenths(care.wait)+"s":care.returning?std::to_string(care.returning):"";
+   c.Center(x+224,y+3,60,value,13,gold);
+   c.Gradient({x+46,y+37,234*std::clamp(focus,0.f,1.f),4},tone,{tone.x*.5f,tone.y*.5f,tone.z*.5f,1});
+   if(care.active)for(int mark=1;mark<4;++mark)c.Line(x+46+mark*58.5f,y+36,x+46+mark*58.5f,y+42,2,ink);
+   // Include the intended direction in the hit region. A stale stop
+   // cannot become a new start if healing completed between frames.
+   layoutResult.regions.push_back({pursuitBoard,{Action::FieldDressing,care.active?0:1},canWrap});
+ }
   if(incoming.count) {
    HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
    const Rect board{438,boardTop,340,boardHeight};
@@ -1587,15 +1674,38 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  c.Center(reserve.x+3,reserve.y,181,std::string(style.resource)+"  "+std::to_string(s.ClassResource())+" / "+std::to_string(style.capacity),9,ink);
  const bool prepared=s.Level()>=10 && s.Cooldown(11)==0 && s.TargetActor() && s.FinisherSetup(*s.TargetActor());
  ClassSigil(c,{ux+54,uy+57,12,12},s.Class());
- c.FitText(ux+70,uy+58,166,s.EmpoweredAttack()?"EMPOWERED CAST":s.EmpoweredReady()?(prepared?"COMBO PRIMED":"HEAVY READY"):
+ if(s.Class()==rpg::ClassId::Priest && (prayer_.Visible() || s.PrayerSeconds()>0)) {
+   using Fail=rpg::CastFailure;
+   const Color sky{.60f,.89f,1,1},heal{.56f,1,.74f,1};
+   c.RectFill({ux+67,uy+55,173,16},{.015f,.022f,.027f,.83f});
+   if(prayer_.interrupted!=Fail::None) {
+     const char* cause=prayer_.interrupted==Fail::Manual?"Prayer cancelled":
+       prayer_.interrupted==Fail::Damage?"Hit broke prayer":"Movement broke prayer";
+     c.FitText(ux+70,uy+57,165,cause,11,{1,.57f,.36f,1});
+   } else {
+     const bool active=s.PrayerSeconds()>0;
+     const char* outcome=active?"Light ward":prayer_.broken?"Ward broken":
+       prayer_.restored>0?"Healing received":prayer_.absorbed>0?"Ward held":"Ward expired";
+     c.FitText(ux+69,uy+55,76,outcome,11,active?sky:ink);
+     if(active)c.FitText(ux+147,uy+55,32,Tenths(s.PrayerSeconds())+"s",10,sky);
+     else if(prayer_.restored>0)c.FitText(ux+147,uy+55,32,"+"+Number(prayer_.restored),11,heal);
+     if(prayer_.absorbed>0) {
+       c.FitText(ux+179,uy+55,34,"Blocked",10,sky);
+       c.FitText(ux+215,uy+55,24,Number(prayer_.absorbed),11,ink);
+     }
+     if(active)c.Line(ux+69,uy+71,ux+69+166*s.PrayerSeconds()/rpg::Simulation::prayerDuration,uy+71,1.5f,sky);
+   }
+ } else c.FitText(ux+70,uy+58,166,s.EmpoweredAttack()?"EMPOWERED CAST":s.EmpoweredReady()?(prepared?"COMBO PRIMED":"HEAVY READY"):
    "Lv. "+std::to_string(s.Level())+" / "+s.ClassName(),10,s.EmpoweredReady()?gold:muted);
  layoutResult.regions.push_back({reserve,{Action::InspectStatus,int(statusTips.size())},false});
  statusTips.push_back({style.resource,s.EmpoweredReady()?"Your class reserve is full. Spend it with a heavy attack or signature.":"Build with basic hits",
    std::to_string(s.ClassResource())+" / "+std::to_string(style.capacity)});
  const float statusY=uy+CombatHudLayout::statusOffset;
  int playerStatus=0;
- if(s.Barrier()>0) statusBadge(ux+58+playerStatus++*39,statusY,17,"Protective ward",
-   "Absorbs incoming damage. The number is remaining protection, not seconds.",Number(s.Barrier()),false);
+ if(s.PrayerSeconds()>0) statusBadge(ux+58+playerStatus++*39,statusY,17,"Light ward",
+   "This layer takes damage first. Absorbing the first hit grants Benediction.",Number(s.PrayerWard()),false,s.PrayerSeconds());
+ if(s.Barrier()>s.PrayerWard()) statusBadge(ux+58+playerStatus++*39,statusY,17,"Protective ward",
+   "Absorbs incoming damage. The number is remaining protection, not seconds.",Number(s.Barrier()-s.PrayerWard()),false);
  if(s.EvasionSeconds()>0) statusBadge(ux+58+playerStatus++*39,statusY,22,"Evasion",
    "Evades the next incoming hit while this effect lasts.",Seconds(s.EvasionSeconds())+"s",false,s.EvasionSeconds());
  if(s.EmpoweredReady()) statusBadge(ux+58+playerStatus++*39,statusY,24,"Full reserve",
@@ -1618,7 +1728,14 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const std::string condition=s.CourtProtected(target)?"Court ward / break seals":target.stunned>0?"Stunned  "+Seconds(target.stunned)+"s":
     target.rooted>0?"Rooted  "+Seconds(target.rooted)+"s":target.snared>0?"Snared  "+Seconds(target.snared)+"s":
     target.exposed>0?"Exposed +25%  "+Seconds(target.exposed)+"s":"";
-  c.FitText(tx+8,ty+51,191,!condition.empty()?condition:target.kind==rpg::EnemyKind::Dummy?"Immortal / Regenerates 200 HP/s":distance+" m  /  Selected target",10,muted);
+  if(target.state==rpg::EnemyState::Returning)c.FitText(tx+8,ty+51,191,"Returning",11,muted);
+  else if(target.searchLeft>0){
+    c.FitText(tx+8,ty+51,130,"Searching",11,gold);
+    c.Center(tx+139,ty+51,60,Tenths(target.searchLeft)+"s",11,gold);
+  } else if(target.followUp && target.windup<=0 && condition.empty()){
+    c.FitText(tx+8,ty+51,81,"Next attack",10,muted);
+    c.FitText(tx+90,ty+51,109,target.AttackName(),10,warningInk(target));
+  } else c.FitText(tx+8,ty+51,191,!condition.empty()?condition:target.kind==rpg::EnemyKind::Dummy?"Immortal / Regenerates 200 HP/s":distance+" m  /  Selected target",10,muted);
   if (s.VisibleEnemyCast(target)) {
    const Rect cast{tx+8,ty+CombatHudLayout::castOffset,195,19};
    c.Frame(cast,{.12f,.035f,.02f,1},{.67f,.34f,.12f,1});
@@ -1767,7 +1884,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     AbilityArtwork(c,{x+4,y+4,46,43},i,s.Class());
   }
   const bool ready=!CapturesMovement() && i>=0 && (rpg::ValidSpell(i)?std::string(s.AbilityStatus(i))=="READY":CanUse(s,Item::Potion));
-  const float cooldown=i<0?0:rpg::ValidSpell(i)?s.Cooldown(i):s.PotionCooldown();
+  const bool fold=i==3 && s.CanFoldPrayer();
+  const float cooldown=i<0 || fold?0:rpg::ValidSpell(i)?s.Cooldown(i):s.PotionCooldown();
+  if(fold) {
+    c.Gradient({x+4,y+24,46,23},{.12f,.4f,.55f,.15f},{.05f,.14f,.22f,.95f});
+    c.Center(x+4,y+27,46,Number(s.PrayerCapacity()),15,{.67f,.94f,1,1});
+    c.Line(x+4,y+4,x+50,y+4,2,{.66f,.92f,1,1});
+  }
   if(i>=0 && !ready) c.RectFill({x+4,y+4,46,43},{.02f,.025f,.01f,.36f});
   // Readiness stays legible without relying solely on dimmed artwork.
   if(i>=0 && cooldown<=0) c.Line(x+7,y+48,x+47,y+48,2,
@@ -1910,7 +2033,49 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Center(505,505,270,"EVASION / "+Seconds(s.EvasionSeconds())+"s",12,classAccent);
  const auto cast=ReadPlayerCast(s);
  const float receipt=castReceipt_.Opacity();
- if(releaseMeter_.Opacity()>0 && !ReadWorldInteraction(s).Active() && cast.ability!=3) {
+ if(s.Class()==rpg::ClassId::Priest && cast.ability==3) {
+   const Color warm{1,.85f,.49f,1},ice{.62f,.9f,1,1},leaf{.58f,1,.75f,1};
+   const float duration=s.RecoveryCastDuration();
+   const bool fold=s.CanFoldPrayer();
+   int key=-1;
+   for(int slot=0;slot<hotbarSlots;++slot)
+     if(HotbarSpell(slot,s.Class())==3){key=slot;break;}
+   c.Gradient({438,506,384,52},{.082f,.064f,.044f,.98f},{.021f,.031f,.045f,.95f});
+   c.Skin({441,514,40,40},8);
+   AbilityArtwork(c,{444,517,34,34},3,s.Class());
+   c.FitText(485,509,149,s.Spell(3).name,12,warm);
+   const float heal=std::min(s.MaxHealth()-s.Health(),s.MendHealingNow());
+   c.FitText(638,509,54,"+"+Number(heal),12,leaf);
+   c.Center(697,509,44,Tenths(cast.remaining)+"s",11,ink);
+   c.Center(741,509,77,"X / Cancel",10,ink);
+   c.Skin({481,526,335,15},8);
+   const float fill=325*cast.progress;
+   c.Gradient({486,529,fill,9},{1,.82f,.41f,1},{.59f,.27f,.04f,1});
+   for(int n=1;n<4;++n) {
+     const float x=486+325*.25f*n;
+     c.Line(x,527,x,539,1.8f,cast.progress>=.25f*n?ice:muted);
+   }
+   c.Line(486+fill,527,486+fill,539,1.4f,ink);
+   // Danger marks share the heal clock. A warning behind cover or a swing
+   // outside its sector should not predict an interruption.
+   bool danger=false;
+   for(unsigned n=0;n<incoming.count;++n){
+     const auto& row=incoming.rows[n];
+     if(!row.threatens || row.actor.windup>cast.remaining)continue;
+     danger=true;
+     const float x=486+325*(cast.progress+row.actor.windup/duration);
+     for(float side:{-1.f,1.f})c.Line(x+side*4,526,x,532,2,{1,.31f,.16f,1});
+     c.Line(x,532,x,539,2,{1,.31f,.16f,1});
+   }
+   const auto caption=fold?"Turn into ward":"Ward at first mark";
+   if(key>=0)c.Center(484,541,40,BindingLabel(key),11,fold?warm:muted);
+   c.FitText(526,540,115,caption,12,fold?ice:muted);
+   if(fold)c.FitText(643,540,26,Number(s.PrayerCapacity()),12,ice);
+   if(s.QueuedAttack()>=0)c.FitText(671,541,139,s.Spell(s.QueuedAttack()).name,11,leaf);
+   else if(danger)c.FitText(671,541,139,"Hit before heal",11,{1,.51f,.31f,1});
+   else if(s.CanBufferAttack(0) || s.CanBufferAttack(1))c.FitText(671,541,139,"Queue next spell",11,leaf);
+   layoutResult.regions.push_back({{438,506,384,52},{},false});
+ } else if(releaseMeter_.Opacity()>0 && !ReadWorldInteraction(s).Active() && cast.ability!=3) {
    using P=ReleaseMeter::Phase;using F=rpg::CastFailure;
    const auto& m=releaseMeter_;const float a=m.Opacity();
    const bool prep=m.phase==P::Preparing,flight=m.phase==P::Flying;
@@ -1979,8 +2144,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Gradient({480,538,320*(preparing?cast.progress:1),13},castColor,{castColor.x*.35f,castColor.y*.35f,castColor.z*.35f,castColor.w});
    if(preparing)c.Line(480+320*cast.progress,537,480+320*cast.progress,552,1.5f,{1,.89f,.62f,.9f});
    c.Skin({445,530,28,28},8,{1,1,1,opacity});AbilityArtwork(c,{448,533,22,22},ability,s.Class(),opacity);
-   c.FitText(486,538,preparing?238.f:174.f,s.Spell(ability).name,11,{ink.x,ink.y,ink.z,opacity});
-   c.Center(preparing?740.f:668.f,538,preparing?57.f:129.f,preparing?Seconds(cast.remaining)+"s":castReceipt_.interrupted?"Interrupted":"Released",11,{ink.x,ink.y,ink.z,opacity});
+   const bool raised=!preparing && ability==3 && !castReceipt_.interrupted &&
+     s.Class()==rpg::ClassId::Priest && prayer_.initial>0 && prayer_.restored==0;
+   c.FitText(486,538,preparing?238.f:174.f,raised?"Light ward":s.Spell(ability).name,11,{ink.x,ink.y,ink.z,opacity});
+   c.Center(preparing?740.f:668.f,538,preparing?57.f:129.f,preparing?Seconds(cast.remaining)+"s":castReceipt_.interrupted?"Interrupted":raised?"Ward raised":"Released",11,{ink.x,ink.y,ink.z,opacity});
    layoutResult.regions.push_back({{445,530,360,28},{},false});
  }
  else {

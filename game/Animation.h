@@ -37,6 +37,7 @@ struct Sample {
   float grade=0,crossfall=0; // body support under the root, independent of swing height
   std::array<float,2> feetReachWeight{1,1}; // Support or anticipated touchdown.
   bool feetActive=false;
+  float baseSettled=1; // hand off from world foot locks to the stationary attack stance
   bool pelvisStabilized=false;
   float pelvisLimit=0; // Stateful contact recovery; never advanced by rendering.
   float lean=0;
@@ -341,7 +342,8 @@ struct State {
       -Signed(pose.bank)*.12f+std::sin(phase*3)*flow*.025f+std::sin(phase*.5f)*.008f,12.f,dt);
     const float clothBodyYaw=pose.authoredMotion.torso.y*(1-pose.authoredStrikeWeight)+
       (pose.heroStyle>=0?pose.strikeYaw:pose.authoredStrike.torso.y*pose.authoredStrikeWeight);
-    pose.cloak=cloakMotion.Update(dt,travel/dt,velocity,pose.bank,forwardAcceleration,clothBodyYaw,rootYawRate);
+    pose.cloak=cloakMotion.Update(dt,travel/dt,velocity,pose.bank,forwardAcceleration,clothBodyYaw,rootYawRate,
+      pose.authoredPhase,pose.gaitWeights[3]-pose.gaitWeights[2],pose.authoredGait||pose.heroStyle>=0);
     restWeight=(1-travelBlend)*(1-Unit(strike))*(1-pose.air);
     RefreshRecoil();
   }

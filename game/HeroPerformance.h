@@ -34,23 +34,44 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
       auto step=clip.At(phase);
       // The load trails the shoulder. Take a second sample of the same
       // wrapped stride, independent of display rate or previous render pass.
-      // Keep the support legs, body trajectory and attack markers untouched.
+      // Drive the shoulder/hip counter-rotation from the foot lock clock.
       using namespace DirectX;
       const float runWeight=Unit(s.runBlend);
+      const float pace=(.27f+.73f*runWeight)*(i==0?1.f:i==1?-.60f:.30f);
+      const float cycle=motion::tau*s.authoredPhase;
+      const float swing=std::sin(cycle-2.02f)*pace;
+      const float loadStep=std::cos(2*(cycle-.46f))*std::abs(pace);
+      step.chest.y+=.064f*swing;
+      step.pelvis.y-=.031f*swing;
+      step.chest.z-=.012f*std::cos(cycle-.39f)*std::abs(pace);
+      step.chest.x+=.018f*loadStep;
       const auto trail=clip.At(phase-(.047f+.030f*runWeight));
       for(unsigned side=0;side<2;++side) {
         auto& arm=step.side[side];
         const auto& past=trail.side[side];
         const float load=side?.49f:.34f;
         XMStoreFloat3(&arm.reach,XMVectorLerp(XMLoadFloat3(&arm.reach),XMLoadFloat3(&past.reach),load));
+        // The elbow leads, the wrist follows a lower arc through passing.
+        const float follow=std::sin(cycle-2.28f)*pace*(side?-1.f:1.f);
+        const float extension=side?.033f:.049f;
+        arm.reach.z+=extension*follow;
+        arm.reach.y+=extension*(.38f*follow-.24f*loadStep);
         XMStoreFloat3(&arm.elbow,XMVector3Normalize(XMVectorLerp(XMLoadFloat3(&arm.elbow),XMLoadFloat3(&past.elbow),.20f)));
       }
       auto blade=XMQuaternionSlerp(XMLoadFloat4(&step.weapon),XMLoadFloat4(&trail.weapon),.65f);
       if(s.heroStyle==0) {
+        // A heavy sword travels closer to the hip as the elbow draws back.
+        // The blade pitches later than the wrist, without breaking the grip.
+        const float carry=(i==0?1.f:i==1?.28f:.18f)*runWeight*(1-.74f*Unit(s.authoredReady));
+        const float back=.5f+.5f*std::cos(cycle-4.19f);
+        step.side[1].reach.z-=.126f*back*carry;
+        step.side[1].reach.y-=.041f*back*carry;
+        step.side[1].reach.x+=.026f*back*carry;
         // A travelling sword rests low and outboard. The attack, guard and
         // jump layers take ownership after the carry has been composed.
         const float lower=(.08f+.25f*runWeight)*(1-Unit(s.authoredReady));
-        blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(lower,.36f*lower,0));
+        const float settle=carry*(.079f+.14f*std::cos(cycle-4.53f));
+        blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(lower+settle,.36f*lower+.064f*back*carry,0));
       }
       XMStoreFloat4(&step.weapon,XMQuaternionNormalize(blade));
       XMStoreFloat4(&step.guard,XMQuaternionSlerp(XMLoadFloat4(&step.guard),XMLoadFloat4(&trail.guard),.55f));

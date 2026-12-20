@@ -16,7 +16,7 @@ enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
 enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest };
 enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike };
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -99,7 +99,8 @@ public:
   bool Dragging() const { return dragging_ || turningHero_; }
   void Render(Renderer& renderer,const rpg::Simulation& simulation,float time,bool debug,float cameraYaw=0);
   void Render(Renderer& renderer,const HudSnapshot& snapshot,float time,bool debug,float cameraYaw=0);
-  bool Draw(Renderer&,const HudSnapshot&,float time,bool debug,float cameraYaw,HudLayout&) const;
+  bool Draw(Renderer&,const HudSnapshot&,float time,bool debug,float cameraYaw,HudLayout&,
+    const std::vector<rpg::CombatFeedback>& feedbacks={}) const;
   // Synchronous/local use. Game additionally validates the source, generation,
   // latest publication and viewport before installing any result.
   bool ApplyLayout(const HudLayout&);
@@ -110,6 +111,7 @@ public:
   template<class State> void UpdateCombatFeedback(float dt,const State& simulation) {
     castReceipt_.Update(dt,simulation);
     releaseMeter_.Update(dt,simulation);
+    prayer_.Update(dt,simulation);
     worldInteraction_.Update(dt,simulation);
     questActivity_.Update(dt,simulation);
     targetCastReceipt_.Update(dt,simulation);
@@ -124,7 +126,7 @@ public:
         damageDirection_.Hit(event.facing,std::clamp(event.elapsed,0.f,dt));
     }
   }
-  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();releaseMeter_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();counterReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
+  void ResetCombatFeedback() { navigation_.Reset();questActivity_.Reset();playerHealth_.Reset();targetHealth_.Reset();damageDirection_.Reset();castReceipt_.Reset();releaseMeter_.Reset();prayer_.Reset();worldInteraction_.Reset();targetCastReceipt_.Reset();counterReceipt_.Reset();abilityFeedback_.Reset();practice_={}; }
   const ComboPractice& Practice()const{return practice_;}
   int PracticeSlot(rpg::ClassId id)const {
     const int skill=practice_.Next();
@@ -132,6 +134,8 @@ public:
     return -1;
   }
   const AbilityFeedback& AbilitySignals() const {return abilityFeedback_;}
+  const PrayerReceipt& PrayerSignal()const{return prayer_;}
+  const ReleaseMeter& ReleaseSignal()const{return releaseMeter_;}
   const TargetCastReceipt& TargetCastSignal() const {return targetCastReceipt_;}
   bool CapturesMovement() const { return panel==Panel::Menu; }
   // Layouts are independent per class and saved with expedition settings.
@@ -184,6 +188,7 @@ private:
   DamageDirection damageDirection_;
   CastReceipt castReceipt_;
   ReleaseMeter releaseMeter_;
+  PrayerReceipt prayer_;
   WorldInteractionReceipt worldInteraction_;
   NavigationRoute navigation_;
   QuestActivity questActivity_;

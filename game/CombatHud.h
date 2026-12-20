@@ -108,7 +108,8 @@ struct ReleaseMeter {
   }
   template<class State> void Update(float dt,const State& s) {
     using K=rpg::CombatVisualKind;
-    if(!(dt>0 && dt<=.25f) || s.Health()<=0 || (s.Class()!=rpg::ClassId::Mage && s.Class()!=rpg::ClassId::Scout)){Reset();return;}
+    if(!(dt>0 && dt<=.25f) || s.Health()<=0 || (s.Class()!=rpg::ClassId::Mage && s.Class()!=rpg::ClassId::Scout && s.Class()!=rpg::ClassId::Priest)){Reset();return;}
+    if(s.CastingRecovery()){Reset();return;}
     if(s.PreparingProjectile() || s.ProjectileInFlight()) {
       target=s.AttackTargetId();ability=s.AttackAbility();age=0;
       const bool casting=s.PreparingProjectile();
@@ -124,6 +125,7 @@ struct ReleaseMeter {
     for(std::size_t n=0;n<s.VisualEventCount();++n) {
       const auto& e=s.VisualEvents()[n];
       if(e.school!=s.Class())continue;
+      if(e.kind==K::CastStart && e.ability==3){Reset();continue;}
       if((e.kind==K::Hit || e.kind==K::HeavyHit) && e.primary && e.actor && e.actor==e.target) {
         phase=e.pinned?Phase::Pinned:e.school==rpg::ClassId::Scout && e.discipline?Phase::Pursuit:Phase::Landed;
         target=e.actor;ability=e.ability;
@@ -141,6 +143,34 @@ struct ReleaseMeter {
 
 // A short receipt after a real release/cancellation, never a fabricated cast.
 // Driven by simulation updates so repeated renders cannot advance its lifetime.
+struct PrayerReceipt {
+  float restored=0,absorbed=0,initial=0,age=2;
+  rpg::EntityId attacker=0;
+  rpg::CastFailure interrupted=rpg::CastFailure::None;
+  bool broken=false;
+  void Reset(){*this={};}
+  bool Visible()const{return age<1.35f;}
+  template<class State> void Update(float dt,const State& s) {
+    using K=rpg::CombatVisualKind;
+    if(!(dt>0 && dt<=.25f) || s.Health()<=0 || s.Class()!=rpg::ClassId::Priest){Reset();return;}
+    age+=dt;
+    for(std::size_t n=0;n<s.VisualEventCount();++n){
+      const auto& e=s.VisualEvents()[n];
+      if(e.actor || e.school!=rpg::ClassId::Priest)continue;
+      if(e.kind==K::CastStart && e.ability==3){Reset();continue;}
+      if(e.kind==K::Mend || e.kind==K::PrayerWard) {
+        Reset();restored=e.restored;initial=e.wardGain;
+      } else if(e.kind==K::CastCancelled && e.ability==3){
+        Reset();interrupted=e.castFailure;
+      } else if(e.kind==K::BarrierHit && e.absorbed>0){
+        if(!Visible() || interrupted!=rpg::CastFailure::None)Reset();
+        absorbed+=e.absorbed;attacker=e.target;broken|=e.prayerBroken;
+      } else continue;
+      age=std::clamp(e.elapsed,0.f,dt);
+    }
+  }
+};
+
 struct CastReceipt {
   int ability=-1,pending=-1;
   float age=1;
@@ -158,7 +188,7 @@ struct CastReceipt {
     for(std::size_t n=0;n<state.VisualEventCount();++n) {
       const auto& e=state.VisualEvents()[n];if(e.actor!=0)continue;
       if((e.kind==rpg::CombatVisualKind::SpellCast && state.ClassInfo().range>3 && rpg::ValidSpell(e.ability)) ||
-         (e.kind==rpg::CombatVisualKind::Mend && pending==3)) {
+         ((e.kind==rpg::CombatVisualKind::Mend || e.kind==rpg::CombatVisualKind::PrayerWard) && pending==3)) {
         released=true;action=e.kind==rpg::CombatVisualKind::Mend?3:e.ability;elapsed=std::clamp(e.elapsed,0.f,dt);
       }
     }

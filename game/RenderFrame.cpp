@@ -5,7 +5,6 @@
 #include "game/CourtView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
-#include "game/CombatText.h"
 #include "game/ClassEffects.h"
 #include <cmath>
 
@@ -112,7 +111,20 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
         (captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
       const auto gesture=actors_[i].gesture;
-      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},pose.facing,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
+      // The paws leave the ground only during the simulated lunge. A
+      // rooted wolf stays planted. At contact the asset is grounded again.
+      float lift=0,yaw=pose.facing;
+      if(enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
+        if(enemy.kind==rpg::EnemyKind::Wolf && enemy.windup<rpg::Enemy::leapSeconds) {
+          const float u=1-enemy.windup/rpg::Enemy::leapSeconds;
+          lift=1.86f*u*(1-u);
+        } else if(enemy.kind==rpg::EnemyKind::Boar) {
+          const float u=1-enemy.windup/enemy.WindupDuration();
+          // Load the shoulder then drive across the locked cone and settle.
+          yaw+=.43f*std::sin(u*motion::tau)*std::sin(u*motion::tau*.5f);
+        }
+      }
+      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground+lift,enemy.position.z},yaw,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
         enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture,FrontierLook(enemy));
     } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
       enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:enemy.kind==rpg::EnemyKind::Trainer?XMFLOAT4{.55f,.46f,.22f,1}:enemy.kind==rpg::EnemyKind::Wraith?XMFLOAT4{.35f,.30f,.61f,1}:enemy.kind==rpg::EnemyKind::Reaver?XMFLOAT4{.53f,.34f,.19f,1}:captain?XMFLOAT4{.36f,.19f,.48f,1}:XMFLOAT4{.65f,.2f,.25f,1},
@@ -124,9 +136,20 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
         const rpg::Vec2 p{enemy.position.x+std::sin(angle)*radius,enemy.position.z+std::cos(angle)*radius};
         return {p.x,rpg::WorldMap::Height(p)+.035f,p.z};
       };
-      for(int segment=0;segment<40;++segment) {
-        const float a=segment*motion::tau/40,b=(segment+1)*motion::tau/40;
-        renderer.DrawEffectRibbon(point(a,.62f),point(a,.66f),point(b,.66f),point(b,.62f),{1,.68f,.18f,.7f});
+      const bool leaving=enemy.state==rpg::EnemyState::Returning;
+      const XMFLOAT4 tint=leaving?XMFLOAT4{.54f,.62f,.72f,.55f}:
+        enemy.searchLeft>0?XMFLOAT4{1,.71f,.22f,.84f}:XMFLOAT4{1,.18f,.07f,.88f};
+      const float radius=enemy.Boss()?1.08f:enemy.kind==rpg::EnemyKind::Boar?.89f:.74f;
+      for(int segment=0;segment<48;++segment) {
+        if((leaving || enemy.searchLeft>0) && segment%4==0)continue;
+        const float a=segment*motion::tau/48,b=(segment+1)*motion::tau/48;
+        renderer.DrawEffectRibbon(point(a,radius-.07f),point(a,radius),point(b,radius),point(b,radius-.07f),tint);
+      }
+      if(!leaving)for(int n=0;n<4;++n) {
+        const float a=n*motion::tau*.25f+time_*.36f;
+        const float d=radius+.13f+.043f*std::sin(time_*5);
+        for(float sign:{-1.f,1.f})renderer.DrawEffectRibbon(point(a,d-.13f),point(a,d-.045f),
+          point(a+.17f*sign,d+.11f),point(a+.17f*sign,d+.055f),tint);
       }
     }
   }
@@ -136,22 +159,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   sustained_.Render(renderer,scene_.Player(),time_,facing_);
   effects_.Render(renderer,&sockets_);
   const bool drawInterface=drawInterface_;
-  const ui::Layout textLayout(float(renderer.Width()),float(renderer.Height()));
-  for (std::size_t i=0;drawInterface && i<scene_.Feedback().size();++i) {
-    const auto& feedback=scene_.Feedback()[i];
-    const auto view=ui::ReadCombatText(feedback);if(view.opacity<=0)continue;
-    DirectX::XMFLOAT2 screen;
-    if (!renderer.Project({feedback.position.x,rpg::WorldMap::Height(feedback.position)+2.25f,feedback.position.z},screen)) continue;
-    const float size=view.size*textLayout.scale;
-    const float width=renderer.TextWidth(view.text,size);
-    screen.x+=(view.x*textLayout.scale-width*.5f)/renderer.Width();screen.y+=view.y*textLayout.scale/renderer.Height();
-    if(screen.x<.015f || screen.x+width/renderer.Width()>.985f || screen.y<.045f || screen.y>.80f)continue;
-    const float edge=std::max(1.f,textLayout.scale);
-    for(const auto offset:{DirectX::XMFLOAT2{-edge,0},DirectX::XMFLOAT2{edge,0},DirectX::XMFLOAT2{0,-edge},DirectX::XMFLOAT2{0,edge}})
-      renderer.DrawText(screen.x+offset.x/renderer.Width(),screen.y+offset.y/renderer.Height(),view.text,{.025f,.018f,.012f,view.opacity*.9f},size);
-    renderer.DrawText(screen.x,screen.y,view.text,{view.color[0],view.color[1],view.color[2],view.opacity},size);
-  }
-  if (drawInterface && !interface_.Draw(renderer,hud_,time_,debug_,camera_.yaw,result))return false;
+  if (drawInterface && !interface_.Draw(renderer,hud_,time_,debug_,camera_.yaw,result,scene_.Feedback()))return false;
   if(!renderer.FrameActive()){result.Reset();return false;}
   // Even a hidden HUD publishes an empty valid layout, clearing old hit areas.
   result.source=source_;result.revision=revision_;result.publication=sequence_;

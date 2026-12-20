@@ -559,15 +559,31 @@ Geometry BuildMesh(Mesh mesh) {
     const unsigned columns=guard?64:48,rows=64,stride=columns+1,sideVertices=stride*(rows+1);
     for (unsigned side=0;side<2;++side) {
       for (unsigned row=0;row<=rows;++row) for (unsigned column=0;column<=columns;++column) {
-        const float t=float(row)/rows,u=2.f*column/columns-1;
-        const float fold=std::cos(u*4*3.14159265f)*(.009f+t*.022f)*std::sin(t*1.5707963f);
+        // Concentrate loops at the turned edges and lower binding. The large
+        // folds fan out from the collar, narrow ones die out at the scapulae.
+        const float along=float(row)/rows,across=2.f*column/columns-1;
+        const float t=along+.072f*std::sin(3.14159265f*along);
+        const float u=across+.113f*std::sin(3.14159265f*across);
         const float edge=std::abs(u);
-        const float hem=guard?.035f*std::pow(t,10.f)*(1+std::cos(u*3*3.14159265f)):0;
+        const float grain=u*13.2f+.78f*std::sin(4.85f*u+1.72f*t)+.37f*t;
+        const float rise=std::sin(t*1.5707963f);
+        const float gather=.011f*std::sin(u*24.f-1.8f*rise)*std::exp(-6.f*t);
+        const float fold=gather+rise*((.013f+.025f*t)*(std::cos(grain)+.19f*std::cos(2*grain+.62f))
+            +.011f*std::sin(6.7f*u+t*4.4f)+.005f*std::sin(u*27.6f+5.1f*t));
+        // Three worn points on the watch cloak, a shallower skirt on the
+        // others. Keep the same profile in the material's binding coordinates.
+        const float cut=guard?.026f*(1+std::cos(9.42478f*u)):.012f*edge*edge;
+        const float nick=std::max(0.f,1-std::abs(u+.526f)*25)+.62f*std::max(0.f,1-std::abs(u-.802f)*36);
+        const float hem=std::pow(t,8.f)*(cut+.005f+.007f*(1+std::sin(7*u+.5f))+.003f*std::sin(22*u)+
+          .002f*std::cos(46*u)+.021f*nick);
         // Keep the pinned seam against the shoulders, then drape outside the
         // fitted doublet's upper back instead of cutting through its volume.
         const float backClearance=guard?.040f*std::sin(t*3.14159265f):0;
-        const float thickness=.0015f+(edge>.91f||t>.93f?.0008f:0);
-        const XMFLOAT3 p{u*(.22f+t*(guard?.11f:.14f)),-(guard?.88f:.82f)*t+hem,-.025f-.115f*t*t-fold-.035f*u*u-backClearance+(side?thickness:-thickness)};
+        const float border=std::min((1-edge)*(.22f+t*(guard?.11f:.14f)),(1-t)*(guard?.88f:.82f));
+        const float turn=(border-.007f)/.0065f;
+        const float thickness=.0018f+.0028f*std::exp(-turn*turn)+.0008f*std::max(0.f,1-border/.03f);
+        const XMFLOAT3 p{u*(.22f+t*(guard?.11f:.14f)),-(guard?.88f:.82f)*t+hem,
+          -.025f-.115f*t*t-fold-.035f*u*u-backClearance+(side?thickness:-thickness)};
         const bool trim=column==0 || column==columns || row==rows;
         const float shade=1-.18f*t-.12f*edge;
         auto color=trim?XMFLOAT4{.66f,.48f,.22f,1}:XMFLOAT4{.13f*shade,.28f*shade,.39f*shade,1};
@@ -588,11 +604,22 @@ Geometry BuildMesh(Mesh mesh) {
         else { Triangle(g,a,c,b); Triangle(g,a,d,c); }
       }
     }
-    const auto closeEdge=[&](unsigned a,unsigned b){
-      Triangle(g,a,a+sideVertices,b+sideVertices);Triangle(g,a,b+sideVertices,b);
+    // A nearly perpendicular, narrow rolled edge needs its own smoothing
+    // group. Share positions with the two faces, but smooth along the binding
+    // only, otherwise the large adjacent faces can invert its vertex normals.
+    const auto binding=[&](unsigned first,int increment,unsigned segments){
+      for(unsigned i=0;i<=segments;++i) {
+        const unsigned v=unsigned(int(first)+increment*int(i));
+        const auto front=g.vertices[v],back=g.vertices[v+sideVertices];
+        g.vertices.push_back(front);g.vertices.push_back(back);
+        if(i) {
+          const auto a=unsigned(g.vertices.size())-4;
+          Triangle(g,a,a+1,a+3);Triangle(g,a,a+3,a+2);
+        }
+      }
     };
-    for(unsigned c=0;c<columns;++c){closeEdge(c+1,c);closeEdge(rows*stride+c,rows*stride+c+1);}
-    for(unsigned r=0;r<rows;++r){closeEdge(r*stride,(r+1)*stride);closeEdge((r+1)*stride+columns,r*stride+columns);}
+    binding(columns,-1,columns);binding(rows*stride,1,columns);
+    binding(0,int(stride),rows);binding(rows*stride+columns,-int(stride),rows);
     Normals(g); return g;
   }
   if (mesh==Mesh::Masonry) {

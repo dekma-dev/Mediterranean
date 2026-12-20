@@ -1,5 +1,6 @@
 // Evaluated, owned scalar HUD inputs. Include with HUD_VALUE / HUD_TEXT defined.
 // Decayed value types copy strings, inventory and reports; HUD_TEXT owns C-string data.
+HUD_VALUE(Care)
 HUD_VALUE(Health)
 HUD_VALUE(MaxHealth)
 HUD_VALUE(Player)
@@ -31,6 +32,10 @@ HUD_VALUE(EmpoweredReady)
 HUD_VALUE(EmpoweredAttack)
 HUD_VALUE(EvasionSeconds)
 HUD_VALUE(Barrier)
+HUD_VALUE(PrayerSeconds)
+HUD_VALUE(PrayerWard)
+HUD_VALUE(CanFoldPrayer)
+HUD_VALUE(PrayerCapacity)
 HUD_VALUE(RetreatMobility)
 HUD_VALUE(MobilityDuration)
 HUD_VALUE(Attacking)

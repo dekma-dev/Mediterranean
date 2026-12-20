@@ -1,5 +1,25 @@
 # Mediterranean Progress
 
+## 2026-12-21 — Pursuit, cover and recovery at Old Pine Lodge
+
+The retreat at 4–10 seconds in `pve_loc2` and moving fights in `pve_loc` informed the encounter. The selected actor stays distinct from the next threat, overlapping windups appear together and the pursuit panel shows when the player breaks sight. Wolves alternate a bite with a committed pounce. Boars follow the rush with a wide sweep. The warning shape, target hint, release trails and contact sounds use the committed attack. A searching wolf can check up to 2.7 m along the last visible stride. A new sighting cancels the search. After five seconds without sight or a retreat beyond the 20 m hunting ground, the beasts head home. Reaching home restores health and clears the sequence.
+
+A wounded player can press H or click the recovery panel after 1.5 seconds clear of danger. Every 0.9 seconds the hero tightens a wrap and recovers up to one quarter of maximum health rounded up. Movement, X or a fresh attack cancels the remaining wraps. Completed healing stays. Save records preserve the next wildlife attack, hidden trail, search clock and recovery delay. Reloading stops an active dressing. Existing wilderness records still load.
+
+[Four 21-second runs](docs/blender-assets.md#old-pine-pursuit-review) reached the ridge 5.26 m above the opening, recovered and re-engaged. The warrior restored 28, the mage 23 and the scout 41 on the ridge. The priest restored 39 with a spell before the climb. The movement and damage sequence ran at 30, 60, 120 and 144 Hz. Separate checks resume each second attack and the search from a save, reject broken records, exercise keyboard and pointer cancellation and verify spatial sound events. The initial sound mix crossed the resident limit. Shortening the three new tails brought the effect and score check to 8,386,892 bytes within the existing 8 MiB budget.
+
+The final Release runs passed 25 focused CTest suites. Debug and Release both passed the hidden native launch, device, world, HUD and capture checks. All 2,520 rows of combat data and 84 marked frames from the final stills run matched the 84-second capture. The video predates the shorter audio tails and clickable dressing control. Use the live client for those checks and for the spatial mix.
+
+## 2026-12-21 — Greater heal, a timed ward and an offensive reply
+
+The priest can finish Greater heal or press the same binding again after a quarter of the cast. The three marks give 24, 32 or 40 points of protection for 1.25 seconds. The spell keeps its original cooldown. The first absorption primes Benediction once. A successful heal can also prime it. Radiance or Rebuke can be queued in the last 220 ms of healing. Interrupted prayers clear the queue. An attack that has begun keeps its own target through a selection change. X cancels preparation and leaves a spell already in flight alone.
+
+Enemy wind-ups and healing resolve in chronological order within an update. A simultaneous attack wins the tie. Timed protection takes damage before ordinary wards. At Old Pine Lodge, the same wounded priest finished with 13/95 after an interruption, 52/95 after blocking 16 and 23 damage, and 84/95 when starting 2.1 m farther back and completing the heal. At Slate Quarry the two attacks broke the ward and cost 19 health.
+
+The cast bar shows the actual binding, possible healing, current ward tier, incoming contacts and queued reply. The health frame reports restoration, absorption and interruption separately. A rising gold fan marks recovery and a blue vault follows the protected player. Each contact and the final break use distinct sound events. Floating numbers use localized text widths to avoid health plates and cast bars without moving target hit areas. The raid reference at 23–25 seconds guided the separation of floor effects, the caster, impact light and status text.
+
+[Ten review takes](docs/blender-assets.md#moving-priest-review) exercise actual wildlife AI with scripted player input. The 30-second native capture has 900 frames and a stereo effects track. The same routes passed at 30, 60, 120, 144 and 1000 Hz. The focused runs covered 28 distinct CTest suites. Both effect suites passed after the gold fan was brought within the existing recovery geometry limit. Ninja Debug and Release passed the hidden client smoke test. Manual checks for user-selected key layouts, visual comfort in longer fights and listening balance remain in the [play checklist](tests/manual-smoke.md).
+
 ## 2026-12-20 — Scout archery across two threats
 
 The scout and mage share a projectile release clock. The scout checks the original target from the launch position even when a change of direction, selection or camera follows. Passing behind a tree before the release breaks aim. After release the archer can move behind it while the shot travels. An obstacle on the line from launch to target can still stop the shot.

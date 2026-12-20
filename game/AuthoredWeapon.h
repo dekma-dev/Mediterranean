@@ -4,9 +4,45 @@
 #include "game/AttackMotion.h"
 #include "game/CombatWeight.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace animation {
+// The take has a long pause at the apex and a very dense final sweep. Price
+// the path in shoulder, hand and blade travel. Reserve some source time for
+// the pause, so the hand still reverses gradually under the weight of the hilt.
+struct SwordPreparation {
+  static constexpr unsigned samples=96;
+  std::array<float,samples+1> distance{};
+  explicit SwordPreparation(const hero::Clip& clip) {
+    using namespace DirectX;
+    auto previous=clip.At(0);
+    for(unsigned i=1;i<=samples;++i) {
+      const auto next=clip.At(clip.Marker(1)*float(i)/samples);
+      const auto hand=XMVectorSubtract(XMLoadFloat3(&next.side[1].reach),XMLoadFloat3(&previous.side[1].reach));
+      const float angle=std::abs(XMVectorGetX(XMQuaternionDot(XMLoadFloat4(&previous.weapon),XMLoadFloat4(&next.weapon))));
+      distance[i]=distance[i-1]+XMVectorGetX(XMVector3Length(hand))+
+        .58f*std::acos(std::min(1.f,angle))+.34f*std::abs(next.chest.y-previous.chest.y);
+      previous=next;
+    }
+    for(unsigned i=1;i<=samples;++i)
+      distance[i]=.33f*float(i)/samples+.67f*distance[i]/std::max(distance.back(),.001f);
+  }
+  float Phase(float t)const {
+    if(t<=0 || t>=1)return t;
+    auto upper=std::lower_bound(distance.begin()+1,distance.end(),t);
+    if(upper==distance.end())return 1;
+    const float before=*(upper-1);
+    return (float(upper-distance.begin()-1)+(t-before)/(*upper-before))/samples;
+  }
+};
+inline float SwordWindup(float time,bool heavy) {
+  static const SwordPreparation light(hero::Get(0,hero::Action::Attack)),power(hero::Get(0,hero::Action::Power));
+  const float t=(heavy?power:light).Phase(time);
+  const float gather=time*(1-time);
+  const float authored=time+.46f*time*time*gather+(heavy?.96f:0.f)*gather*gather;
+  return authored+.76f*(t-authored);
+}
 inline DirectX::XMFLOAT3 BlendWeaponAim(DirectX::XMFLOAT3 from,DirectX::XMFLOAT3 to,float weight);
 inline DirectX::XMFLOAT3 BlendSwordReadyAim(DirectX::XMFLOAT3 from,DirectX::XMFLOAT3 to,float weight){
   using namespace DirectX;
@@ -195,11 +231,16 @@ struct AuthoredWeaponController {
       // Spread the lift from a lowered carry across preparation. A peaked
       // smoothstep made the string hand catch up in a short late burst.
       const float guardedLoad=LoadEnvelope(clock/entrance,bow?.075f:.15f);
-      // Low-entry source poses already depart from carry. Applying another
-      // contact-length fade squeezed their authored arc into the last frames.
+      // The sword take starts at the hip. A moving carry can be 25 cm
+      // higher. Transfer that reach and its orientation together during lift.
       const bool lowEntry=!staff&&!bow&&(style<0||style==0)&&
         ability!=8&&ability!=11&&ability!=12&&ability!=14;
-      const float load=lowEntry?combat::Smooth(clock/.010f):guardedLoad;
+      const float entry=style==0?(heavy?.084f:.041f):.010f;
+      // A short cut is already accelerating at the start of the lift.
+      // Ease off the carry early so the two accelerations do not coincide.
+      const float remaining=std::clamp(1-clock/entry,0.f,1.f);
+      const float transfer=style==0&&!heavy?1-remaining*remaining*remaining:combat::Smooth(clock/entry);
+      const float load=lowEntry?transfer:guardedLoad;
       // Complete the authored follow-through before blending to guard. An
       // early second fade folded the blade toward the forearm in mid-cut.
       const float release=contact+(staff||bow?.10f:heavy?.50f:.40f);
@@ -229,17 +270,38 @@ struct AuthoredWeaponController {
         const float launch=loadTime<lift?wind*loadTime/lift:
           wind+(impact-wind)*(loadTime-lift)/(1-lift);
         const float draw=impact*(.44f+.56f*loadTime);
-        // IV's final cut covers almost half a metre in the last source
-        // frame. Spend more of the existing wind-up there, keeping the
-        // first derivative at entry and hitting the same contact marker.
-        const float gather=loadTime*(1-loadTime);
-        // The overhead takes the long route around the shoulder. Distribute
-        // more of the rise over the early wind-up and give that descending
-        // arc time to travel. The correction and its slope vanish at impact.
-        const float blade=impact*(loadTime+.46f*loadTime*loadTime*gather+(heavy?.96f:0.f)*gather*gather);
-        const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:style==0?blade:phase*impact/track.contact):
+        const float t=phase<track.contact?(staff?launch:bow&&!heavy?draw:style==0?impact*SwordWindup(loadTime,heavy):phase*impact/track.contact):
           impact+(phase-track.contact)*(1-impact)/(1-track.contact);
         auto sampled=take.At(t);
+        if(style==0 && lowEntry) {
+          // Start the turn at the waist; let the shoulder catch the pelvis
+          // before contact. A short cut has less room for a full backswing.
+          const float out=std::max(0.f,(t-impact)/(1-impact));
+          const float coil=std::sin(3.14159265f*loadTime);
+          const float loadArc=coil*coil;
+          const float releaseArc=combat::Smooth(out/.13f)*(1-combat::Smooth((out-.14f)/.48f));
+          sampled.pelvis.y-=loadArc*(heavy?.076f:.061f);
+          sampled.shift.z-=loadArc*(heavy?.033f:.017f);
+          sampled.shift.z+=releaseArc*(heavy?.041f:.024f);
+          sampled.chest.x+=releaseArc*(heavy?.058f:.032f);
+          // The balancing hand folds toward the ribs through the wind-up
+          // then travels behind the belt during the follow-through.
+          auto& balance=sampled.side[0].reach;
+          balance.x-=.054f*loadArc+.025f*releaseArc;
+          balance.y+=.089f*loadArc+.067f*releaseArc;
+          balance.z-=.041f*loadArc+.14f*releaseArc;
+          if(!heavy && loadTime<1) {
+            const auto contactPose=take.At(impact);
+            const float shorten=.21f*loadArc;
+            auto& hand=sampled.side[1].reach;
+            hand.x+=(contactPose.side[1].reach.x-hand.x)*shorten;
+            hand.z+=(contactPose.side[1].reach.z-hand.z)*shorten;
+            sampled.chest.y-=.137f*loadArc;
+            using namespace DirectX;
+            XMStoreFloat4(&sampled.weapon,XMQuaternionSlerp(XMLoadFloat4(&sampled.weapon),
+              XMLoadFloat4(&contactPose.weapon),.18f*loadArc));
+          }
+        }
         if(ability==12) {
           // The alternate builder is still one committed strike. Accents
           // travel with the sampled arms through cancellation and recovery.

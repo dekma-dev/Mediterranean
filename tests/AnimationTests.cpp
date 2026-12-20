@@ -17,7 +17,7 @@ void CloakInertiaChecks() {
     animation::CloakMotion cloth;
     auto initial=cloth.Update(1.f/hz,0,0,0,0,1.7f);
     Require(std::abs(initial.hemSide)<1e-6f,"Initial torso angle kicked the cloak");
-    float peakSide=0,peakTwist=0;
+    float peakSide=0,peakTwist=0,peakSplit=0;
     animation::CloakSample s;
     for(int i=0;i<3*hz;++i) {
       const float t=(i+1.f)/hz;
@@ -25,8 +25,18 @@ void CloakInertiaChecks() {
       s=cloth.Update(1.f/hz,0,0,0,0,yaw);
       peakSide=std::max(peakSide,std::abs(s.hemSide));
       peakTwist=std::max(peakTwist,std::abs(s.twist));
+      peakSplit=std::max(peakSplit,std::abs(s.edges[0].back().z-s.edges[1].back().z));
+      for(const auto& edge:s.edges) {
+        for(unsigned row=0;row<2;++row)
+          Require(edge[row].x==0 && edge[row].y==0 && edge[row].z==0,"The yoke detached in a cut");
+        for(const auto p:edge)
+          Require(std::isfinite(p.x+p.y+p.z) && std::abs(p.z)<.185f && std::abs(p.x)<.09f,
+            "The lateral cloak constraint escaped its envelope");
+      }
     }
     Require(peakSide>.025f && peakTwist>.012f,"Standing cut did not transfer momentum to the cloak");
+    Require(peakSplit>.043f,"Outside selvage did not continue moving after the shoulders turned");
+    for(const auto& edge:s.edges)Require(std::abs(edge.back().z)<.004f,"Selvage retained energy after the cut");
     Require(std::abs(s.hemSide)<.003f && std::abs(s.twist)<.002f,"Cut-driven cloak did not settle");
     for(int i=0;i<hz/2;++i)s=cloth.Update(1.f/hz,0,0,0,0,1.7f,2.f);
     Require(s.hemSide<-.025f,"Facing turn did not load the stationary cloak");
@@ -72,6 +82,32 @@ void CloakInertiaChecks() {
   }
   for(unsigned i=1;i<3;++i)Require(std::abs(samples[i].hemBack-samples[0].hemBack)<.006f &&
     std::abs(samples[i].hemSide-samples[0].hemSide)<.006f,"Cloak motion depends on render frequency");
+  for(unsigned i=1;i<3;++i)for(unsigned k=0;k<2;++k) {
+    const auto a=samples[i].edges[k].back(),b=samples[0].edges[k].back();
+    Require(std::abs(a.x-b.x)+std::abs(a.y-b.y)+std::abs(a.z-b.z)<.005f,"Cloak edge depends on rendering rate");
+    const auto p=samples[i].folds[k].back(),q=samples[0].folds[k].back();
+    Require(std::abs(p.x-q.x)+std::abs(p.y-q.y)+std::abs(p.z-q.z)<.005f,"Interior fold depends on rendering rate");
+  }
+  animation::CloakMotion stride;
+  float left=0,right=0,buckle=0;
+  for(int i=0;i<360;++i) {
+    const auto s=stride.Update(1.f/120,5.6f,0,0,0,0,0,float(i%90)/90);
+    const float difference=s.edges[0].back().z-s.edges[1].back().z;
+    for(unsigned k=0;k<2;++k) {
+      for(int row=0;row<=animation::cloakLinks;++row) {
+        const auto f=s.folds[k][row],e=s.edges[k][row];
+        if(row<2)Require(f.x==0 && f.y==0 && f.z==0,"Cloak pleat pulled away from the collar");
+        const float half=.11f+.055f*float(row)/animation::cloakLinks;
+        const float side=k?1.f:-1.f;
+        Require(std::isfinite(f.x+f.y+f.z) && half+side*f.x>.052f && half+side*(e.x-f.x)>.052f,
+          "Interior fold crossed another strip");
+        if(i>180)buckle=std::max(buckle,std::abs(f.z-.5f*e.z));
+      }
+    }
+    if(i>180){left=std::min(left,difference);right=std::max(right,difference);}
+  }
+  Require(left<-.022f && right>.022f,"Both corners of a running cape move as a single rigid panel");
+  Require(buckle>.009f,"Cloak interior is rigidly interpolated across the width");
   animation::State state;
   for(int i=0;i<120;++i)state.Update(1.f/60,0,0,.1f,true,0);
   Require(state.pose.cloak.active && state.pose.cloak.hemBack>.10f,"Locomotion did not drive cloak inertia");

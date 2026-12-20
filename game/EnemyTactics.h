@@ -80,7 +80,7 @@ Vec2 FlankCharge(const Enemy& wolf,Vec2 player,const Range& actors,Clear clear) 
      (range<=wolf.CastRange() && wolf.attackCooldown<=0))return from;
   const Enemy* leader=nullptr;
   for(const auto& other:actors) {
-    if(other.kind!=EnemyKind::Boar || other.health<=0 || other.state!=EnemyState::Pursuing ||
+    if(other.kind!=EnemyKind::Boar || other.Sweeping() || other.health<=0 || other.state!=EnemyState::Pursuing ||
        other.windup<=0 || other.stunned>0 || other.rooted>=other.windup ||
        std::hypot(other.position.x-player.x,other.position.z-player.z)>6.f)continue;
     if(!leader || other.windup<leader->windup ||
@@ -121,6 +121,7 @@ template<class Clear> Vec2 BoarRetreat(const Enemy& e,Vec2 player,Clear clear) {
   const float dx=from.x-player.x,dz=from.z-player.z,range=std::hypot(dx,dz);
   if(e.kind!=EnemyKind::Boar || e.state!=EnemyState::Pursuing || e.health<=0 ||
      e.windup>0 || e.stunned>0 || e.rooted>0 || e.attackCooldown<.45f ||
+     (e.Sweeping() && range>=2.2f) ||
      e.attackCooldown>e.AttackInterval()-.8f || range>=3.35f)return from;
   const float heading=range>.01f?std::atan2(dx,dz):e.facing+3.14159265f;
   const float side=e.id&1?1.f:-1.f;

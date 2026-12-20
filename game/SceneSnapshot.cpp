@@ -1,14 +1,16 @@
 #include "game/SceneSnapshot.h"
 #include "game/AttackWarning.h"
 #include "game/WorldInteraction.h"
+#include <algorithm>
 
 namespace presentation {
 ActorFrame::ActorFrame(const rpg::Enemy& e) noexcept:
   position(e.position),home(e.home),id(e.id),kind(e.kind),state(e.state),rank(e.rank),
   health(e.health),hitFlash(e.hitFlash),movementDistance(e.movementDistance),facing(e.facing),
   windup(e.windup),stunned(e.stunned),rooted(e.rooted),snared(e.snared),exposed(e.exposed),contactHeight(e.ContactHeight()),
-    bossAttack(e.bossAttack),looted(e.looted),
-    windupDuration_(e.WindupDuration()),beast_(e.Beast()),boss_(e.Boss()),elite_(e.elite) {}
+  bossAttack(e.bossAttack),looted(e.looted),followUp(e.followUp),
+  searchLeft(e.Searching()?rpg::Enemy::memorySeconds-e.lostSightTime:0),
+  windupDuration_(e.WindupDuration()),beast_(e.Beast()),boss_(e.Boss()),elite_(e.elite) {}
 
 WarningBatch CaptureWarnings(const rpg::Simulation& s) {
   const auto selected=rpg::ReadAttackWarnings<WarningBatch::capacity>(s);
@@ -43,7 +45,9 @@ PlayerFrame CapturePlayer(const rpg::Simulation& s) {
   p.jumped=s.JumpedThisUpdate();
   p.attacking=s.Attacking();p.heavy=s.HeavyAttack();p.technique=s.TechniqueAttack();
   p.signature=s.SignatureAttack();p.opening=s.OpeningAttack();p.recovery=s.CastingRecovery();
+  if(s.Care().active)p.wrapPhase=std::clamp(s.Care().elapsed/rpg::FieldCare::interval-s.Care().ticks,0.f,1.f);
   p.scoutExit=s.ScoutExit();p.dodgeSide=s.DodgeSide();p.retreat=s.RetreatMobility();p.outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
+  p.prayerSeconds=s.PrayerSeconds();p.prayerWard=s.PrayerWard();
   p.barrier=s.Barrier();p.evasionSeconds=s.EvasionSeconds();p.frostSeconds=s.FrostFieldSeconds();p.frostPosition=s.FrostFieldPosition();
   p.disciplineSeconds=s.DisciplineSeconds();p.guardWindow=s.GuardWindow();p.elementMask=s.ElementMask();p.confluenceCast=s.ConfluenceCast();
   return p;

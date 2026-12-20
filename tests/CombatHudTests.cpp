@@ -113,6 +113,21 @@ void ActionSettingsChecks(Renderer& renderer,const std::filesystem::path& output
  }
 }
 void CombatTextChecks() {
+  ui::WorldPlates plates;
+  plates.Add({42,744,303,144,32,1,4});plates.Arrange();
+  const auto original=plates.rows[0];
+  ui::CombatTextLayout numbers;
+  const auto healingBox=numbers.Place({679,290,43,23},plates);
+  const auto block=numbers.Place({600,320,154,21},plates);
+  const auto clear=numbers.Place({435,280,38,19},plates);
+  Check(healingBox.y>=original.y+original.height && block.y>=healingBox.y+healingBox.h &&
+    clear.x==435 && clear.y==280,"Combat text overlapped a health plate or another result");
+  Check(original.x==plates.rows[0].x && original.y==plates.rows[0].y,"Combat results moved a clickable nameplate");
+  plates.Reserve(470,500,310,50);
+  const auto low=numbers.Place({620,492,60,21},plates);
+  Check(low.y+low.h<=500,"Combat result overlapped a cast");
+  for(int n=0;n<40;++n) numbers.Place({700,300,65,21},plates);
+  Check(numbers.count==numbers.labels.size(),"Dense combat exceeded its label budget");
   rpg::CombatFeedback feedback{{1,2},rpg::FeedbackKind::Damage,72,.3f,9};
   const auto before=ui::ReadCombatText(feedback);
   std::vector<rpg::CombatFeedback> rows{feedback,feedback};rows[0].sequence=8;

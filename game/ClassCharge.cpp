@@ -137,13 +137,39 @@ bool ClassCharge(Renderer& r,C id,int ability,float progress,float age,const Att
 void PrayerCompletion(Renderer& r,float age,const Attachments& a){
  if(!Valid(a) || !std::isfinite(age) || age<=0 || age>=.8f)return;
  const float rise=combat::Smooth(age/.20f),fade=combat::Smooth(age/.025f)*(1-combat::Smooth(age/.8f));
- // Healing opens upwards from the champion, unlike Sanctuary's outward
- // wings at the victim. The attached fountain moves with its living owner.
+ // A staggered fan grows from each shoulder. Each vane unfolds along
+ // a curved spine, peels upwards and leaves its own fading point of light.
+ const float fall=combat::Smooth((age-.19f)/.54f);
+ const float bloom=combat::Smooth(age/.12f);
+ for(float side:{-1.f,1.f}) {
+  for(int n=0;n<6;++n){
+   const float k=n/5.f;
+   const float open=combat::Smooth((age-.014f*n)/.18f);
+   if(open<=0)continue;
+   const float light=open*(1-combat::Smooth((age-.24f-k*.06f)/.46f));
+   const auto curve=[&](float u) {
+    const float sweep=open*u*(1.46f-.58f*k+.39f*fall);
+    const float roll=std::sin(u*pi);
+    return Local(a,a.root,side*(.14f+sweep+.11f*roll),
+     1.21f-k*.35f+(.19f+open*(1.25f-k*.82f))*u+.24f*roll+fall*(.38f+.62f*u),
+     -.13f-(.3f+k*.33f)*sweep-.23f*roll);
+   };
+   spellvfx::FilamentStream(r,curve,Forward(a),(.115f+.06f*k)*open,1.3f,age*1.6f-k*.11f,
+    {1,.65f+.22f*k,.22f+.4f*k,light*.82f},5);
+   if(n%3==0)spellvfx::FilamentStream(r,curve,{0,1,0},.038f,.85f,age*1.6f,
+    {1,.97f,.78f,light*.93f},5);
+   const auto tip=curve(1.f);
+   r.DrawEffectSprite(Art::Slash,tip,.05f,.21f,side*(.8f+k*.27f),{1,.96f,.75f,light});
+  }
+ }
+ const auto crown=Local(a,a.root,0,1.95f+.63f*bloom+.50f*fall,-.25f);
+ r.DrawEffectSprite(Art::Slash,crown,.19f,.60f,0,{1,.9f,.61f,fade});
+ r.DrawEffectSprite(Art::Slash,crown,.10f,.49f,pi*.5f,{1,.95f,.84f,fade});
  for(int n=0;n<6;++n){const float angle=n*tau/6;
   const auto path=[&](float u){const float radial=.20f+std::sin(u*pi)*(.48f+rise*.22f);
    return Local(a,a.root,std::cos(angle)*radial,.20f+u*(1.55f+rise*.55f),std::sin(angle)*radial);};
   spellvfx::FilamentStream(r,path,{std::cos(a.facing+angle),0,-std::sin(a.facing+angle)},.10f,2.3f,age+n*.14f,
-   {1,.84f,.48f,fade*.50f},10);
+   {1,.84f,.48f,fade*.50f},6);
  }
  r.DrawSpellVolume(Medium::Holy,Local(a,a.root,0,.9f+rise*.35f),{0,1,0},{.32f,.32f,.65f},age,{1,1,1,fade*.35f},31);
  GroundSeal(r,a,.70f+rise*.20f,{1,.82f,.40f,fade*.40f});

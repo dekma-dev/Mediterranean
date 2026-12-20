@@ -209,8 +209,10 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float2 p=float2(abs(i.tp.x),-i.tp.y);
  float t=saturate(p.y/(guard?.88:.82));
  float side=(guard?.11:.14)*t+.22-p.x;
- float u=p.x/(.22+.11*t);
- float hem=guard?.88-.035*(1+cos(9.42478*u)):.82;
+ float u=i.tp.x/(guard?.33:.36);
+ float notch=max(0,1-abs(u+.526)*25)+.62*max(0,1-abs(u-.802)*36);
+ float hem=(guard?.875-.026*(1+cos(9.42478*u)):.815-.012*u*u)-
+           .007*(1+sin(7*u+.5))-.003*sin(22*u)-.002*cos(46*u)-.021*notch;
  float border=min(side,hem-p.y);
  float wear=Noise(i.tp.xy*13+Noise(i.tp.xy*37)*.36);
  float fibre=Noise(i.tp.xy*138);
@@ -258,19 +260,32 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
    motif=max(max(rim,flower),mage?ThreadLine(r-.119,.0025,pixel):max(max(arch,bud),crossbar));
    underlay=1-smoothstep(.085,.125,r);
  }
- float lining=1-smoothstep(.016,.024,border);
+ // Two inset gore seams and a couched chevron running along the binding.
+ // Filter the tight yarns by pixel footprint before the cloth leaves close LOD.
+ float gore=p.x-(.113+.113*t+.011*sin(5*t+sign(i.tp.x)));
+ float join=ThreadLine(gore,.0022,pixel);
+ float beside=ThreadLine(abs(gore)-.004,.0012,pixel)*coarse;
+ float run=side<hem-p.y?p.y:i.tp.x;
+ float chevron=ThreadLine(border-.040-.005*abs(frac(run*29)-.5)*2,.0019,pixel)*
+               (1-smoothstep(.003,.009,pixel));
+ float lining=1-smoothstep(.019,.032,border);
  float3 wool=guard?float3(.316,.076,.060):scout?float3(.104,.172,.116):
              mage?float3(.094,.107,.209):float3(.256,.073,.061);
- wool*=1-.21*lining-.15*t+.12*underlay;
+ wool*=1-.21*lining-.15*t+.12*underlay-.22*join+.19*beside;
  wool=lerp(wool,float3(.244,.154,.104),.36*smoothstep(.61,.95,t+.17*(wear-.5)));
- float thread=saturate(max(motif,seam)+stitch);
+ float stain=smoothstep(.655,.99,t+.21*(wear-.5)+.042*(fibre-.5));
+ float scuff=(1-smoothstep(.002,.013,border))*smoothstep(.38,.84,wear+.20*fibre);
+ wool*=1-.30*stain;
+ wool=lerp(wool,float3(.30,.212,.143),.55*scuff);
+ float thread=saturate(max(motif,seam)+stitch+.65*chevron);
  float patina=saturate(.57+.42*wear+.36*(fibre-.5)*coarse);
  float3 braid=lerp(float3(.32,.188,.096),float3(.72,.541,.302),patina);
  if(mage)braid=lerp(float3(.205,.23,.265),float3(.56,.65,.72),patina);
  if(scout)braid*=float3(.76,.84,.77);
- thread*=.73+.27*smoothstep(.04,.48,fibre*.4+wear*.6);
- albedo=lerp(wool*(.84+.22*wear+.09*fibre),braid,thread)*(.58+.53*detail);
- float rise=.00087*thread+.00024*lining+.00012*fibre*coarse;
+ thread*=(.58+.42*smoothstep(.16,.61,fibre*.4+wear*.6))*(1-.48*stain-.32*scuff);
+ float nap=coarse*sin((i.tp.y+.38*abs(i.tp.x))*1460+4*wear);
+ albedo=lerp(wool*(.79+.33*wear+.10*fibre+.054*nap),braid,thread)*(.58+.53*detail);
+ float rise=.00087*thread+.00024*lining+.00012*fibre*coarse-.00064*join+.00026*beside+.00007*nap;
  slope+=float2(ddx(rise),ddy(rise));
  roughness=lerp(.89,.53+.17*wear,thread);
 }

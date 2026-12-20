@@ -227,6 +227,12 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   rpg::Command command;
   command.uiClick=event.action!=ui::Action::None || previousUi!=interface_.StateKey();
   switch (event.action) {
+  case ui::Action::FieldDressing: {
+    const auto& care=simulation_.Care();
+    const bool start=event.value==1;
+    command.firstAid=start!=care.active && !care.Threatened() && care.wait<=0;
+    break;
+  }
   case ui::Action::SelectThreat: if(event.value>0) command.selectThreat=rpg::EntityId(event.value); break;
   case ui::Action::SelectActor: if(event.value>0) command.selectActor=rpg::EntityId(event.value); break;
   case ui::Action::Language:
@@ -403,6 +409,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.steerFacing=(orbitButtons_&MK_RBUTTON) && input.Focused(); command.facingYaw=movementYaw;
     command.movement={std::sin(movementYaw)*forward+std::cos(movementYaw)*right,
       std::cos(movementYaw)*forward-std::sin(movementYaw)*right};
+    command.firstAid|=input.Pressed('H');
     command.cancelCast=input.Pressed('X');
     command.dodgeSide=int(right);
     command.sprint=input.Held(VK_SHIFT); command.jump=input.Pressed(VK_SPACE);
@@ -587,7 +594,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     if(event.kind==rpg::CombatVisualKind::Hurt && event.beastOutcome!=rpg::BeastOutcome::None)continue;
     if(plateHit(event) || event.kind==rpg::CombatVisualKind::BeastBite || event.kind==rpg::CombatVisualKind::BeastCharge)continue;
     if(event.kind==rpg::CombatVisualKind::EnemyLance || event.kind==rpg::CombatVisualKind::EnemyExecution)continue;
-    if(event.kind==rpg::CombatVisualKind::CastCancelled && (event.school==rpg::ClassId::Mage || event.school==rpg::ClassId::Scout) &&
+    if(event.kind==rpg::CombatVisualKind::CastCancelled && (event.school==rpg::ClassId::Mage || event.school==rpg::ClassId::Scout || event.school==rpg::ClassId::Priest) &&
        event.castFailure!=rpg::CastFailure::None) {
       // Capture the last charged hand, before the cancellation pose relaxes.
       const auto& outfit=playerFrame.outfit;
@@ -695,6 +702,21 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   playerAnimation_.actions.Update(dt,scene_.Player().classId,scene_.Player().attackSeconds,scene_.Player().heavy,
     scene_.Player().recovery?std::min(.30f,scene_.Player().recoveryProgress*1.5f):playerAnimation_.castAge,scene_.Player().health>0,scene_.Player().technique,scene_.Player().signature,scene_.Player().opening,-1,scene_.Player().attackAbility);
   playerAnimation_.pose.action=playerAnimation_.actions.pose;
+  // Bind the free forearm, then draw the wrap tight. The hands approach at
+  // mid-stroke and return to equipment grips before each healing pulse.
+  if(playerFrame.wrapPhase>0) {
+    auto& a=playerAnimation_.pose.action;
+    const float phase=playerFrame.wrapPhase;
+    const float arc=std::sin(DirectX::XM_PI*phase);
+    const float reach=arc*arc;
+    const float pull=std::sin(DirectX::XM_2PI*phase)*reach;
+    const float factor=playerFrame.outfit.shield?.42f:1.f;
+    a.left=a.left+animation::ActionVector{.21f*reach-.055f*pull,.23f*reach,.12f*reach}*factor;
+    a.right=a.right+animation::ActionVector{-.17f*reach-.085f*pull,.11f*reach+.048f*pull,.09f*reach};
+    a.pitch+=.18f*reach;
+    a.yaw-=.13f*reach+.05f*pull;
+    a.hip-=.045f*reach;
+  }
   if(scene_.Player().classId!=rpg::ClassId::Warrior) playerAnimation_.pose.cast=0;
   playerAnimation_.pose.heavyAttack=scene_.Player().heavy;
   playerAnimation_.SettleWeapon(dt,scene_.Player().health>0);
@@ -731,7 +753,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   if(heroPose.heroStyle>=0)for(std::size_t i=0;i<step.events.count;++i) {
     const auto& event=step.events.values[i];
     if(event.actor!=0)continue;
-    if(event.kind==rpg::CombatVisualKind::BarrierHit) {
+    if(event.kind==rpg::CombatVisualKind::BarrierHit || event.kind==rpg::CombatVisualKind::PrayerWard) {
       heroPose.reaction=!event.evaded?hero::Action::Ward:std::sin(event.facing-playerPose_.facing)>0?
         hero::Action::EvadeLeft:hero::Action::EvadeRight;
     } else if(event.kind==rpg::CombatVisualKind::Hurt) {

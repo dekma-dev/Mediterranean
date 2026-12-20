@@ -37,7 +37,7 @@ inline const char* DisciplineName(ClassId id){
 inline bool HasDiscipline(ClassId id){return AdvancedClass(id) || id==ClassId::Priest;}
 inline const char* DisciplineDescription(ClassId id){
  return id==ClassId::Priest?
-  "Complete Greater heal and restore missing health. For six seconds, your next Radiance or Rebuke hit adds 25% basic damage and grants an 18-point ward. Interrupted healing grants nothing.":id==ClassId::Warrior?
+  "Restore missing health with Greater heal or catch a hit with the temporary ward. For six seconds, your next Radiance or Rebuke hit adds 25% basic damage and grants an 18-point ward.":id==ClassId::Warrior?
   "Absorb a frontal hit within 0.8 seconds of Iron guard. For five seconds, your next Strike or Reverse cut adds 50% basic damage and a 12-point ward. Misses do not consume it.":id==ClassId::Mage?
   "Land fire, frost and arcane on the same target, within six seconds between new elements. Gain eight seconds to commit one normally stationary spell while moving. It is spent on commitment, even if cancelled.":
   "Disengage at least 1.5 metres away from a selected living threat within nine metres. For five seconds, your next Quick shot or Twin shot adds 45% basic damage and slows for two seconds. Misses do not consume it.";

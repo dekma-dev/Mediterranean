@@ -209,6 +209,22 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   // A running hand is loosely closed, rather than the flat, splayed palm of
   // a casting gesture. Occupied grips remain controlled by their equipment.
   pose.freeHandCurl=.32f+.28f*animation::Unit(dynamics.runBlend)*travel+.10f*air;
+  if(dynamics.authoredGait && dynamics.heroStyle==0 && !shield) {
+    // Keep the fingers soft through passing. Brace before the sword arrives,
+    // then let the hand relax as the shoulder follows through.
+    const float phase=dynamics.authoredPhase*motion::tau;
+    const float cycle=animation::Unit(dynamics.runBlend)*travel*(1-air);
+    pose.freeHandCurl+=cycle*(.042f+.077f*std::cos(phase-4.22f));
+    if(newStrike) {
+      const auto clip=heavy?playerclips::Clip::Overhead:playerclips::Clip::Slash;
+      const float contact=playerclips::Collection()[unsigned(clip)].contact;
+      const float relative=dynamics.authoredStrikePhase-contact;
+      const float load=animation::SmoothStep(1+relative/contact)*
+        (1-animation::SmoothStep((relative-.018f)/.19f));
+      const float clench=.42f+(heavy?.37f:.31f)*load;
+      pose.freeHandCurl+=stroke.weight*(clench-pose.freeHandCurl);
+    }
+  }
   pose.headYaw=animation::Signed(dynamics.face.yaw/.62f)*.62f;
   pose.headPitch=animation::Signed(dynamics.face.pitch/.245f)*.245f;
   // Quiet breathing belongs in the thorax. Driving the pelvis by six
@@ -551,12 +567,22 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     if(bodyWeight>0) {
       // A stationary guard or lunge can change the base of support on level
       // ground. Moving, banked and stepped contacts keep their world anchors.
-      const float uneven=std::max(std::max(std::abs(grade),std::abs(cross)),std::abs(contacts[0].y-contacts[1].y)*6);
-      const float plant=bodyWeight*(1-air)*(1-animation::SmoothStep(travel/.35f))*
+      // A heel rolling off the ground is not a change in terrain height.
+      // Use the measured recovery envelope for world-locked feet. Otherwise
+      // a two-centimetre change could apply the whole lunge within one frame.
+      const bool locked=dynamics.feetActive&&dynamics.authoredGait;
+      const float uneven=std::max(std::max(std::abs(grade),std::abs(cross)),locked?0.f:std::abs(contacts[0].y-contacts[1].y)*6);
+      const float plant=bodyWeight*(locked?dynamics.baseSettled:1.f)*(1-air)*(1-animation::SmoothStep(travel/.35f))*
         (1-animation::SmoothStep(uneven/.14f));
       const auto& offset=performance.step[i];
-      target.x+=offset.x*plant;target.z+=offset.z*plant;
-      target.y+=std::max(0.f,offset.y)*plant;
+      // World-space sword steps already include the lunge, sole pivot and
+      // lift. Applying the take's translation again slid a planted boot.
+      const bool plantedCut=locked&&dynamics.heroStyle==0&&dynamics.heroTechnique<.5f&&
+        dynamics.clash.counter<0&&dynamics.authoredStrikeWeight>0;
+      if(!plantedCut) {
+        target.x+=offset.x*plant;target.z+=offset.z*plant;
+        target.y+=std::max(0.f,offset.y)*plant;
+      }
       const auto& tuck=performance.tuck[i];
       const float free=performance.flight*(1-contactWeight)*bodyWeight;
       target.x+=(tuck.x-target.x)*free;
@@ -695,6 +721,21 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       const float match=performance.arms*(i==0 && shield?.68f:1.f);
       XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&shoulder)+reach,match));
       XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMLoadFloat3(&limb.elbow),match));
+    }
+    if(i==0 && !shield && dynamics.heroStyle==0 && performance.arms>0) {
+      // A bare hand can pass the hip. A shield or nocked arrow cannot.
+      // Lead with the elbow, folding the forearm on the forward swing.
+      const float freeArm=performance.arms*(1-performance.action)*(1-performance.flight);
+      const float armWeight=freeArm*animation::Unit(dynamics.gaitWeights[0])*
+        (.37f+.63f*animation::Unit(dynamics.runBlend))*(1-.56f*ready);
+      const float cycle=dynamics.authoredPhase*motion::tau;
+      const float sweep=std::cos(cycle-3.98f);
+      const float back=.5f-.5f*sweep;
+      const auto arc=XMLoadFloat3(&shoulder)+XMVectorSet(-.034f+.055f*sweep,
+        -.437f+.082f*sweep+.086f*sweep*sweep,.102f+.337f*sweep,0);
+      XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),arc,.84f*armWeight));
+      const auto pole=XMVectorSet(-.51f-.25f*back,-.58f-.21f*sweep,-.90f,0);
+      XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMVector3Normalize(pole),.62f*armWeight));
     }
     if(i==0 && !shield && dynamics.heroStyle==0 && performance.cover>0) {
       // The paired block assumes a broad plate in front of the forearm.

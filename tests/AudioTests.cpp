@@ -1,6 +1,7 @@
 #include "engine/Audio.h"
 #include "engine/RecordedAudio.h"
 #include "tests/DashFixture.h"
+#include "tests/HuntFixture.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -75,6 +76,23 @@ void FocusedCombatAudio(){
 }
 int main() {
   RunAcousticsTests();
+  {
+    using Q=sound::Cue;
+    rpg::Simulation s;
+    Require(s.Load(huntreview::Start(rpg::ClassId::Warrior)),"Pursuit sound fixture");
+    sound::Events sounds;
+    int leaps=0,sweeps=0,wraps=0;
+    for(int n=0;n<15*60;++n) {
+      s.Update(1.f/60,huntreview::Input(s,n,60));
+      sounds.Update(s);
+      for(unsigned j=0;j<sounds.count;++j) {
+        const auto cue=sounds.cues[j];
+        if(cue==Q::Pounce || cue==Q::TuskSweep)Require(sounds.spatial[j],"Missing animal contact source");
+        leaps+=cue==Q::Pounce;sweeps+=cue==Q::TuskSweep;wraps+=cue==Q::Bandage;
+      }
+    }
+    Require(leaps==1 && sweeps==1 && wraps==3,"Missing or repeated beast contact / field aid rustle");
+  }
   {
     sound::Audition audition;sound::Events events;
     audition.Reset();audition.preparing=true;audition.Add(sound::Cue::FireGather);

@@ -1,6 +1,7 @@
 #include "game/EnemyTactics.h"
 #include "game/AttackWarning.h"
 #include "tests/CounterFixture.h"
+#include "tests/HuntFixture.h"
 #include "game/Motion.h"
 #include "game/Population.h"
 #include <cstdlib>
@@ -260,8 +261,187 @@ void MixedEncounters() {
     Simulation restored;Require(restored.Load(s.Save()),"Mixed encounter save rejected");
   }
 }
+void HuntPersistence(const rpg::Simulation& s,rpg::EntityId id) {
+  using namespace huntreview;
+  const auto& original=Animal(s,id);
+  Require(original.windup>0 && original.followUp,"Expected a committed second stroke");
+  const auto snapshot=s.Save();
+  Simulation copy;
+  Require(copy.Load(snapshot),"Mid-stroke snapshot was rejected");
+  const auto& e=Animal(copy,id);
+  Require(e.windup==original.windup && e.followUp && e.Reach()==original.Reach() &&
+    e.HalfAngle()==original.HalfAngle() && e.Advances()==original.Advances(),"Changed attack on load");
+  const auto mask=snapshot.find("FOLLOWUPS ");
+  Require(mask!=std::string::npos,"Missing pack timing");
+  const auto before=copy.Save();
+  for(auto value:{"0","-1","68719476736","1","bad"}) {
+    auto damaged=snapshot;
+    damaged.replace(mask+10,damaged.find('\n',mask)-mask-10,value);
+    Require(!copy.Load(damaged) && copy.Save()==before,"Malformed follow-up mask changed encounter");
+  }
+  int releases=0;
+  for(int n=0;n<150;++n) {
+    copy.Update(1.f/120,{});
+    for(size_t j=0;j<copy.VisualEventCount();++j) {
+      auto& event=copy.VisualEvents()[j];
+      if(event.actor==id && event.followUp && (event.kind==CombatVisualKind::BeastCharge ||
+           event.kind==CombatVisualKind::BeastBite))++releases;
+    }
+  }
+  Require(releases==1,"Resumed stroke missing or repeated");
+}
+
+void FieldDressing() {
+  using namespace rpg;
+  Simulation s;
+  Require(s.CreateCharacter(ClassId::Priest,"Marin"),"New wounded character");
+  auto save=s.Save();
+  const auto line=save.find('\n',save.find("PROFILE "))+1;
+  const auto hp=save.find(' ',save.find(' ',line)+1)+1;
+  save.replace(hp,save.find(' ',hp)-hp,"1");
+  Command aid;aid.firstAid=true;
+  s.Update(.02f,aid);
+  Require(!s.Care().active,"Wrap at full health");
+  for(int hz:{30,60,120,144}) {
+    const float dt=1.f/hz;
+    Require(s.Load(save),"Wounded hero");
+    const int stock=s.Potions();
+    int count=0;
+    float total=0;
+    for(int n=0;n<4*hz;++n) {
+      s.Update(dt,n==0?aid:Command{});
+      Require(!s.PrayerWard() && !s.CastingRecovery() && !s.PrayerAnswered(),"Free prayer from aid");
+      for(size_t j=0;j<s.VisualEventCount();++j) {
+        const auto& v=s.VisualEvents()[j];
+        if(v.kind==CombatVisualKind::WrapTick){
+          ++count;total+=v.restored;
+          Require(std::abs((n+1)*dt-count*FieldCare::interval)<dt+.0001f,"Healing clock drift");
+        }
+      }
+    }
+    Require(!s.Care().active && count==4 && s.Health()==s.MaxHealth() && total==s.Health()-1 &&
+      s.Potions()==stock,"First aid over-healed, duplicated or cost supplies");
+  }
+  for(int reason=0;reason<8;++reason) {
+    Require(s.Load(save),"Fresh dressing");
+    s.Update(.02f,aid);
+    for(int n=0;n<32;++n)s.Update(.02f,{});
+    Require(s.Care().active && s.Health()==1,"Paid out before the bandage was tied");
+    Command stop;
+    switch(reason) {
+      case 0:stop.movement={1,0};break;
+      case 1:stop.jump=true;break;
+      case 2:stop.haltMovement=true;break;
+      case 3:stop.cancelCast=true;break;
+      case 4:stop.firstAid=true;break;
+      case 5:stop.interact=true;break;
+      case 6:stop.ability=0;break;
+      case 7:Require(s.Load(s.Save()),"Reload during dressing");break;
+    }
+    s.Update(.02f,stop);
+    for(int n=0;n<60;++n)s.Update(.02f,{});
+    Require(!s.Care().active && s.Health()==1,"Cancelled dressing resumed");
+  }
+}
+
+void SearchPersistence(const rpg::Simulation& s) {
+  using namespace huntreview;
+  const auto saved=s.Save();
+  Simulation copy;
+  Require(copy.Load(saved) && copy.Care().searching==2,"Lost trail on load");
+  for(auto id:{wolf,boar}) {
+    const auto& a=Animal(s,id);
+    const auto& b=Animal(copy,id);
+    Require(b.Searching() && b.hasSeenPlayer && a.lostSightTime==b.lostSightTime &&
+      a.searchFacing==b.searchFacing && Distance(a.lastSeenPlayer,b.lastSeenPlayer)==0 &&
+      Distance(a.seenStride,b.seenStride)==0,"Search restarted or acquired unseen movement");
+  }
+  const auto offset=saved.find("TRAIL ");
+  const auto end=saved.find('\n',offset);
+  const auto before=copy.Save();
+  for(auto bad:{"TRAIL 413 6 0 0 0 0 0","TRAIL 413 1 -70 36 4 0 0","TRAIL 400 1 -70 36 0 0 0"}) {
+    auto changed=saved;
+    changed.replace(offset,end-offset,bad);
+    Require(!copy.Load(changed) && copy.Save()==before,"Invalid trail changed save");
+  }
+  const auto duplicate=saved.substr(0,offset)+saved.substr(offset,end-offset+1)+saved.substr(offset);
+  Require(!copy.Load(duplicate) && copy.Save()==before,"Accepted duplicate search");
+  auto legacy=saved.substr(0,offset);
+  Require(copy.Load(legacy) && copy.Care().Threatened(),"Previous wilderness record rejected");
+}
+
+void Pursuit() {
+  using namespace huntreview;
+  using K=CombatVisualKind;
+  for(int hz:{30,60,120,144})for(auto role:roles) {
+    Simulation s;
+    Require(s.Load(Start(role)),"Load long hunt");
+    const int stock=s.Potions();
+    float search=0,back=0,peak=0;
+    int leaps=0,sweeps=0,ticks=0,second=0,firstHits=0;
+    bool rested=false,both=false;
+    for(int n=0;n<21*hz;++n) {
+      auto command=Input(s,n,hz);
+      if(n==2*hz || n==int(8.35f*hz))command.firstAid=true;
+      s.Update(1.f/hz,command);
+      const auto& w=Animal(s,wolf);
+      const auto& b=Animal(s,boar);
+      const auto& status=s.Care();
+      if(status.Threatened())Require(!status.active,"Dressing while hunted");
+      if(hz==120 && role==ClassId::Warrior) {
+        if(n==420)HuntPersistence(s,wolf);
+        if(n==640)HuntPersistence(s,boar);
+        if(n==1040)SearchPersistence(s);
+        if(n==1280) {
+          Simulation copy;
+          const auto saved=s.Save();
+          Require(status.wait>0 && copy.Load(saved) && copy.Care().wait==status.wait,"Skipped respite");
+          Command aid;aid.firstAid=true;
+          copy.Update(1.f/hz,aid);
+          Require(!copy.Care().active,"Reload bypassed respite");
+        }
+      }
+      peak=std::max(peak,WorldMap::Height(s.Player())-WorldMap::Height(ridge));
+      both|=status.hunting>=2;
+      if(status.searching) {
+        search+=1.f/hz;
+        Require(status.searchLeft>=0 && status.searchLeft<=Enemy::memorySeconds,"Search window");
+      }
+      if(status.returning)back+=1.f/hz;
+      for(const auto* e:{&w,&b})if(e->state==EnemyState::Returning)
+        Require(!e->followUp && !e->hasSeenPlayer && !e->windup && !e->rushing,"Carried hunt into reset");
+      if(n>14*hz && n<15*hz && s.Health()==s.MaxHealth() && !status.active &&
+        w.health==w.MaxHealth() && b.health==b.MaxHealth() && !status.Threatened() && !status.returning)
+        rested=true;
+      for(size_t j=0;j<s.VisualEventCount();++j) {
+        const auto& v=s.VisualEvents()[j];
+        if(v.kind==K::WrapTick){
+          Require(!status.Threatened() && v.restored>0 && n>10*hz && n<15*hz,"Spurious recovery");
+          ++ticks;
+        }
+        if(v.kind==K::Hit || v.kind==K::HeavyHit)firstHits+=n<6*hz;
+        if(v.kind!=K::BeastCharge && v.kind!=K::BeastBite)continue;
+        Require(n<7*hz || n>16*hz,"Contact across cover or during retreat");
+        if(n>16*hz) {
+          Require(!v.followUp,"Re-engagement skipped opening attack");
+          ++second;
+        } else if(v.followUp) {
+          leaps+=v.actor==wolf && v.kind==K::BeastBite;
+          sweeps+=v.actor==boar && v.kind==K::BeastCharge;
+        }
+      }
+    }
+    std::cout<<"Pursuit "<<int(role)<<" at "<<hz<<" Hz, lost "<<search<<" returning "<<back
+      <<" reset "<<rested<<" healed "<<ticks<<" fresh attacks "<<second<<" hp "<<s.Health()<<"\n";
+    Require(firstHits && both && leaps==1 && sweeps==1 && second>=2 && s.Health()>0,"Long pull attacks");
+    Require(peak>3.5f && search>.5f && back>3 && rested,"Hillside cover and home reset");
+    Require(s.Potions()==stock && (role==ClassId::Priest?ticks==0:ticks>0),"Unexpected field supplies");
+  }
+}
+
 }
 int main(){
+  FieldDressing();Pursuit();
   Roster();ChargePredictions();MixedEncounters();Cover();FlankRoutes();CounterRoutes();
   rpg::Simulation base;Arrange(base);
   auto actors=base.Enemies();const auto player=base.Player();

@@ -137,7 +137,19 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
     message_="Evaded the incoming attack.";return;
   }
   const float incoming=std::max(1.f,damage-DamageReduction());
-  const float absorbed=std::min(barrier_,incoming);barrier_-=absorbed;
+  const float caught=std::min(prayer_.strength,incoming);
+  const bool answered=caught>0 && !prayer_.answered;
+  prayer_.strength-=caught;
+  const bool shattered=caught>0 && prayer_.strength<=0;
+  if(answered) {
+    prayer_.answered=true;
+    discipline_.Prime(6,visualElapsed);
+    EmitVisual(CombatVisualKind::DisciplineReady,player_,height_+1.f,facing_,0,visualElapsed);
+  }
+  if(shattered)prayer_={};
+  const float permanent=std::min(barrier_,incoming-caught);
+  barrier_-=permanent;
+  const float absorbed=caught+permanent;
   const bool guarded=class_==ClassId::Warrior && absorbed>0 && discipline_.guard+visualElapsed>0 &&
     -std::cos(incomingFacing-facing_)>=.25f;
   if(guarded) {
@@ -148,7 +160,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
     if(visualEventCount_>before)visualEvents_[before].target=attacker;
   }
   if(absorbed>0 && class_==ClassId::Warrior) classResource_=std::min(CombatStyleInfo().capacity,classResource_+1);
-  const float applied=std::min(sparring_?std::max(0.f,health_-1):health_,incoming-absorbed);
+  const float applied=std::min(sparring_?std::max(0.f,health_-1):health_,std::max(0.f,incoming-absorbed));
   if(beastStrike)beastStrike->beastOutcome=absorbed<=0?BeastOutcome::Hit:
     applied>0?BeastOutcome::Partial:BeastOutcome::Absorbed;
   health_-=applied;
@@ -161,9 +173,14 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if(absorbed>0) {
     const auto before=visualEventCount_;
     EmitVisual(CombatVisualKind::BarrierHit,player_,height_+1.2f,incomingFacing,0,visualElapsed);
-    if(guarded && visualEventCount_>before)visualEvents_[before].target=attacker;
+    if(visualEventCount_>before) {
+      auto& e=visualEvents_[before];e.absorbed=absorbed;
+      if(guarded || class_==ClassId::Priest)e.target=attacker;
+      e.prayerContact=caught>0;e.prayerBroken=shattered;
+    }
   }
   if (applied>0) {
+    InterruptRecovery(CastFailure::Damage,visualElapsed);
     const auto before=visualEventCount_;
     EmitVisual(CombatVisualKind::Hurt,player_,height_+1.2f,incomingFacing,0,visualElapsed);
     if(beastStrike && visualEventCount_>before)visualEvents_[before].beastOutcome=beastStrike->beastOutcome;
@@ -172,7 +189,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if (health_==0) {
     chain_.Clear();discipline_.Clear();retreatThreat_=0;
     frostSeconds_=0;
-    classResource_=0;barrier_=0;evasion_=0;
+    classResource_=0;prayer_={};barrier_=0;evasion_=0;
     target_=-1; height_=0; velocityY_=0; attackFlash_=0; StopMovement();
     // Defeat suspends combat. Cancel every pending warning, including actors
     // already processed this update, before the remaining actors can advance.
@@ -202,9 +219,9 @@ void Simulation::Respawn() {
   if(ReplayActive()) EndReplay(false);
   frostSeconds_=0;
   courtChannel_=0;courtChannelSite_=-1;
-  classResource_=0;barrier_=0;evasion_=0;
+  classResource_=0;prayer_={};barrier_=0;evasion_=0;
   player_=WorldMap::spawn; height_=velocityY_=facing_=0; health_=MaxHealth();
-  StopMovement();
+  StopMovement();care_={};
   target_=-1; attackFlash_=hurtFlash_=channelRemaining_=0;
   cooldowns_.fill(0); potionCooldown_=0; feedback_.clear();
   for (auto& enemy : CombatantsMutable()) {
@@ -212,7 +229,7 @@ void Simulation::Respawn() {
     enemy.position=enemy.home; enemy.health=enemy.MaxHealth(); enemy.state=EnemyState::Idle;
     enemy.windup=enemy.attackCooldown=enemy.hitFlash=enemy.repathTimer=0;
     enemy.snared=enemy.rooted=enemy.stunned=enemy.exposed=0;
-    enemy.bossAttack=enemy.nextBossAttack=0;
+    enemy.bossAttack=enemy.nextBossAttack=0;enemy.ForgetHunt();
     enemy.movementSpeed=enemy.movementDistance=0;
     enemy.path.clear(); enemy.waypoint=0;
   }
@@ -291,7 +308,7 @@ void Simulation::BeginReplay() {
   replayChapter_=int(questDialogue_)-int(QuestId::Watch1);
   campaignEnemies_=enemies_;replayReport_={};replayReportTime_=0;
   expeditionMask_=courtSeals_=0;ritualStage_=0;ritualCharge_=courtChannel_=0;courtChannelSite_=-1;
-  frostSeconds_=0;classResource_=0;barrier_=evasion_=0;
+  frostSeconds_=0;classResource_=0;prayer_={};barrier_=evasion_=0;
   PrepareFrontierEnemies(replayChapter_+1);CloseQuestDialogue();
   message_="Veteran rehearsal started. No XP or loot; health, potions and cooldowns are not refunded. Loading leaves the rehearsal.";
 }
@@ -304,7 +321,7 @@ void Simulation::RestoreCampaignEncounter() {
 void Simulation::EndReplay(bool victory) {
   if(!ReplayActive()) return;
   replayReport_.victory=victory;replayReportTime_=20;
-  RestoreCampaignEncounter();classResource_=0;barrier_=evasion_=recoveryCast_=0;
+  RestoreCampaignEncounter();classResource_=0;prayer_={};barrier_=evasion_=recoveryCast_=0;
   message_=victory?"Rehearsal complete. Campaign progress retained; no rewards granted.":
     "Rehearsal ended. Campaign progress retained; health and consumables are not refunded.";
 }

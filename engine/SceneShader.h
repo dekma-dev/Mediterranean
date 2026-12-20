@@ -13,6 +13,9 @@ inline constexpr char sceneShader[] =
 "#define RPG_SKIN_VOLUME_ROWS " RPG_SHADER_TEXT(RPG_SKIN_VOLUME_ROWS) "\n"
 "#define RPG_SKIN_DEFORMATION_ROW " RPG_SHADER_TEXT(RPG_SKIN_DEFORMATION_ROW) "\n"
 "#define RPG_SKIN_CONTACT_ROW " RPG_SHADER_TEXT(RPG_SKIN_CONTACT_ROW) "\n"
+"#define RPG_SKIN_DRAPE_ROW " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_ROW) "\n"
+"#define RPG_SKIN_DRAPE_COUNT " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_COUNT) "\n"
+"#define RPG_SKIN_DRAPE_WIDTH " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_WIDTH) "\n"
 R"(
 cbuffer Scene : register(b0) {
  matrix world; matrix wvp; matrix normalWorld; matrix shadowVP[2];
@@ -79,14 +82,54 @@ VOut VSMain(VIn i) {
  VOut o; o.portraitDetail=0; o.complexion=0; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
  o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
-float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple) {
- float t=saturate(-p.y/.88),t2=t*t,t3=t2*t;
+StructuredBuffer<float4> bodyRows : register(t9);
+// Bicubic interpolation in the undeformed pattern. Use the same four by
+// four neighbourhood for both the surface and its analytic tangents.
+float3 DrapeRow(uint base,float u,out float3 du) {
+ const int last=RPG_SKIN_DRAPE_WIDTH-1;
+ float x=saturate(.5+.5*u)*last;
+ int i=min((int)x,last-1);
+ float t=x-i;
+ float3 a=bodyRows[base+max(0,i-1)].xyz,b=bodyRows[base+i].xyz;
+ float3 c=bodyRows[base+i+1].xyz,d=bodyRows[base+min(i+2,last)].xyz;
+ float3 first=.5*(c-a),second=a-2.5*b+2*c-.5*d,third=.5*(d-a)+1.5*(b-c);
+ du=(first+t*(2*second+3*t*third))*(.5*last);
+ return b+t*(first+t*(second+t*third));
+}
+// Drop and half-width gain of the two patterns in BuildMesh.
+float2 CloakPattern(float cut) {
+ return abs(cut)==1?float2(.88,.11):float2(.82,.14);
+}
+float3 DrapeOffset(float3 p,uint actor,float cut,out float3 dx,out float3 dy) {
+ const int last=RPG_SKIN_DRAPE_COUNT-1;
+ uint base=actor*RPG_SKIN_ROWS+RPG_SKIN_DRAPE_ROW;
+ // Keep the last sample at the actual binding on both cloak patterns.
+ float2 size=CloakPattern(cut);
+ float t=saturate(-p.y/size.x),span=.22+size.y*t,u=p.x/span;
+ float v=t*last;
+ int j=min((int)v,last-1);
+ float q=v-j,q2=q*q,q3=q*q2;
+ float3 da,db,dc,dd;
+ float3 a=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*max(j-1,0),u,da);
+ float3 b=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*j,u,db);
+ float3 c=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*(j+1),u,dc);
+ float3 d=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*min(j+2,last),u,dd);
+ float4 w=.5*float4(-q+2*q2-q3,2-5*q2+3*q3,q+4*q2-3*q3,-q2+q3);
+ float4 dw=.5*float4(-1+4*q-3*q2,-10*q+9*q2,1+8*q-9*q2,-2*q+3*q2);
+ dx=(w.x*da+w.y*db+w.z*dc+w.w*dd)/span;
+ dy=(size.y*u*dx-last*(dw.x*a+dw.y*b+dw.z*c+dw.w*d))/size.x;
+ return w.x*a+w.y*b+w.z*c+w.w*d;
+}
+float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape) {
+ float2 size=surface.y>1.5?CloakPattern(ripple.w):float2(.88,.12);
+ float drop=size.x,flare=size.y;
+ float t=saturate(-p.y/drop),t2=t*t,t3=t2*t;
  float2 mid=float2(surface.z,surface.w-.001);
  float2 edge=hem.xy;
  float2 bend=(8*mid-edge)*t2+(2*edge-8*mid)*t3;
  // Advect folds down the hanging fabric. The free edges flutter independently
  // while the pinned shoulder band retains its position and normal.
- float freeHem=t2*(.25+.75*t),u=p.x/(.22+.12*t);
+ float freeHem=t2*(.25+.75*t),u=p.x/(.22+flare*t);
  // Roll the two outer corners over the shoulders. Only the upper seam of
  // the player cloak needs fitting, the simulated hem keeps its full sweep.
  if(surface.y>1.5) {
@@ -99,6 +142,7 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple) {
  // The controller wraps at 2 pi. Integer harmonics keep both displacement
  // and velocity continuous at that boundary. Delay the outside folds as
  // the pinned cloth twists, with most of the billow at the free corners.
+ float3 rest=p;
  float phase=ripple.x-6.3*t+8*ripple.y*u*t;
  float wave=hem.z*freeHem*(.76+.24*u*u)*(sin(phase+2.7*u)+.36*sin(2*phase-4*u+1.3*t));
  wave+=hem.z*.36*freeHem*sin(4*3.14159265*u+phase+3*t);
@@ -108,17 +152,30 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple) {
  // The hem rises along an arc as it trails; horizontal displacement must not
  // stretch a hanging sheet to a longer length. Keep a smooth back envelope
  // around the torso/hips while preserving the pinned shoulder seam.
- p.y+=(.88-sqrt(max(.40,.88*.88-dot(edge,edge))))*t2;
+ p.y+=(drop-sqrt(max(.34,drop*drop-dot(edge,edge))))*t2;
  if(surface.y>1.5) {
   // The shoulder seam follows the clavicles. Let the free fabric hang
   // towards gravity and trail in the direction of travel during a cut.
   float release=smoothstep(.11,1,t);
   float pitch=-hem.w*(.66*release);
-  float yaw=release*(1.9*ripple.y-.69*ripple.z);
+  float yaw=release*(1.12*ripple.y-.63*ripple.z);
   float2 sc=float2(sin(pitch),cos(pitch));
   p.yz=p.yz*sc.y+float2(-p.z,p.y)*sc.x;
   sc=float2(sin(yaw),cos(yaw));
   p.xz=p.xz*sc.y+float2(p.z,-p.x)*sc.x;
+ }
+ p+=drape;
+ if(surface.y>1.5) {
+  // The free sheet peels away where the rolled yoke ends (t=.24).
+  // Limit extension after adding chest rotation and inertia. Measure each
+  // vertex from its own stitch, including the raised back of the guard cut.
+  float3 anchor=float3((.22+.24*flare)*u,-.24*drop,-.032-.035*u*u-(abs(ripple.w)==1?.027:0));
+  float3 arm=p-anchor,pattern=rest-anchor;
+  float extension=1-sqrt(dot(pattern,pattern)/max(.0001,dot(arm,arm)));
+  // Round the transition to tension so the normals remain continuous.
+  float soft=max(.018-abs(extension),0);
+  float pull=max(extension,0)+soft*soft*(.25/.018);
+  p-=arm*(pull*smoothstep(.29,.67,t));
  }
  float envelope=-.025-.070*sin(t*3.14159265)-.025*t2;
  float clear=max(.006-abs(p.z-envelope),0)/.006;
@@ -250,11 +307,17 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  }
  [branch] if (surface.w>0) {
   float e=.0005;
-  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple)-CloakPoint(p-float3(e,0,0),surface,bend,ripple))/(2*e);
-  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple)-CloakPoint(p-float3(0,e,0),surface,bend,ripple))/(2*e);
-  float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple)-CloakPoint(p-float3(0,0,e),surface,bend,ripple))/(2*e);
+  float3 drape=0,du=0,dv=0;
+  [branch] if(surface.w>=1) {
+   uint id=(uint)surface.w;
+   surface.w-=id;
+   drape=DrapeOffset(p,id-1,ripple.w,du,dv);
+  }
+  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple,drape+e*du)-CloakPoint(p-float3(e,0,0),surface,bend,ripple,drape-e*du))/(2*e);
+  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple,drape+e*dv)-CloakPoint(p-float3(0,e,0),surface,bend,ripple,drape-e*dv))/(2*e);
+  float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple,drape)-CloakPoint(p-float3(0,0,e),surface,bend,ripple,drape))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p=CloakPoint(p,surface,bend,ripple);
+  p=CloakPoint(p,surface,bend,ripple,drape);
  }
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
@@ -560,7 +623,6 @@ VOut VSWorld(InstanceIn i) {
 )" R"(
 // A shared palette is reused by color, both shadow cascades and portraits.
 // Float4 elements avoid the SM5 2048-byte structured-element limit.
-StructuredBuffer<float4> bodyRows : register(t9);
 )"
 #include "engine/WardrobeShader.inc"
 R"(

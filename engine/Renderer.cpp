@@ -742,6 +742,9 @@ void Renderer::DrawCloak(const XMFLOAT3& shoulder,float yaw,float pitch,float ro
     std::isfinite(profile.x) && std::isfinite(profile.y) && std::isfinite(profile.z) && std::isfinite(profile.w)) {
   item.instance.surface.z=std::clamp(profile.x,-.10f,.10f);
   item.instance.surface.w=.001f+std::clamp(profile.y,0.f,.16f);
+  // Cloth deflection occupies only the fractional part. Use the integer
+  // part as a one-based palette address, including in the shadow pass.
+  if(item.instance.surface.y>1.5f)item.instance.surface.w+=1.f+float(attachmentBody_);
   item.instance.normal._41=std::clamp(profile.z,-.20f,.20f);
   item.instance.normal._42=std::clamp(profile.w,0.f,.39f);
   item.instance.normal._43=std::clamp(ripple.x,0.f,.04f);
@@ -870,6 +873,8 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
  auto& gpu=bodyPalettes_[bodyCount_]; gpu.colors=palette.colors;
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
+ if(player)std::copy_n(palette.joints.begin()+visual::drapeSlot,visual::drapeSlots,
+                       gpu.joints.begin()+visual::drapeSlot);
  if(player && palette.deformation.z>0) {
   // These two entries are float4 endpoints, never transposed skin matrices.
   for(unsigned leg=0;leg<2;++leg)

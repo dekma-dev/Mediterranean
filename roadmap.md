@@ -1,10 +1,18 @@
 # Mediterranean Roadmap
 
+## 2026-12-21 — A second exchange at Old Pine Lodge
+
+Wolves and boars now follow a bite or charge with a different committed attack. The player can break sight behind the pines, wait out the search or leave the hunting ground, bind wounds and return. A [four-class capture](docs/blender-assets.md#old-pine-pursuit-review) follows the entire climb and descent with the same two enemies.
+
+Next, take the longer encounter into a mixed melee and ranged patrol. Test a line cast through a doorway, a melee fighter closing the exit and a choice between interrupting, breaking sight and protecting a heal. Keep warning timing, target choice and recovery legible during the overlap.
+
+## 2026-12-21 — Prayer under pressure
+
+A wounded priest can finish Greater heal, convert it into a short ward, or abandon the cast to step out of a rush. The cast bar marks threats that could land before the heal. The [ten priest approaches](docs/blender-assets.md#moving-priest-review) cover Old Pine Lodge and Slate Quarry, including early expiry, partial protection and a counterattack committed to a different enemy from the current selection.
+
 ## 2026-12-20 — Scout draw, disengage and pursuit
 
 The scout can pin an attacker, choose an exit before the arrow leaves the bow and fire at a second threat on landing. The ground marker and cast bar show whether a short step, a tree or the nine-metre limit will interfere. [Ten recorded approaches](docs/blender-assets.md#moving-scout-review) cover both flanks, early and late cover, a cancelled draw, a chest blocking the step and a five-shot sequence.
-
-Next, bring the priest to the same two encounters. Compare a heal completed under pressure with one interrupted by movement. Make the player able to distinguish a ward absorbing a bite from a dodge or a heal, and check which enemy receives the next offensive cast after switching targets.
 
 ## 2026-12-20 — Moving spell release and escape
 

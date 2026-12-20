@@ -547,7 +547,29 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
    const float edge=1-combat::Smooth(age/(rush?.26f:.18f));
    const auto center=landed?Ground(e.destination,e.destinationHeight):head.At(0,0,.17f);
    const auto ink=rush?XMFLOAT4{1,.76f,.39f,.71f*edge}:XMFLOAT4{.76f,.88f,.97f,.72f*edge};
-   if(edge>0)for(int side:{-1,1}) {
+   if(e.followUp && age<.31f) {
+     const float u=combat::Smooth(age/.31f);
+     if(rush){
+       // A broad, staggered pair of horn cuts follows the committed yaw.
+       const ContactFrame pivot{Ground(e.position,.53f),e.facing};
+       for(float side:{-1.f,1.f}){
+         const auto horn=[&](float f){
+           const float turn=-1.52f+2.9f*f+.51f*u+side*.07f;
+           const float radius=1.55f+.37f*std::sin(f*pi)+.42f*u;
+           return pivot.At(radius*std::sin(turn),.12f*side+.38f*f+.21f*u,radius*std::cos(turn));
+         };
+         ContactRibbon(r,horn,.088f,{1,.57f,.23f,.85f*(1-u)},{0,1,0},fullDetail?16:9);
+       }
+     }else{
+       // Claws close at the landing point, including a clean miss.
+       for(int claw=-1;claw<=1;++claw) {
+         const auto rake=[&](float f){return head.At((.28f-.62f*f)+.17f*claw,
+           .56f-.90f*f-.24f*u,.26f+.27f*std::sin(pi*f)+.22f*u);};
+         ContactRibbon(r,rake,.047f,{.6f,.87f,1,.92f*(1-u)},{head.sn,0,head.cs},fullDetail?7:4);
+       }
+     }
+   }
+   if(edge>0 && !e.followUp)for(int side:{-1,1}) {
      // Tusks trace two rising hooks. The wolf's upper and lower jaws
      // converge. A missed attack stays at the mouth and has no hit flare.
      const auto curve=[&](float u){

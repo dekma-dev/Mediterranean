@@ -1,3 +1,19 @@
+## Old Pine pursuit and field dressing (2026-12-21)
+
+- Approach the wolf and boar together. Watch for both warnings. Switch targets during a windup. Step off the line of the wolf's second attack and compare it with the boar's wide second attack. Try stepping behind the boar. Check the warning, landing, sound source, health and miss text together.
+- Pass the pines on the way up to the tower. Let one enemy lose sight, then both. Step back into sight before the search expires. Repeat, staying hidden or leaving the hunting ground. Watch the selected ring change and both beasts return and regain health. Check that a fresh engagement opens with a bite and charge.
+- Save and load during a leap, sweep, hidden search and recovery delay. The committed attack should land at most once. The search and delay should retain their remaining time. Check an older save with no optional wildlife records.
+- While wounded, try H during combat and search. Once clear, press H or click the field dressing panel. Watch the hands and health for each pulse. Try movement, X, H, another click, jump, a spell, Escape and reload halfway through. Keep completed healing only. Verify no potions or prayer charges are spent or granted. Repeat with a shield and a two-handed weapon, at both HUD scales and in both languages.
+- Compare the [recorded approaches](../docs/blender-assets.md#old-pine-pursuit-review) with live play. Check the directional sound of the leap and tusks and the softer bandage rustle on speakers and headphones.
+
+## Priest healing and timed protection (2026-12-21)
+
+- On a wounded priest, hold Greater heal (default 4). Verify that holding does not convert it. A fresh press before the first mark keeps the heal running. On separate attempts, repeat just after each mark and check for a 24, 32 or 40 point ward, the original cooldown, no health gain and no immediate Benediction. Move the spell to 9 and repeat with the new key and by clicking its icon.
+- At Old Pine Lodge, watch the bite and rush while casting. Only threats due before completion and still in reach should mark the prayer bar. Listen for the ward opening, a contact and a break. Check the blue vault while moving and the rising gold light on a successful heal. Verify that healing, damage and blocked amounts remain legible near health plates at normal distance and close up.
+- Absorb the bite and rush with the last tier. The second absorption should not refresh Benediction. Check that the first successful Radiance or Rebuke uses it once. Let the timed layer expire while the ordinary ward is still up. At Slate Quarry check the split between absorption and injury when the ward breaks.
+- Queue Radiance or Rebuke just before the heal finishes. Move, press X, change targets or convert the prayer on separate attempts. None should fire the queued spell. Complete the heal with a stable target, then select the other animal during preparation. The cast bar should still name the first target. Press X before and after release. Only an unreleased cast can be cancelled.
+- Check Russian and English, remapped and duplicate slots, a large action bar and the compact HUD. Load a save taken with the ward active. The cooldown should persist and the transient ward, queued spell and result text should be gone.
+
 ## Scout draw and pursuit (2026-12-20)
 
 - At Old Pine Lodge (-80.89, 38.65), stand still, select the grey wolf and start Pinning Arrow. Press 6 on a fresh default bar or the displayed binding for Pinning Arrow (Ctrl+1 on the capture profile). Release Ctrl and click the charging boar. The portrait should switch to the boar while the draw still names the wolf. In the last 220 ms of the draw, press D and 3 together. The scout should stay planted until release and then step to the right of the shot. Press 1 just before landing. Check that only the wolf is pinned and the empowered shot slows the boar. Repeat without moving and compare health.

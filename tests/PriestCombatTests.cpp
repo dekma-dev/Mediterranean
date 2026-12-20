@@ -1,4 +1,5 @@
 #include "game/Simulation.h"
+#include "tests/PrayerFixture.h"
 #include <cmath>
 #include <iostream>
 #include <set>
@@ -77,6 +78,94 @@ void Chains(int hz){
  Check(benediction.DisciplineSeconds()>0,"Votive spark consumed reserved Benediction");Cast(benediction,0,hz);
  Check(benediction.DisciplineSeconds()==0,"Radiance stopped consuming Benediction");
 }
+void PrayerRoutes(int hz) {
+ using K=CombatVisualKind;
+ constexpr int finalHealth[]{13,52,84,36,13,33,46,36,52,54};
+ constexpr int finalWard[]{0,18,0,0,0,18,18,0,18,18};
+ constexpr int caught[]{0,39,28,0,0,40,10,0,39,10};
+ for(unsigned i=0;i<std::size(prayertest::takes);++i) {
+   Simulation s;Check(s.Load(prayertest::Start(i)),"Load priest approach");
+   const auto a=prayertest::Approach(i);
+   const bool full=i==2 || i==6 || i==9;
+   const bool shelter=i==1 || i==8;
+   int casts=0,fold=0,broke=0,ready=0,spent=0,hits=0;
+   float total=0,healed=0;
+   CastFailure failure=CastFailure::None;
+   bool buffered=false,layered=false;
+   for(int n=0;n<3*hz;++n) {
+     s.Update(1.f/hz,prayertest::Input(i,n,hz));
+     if(i==7 && n==hz/2){
+       Simulation loaded;
+       Check(s.PrayerWard() && loaded.Load(s.Save()) && !loaded.PrayerWard() &&
+         loaded.Cooldown(3)>0 && !loaded.CastingRecovery(),"Saved a transient prayer");
+     }
+     buffered|=s.CastingRecovery() && s.QueuedAttack()>=0;
+     layered|=s.PrayerWard()==1 && s.Barrier()==19;
+     for(unsigned j=0;j<s.VisualEventCount();++j){
+       const auto& e=s.VisualEvents()[j];
+       if(e.kind==K::Mend){++casts;healed+=e.restored;Check(e.wardGain==10,"Full prayer ward");}
+       if(e.kind==K::CastCancelled)failure=e.castFailure;
+       if(e.kind==K::PrayerWard){++fold;Check(e.wardGain==(i==7?24:40),"Prayer tier drift");}
+       if(e.kind==K::BarrierHit){
+         if(shelter)Check(e.prayerContact && e.target==(total==0?a.wolf:a.boar),"Wrong ward attacker");
+         total+=e.absorbed;broke+=e.prayerBroken;
+       }
+       if(e.kind==K::DisciplineReady)++ready;
+       if((e.kind==K::Hit || e.kind==K::HeavyHit) && e.primary) {
+         Check(e.actor==(hits?a.wolf:a.boar),"Committed prayer follow-up redirected");
+         spent+=e.discipline;++hits;
+       }
+     }
+   }
+   Check(fold==int(shelter || i==5 || i==7) && casts==int(full) && healed==(full?43:0),"Prayer spent twice or fake healing");
+   Check(ready==int(full || shelter || i==5) && ready==spent,"Benediction granted without absorption or spent twice");
+   Check(hits==(shelter?2:spent) && buffered==(full || i==3 || i==4),"Priest queue or attack lost");
+   Check(failure==(i==0?CastFailure::Damage:i==3?CastFailure::Movement:i==4?CastFailure::Manual:CastFailure::None),"Prayer interruption reason");
+   Check(total==caught[i] && broke==int(i==5) && layered==shelter,"Wrong timed layer or overflow");
+   Check(s.Health()==finalHealth[i] && s.Barrier()==finalWard[i] && !s.PrayerSeconds() &&
+      s.QueuedAttack()<0 && !s.CastingRecovery() && s.Cooldown(3)>0,"Priest route outcome");
+ }
+}
+void PrayerEdges(int hz) {
+ Command heal;heal.ability=3;
+ auto s=Hero();s.Update(.001f,heal);
+ const float duration=s.RecoveryCastDuration();
+ Tick(s,duration*.20f,hz);s.Update(.001f,heal);
+ Check(s.CastingRecovery() && !s.PrayerWard() && !s.CanFoldPrayer(),"Early repeat spent a prayer");
+ for(int tier=0;tier<3;++tier){
+   Tick(s,duration*(tier?.25f:.06f),hz);
+   auto copy=s;const float hp=s.Health(),cd=s.Cooldown(3);
+   Check(copy.PrayerCapacity()==24+8*tier && std::string(copy.AbilityStatus(3))=="READY","Wrong prayer offer");
+   copy.Update(.001f,heal);copy.Update(.001f,heal);
+   Check(copy.PrayerWard()==24+8*tier && copy.Barrier()==copy.PrayerWard() &&
+      copy.Cooldown(3)<cd && copy.Health()==hp && !copy.DisciplineSeconds(),"Folding cast refunded or primed");
+   Tick(copy,1.26f,hz);
+   Check(!copy.Barrier() && !copy.PrayerSeconds() && !copy.DisciplineSeconds(),"Unused prayer rewarded or leaked");
+ }
+ Tick(s,duration*(1-s.RecoveryProgress())-.021f,hz);
+ Command queue;queue.queueAttack=true;queue.ability=0;
+ s.Update(.001f,queue);Check(s.QueuedAttack()==0,"No prayer queue");
+ auto changed=s;Command swap;swap.selectActor=101;changed.Update(.04f,swap);
+ Check(!changed.Attacking() && changed.QueuedAttack()<0 && changed.Health()>s.Health(),"Retarget fired queued contact");
+ auto folded=s;folded.Update(.04f,heal);
+ Check(folded.PrayerWard()==40 && folded.QueuedAttack()<0 && !folded.Attacking(),"Late fold kept a reply");
+ for(bool healFirst:{false,true}) {
+   auto duel=s;
+   auto& actor=const_cast<Enemy&>(duel.Enemies()[0]);actor.state=EnemyState::Pursuing;
+   actor.facing=3.14159f;actor.attackCooldown=0;actor.windup=healFirst?.032f:.008f;
+   actor.rank=1;actor.rooted=0;
+   duel.Update(.045f,{});
+   bool healEvent=false,blocked=false,interrupted=false;
+   for(unsigned j=0;j<duel.VisualEventCount();++j) {
+     const auto& e=duel.VisualEvents()[j];
+     healEvent|=e.kind==CombatVisualKind::Mend;
+     blocked|=e.kind==CombatVisualKind::BarrierHit;
+     interrupted|=e.kind==CombatVisualKind::CastCancelled && e.castFailure==CastFailure::Damage;
+   }
+   Check(healEvent==healFirst && blocked==healFirst && interrupted!=healFirst &&
+     duel.Attacking()==healFirst && duel.QueuedAttack()<0,"Sub-frame healing/attack order");
+ }
+}
 void Gates(){
  Simulation fresh;Check(fresh.CreateCharacter(ClassId::Priest,"Tester"),"Fresh priest");
  std::set<std::string> names;for(int spell=8;spell<=14;++spell){names.insert(fresh.Spell(spell).name);
@@ -88,6 +177,6 @@ void Gates(){
   Check(s.Attacking()==(spell==10 || spell>=12),"Priest stationary/mobile rule");}
 }
 }
-int main(){try{Gates();for(int hz:{30,60,144,1000}){Area(hz);Judgment(hz);Bell(hz);Chains(hz);}
- std::cout<<"PASS: seven Priest disciplines, contact-only recovery, area ownership, real interrupts, Faith, chains, movement and load at 30/60/144/1000 Hz.\n";
+int main(){try{Gates();for(int hz:{30,60,120,144,1000}){PrayerRoutes(hz);PrayerEdges(hz);Area(hz);Judgment(hz);Bell(hz);Chains(hz);}
+ std::cout<<"PASS: seven Priest disciplines, contact-only recovery, area ownership, real interrupts, Faith, chains, timed wards, twin assaults, movement and load at 30/60/120/144/1000 Hz.\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

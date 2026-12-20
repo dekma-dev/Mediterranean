@@ -5,6 +5,8 @@
 #include "tests/CounterFixture.h"
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
+#include "tests/PrayerFixture.h"
+#include "tests/HuntFixture.h"
 #include "game/RenderFrame.h"
 #include "tests/FieldCombatFixture.h"
 #include "game/SelectionFrame.h"
@@ -194,6 +196,122 @@ void HillsideReview(Renderer& renderer,const std::filesystem::path& out,bool sti
 // warning, damage and release clocks to select the review frames.
 // The only authored placement is the player's start. No opponents are
 // spawned or moved by this camera. Navigation, casts, and the defence run live.
+void HuntReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using K=rpg::CombatVisualKind;
+ constexpr int frames=21*30;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"hunt.mp4",30,frames*unsigned(std::size(huntreview::roles)));
+ std::ofstream csv(out/"hunt.csv");
+ csv<<"take,frame,pose,health,maximum,x,z,altitude,selected,wolf,boar,hunting,searching,returning,aid,wraps,actual,blocked,stage\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ for(unsigned i=0;i<std::size(huntreview::roles);++i){
+   const auto school=huntreview::roles[i];
+   Check(game.RestoreSnapshot(huntreview::Start(school)),"Hunt snapshot");
+   game.SetCameraOrbit(-1.54f,.45f,9.f);game.TakeSoundEvents();
+   const auto& s=game.State();
+   float restored=0,absorbed=0;
+   int leaps=0,sweeps=0,search=0,home=0,rejoin=0;
+   for(int f=0;f<frames;++f) {
+     for(int n=0;n<4;++n) {
+       game.ExecuteCommand(huntreview::Input(s,f*4+n,120),1.f/120);
+       const auto audio=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<audio.count;++j)movie->Contact(audio.cues[j]);
+       for(unsigned k=0;k<s.VisualEventCount();++k){
+         const auto& e=s.VisualEvents()[k];
+         if(e.kind==K::WrapTick || e.kind==K::Mend)restored+=e.restored;
+         if(e.kind==K::BarrierHit)absorbed+=e.absorbed;
+         if(e.followUp && e.kind==K::BeastBite)++leaps;
+         if(e.followUp && e.kind==K::BeastCharge)++sweeps;
+       }
+     }
+     const auto& w=huntreview::Animal(s,huntreview::wolf);
+     const auto& b=huntreview::Animal(s,huntreview::boar);
+     const auto& care=s.Care();
+     search+=care.searching>0;home+=care.returning>0;
+     if(f>480 && w.state==rpg::EnemyState::Pursuing)++rejoin;
+     const auto t=f/30.f;
+     const auto ease=[t](float a,float b){const float u=std::clamp((t-a)/(b-a),0.f,1.f);return u*u*(3.f-2.f*u);};
+     const float ridge=ease(4.5f,7.3f)-ease(16.1f,18.75f);
+     const float close=ease(1.7f,3.8f)-ease(4.1f,5.25f);
+     game.SetCameraOrbit(-1.54f+.54f*close+1.67f*ridge,.49f+.36f*ridge-.12f*close,8.5f-1.9f*ridge-2.2f*close);
+     const char* pose=f==22?"open":f==43?"charge":f==72?"reply":f==105?"gather":f==118?"pounce":
+       f==126?"claws":f==160?"sweep":f==173?"sidestep":f==185?"clear":f==207?"run":f==248?"cover":
+       f==282?"trail":f==309?"turn":f==356?"rest":f==376?"wrap":f==431?"home":f==505?"downhill":
+       f==553?"return":f==578?"rejoin":f==608?"counter":f==629?"end":"";
+     const char* phase=care.active?"aid":care.hunting?"combat":care.searching?"search":
+         care.wait>0?"breath":care.returning?"return":"safe";
+     csv<<i<<','<<i*frames+f<<','<<pose<<','<<s.Health()<<','<<s.MaxHealth()<<','<<s.Player().x<<','<<s.Player().z
+        <<','<<rpg::WorldMap::Height(s.Player())<<','<<(s.TargetActor()?s.TargetActor()->id:0)<<','<<w.health<<','<<b.health
+        <<','<<care.hunting<<','<<care.searching<<','<<care.returning<<','<<care.active<<','<<care.ticks
+        <<','<<restored<<','<<absorbed<<','<<phase<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Hunt review begin");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Hunt capture");
+     if(movie)movie->Write(path);
+   }
+   std::cout<<"Hunt "<<i<<" leaps "<<leaps<<" sweeps "<<sweeps<<" search "<<search<<" return "<<home
+            <<" rejoin "<<rejoin<<" healed "<<restored<<" absorbed "<<absorbed<<" health "<<s.Health()<<std::endl;
+   Check(leaps && sweeps && search && home && rejoin && s.Health()>0,"Incomplete hunt sequence");
+ }
+ if(movie)movie->Finish();
+}
+void PrayerReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using K=rpg::CombatVisualKind;
+ constexpr int frames=90;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"prayer.mp4",30,frames*unsigned(std::size(prayertest::takes)));
+ std::ofstream csv(out/"prayer.csv");
+ csv<<"take,frame,pose,selected,spell,queued,health,ward,prayer,healed,absorbed,progress,blessing,flight,source\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ for(unsigned i=0;i<std::size(prayertest::takes);++i) {
+   const bool close=prayertest::takes[i].close;
+   const auto a=prayertest::Approach(i);
+   Check(game.RestoreSnapshot(prayertest::Start(i)),"Prayer review snapshot");
+   game.SetCameraOrbit(a.yaw+(close?1.38f:0),close?.23f:.45f,close?4.6f:10.f);
+   game.TakeSoundEvents();
+   const auto& s=game.State();
+   float restored=0,absorbed=0;
+   int heal=-1,fold=-1,cancel=-1,first=-1,second=-1,impact=-1,follow=-1,queue=-1,release=-1,reply=-1;
+   unsigned source=0;
+   for(int f=0;f<frames;++f) {
+     for(int n=0;n<4;++n) {
+       game.ExecuteCommand(prayertest::Input(i,f*4+n,120),1.f/120);
+       if(s.QueuedAttack()>=0 && queue<0)queue=f;
+       const auto audio=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<audio.count;++j)movie->Contact(audio.cues[j]);
+       for(unsigned k=0;k<s.VisualEventCount();++k) {
+         const auto& e=s.VisualEvents()[k];
+         if(e.kind==K::PrayerWard)fold=f;
+         if(e.kind==K::Mend){heal=f;restored+=e.restored;}
+         if(e.kind==K::CastCancelled)cancel=f;
+         if(e.kind==K::BarrierHit){
+           absorbed+=e.absorbed;source=e.target;
+           (first<0?first:second)=f;
+         }
+         if(e.kind==K::SpellCast)(release<0?release:reply)=f;
+         if(e.kind==K::Hit || e.kind==K::HeavyHit)(impact<0?impact:follow)=f;
+       }
+     }
+     std::string pose=f==cancel?"cancel":f==first?"catch":f==second?"second":f==fold?"fold":
+       f==heal?"heal":f==impact?"hit":f==follow?"follow":f==queue?"queue":
+       f==release?"release":f==reply?"reply":f==25?"danger":f==34?"peak":f==39?"hold":
+       f==49?"turn":f==57?"answer":f==frames-1?"settle":"";
+     csv<<i<<','<<i*frames+f<<','<<pose<<','<<(s.TargetActor()?s.TargetActor()->id:0)
+       <<','<<s.AttackTargetId()<<','<<s.QueuedAttack()<<','<<s.Health()<<','<<s.Barrier()
+       <<','<<s.PrayerWard()<<','<<restored<<','<<absorbed<<','<<s.RecoveryProgress()
+       <<','<<s.DisciplineSeconds()<<','<<s.ProjectileInFlight()<<','<<source<<'\n';
+     if(stills && pose.empty())continue;
+     Check(renderer.BeginFrame(),"Prayer review begin");game.Render(renderer,true);
+     const auto path=out/(pose.empty()?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Prayer capture");
+     if(movie)movie->Write(path);
+   }
+   std::cout<<"Priest "<<i<<" heal "<<heal<<" ward "<<fold<<" cancel "<<cancel<<" hit "<<impact
+            <<" restored "<<restored<<" absorbed "<<absorbed<<" health "<<s.Health()<<std::endl;
+ }
+ if(movie)movie->Finish();
+}
 void ProjectileReview(Renderer& renderer,const std::filesystem::path& out,bool stills,bool scout) {
  using K=rpg::CombatVisualKind;
  const int frames=scout?90:75;
@@ -950,6 +1068,10 @@ rpg::Simulation Hero(rpg::ClassId id,bool major){
 }
 }
 int wmain(int argc,wchar_t** argv){try{
+ const bool longStills=argc==3 && std::wstring(argv[2])==L"--pursuit-stills";
+ const bool pursuit=longStills || (argc==3 && std::wstring(argv[2])==L"--pursuit");
+ const bool prayerStills=argc==3 && std::wstring(argv[2])==L"--prayer-stills";
+ const bool prayers=prayerStills || (argc==3 && std::wstring(argv[2])==L"--prayer");
  const bool arrowStills=argc==3 && std::wstring(argv[2])==L"--arrows-stills";
  const bool arrows=arrowStills || (argc==3 && std::wstring(argv[2])==L"--arrows");
  const bool emberStills=argc==3 && std::wstring(argv[2])==L"--ember-stills";
@@ -977,7 +1099,7 @@ int wmain(int argc,wchar_t** argv){try{
  const bool comboStills=argc==3 && std::wstring(argv[2])==L"--combo-stills";
  const bool combo=comboStills || (argc==3 && std::wstring(argv[2])==L"--combo");
  const bool portraits=combo || fitCheck || (argc==3 && std::wstring(argv[2])==L"--portraits");
- if(argc<2 || argc>4 || (!arrows && !ember && !counter && !pack && !hunt && !frontierReview && !clash && !hillside && !heroes && !portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--arrows|--arrows-stills|--ember|--ember-stills|--counter|--counter-stills|--pack|--pack-stills|--hunt|--hunt-stills|--frontier|--frontier-stills|--clash|--clash-stills|--hillside|--hillside-standing|--hillside-stills|--combo|--combo-stills|--heroes|--heroes-stills|--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
+ if(argc<2 || argc>4 || (!pursuit && !prayers && !arrows && !ember && !counter && !pack && !hunt && !frontierReview && !clash && !hillside && !heroes && !portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--pursuit|--pursuit-stills|--prayer|--prayer-stills|--arrows|--arrows-stills|--ember|--ember-stills|--counter|--counter-stills|--pack|--pack-stills|--hunt|--hunt-stills|--frontier|--frontier-stills|--clash|--clash-stills|--hillside|--hillside-standing|--hillside-stills|--combo|--combo-stills|--heroes|--heroes-stills|--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
  const bool fields=argc>=3 && std::wstring(argv[2])==L"--fields",moving=argc>=3 && std::wstring(argv[2])==L"--moving";
  const bool farView=argc>=3 && std::wstring(argv[2])==L"--crowded-far";
  const bool crowded=farView || (argc>=3 && std::wstring(argv[2])==L"--crowded");
@@ -990,6 +1112,8 @@ int wmain(int argc,wchar_t** argv){try{
  const auto out=std::filesystem::absolute(argv[1]);std::filesystem::create_directories(out);
  Win32Window window;Renderer r;if(!checkOnly){Check(window.Create(GetModuleHandleW(nullptr),width,height,L"Native spell motion review",false),"Window");
  Check(r.Initialize(window.GetHandle(),width,height),"Renderer");}
+ if(pursuit){HuntReview(r,out,longStills);MFShutdown();return 0;}
+ if(prayers){PrayerReview(r,out,prayerStills);MFShutdown();return 0;}
  if(ember || arrows){ProjectileReview(r,out,emberStills || arrowStills,arrows);MFShutdown();return 0;}
  if(counter){CounterReview(r,out,counterStills);MFShutdown();return 0;}
  if(pack){PackReview(r,out,packStills);MFShutdown();return 0;}

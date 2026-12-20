@@ -488,6 +488,27 @@ void BarrierContact(Renderer& r,const rpg::CombatVisualEvent& e,float age) {
     return;
   }
   if(e.school==C::Priest) {
+    if(e.prayerContact) {
+      // The impact plane faces the attacker. A held ward deflects the
+      // stream around its curvature, a broken one throws the ribs apart.
+      const float power=e.prayerBroken?1.45f:1.f;
+      panel(Renderer::EffectArt::Seal,0,0,.55f*power,.60f*power,-t,{.48f,.9f,1,alpha*.93f},-.40f);
+      for(int n=0;n<12;++n) {
+        const float a=n*tau/12.f;
+        const auto ray=[&](float u){
+          const float turn=a+(e.prayerBroken?.05f:.59f)*u;
+          const float d=power*(.10f+u*.88f);
+          return at(d*std::cos(turn),d*std::sin(turn)-u*u*(e.prayerBroken?.52f:.12f),
+            -.43f+(e.prayerBroken?-.55f:.54f)*u*u);
+        };
+        const float u=std::sqrt(t)*(.64f+.12f*(n%4));
+        r.DrawEffectStreak(ray(u*.4f),ray(u),.027f,{.59f,.9f,1,alpha*.86f});
+        r.DrawEffectStreak(ray(u*.83f),ray(u+.09f),.013f,{1,.95f,.67f,alpha});
+        if(e.prayerBroken)r.DrawEffectSprite(Renderer::EffectArt::Slash,ray(u),.049f,.17f,a+u*4,{.7f,.94f,1,alpha});
+      }
+      r.DrawEffectSprite(Renderer::EffectArt::Arcane,at(0,0,-.4f),.43f,.43f,age,{.9f,1,1,alpha});
+      return;
+    }
     panel(Renderer::EffectArt::Seal,0,0,.29f+t*.12f,.36f+t*.14f,0,{1,.83f,.42f,alpha*.62f});
     // Three pointed gold arches bow away from the incoming blow.
     for(int arch=0;arch<3;++arch)for(int n=0;n<12;++n) {

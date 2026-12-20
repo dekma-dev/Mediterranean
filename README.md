@@ -54,6 +54,8 @@ The first map contains Dawnwatch Village, an astral dock, training grounds, the 
 
 ## Native controls and test loop
 
+At Old Pine Lodge, sidestep the wolf’s second attack and get behind the boar or out of reach for its sweep. Break sight behind the trees or leave their territory. Once the pursuit ends, press H or click the recovery panel to bind wounds. Move or press X to stop. A completed wrap restores health without consuming potions. See the [four-class pursuit review](docs/blender-assets.md#old-pine-pursuit-review).
+
 Player and enemy feet hold their ground contact while supporting the body, then lift to take the next step. Boots retain their planted direction through turns; arms counter-swing with actual foot travel and the pelvis adjusts to keep leg lengths fixed. Stops settle into a quiet stance, while jumping, landing, dashing and reloads release or rebuild contacts. A connected skinned body and code-authored motion clips now use these corrections. Uneven-terrain adaptation and imported animation clips remain open. See manual checks 157–160.
 
 Strike combines a gold crescent with a blade-following trail; Heavy Strike adds a larger cyan crescent and delayed violet counter-sweep. Bright contact cores, expanding impact rings, tapered sparks and rising motes give attacks a more expressive fantasy-MMO appearance. Enemy effects use restrained orange. Confirmed combat events drive the effects, which remain behind scenery and under the interface and expire within half a second. Damage amounts, range and cooldown durations are retained. Strike now contacts at 0.18 s and Heavy at 0.30 s, with wind-up and recovery around each contact. Press Tab near a raider, then 1/2; after the campaign, use the eastern sparring guard. See manual checks 74–80.

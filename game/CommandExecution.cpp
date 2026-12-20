@@ -21,6 +21,10 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.Health());f.Add(state.Grounded());f.Add(state.MovementDistance());f.Add(state.GroundMovementDistance());
   f.Add(state.LandingSpeed());f.Add(state.LandingElapsed());f.Add(state.JumpedThisUpdate());f.Add(state.DashedThisUpdate());
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
+  f.Add(state.PrayerWard());f.Add(state.PrayerSeconds());f.Add(state.PrayerAnswered());
+  const auto& care=state.Care();
+  f.Add(care.hunting);f.Add(care.searching);f.Add(care.returning);f.Add(care.searchLeft);
+  f.Add(care.wait);f.Add(care.elapsed);f.Add(care.ticks);f.Add(care.active);
   f.Add(state.CastingRecovery());f.Add(state.RecoveryProgress());f.Add(state.DisciplineSeconds());f.Add(state.GuardWindow());
   f.Add(state.AttackTargetId());f.Add(state.QueuedAttack());f.Add(state.ShieldTransfer());f.Add(state.ShieldThreat());
   f.Add(state.ProjectileInFlight());f.Add(state.ReleaseOrigin());f.Add(state.ReleaseHeight());f.Add(state.ReleaseYaw());f.Add(state.DodgeSide());
@@ -31,7 +35,7 @@ std::uint64_t Observe(const Simulation& state) {
     f.Add(e.movementSpeed);f.Add(e.movementDistance);f.Add(e.hitFlash);f.Add(e.damagedThisUpdate);f.Add(e.bossAttack);f.Add(e.nextBossAttack);
     f.Add(e.snared);f.Add(e.rooted);f.Add(e.stunned);f.Add(e.exposed);f.Add(e.respawn);f.Add(e.roamTime);f.Add(e.assistance);
     f.Add(e.patrolEnd);f.Add(e.patrolWait);f.Add(e.patrolReady);f.Add(e.patrolReturning);f.Add(e.hasSeenPlayer);f.Add(e.lastSeenPlayer);
-    f.Add(e.lostSightTime);f.Add(e.searchFacing);f.Add(e.repathTimer);f.Add(e.waypoint);f.Add(e.path.size());for(auto p:e.path)f.Add(p);
+    f.Add(e.followUp);f.Add(e.seenStride);f.Add(e.lostSightTime);f.Add(e.searchFacing);f.Add(e.repathTimer);f.Add(e.waypoint);f.Add(e.path.size());for(auto p:e.path)f.Add(p);
   };
   for(const auto& e:state.Combatants())actor(e);actor(state.SparringOpponent());for(const auto& e:state.Dummies())actor(e);
   f.Add(state.Feedback().size());for(const auto& e:state.Feedback()){f.Add(e.position);f.Add(e.kind);f.Add(e.amount);f.Add(e.age);f.Add(e.sequence);f.Add(e.incoming);}
@@ -39,6 +43,7 @@ std::uint64_t Observe(const Simulation& state) {
   for(std::size_t i=0;i<state.VisualEventCount();++i){const auto& e=state.VisualEvents()[i];
     f.Add(e.kind);f.Add(e.position);f.Add(e.height);f.Add(e.facing);f.Add(e.actor);f.Add(e.elapsed);f.Add(e.destination);f.Add(e.school);
     f.Add(e.ability);f.Add(e.flight);f.Add(e.source);f.Add(e.sourceHeight);f.Add(e.heavy);f.Add(e.empowered);f.Add(e.technique);
+    f.Add(e.restored);f.Add(e.absorbed);f.Add(e.wardGain);f.Add(e.prayerContact);f.Add(e.prayerBroken);f.Add(e.followUp);
     f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.pinned);f.Add(e.evaded);f.Add(e.target);f.Add(e.beastOutcome);f.Add(e.castFailure);
   }
   return f.value;

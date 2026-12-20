@@ -1,6 +1,7 @@
 #include "game/Game.h"
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
+#include "tests/PrayerFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -22,6 +23,40 @@ struct Driver {
  void Button(int key,bool held){frame.down[key]=held;Step();}
  void Point(LONG x,LONG y){frame.client={x,y};frame.screen=frame.client;}
 };
+void DressingInput(Renderer& renderer) {
+ Driver d;
+ auto snap=d.game->State().Save();
+ const auto start=snap.find('\n',snap.find("PROFILE "))+1;
+ const auto hp=snap.find(' ',snap.find(' ',start)+1)+1;
+ snap.replace(hp,snap.find(' ',hp)-hp,"40");
+ Check(d.game->RestoreSnapshot(snap),"Dressing input setup");
+ const auto& s=d.game->State();
+ d.Button('H',true);
+ for(int n=0;n<26;++n)d.Step();
+ Check(s.Care().active && s.Health()==40,"Held H toggled aid or healed early");
+ Check(std::abs(presentation::CapturePlayer(s).wrapPhase-.5f)<.03f,"Missing hand cycle");
+ d.Button('H',false);
+ d.Button('X',true);d.Button('X',false);d.Settle();
+ Check(!s.Care().active && s.Health()==40,"X should cancel without healing");
+ d.Button('H',true);d.Button('H',false);d.Settle();
+ Check(s.Care().active && s.Health()==65,"One pulse from a single H tap");
+ d.Button('W',true);d.Button('W',false);d.Settle();
+ Check(!s.Care().active && s.Health()==65,"Movement must keep only completed healing");
+ const auto render=[&]{
+   Check(renderer.BeginFrame(),"Dressing frame");
+   d.game->Render(renderer);Check(renderer.EndFrame(false),"Dressing render");
+ };
+ d.Point(608,46);render();
+ const auto click=[&]{d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);};
+ click();
+ Check(s.Care().active && !d.game->WantsMouseLook(),"Click dressing board to start");
+ click();
+ Check(s.Care().active,"Stale start turned into a cancellation");
+ render();click();
+ Check(!s.Care().active,"Click active dressing board to cancel");
+ click();
+ Check(!s.Care().active,"Stale stop started a new dressing");
+}
 void FreeLook(){
  for(float dt:{1.f/30,1.f/60,1.f/144}){
   Driver d;const float facing=d.game->State().Facing();const auto standing=d.game->State().Player();
@@ -89,6 +124,53 @@ void ObstructedTravel(){
  for(int n=0;n<35;++n){d.Step();Check(std::abs(d.game->CameraRange()-6)<.001f,"Passing a tree changed camera distance");}
  d.frame.down['D']=false;d.Step(1.f/60,1);d.Settle();
  Check(std::abs(d.game->CameraRange()-5)<.001f,"Manual wheel zoom stopped working beside an obstacle");
+}
+void PrayerInput(){
+ using Failure=rpg::CastFailure;
+ for(int route:{1,2,3,4}) {
+  Driver d;
+  Check(d.game->RestoreSnapshot(prayertest::Start(route)),"Keyboard prayer");
+  const auto& s=d.game->State();
+  auto& bar=const_cast<ui::Interface&>(d.game->HudInterface());
+  bar.AssignHotbar(3,8,s.Class());bar.AssignHotbar(0,0,s.Class());
+  const auto a=prayertest::Approach(route);
+  rpg::Command select;select.selectActor=a.boar;d.game->ExecuteCommand(select,1.f/120);
+  d.Button('9',true);
+  for(int n=0;n<65;++n)d.Step();
+  Check(s.CastingRecovery() && s.CanFoldPrayer() && !s.PrayerWard(),"Holding a remapped key spent the healing cast");
+  d.Button('9',false);
+  if(route==1) {
+   d.Button('9',true);d.Button('9',false);
+   Check(!s.CastingRecovery() && s.PrayerWard()==32 && bar.PrayerSignal().initial==32,"Repeat press did not restore a HUD ward");
+   for(int n=0;n<12 && s.PrayerWard()==32;++n)d.Step();
+   Check(bar.PrayerSignal().attacker==a.wolf && bar.PrayerSignal().absorbed==16 && s.PrayerWard()==16 &&
+     !bar.PrayerSignal().restored && !bar.PrayerSignal().broken,"Wrong first ward contact");
+   for(int n=0;n<40 && s.PrayerWard()>0;++n)d.Step();
+   Check(bar.PrayerSignal().attacker==a.boar && bar.PrayerSignal().absorbed==32 &&
+     bar.PrayerSignal().broken && s.Health()==45,"Boar did not break remaining protection");
+  } else {
+   for(int n=0;n<20 && !s.CanBufferAttack(0);++n)d.Step();
+   d.Button('1',true);d.Button('1',false);
+   Check(s.QueuedAttack()==0,"No offensive input during the final syllable");
+   if(route!=2) {
+    d.Button(route==3?'A':'X',true);
+    Check(!s.CastingRecovery() && s.QueuedAttack()<0 && bar.PrayerSignal().interrupted==
+      (route==3?Failure::Movement:Failure::Manual),"Interrupted keyboard prayer left an attack or incorrect HUD");
+   } else {
+    for(int n=0;n<18 && !s.Attacking();++n)d.Step();
+    Check(s.PreparingProjectile() && bar.PrayerSignal().restored==43 &&
+      bar.ReleaseSignal().target==a.boar,"Queued spell lost the actual healing result");
+    select.selectActor=a.wolf;d.game->ExecuteCommand(select,1.f/120);
+    for(int n=0;n<30 && !s.ProjectileInFlight();++n)d.Step();
+    Check(s.ProjectileInFlight() && s.TargetActor() && s.TargetActor()->id==a.wolf &&
+      bar.ReleaseSignal().target==a.boar,"Selection redirected the priest's shot");
+    d.Button('X',true);
+    Check(s.ProjectileInFlight() && s.AttackTargetId()==a.boar,"X incorrectly recalled a released spell");
+   }
+  }
+  Check(d.game->RestoreSnapshot(prayertest::Start(route)) && !bar.PrayerSignal().Visible() &&
+    !bar.ReleaseSignal().Opacity(),"Previous prayer displayed after restore");
+ }
 }
 void ScoutInput(){
  for(int side:{-1,1}) {
@@ -193,10 +275,10 @@ void NativePicking(Renderer& renderer,const std::filesystem::path& output){
 }
 }
 int main(int argc,char** argv){try{
- MageInput();ScoutInput();FreeLook();ButtonHandoffs();Cancellations();ObstructedTravel();
+ MageInput();ScoutInput();PrayerInput();FreeLook();ButtonHandoffs();Cancellations();ObstructedTravel();
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- Canopy(renderer,output);NativePicking(renderer,output);
+ DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
