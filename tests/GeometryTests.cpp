@@ -44,6 +44,28 @@ int main() {
     Check(std::abs(prepared.radiusScale-std::max({x,y,z}))<.00001f,"Optimized transform changed culling bounds.");
   }
   const auto coat=visual::BuildMesh(visual::Mesh::CoatPanel);
+  for(auto plate:{visual::Mesh::Instep,visual::Mesh::SabatonLame,visual::Mesh::ToeCap}) {
+    const auto nearShell=visual::BuildMesh(plate);
+    const auto farShell=visual::BuildMesh(visual::AttachmentMesh(plate,1));
+    Check(nearShell.indices.size()/3<2400 && farShell.indices.size()<nearShell.indices.size()/4,
+          "Sabaton did not shed fine fluting at a distance");
+    for(const auto& v:nearShell.vertices) {
+      const auto p=v.position;
+      Check(std::abs(p.x)<.15f && p.z>-.01f && p.z<.41f && p.y>.04f && p.y<(plate==visual::Mesh::Instep?.48f:.30f),
+            "Sabaton escaped the fitted last");
+    }
+  }
+  for(auto plate:{visual::Mesh::Rerebrace,visual::Mesh::Couter}) {
+    const auto nearShell=visual::BuildMesh(plate);
+    const auto distant=visual::BuildMesh(visual::AttachmentMesh(plate,1));
+    Check(nearShell.indices.size()/3<3000 && distant.indices.size()<nearShell.indices.size()/4,
+          "Arm harness did not switch to its lighter distance shell");
+    for(const auto& v:nearShell.vertices) {
+      const auto p=v.position;
+      Check(std::abs(p.x)<.22f && std::abs(p.z)<.25f && p.y>-.22f && p.y<.49f,
+            "Arm harness escaped its elbow-local fit");
+    }
+  }
   Check(coat.vertices.size()==198 && coat.indices.size()==960,"Coat panel must retain bounded two-sided topology");
   for(const auto& v:coat.vertices)
     Check(std::abs(v.position.x)<=.501f && v.position.y>=-.501f && v.position.y<=.501f &&
@@ -57,7 +79,8 @@ int main() {
   std::size_t terrainBytes=0,terrainTriangles=0,bytes=0,triangles=0,weaponBytes=0,weaponTriangles=0,armorBytes=0,armorTriangles=0,ridgeBytes=0,ridgeTriangles=0,authoredGearBytes=0,authoredGearTriangles=0,headBytes=0,headTriangles=0;
   std::size_t femalePortraitBytes=0,femalePortraitTriangles=0,femaleWardrobeBytes=0;
   std::size_t playerPortraitBytes=0,playerPortraitTriangles=0;
-  std::size_t cloakBytes=0,cloakTriangles=0;
+  std::size_t cloakBytes=0,cloakTriangles=0,sabatonBytes=0,sabatonTriangles=0;
+  std::size_t poleynBytes=0,poleynTriangles=0;
   for (unsigned mesh=0;mesh<static_cast<unsigned>(visual::Mesh::Count);++mesh) {
     const auto g=visual::BuildMesh(static_cast<visual::Mesh>(mesh));
     Check(!g.vertices.empty() && !g.indices.empty() && g.indices.size()%3==0,"Missing or incomplete mesh.");
@@ -79,6 +102,29 @@ int main() {
         Check(cost<200*1024 && g.indices.size()/3<=5000,"Anatomical foot exceeded its dedicated shared geometry budget");
       }
       else if(visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))) {
+        // Check the actual contact patches on all eight left/right lasts.
+        const bool petite=mesh>=unsigned(visual::Mesh::BootFemaleLeft);
+        // An entire shell can be inverted while still agreeing with its
+        // own normals. Check the outside of each vamp against gravity.
+        float exposed=0;
+        for(std::size_t i=0;i<g.indices.size();i+=3) {
+          const auto& a=g.vertices[g.indices[i]].position;
+          if(a.z<.076f || a.y<.042f)continue;
+          const auto ab=XMLoadFloat3(&g.vertices[g.indices[i+1]].position)-XMLoadFloat3(&a);
+          const auto ac=XMLoadFloat3(&g.vertices[g.indices[i+2]].position)-XMLoadFloat3(&a);
+          exposed+=XMVectorGetY(XMVector3Cross(ab,ac));
+        }
+        Check(exposed>.005f,"Boot vamp is inside out and disappears under back-face culling");
+        for(float end:{-.108f,.179f}) {
+          float left=1,right=-1;
+          for(const auto& v:g.vertices) {
+            const auto p=v.position;
+            if(p.y>.025f || std::abs(p.z-end*(petite?.93f:1.f))>.009f)continue;
+            left=std::min(left,std::abs(p.x));right=std::max(right,std::abs(p.x));
+          }
+          Check(right>left && std::abs(.5f*(left+right)-.18f)<.009f,
+                "Heel or toe points across the planted ankle axis");
+        }
         const bool low=(mesh-unsigned(visual::Mesh::BootMaleLeft))%2!=0;
         Check(cost<(low?128u:512u)*1024 && g.indices.size()/3<=(low?2000u:12000u),
           "Calf-fitted footwear exceeded its per-LOD geometry budget");
@@ -106,7 +152,17 @@ int main() {
         // the authored shoulder and fauld collection below.
         Check(cost<=225*1024 && g.indices.size()/3<=4416,"Collar exceeded its shared geometry budget");
       }
-      else if(mesh>=unsigned(visual::Mesh::GuardShoulderLeft)) {authoredGearBytes+=cost;authoredGearTriangles+=g.indices.size()/3;}
+      // The six authored plates end at the low-detail fauld. Later world
+      // props such as the watch bell belong in the reusable mesh total.
+      else if(mesh>=unsigned(visual::Mesh::GuardShoulderLeft) && mesh<=unsigned(visual::Mesh::GuardFauldLow)) {
+        authoredGearBytes+=cost;authoredGearTriangles+=g.indices.size()/3;
+      }
+      else if(mesh>=unsigned(visual::Mesh::Instep) && mesh<=unsigned(visual::Mesh::ToeCapLow)) {
+        sabatonBytes+=cost;sabatonTriangles+=g.indices.size()/3;
+      }
+      else if(mesh>=unsigned(visual::Mesh::Poleyn) && mesh<=unsigned(visual::Mesh::KneeLameLow)) {
+        poleynBytes+=cost;poleynTriangles+=g.indices.size()/3;
+      }
       else if(mesh==unsigned(visual::Mesh::Ridge)) {ridgeBytes+=cost;ridgeTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::GuardCuirass) && mesh<=unsigned(visual::Mesh::GuardCloak)) {armorBytes+=cost;armorTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::WeaponMace) && mesh<=unsigned(visual::Mesh::WeaponCleaver)) {weaponBytes+=cost;weaponTriangles+=g.indices.size()/3;}
@@ -136,6 +192,13 @@ int main() {
     }
   }
   Check(authoredGearBytes<=160*1024 && authoredGearTriangles<=3400,"Authored shoulder/fauld geometry exceeded its dedicated budget");
+  Check(sabatonBytes<=256*1024 && sabatonTriangles<=6800,"Shared sabatons exceeded their geometry budget");
+  Check(poleynBytes<=384*1024 && poleynTriangles<=10240,"Shared knee plates exceeded their geometry budget");
+  for(auto part:{visual::Mesh::Poleyn,visual::Mesh::KneeLame}) {
+    const auto nearPlate=visual::BuildMesh(part),farPlate=visual::BuildMesh(visual::AttachmentMesh(part,1));
+    Check(!farPlate.indices.empty() && farPlate.indices.size()*4<nearPlate.indices.size(),
+          "Knee plate failed to switch to its reduced mesh");
+  }
   std::cout<<"Authored shoulder/fauld: "<<authoredGearBytes<<" bytes / "<<authoredGearTriangles<<" triangles\n";
   Check(terrainBytes<=1280*1024 && terrainTriangles<=35000,"Playable heightfield exceeded its bounded geometry budget");
   std::cout<<"Heightfield: "<<terrainBytes<<" bytes / "<<terrainTriangles<<" triangles\n";

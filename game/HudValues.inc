@@ -1,6 +1,9 @@
 // Evaluated, owned scalar HUD inputs. Include with HUD_VALUE / HUD_TEXT defined.
 // Decayed value types copy strings, inventory and reports; HUD_TEXT owns C-string data.
 HUD_VALUE(Care)
+HUD_VALUE(Gate)
+HUD_VALUE(Watch)
+HUD_VALUE(CanTakeCoach)
 HUD_VALUE(Health)
 HUD_VALUE(MaxHealth)
 HUD_VALUE(Player)

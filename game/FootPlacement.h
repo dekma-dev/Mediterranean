@@ -4,6 +4,7 @@
 #include "game/GaitTiming.h"
 #include "game/CharacterPose.h"
 #include "game/FootSurface.h"
+#include <cstdint>
 #include <optional>
 
 namespace animation {
@@ -36,6 +37,7 @@ public:
               visual::BodyModel model=visual::BodyModel::Male,bool boots=true) {
     std::optional<rpg::Vec2> footfall;
     sample.feetActive=false;
+    sample.bootSweep={};sample.yoke={};
     sample.pelvisStabilized=false;
     sample.support=0;
     if (!std::isfinite(dt) || dt<=0 || !std::isfinite(position.x) || !std::isfinite(position.z) || !std::isfinite(yaw)) return {};
@@ -93,7 +95,7 @@ public:
     const int steps=int((pending_+dt+1e-7f)/interval);
     // Only committed changes of support may produce audio. Drawing a
     // predicted pose between two ticks must never consume the next strike.
-    const bool swinging[]={feet_[0].stepping,feet_[1].stepping};
+    const bool swinging[]={feet_[0].Stepping(),feet_[1].Stepping()};
     for (int step=0;step<steps;++step) {
       const float t=std::clamp((interval-pending_+step*interval)/dt,0.f,1.f);
       Tick(interval,{start.x+(position.x-start.x)*t,start.z+(position.z-start.z)*t},startYaw+turn*t,velocity,sample);
@@ -109,12 +111,12 @@ public:
     const float approach=.12f+.16f*std::abs(Hill(sample));
     for(int i=0;i<2;++i){
       auto step=feet_[i];
-      if(step.stepping&&pending_>0)AdvanceSwing(step,i,pending_,position,yaw,velocity,sample);
+      if(step.Stepping()&&pending_>0)AdvanceSwing(step,i,pending_,position,yaw,velocity,sample);
       visible[i]=step.point;
-      const float recovery=step.stepping?Unit(step.age/std::max(.001f,step.duration)):0;
+      const float recovery=step.Stepping()?Unit(step.age/std::max(.001f,step.duration)):0;
       sample.soles[i]=surface::Fit<levelFloor>(visible[i],step.from,step.goal,recovery,model,boots);
-      mobility[i]=step.stepping?SmoothStep(recovery/.4f)*(1-SmoothStep(recovery)):0;
-      reachWeight[i]=!sample.authoredGait||!step.stepping?1.f:SmoothStep((recovery-1+approach)/approach);
+      mobility[i]=step.Stepping()?SmoothStep(recovery/.4f)*(1-SmoothStep(recovery)):0;
+      reachWeight[i]=!sample.authoredGait||!step.Stepping()?1.f:SmoothStep((recovery-1+approach)/approach);
     }
     if(sample.authoredGait){
       // The lateral recovery path must pass beside the supporting leg. At
@@ -144,7 +146,7 @@ public:
       sample.feet[i]={c*dx-s*dz,p.y-ground,s*dx+c*dz,motion::AngleDelta(yaw,p.yaw)};
       sample.feet[i].pitch=p.pitch;
       sample.feetReachWeight[i]=reachWeight[i];
-      if constexpr(!levelFloor)if(swinging[i] && !feet_[i].stepping && !footfall) {
+      if constexpr(!levelFloor)if(swinging[i] && !feet_[i].Stepping() && !footfall) {
         using namespace DirectX;
         // A walking heel reaches the ground first. Faster, flat landings
         // meet the ground at the ball of the foot. Sample the loaded pad.
@@ -170,6 +172,15 @@ public:
       const auto form=sample.authoredEquipment==playerclips::Equipment::Staff?rpg::WeaponForm::AstralStaff:
         sample.authoredEquipment==playerclips::Equipment::Bow?rpg::WeaponForm::Handbow:rpg::WeaponForm::Blade;
       const auto solved=BuildCharacterPose(0,0,false,sample,form,model);
+      for(int side=0;side<2;++side) {
+        const auto heel=solved.FootPoint(side,{0,-.06f,-.107f});
+        // The fabric is about 30 cm behind the hip at the lower fold.
+        // A toe planted behind the body must not kick it at ground level.
+        const float lift=SmoothStep((heel.y-solved.bodyLift-.135f)/.21f);
+        const float offset=std::abs(heel.x-solved.bodyShift-(side?.15f:-.15f));
+        const float track=1-SmoothStep((offset-.06f)/.19f);
+        sample.bootSweep[side]=lift*track*std::clamp(solved.bodyForward-heel.z-.285f,0.f,.355f);
+      }
       // Filter only the correction imposed by reach. Filtering the entire
       // authored pelvis curve erased its rise during the running flight phase.
       const float limit=solved.bodyLift-solved.unconstrainedLift;
@@ -181,10 +192,15 @@ public:
         if(hip_>limit){hip_=limit;hipVelocity_=std::min(0.f,hipVelocity_);}
       }
       sample.pelvisLimit=solved.unconstrainedLift+hip_;sample.pelvisStabilized=true;
+      if(!relocated) {
+        const auto pin=solved.UpperPoint({0,1.49f,small_?-.105f:-.117f});
+        sample.yoke={{pin.x,pin.y+sample.pelvisLimit-solved.bodyLift,pin.z},
+                     solved.upperPitch,solved.upperYaw,solved.upperRoll,true};
+      }
     }
     return footfall;
   }
-  bool Planted(int side) const { return ready_ && !feet_[side].stepping; }
+  bool Planted(int side) const { return ready_ && !feet_[side].Stepping(); }
 private:
   static void Retime(Sample& sample,float phase,float offset=0,float landingBlend=1){
     const auto old=playerclips::Locomotion(sample.gaitWeights,sample.runBlend,sample.authoredPhase,sample.authoredEquipment);
@@ -205,22 +221,21 @@ private:
   struct Step {
     Foot point,from,goal;
     rpg::Vec2 root{},velocity{};
-    float age=0,duration=.16f,lift=.1f;
+    // A positive duration is the entire swing lifetime. A planted foot has no swing.
+    float age=0,duration=0,lift=.1f;
     float sourcePhase=0;
-    bool stepping=false;
+    bool Stepping() const { return duration>0; }
   };
   std::array<Step,2> feet_{};
   rpg::Vec2 previous_{};
   float heading_=0,pending_=0;
   float support_=0,supportVelocity_=0;
   float hip_=0,hipVelocity_=0;
-  bool hasHip_=false;
   float phase_=0,shownPhase_=0;
   float landingOffset_=0,landingAge_=1;
-  bool phaseReady_=false;
   float brakeAge_=0,recentSpeed_=0,settled_=1;
-  int leadFoot_=-1;
-  int next_=0;
+  std::int8_t leadFoot_=-1,next_=0;
+  bool hasHip_=false,phaseReady_=false;
   bool ready_=false;
   bool firstStep_=true,small_=false;
   static Foot Neutral(rpg::Vec2 position,float yaw,int side,float width=CharacterPose::standingHalfWidth) {
@@ -239,7 +254,11 @@ private:
   Foot Stance(rpg::Vec2 position,float yaw,int i,float width,const Sample& sample)const {
     auto target=Neutral(position,yaw,i,width);
     if(leadFoot_<0)return target;
-    const float forward=i==leadFoot_?(sample.authoredStrikeHeavy?.235f:.165f):-.055f;
+    const float forward=i==leadFoot_?(sample.authoredStrikeHeavy?.235f:.165f):
+      (sample.authoredStrikeHeavy?-.148f:-.104f);
+    // An open rear toe braces the hip. Turn it only while airborne, about
+    // the ankle, and let the contact own that angle until release.
+    if(i!=leadFoot_)target.yaw+=(i?1.f:-1.f)*(sample.authoredStrikeHeavy?.38f:.26f);
     const float outside=(i?1.f:-1.f)*.022f;
     target.x+=std::sin(yaw)*forward+std::cos(yaw)*outside;
     target.z+=std::cos(yaw)*forward-std::sin(yaw)*outside;
@@ -290,7 +309,7 @@ private:
   }
   static float LandingTime(const Sample& sample,float speed,float period,float duty) {
     const float hill=Hill(sample);
-    const float lead=.35f-.04f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0])+hill*(hill>0?.14f:.09f);
+    const float lead=.35f-.017f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0])+hill*(hill>0?.14f:.09f);
     // A blended jog can combine the long stride of a run with the long
     // stance of a walk. Limit the forward plant in body metres or the heel
     // lands beyond release reach and immediately starts a second swing.
@@ -302,6 +321,10 @@ private:
     const float width=TravelWidth(sample);
     const float trackYaw=yaw+(sample.authoredGait?TravelHeading(sample.gaitWeights,sample.runBlend):0);
     auto desired=Stance(position,trackYaw,i,width,sample);
+    // A travelling lead leg already has the forward landing prediction.
+    // The full lunge offset is for a fresh step out of a standing guard.
+    if(leadFoot_==i && foot.sourcePhase>=0)
+      desired=Neutral(position,trackYaw,i,width+.022f);
     // Carry the landing prediction through abrupt input changes. A raw zero
     // velocity removed the entire lead inside one render extrapolation and
     // could move a recovering ankle several centimetres in a millisecond.
@@ -310,13 +333,17 @@ private:
     const float speed=std::hypot(foot.velocity.x,foot.velocity.z);
     const float lead=sample.authoredGait?LandingTime(sample,speed,CyclePeriod(sample,speed),AuthoredDuty(sample)):
       ContactLead(sample)*TravelGait(speed).reach/std::max(speed,.7f);
-    desired.x+=foot.velocity.x*lead;
-    desired.z+=foot.velocity.z*lead;
+    // With the front foot already taking the cut, the trailing foot lands
+    // behind the pelvis. A coast prediction carries it through that support.
+    const bool brace=leadFoot_>=0 && leadFoot_!=i;
+    const float prediction=brace?lead*SmoothStep((speed-.38f)/2.65f):lead;
+    desired.x+=foot.velocity.x*prediction;
+    desired.z+=foot.velocity.z*prediction;
     auto goalVelocity=velocity;
     const auto& other=feet_[1-i];
-    const float supportWeight=other.stepping?1-SmoothStep(other.age/.12f):1;
+    const float supportWeight=other.Stepping()?1-SmoothStep(other.age/.12f):1;
     if(sample.authoredGait&&supportWeight>0){
-      const auto& support=other.stepping?other.from:other.point;
+      const auto& support=other.Stepping()?other.from:other.point;
       const float c=std::cos(trackYaw),s=std::sin(trackYaw),side=i?1.f:-1.f;
       const float separation=side*(c*(desired.x-support.x)-s*(desired.z-support.z));
       if(separation<.14f){
@@ -333,7 +360,7 @@ private:
     foot.goal.x=motion::Ease(foot.goal.x+goalVelocity.x*dt,desired.x,24,dt);
     foot.goal.z=motion::Ease(foot.goal.z+goalVelocity.z*dt,desired.z,24,dt);
     foot.goal.y=.17f;
-    foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,trackYaw,24,dt);
+    foot.goal.yaw=motion::FollowAngle(foot.goal.yaw,desired.yaw,24,dt);
     foot.goal.pitch=motion::Ease(foot.goal.pitch,HeelLanding(sample),16,dt);
     const float t=foot.age/foot.duration;
     // Recover relative to the moving pelvis. World-space interpolation between
@@ -351,21 +378,29 @@ private:
     // Endpoint velocity compensation belongs near release and touchdown.
     // Applying a stride-long tangent throughout recovery swept the ankle far
     // behind its reach sphere and drove the pelvis into a permanent crouch.
+    // Broaden the release. Only lengthen the landing tangent once the
+    // foot has cleared the forward arc, or the pelvis is pulled down.
+    const float catchHeel=running*SmoothStep((t-.895f)/.094f);
     const float tangent=foot.duration*t*(1-t)*
-      (-std::exp(-t/.075f)+std::exp(-(1-t)/.075f));
+      (-std::exp(-t/(.075f+.023f*running))+std::exp(-(1-t)/(.075f+.022f*catchHeel)));
     float height=foot.lift*16*t*t*(1-t)*(1-t);
     if(fullStride) {
       float amount=0;for(float w:sample.gaitWeights)amount+=Unit(w);
       // Sample the imported recovery shape inside the accepted step interval.
       height=height*(1-Unit(amount))+playerclips::SwingHeight(sample.gaitWeights,sample.runBlend,i,t);
       const float carry=running*arch*SmoothStep((t-.32f)/.37f);
-      height=std::max(0.f,height+.062f*fold-.043f*carry);
+      // An earlier toe pivot supplies part of the lift. Don't add it
+      // twice at the high point of recovery.
+      height=std::max(0.f,height-.005f*fold-.069f*carry);
     }
     foot.point={foot.from.x+(position.x-foot.root.x)*(1-u)+(foot.goal.x-foot.from.x)*u+foot.velocity.x*tangent,
       foot.from.y+(foot.goal.y-foot.from.y)*u+height,
       foot.from.z+(position.z-foot.root.z)*(1-u)+(foot.goal.z-foot.from.z)*u+foot.velocity.z*tangent,
       foot.from.yaw+motion::AngleDelta(foot.from.yaw,foot.goal.yaw)*u};
-    const float tuck=running*.086f*arch*SmoothStep((t-.24f)/.28f);
+    // Let the knee pass first. Unfold the shin as the foot approaches
+    // the next landing, with zero displacement and velocity at contact.
+    const float tuck=running*arch*SmoothStep((t-.24f)/.28f)*
+      (.086f+.053f*SmoothStep((t-.34f)/.23f));
     foot.point.x-=std::sin(trackYaw)*tuck;
     foot.point.z-=std::cos(trackYaw)*tuck;
     // Toe clearance through recovery, followed by a restrained heel approach.
@@ -373,6 +408,25 @@ private:
     foot.point.pitch=fullStride?playerclips::SwingPitch(sample.gaitWeights,sample.runBlend,i,t,foot.from.pitch):
       foot.from.pitch*(1-u)+(sample.authoredGait?.09f:.24f)*std::sin(t*motion::tau)*std::sin(t*motion::tau*.5f);
     foot.point.pitch+=.21f*fold;
+    // The toe has zero world velocity at push-off, but the ankle is
+    // rotating around it. Carry that tangent through the first part of
+    // swing. Previously the ankle stopped with the toe for one frame
+    // and the knee had to reverse abruptly to catch up.
+    const float liftTime=t*foot.duration;
+    const float release=1-SmoothStep(liftTime/.092f);
+    const float heelRate=std::clamp((1.08f-foot.from.pitch)*24.f,0.f,6.f);
+    const float turn=running*SmoothStep((foot.from.pitch-.42f)/.33f)*
+      heelRate*liftTime*release*release;
+    if(turn>0) {
+      const float start=foot.from.pitch;
+      const float ds=std::sin(start+turn)-std::sin(start);
+      const float dc=std::cos(start+turn)-std::cos(start);
+      const float forward=.17f*ds-.185f*dc;
+      foot.point.x+=std::sin(foot.from.yaw)*forward;
+      foot.point.z+=std::cos(foot.from.yaw)*forward;
+      foot.point.y+=.185f*ds+.17f*dc;
+      foot.point.pitch+=turn;
+    }
     // Prepare heel contact before touchdown. The flat anchor remains fixed;
     // the ankle arrives on the same heel pivot used while accepting weight.
     const float approach=SmoothStep((t-.70f)/.30f),landPitch=foot.goal.pitch;
@@ -381,9 +435,16 @@ private:
     foot.point.x+=std::sin(foot.goal.yaw)*landingZ*approach;
     foot.point.z+=std::cos(foot.goal.yaw)*landingZ*approach;
     foot.point.y+=(-.115f*std::sin(landPitch)-.17f*(1-std::cos(landPitch)))*approach;
-    // The ankle must also clear the rotated sole's front and heel corners.
-    foot.point.y=std::max(foot.point.y,SoleHeight(foot.point.pitch));
-    if(foot.age>=foot.duration){PivotSole(foot,foot.goal.pitch);foot.stepping=false;}
+    // A downward toe can touch in mid-swing even with a raised ankle.
+    // Measure clearance at the lower boot corner. Blend into the source
+    // curve at both ends so only the real landing takes weight.
+    const float rocker=SoleHeight(foot.point.pitch);
+    const float clearance=running*(.116f-.059f*t)*SmoothStep((t-.22f)/.27f)*
+      (1-SmoothStep((t-.78f)/.22f));
+    const float gap=foot.point.y-rocker-clearance;
+    const float ease=std::max(0.f,std::min(.016f,clearance)-std::abs(gap));
+    foot.point.y=std::max(foot.point.y,rocker+clearance)+ease*ease*(.25f/.016f);
+    if(foot.age>=foot.duration){PivotSole(foot,foot.goal.pitch);foot.duration=0;}
   }
   static void RollSupport(Step& foot,float dt,rpg::Vec2 position,rpg::Vec2 velocity,float heel=0,float uphill=0) {
     // The toe remains fixed in world space while the heel rises. Storing the
@@ -393,19 +454,24 @@ private:
     const float behind=(position.x-foot.goal.x)*std::sin(foot.goal.yaw)+(position.z-foot.goal.z)*std::cos(foot.goal.yaw);
     // On an ascent the heel must start to rise before the hip passes
     // the ankle, or the low, trailing shin pulls the pelvis down.
-    const float roll=SmoothStep((behind-.08f+.14f*uphill)/(.34f-.086f*uphill));
-    const float target=heel+.62f*roll*Unit(forward/.8f)*(1-Unit(-heel/.08f));
+    const float push=SmoothStep((forward-2.8f)/2.6f)*(1-uphill);
+    const float roll=SmoothStep((behind-.08f+.14f*uphill+.098f*push)/(.34f-.086f*uphill));
+    // The toe pad flexes through the first .60 rad. Continue the ankle
+    // rotation past that bend on a run so the heel can leave the ground
+    // before the trailing leg runs out of extension.
+    const float target=heel+(.62f+.46f*push)*roll*Unit(forward/.8f)*(1-Unit(-heel/.08f));
     PivotSole(foot,motion::Ease(foot.point.pitch,target,24,dt));
   }
   void Tick(float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample) {
     const float speed=std::hypot(velocity.x,velocity.z);
-    const bool recovering=(feet_[0].stepping&&feet_[0].sourcePhase>=0)||(feet_[1].stepping&&feet_[1].sourcePhase>=0);
+    const bool recovering=(feet_[0].Stepping()&&feet_[0].sourcePhase>=0)||(feet_[1].Stepping()&&feet_[1].sourcePhase>=0);
     brakeAge_=speed<=.1f&&recovering?brakeAge_+dt:0.f;
     recentSpeed_=motion::Ease(recentSpeed_,speed,15.f,dt);
     const bool cut=sample.authoredGait && sample.heroStyle==0 && sample.authoredStrikeWeight>.015f &&
       sample.heroTechnique<.5f && sample.clash.counter<0;
-    if(!cut||speed>1.35f)leadFoot_=-1;
-    else if(leadFoot_<0&&speed<.92f) {
+    const bool braking=recentSpeed_-speed>.36f && sample.gaitWeights[0]>.5f;
+    if(!cut||speed>(braking?2.65f:1.35f))leadFoot_=-1;
+    else if(leadFoot_<0&&speed<(braking?2.40f:.92f)) {
       const auto& l=feet_[0].point;const auto& r=feet_[1].point;
       const float lead=std::cos(yaw)*(l.z-r.z)+std::sin(yaw)*(l.x-r.x);
       leadFoot_=lead>.08f?0:1;
@@ -417,23 +483,26 @@ private:
     if(sample.authoredGait&&(speed>.1f||recovering)) {
       TickAuthored(dt,position,yaw,velocity,sample,speed);return;
     }
-    for(auto& foot:feet_)if(!foot.stepping)RollSupport(foot,dt,position,velocity);
+    for(auto& foot:feet_)if(!foot.Stepping())RollSupport(foot,dt,position,velocity);
     // Alternate ordinary steps. A supporting foot may release early during a
     // fast run/reversal to keep the leg reachable instead of sliding its contact.
     for (int order=0;order<2;++order) {
       const int i=(next_+order)%2;
       auto& foot=feet_[i];
-      if (foot.stepping) continue;
+      if (foot.Stepping()) continue;
       const float width=TravelWidth(sample);
       const auto neutral=Stance(position,yaw+(sample.authoredGait?TravelHeading(sample.gaitWeights,sample.runBlend):0),i,width,sample);
       const float error=std::hypot(foot.goal.x-neutral.x,foot.goal.z-neutral.z);
-      const float angle=std::abs(motion::AngleDelta(foot.point.yaw,yaw));
+      const float angle=std::abs(motion::AngleDelta(foot.point.yaw,neutral.yaw));
+      // Keep a good catch through impact. A small difference between the
+      // sprint lane and the wider guard must not trigger another short step.
+      if(leadFoot_>=0 && speed<=.1f && error<.115f && angle<.46f)continue;
       const auto timing=TravelGait(speed);
       const float behind=speed>.1f?((neutral.x-foot.goal.x)*velocity.x+(neutral.z-foot.goal.z)*velocity.z)/speed:error;
       const float release=firstStep_&&i==next_?.065f:timing.reach;
       if ((behind>(speed>.1f?release:.065f) || (speed<=.1f&&error>.065f) || angle>.48f) &&
-          (!feet_[1-i].stepping || behind>timing.reach+.015f || angle>.95f)) {
-        foot.stepping=true; foot.from=foot.point; foot.age=0;
+          (!feet_[1-i].Stepping() || behind>timing.reach+.015f || angle>.95f)) {
+        foot.from=foot.point; foot.age=0;
         foot.sourcePhase=-1;
         foot.root={position.x-velocity.x*dt,position.z-velocity.z*dt};foot.velocity=velocity;
         foot.duration=speed>.1f?timing.swing:leadFoot_==i?(sample.authoredStrikeHeavy?.212f:.142f):.28f;
@@ -445,21 +514,21 @@ private:
         // rear part of support instead of overstriding and squatting at contact.
         const float lead=ContactLead(sample)*timing.reach/std::max(speed,.7f);
         foot.goal.x+=velocity.x*lead; foot.goal.z+=velocity.z*lead;
-        next_=1-i;
+        next_=static_cast<std::int8_t>(1-i);
         firstStep_=false;
         break;
       }
     }
     for (int i=0;i<2;++i) {
       auto& foot=feet_[i];
-      if (!foot.stepping) continue;
+      if (!foot.Stepping()) continue;
       AdvanceSwing(foot,i,dt,position,yaw,velocity,sample);
     }
     // Shift weight toward the planted leg, using actual swing height rather
     // than an unrelated sine cycle. The spring avoids a snap at foot exchange.
     const float support=std::clamp((feet_[0].point.y-feet_[1].point.y)/.10f,-1.f,1.f);
     motion::Spring(support_,supportVelocity_,support,20.f,dt);
-    if(speed<.05f&&!feet_[0].stepping&&!feet_[1].stepping) {
+    if(speed<.05f&&!feet_[0].Stepping()&&!feet_[1].Stepping()) {
       bool settled=true;
       for(int i=0;i<2;++i) {
         const auto neutral=Neutral(position,yaw,i);
@@ -474,13 +543,17 @@ private:
     // During a deceleration the travel clock slows before the actor stops.
     // Carry momentum through the open recovery even at very low root speed.
     const float braking=SmoothStep((recentSpeed_-speed)/.82f)*SmoothStep((2.25f-speed)/1.9f);
-    period+=(std::min(.43f,period)-period)*braking;
-    if(speed<=.1f)for(const auto& foot:feet_)if(foot.stepping&&foot.sourcePhase>=0){
+    // Let the open step finish before the sword arrives. In particular,
+    // a short cut can reach contact while the travel clock is still slowing.
+    const float recoveryPeriod=leadFoot_>=0?.275f:.43f;
+    period+=(std::min(recoveryPeriod,period)-period)*braking;
+    if(speed<=.1f)for(const auto& foot:feet_)if(foot.Stepping()&&foot.sourcePhase>=0){
       // Finish the open swing under the pelvis when braking. Slowing the
       // gait to a walking period here left the rear foot up through impact.
       const float releasePeriod=foot.duration/std::max(.001f,1-foot.sourcePhase);
       const float approach=std::min(releasePeriod,period);
-      period=approach+(std::min(.275f,approach)-approach)*SmoothStep(brakeAge_/.066f);
+      const float catchPeriod=leadFoot_>=0?.215f:.275f;
+      period=approach+(std::min(catchPeriod,approach)-approach)*SmoothStep(brakeAge_/.066f);
       break;
     }
     if(!phaseReady_){phase_=0;phaseReady_=true;}
@@ -489,8 +562,8 @@ private:
     for(int i=0;i<2;++i) {
       auto& foot=feet_[i];const float q=phase_+i*.5f-std::floor(phase_+i*.5f);
       const float previousQ=previousPhase+i*.5f-std::floor(previousPhase+i*.5f);
-      const bool completing=foot.stepping&&foot.sourcePhase>=0&&q<previousQ;
-      if(foot.stepping&&foot.sourcePhase<0){
+      const bool completing=foot.Stepping()&&foot.sourcePhase>=0&&q<previousQ;
+      if(foot.Stepping()&&foot.sourcePhase<0){
         foot.from=foot.point;foot.root=position;foot.velocity=velocity;foot.sourcePhase=q;
         foot.duration=std::max(.04f,(1-q)*period);foot.age=0;
       }
@@ -502,7 +575,7 @@ private:
           // that anchor. Both legs use the same cycle rather than each waiting
           // for an unrelated reach threshold to fire.
           AdvanceSwing(foot,i,std::max(dt,foot.duration-foot.age),position,yaw,velocity,sample);
-          foot.stepping=false;
+          foot.duration=0;
       }
       const float width=TravelWidth(sample);
       const auto neutral=Neutral(position,yaw+TravelHeading(sample.gaitWeights,sample.runBlend),i,width);
@@ -511,13 +584,18 @@ private:
       // blended walk/run duty catches up. Release that foot into the current
       // cycle rather than dragging its planted anchor past anatomical reach.
       const float releaseReach=.48f-.14f*std::max(0.f,Hill(sample))+.12f*Unit(sample.runBlend)*Unit(sample.gaitWeights[0]);
-      if(!foot.stepping&&((q<duty&&supportReach<releaseReach)||speed<=.1f)){
+      if(!foot.Stepping()&&((q<duty&&supportReach<releaseReach)||speed<=.1f)){
         const float heel=speed>.1f?foot.goal.pitch*(1-SmoothStep(q/std::max(.01f,duty*.30f))):0;
         RollSupport(foot,dt,position,velocity,heel,std::max(0.f,Hill(sample)));
         continue;
       }
-      if(!foot.stepping) {
-        foot.stepping=true;foot.from=foot.point;foot.root=position;foot.velocity=velocity;
+      if(!foot.Stepping()) {
+        // Finish the last supported interval at the live toe pivot.
+        // Reusing the previous tick's ankle here lost one interval of
+        // heel rotation just as the foot began its recovery.
+        if(sample.gaitWeights[0]>.5f && sample.runBlend>.5f && speed>2.8f)
+          RollSupport(foot,dt,position,velocity,0,std::max(0.f,Hill(sample)));
+        foot.from=foot.point;foot.root=position;foot.velocity=velocity;
         foot.sourcePhase=q;foot.age=0;foot.duration=std::max(.04f,(1-q)*period);foot.lift=.1f;
         foot.goal=neutral;
         const float lead=LandingTime(sample,speed,period,duty);

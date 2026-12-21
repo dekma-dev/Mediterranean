@@ -1,5 +1,57 @@
 # Mediterranean Progress
 
+## 2026-12-21 — Night crossing
+
+After the convoy arrives, [Night crossing](START_AND_DEBUG.md#night-crossing) opens at the infirmary. The hero leads a wounded scout and his companion along the south road. Closing the lantern lets them evade the sweeping lights. The scout slows down and has thirteen seconds of walking in darkness before he must rest. Opening the lantern restores his breath. The world lighting and the two independent awareness meters follow the same search sectors. A guard can still spot the hero at close range.
+
+A raised alarm stops the pair until the guard falls. A coach lets the hero rejoin after death. The optional EVAC record preserves the march, breath, light, patrol clock, exposure and alarm history. Boarding the return coach awards 60 XP and 40 gold less ten for each alerted post. The two survivors and their standard remain in Dawnwatch. ConvoyPlay now offers a fourth hero at the infirmary.
+
+NightCrossingTests runs all four alarm combinations at 30, 60, 120 and 144 Hz. It checks the road clearance, reload during detection and combat, exhaustion, death, rejoining, invalid saves and duplicate payments. The two scripted DirectX captures reached the village with zero and two alarms respectively. Both earned 60 XP. The quiet route paid 40 gold and the fight paid 20.
+
+## 2026-12-21 — Relief convoy and the field infirmary
+
+The signal now unlocks a third [watch contract](START_AND_DEBUG.md#relief-convoy). The player chooses the faster woodland road or the ridge guarded by a reaver. The earlier password, interception or alarm changes the first ambush. A slinger targets the wagon until hit. A launched shot keeps travelling even if the enemy dies. Crossing its remaining path redirects the hit to the hero. The tracker highlights the safe cargo line and lets the player target either attacker. F8 and the atlas show the route and recovery options.
+
+Two fights leave two opportunities for a dressing and repairs. Each cart hit costs five gold up to fifteen. Three hits in one wave break the axle. Driving on requires clearing the wave and holding position during the repair. Delivery pays 75 XP and up to 35 or 45 gold once. It leaves a stocked tent, lights, the driver and a coach stop. Injured heroes can return for treatment after combat.
+
+The optional CONVOY record keeps the road, position, wave, damage, shot, interception count and receipt. Existing SENTRY records preserve living and fallen attackers. The two waves use different target IDs. Partial work cancels on load. Earlier saves at the lit beacon can start immediately. No source mesh or facial data changed for this feature.
+
+ReliefConvoyTests exercises 72 complete runs across three signals, two roads, three defensive choices and four update rates. Additional cases cover recovering after death, reloading the last shot after the slinger dies, interrupted treatment, rejected saves and payment on repeat visits. [Screen review](docs/blender-assets.md#relief-convoy-review) includes a scripted woodland interception and a ridge recovery. The optional ConvoyPlay executable keeps separate playtest heroes beside its own binary.
+
+## 2026-12-21 — Northern orders and the watch road
+
+The recovered ledger unlocks [a second contract](START_AND_DEBUG.md#northern-orders) at the gate or in Dawnwatch. The courier waits for the hero, walks about 22 metres, stops twice and looks back. The previous bell result changes his detection radius. A visible range indicator, suspicion meter, speech exchange and moving atlas marker help the player follow him. Once he runs, a hit before he reaches the post can still prevent a joint attack.
+
+Listening successfully sends the patrol away. An interception lets the hero fight the courier separately. An alerted outpost sends both guards into combat. Lighting the signal awards 60 XP and 35, 30 or 20 gold respectively. A blue, green or amber flame and a raised standard persist across visits. F8 then offers a coach between the village and both posts. Returning does not replace the main objective or pay again.
+
+The optional NORTH record extends the existing gate save. It keeps patrol time, detection, the exchange, withdrawal and the chosen route. Guard records retain a captain's attack and the next attack in his rotation. A partial fire-lighting action must be restarted. The moving combat leash has a stable presentation identity so each stride keeps its animation state.
+
+[The recorded playthrough](docs/blender-assets.md#northern-orders-review) runs for 98 seconds with scripted movement and camera. NorthRoadTests covers both southern outcomes and three northern endings at 30, 60, 120 and 144 Hz. It also checks a hit during flight, a late attack during the exchange, loss of contact, death, interrupted signalling, invalid saves, travel and drill isolation. CameraControlsTests checks departure, selection, walking and return trips by mouse. A wider run passed 23 CTest cases. The final travel changes passed nine focused cases. Both native Debug and Release smoke runs passed fullscreen restoration, shader creation, resize, world and UI rendering, and image capture. Decoding the 1280 x 720 review verified all three chapters. The minimum recorded mage health in each was 80, 75 and 60 respectively. Ultrawide layout and unscripted play balance still need review.
+
+## 2026-12-21 — A contract at the southern gate
+
+The silent bell is a one-time, level-independent contract. F8 opens a translated dispatch with two departures, walking directions and a return coach. A small roster shares campaign targeting, navigation, combat, cover and player abilities. It cannot count towards the campaign kill quota or be farmed for loot. The atlas and tracker show the current objective. The tracker also displays the alarm, rope, delayed arrival and selectable guard health.
+
+A lookout needs 3.2 seconds of sight. Taking cover breaks the call. Interrupting his spell buys four seconds. Cutting the rope takes 1.2 uninterrupted seconds. A completed signal calls one reserve after 2.5 seconds. The bronze bell swings with two clapper contacts. Cut fibres and an empty desk remain visible after the corresponding interactions. Picking up the ledger pays 40 XP and 15 gold, with 10 extra for a quiet victory.
+
+The optional BELL and SENTRY records retain each guard, the last observed position and remaining search time, the call and reserve state, cut rope and one-time reward. Existing version 29 saves without a contract still load. Leaving a partial cut unfinished cancels the action. Reloading an incoming reserve resumes its countdown. The drill and veteran rehearsal do not replace this roster.
+
+[Two filmed routes](docs/blender-assets.md#the-silent-bell-review) used a starting mage with 80 health. The road ended at 26 health after fighting three enemies. The western route ended at 71 after two. A separate scout run interrupted the call on the road. WatchPatrolTests repeats all three at 30, 60, 120 and 144 Hz. The return test withdraws after a single kill, saves at home and finishes from the other direction. Input tests open F8, travel by click, approach with W, cut with E, return and select the lookout.
+
+The full-length bell and rope brought the effect and fallback music bank above its limit. The three six-second wind beds now run at 16 kHz with matching source voice formats and time-corrected filters. Combat effects retain their original 22,050 Hz rate. AudioTests measures 8,295,658 bytes with the fallback scores and 6,166,450 bytes with recorded music and alternate takes. The existing 8 MiB and 6 MiB limits still apply. Both Debug and Release passed the hidden native render smoke test. All eight focused tests passed after the final changes. A wider run passed 28 of 28 selected CTest cases, including the class campaign, navigation, area loot and both HUD modes. The movie uses scripted inputs and camera work. Listening balance on player hardware and ultrawide layout still need human review.
+
+## 2026-12-21 — Mixed patrols and the gate drill
+
+The Reaver can cover an escape lane while a nearby Wraith winds up a lance. It checks visibility to the caster, floor clearance and the route past the player before moving. It cannot redirect a committed swing. Breaking sight delays the next lance. Interrupting one gives a two-second recovery. The campaign loader now accepts this delay even on a killing blow and rejects out-of-range recovery values.
+
+Press F6 on safe ground to suspend the campaign and practise with the current build. A two-second countdown leads into a one-minute encounter in the ruined passage. F7 retries. F6 restores the character, world and camera. Saving during training writes the suspended campaign, including its original inventory. The Russian and English panels show both opponents, time, damage, absorption, interruptions and avoided attacks. Clicking an available row selects its actor without starting camera orbit. Inactive pursuit notices release mouse input.
+
+DirectX 11 warnings clip against nearby scenery. The Wraith uses a violet line with moving chevrons. A blocked central bolt stops at the obstruction, while a visible player hit at the edge of the cone gets its own contact effect. Advancing wolf pounces now retain their warning. The cover mask is a four-obstacle approximation. Simulation still checks the actual ray and terrain.
+
+[Six capture routes](docs/blender-assets.md#gate-drill-review) use ordinary input commands. At 30, 60, 120 and 144 Hz the Warrior wins with 15 health, 221 damage dealt, 30 absorbed and two interruptions. The Priest absorbs 50 damage with the ward route or finishes the heal at full health behind the wall. In the 53-second review, two capture runs produced identical frame data. The other five takes compare the opening exchange only.
+
+Validation on Windows included 30 selected Release CTest cases, Debug and Release hidden smoke runs, Russian string checks and sampled playback of the 1,590-frame AVC/AAC movie. An additional local probe exercised potion rollback, timeout with attacks held off, veteran progression and eight retries for each of eleven classes. The [manual checks](tests/manual-smoke.md) cover player-driven timing, visibility at jambs and mixed input.
+
 ## 2026-12-21 — Pursuit, cover and recovery at Old Pine Lodge
 
 The retreat at 4–10 seconds in `pve_loc2` and moving fights in `pve_loc` informed the encounter. The selected actor stays distinct from the next threat, overlapping windups appear together and the pursuit panel shows when the player breaks sight. Wolves alternate a bite with a committed pounce. Boars follow the rush with a wide sweep. The warning shape, target hint, release trails and contact sounds use the committed attack. A searching wolf can check up to 2.7 m along the last visible stride. A new sighting cancels the search. After five seconds without sight or a retreat beyond the 20 m hunting ground, the beasts head home. Reaching home restores health and clears the sequence.

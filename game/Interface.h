@@ -14,9 +14,9 @@ class Renderer;
 namespace ui {
 enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
-enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest };
+enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch };
 enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing };
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -26,7 +26,19 @@ struct Layout {
   float LocalY(float py) const { return (py-y)/scale; }
 };
 struct Event { Action action=Action::None; int value=0; rpg::InventoryCommand inventory; };
-struct Region { Rect rect; Event event; bool enabled; int bag=-1,gear=-1; const char* hint=nullptr; };
+struct Region {
+  Rect rect; Event event; bool enabled; int bag=-1,gear=-1; const char* hint=nullptr;
+  // A nonnegative inner radius makes the rectangular bounds an annulus.
+  // Using a ratio keeps input and hover aligned when the layout scales.
+  float innerRatio=-1;
+  bool Contains(float x,float y)const {
+    if(!rect.Contains(x,y))return false;
+    if(innerRatio<0)return true;
+    const auto dx=2*(x-rect.x)/rect.w-1,dy=2*(y-rect.y)/rect.h-1;
+    const auto d2=dx*dx+dy*dy;
+    return d2>=innerRatio*innerRatio && d2<=1;
+  }
+};
 // Render output only: hit geometry and display reconciliation. Never contains
 // hotbars, drag/hover state, panel choices, clocks, notices or navigation state.
 struct HudLayout {

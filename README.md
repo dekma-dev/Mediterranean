@@ -1,5 +1,17 @@
 # Mediterranean
 
+**The broken seal** — Meet the wounded scout after the night rescue. Restore a brass seal, read the tracks or collect both clues. Lure a captain into a snare or save powder from two burning fuses. [Start the investigation](START_AND_DEBUG.md#the-broken-seal) · [Replay three outcomes](docs/blender-assets.md#the-broken-seal-review).
+
+**Night crossing** — At the stocked infirmary choose **F8** and **Night crossing**. Guide two walkers through moving search beams. Cover the lantern with **E** to slip past and open it again to let the scout recover. The [playtest](START_AND_DEBUG.md#night-crossing) includes a hero waiting at the infirmary.
+
+**Relief convoy** — After lighting the northern signal, open **F8** at the post. Escort the wagon through the woods or over the ridge. Hit the slinger, shield the cargo with your body or recover from a broken axle. Delivery opens a field infirmary and a permanent coach stop. [Play the two roads](START_AND_DEBUG.md#relief-convoy) · [Review the ambushes](docs/blender-assets.md#relief-convoy-review).
+
+**Northern orders** — Once you have the gate ledger, press **F8** and take the northern road. Follow the lantern, intercept its bearer or fight both guards. Light the signal with **E** to open a permanent coach route. [Play the three paths](START_AND_DEBUG.md#northern-orders) · [Record a comparison](docs/blender-assets.md#northern-orders-review).
+
+**The silent bell** — Press **F8** in the world to read a contract for the southern gate. Depart from Dawnwatch via the road or take the western trail and cut the alarm rope. Clear the watch and recover the ledger with **E**. [How to play](START_AND_DEBUG.md#the-silent-bell) · [Two recorded routes](docs/blender-assets.md#the-silent-bell-review).
+
+**Gate drill** — Enter the world with any character. On safe ground with no panels open, press **F6** to face a caster and a melee guard. Press **F7** to retry or **F6** to return to the exact place you left. [Controls and review scenes](docs/blender-assets.md#gate-drill-review).
+
 The island now spans 58 × 62 metres, with western, coastal and northern routes, three named quest residents and twelve assignments. The new chain combines two battles with a three-landmark survey. See [the frontier expansion](docs/frontier-expansion.md) for locations, unlocks and save compatibility.
 
 The launcher, character hall and game panels now share sculpted bronze frames, worn leather and painted equipment/spell icons. See [interface artwork and implementation](docs/interface.md).

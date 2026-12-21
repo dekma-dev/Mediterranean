@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <chrono>
+#include <filesystem>
 #include "engine/Input.h"
 #include "engine/GraphicsRecovery.h"
 #include "engine/FrameClock.h"
@@ -19,7 +20,8 @@ public:
   Engine();
   ~Engine();
 
-  bool Initialize(HINSTANCE instance, int width, int height, bool visible = true, bool fullscreen = true, const std::string& snapshot = {});
+  bool Initialize(HINSTANCE instance, int width, int height, bool visible = true, bool fullscreen = true,
+                  const std::string& snapshot = {}, const std::filesystem::path& roster = {});
   bool StartupTest(bool fullscreen,int width,int height,const std::string& snapshot,const std::wstring& capturePath);
   bool SmokeTest(const std::wstring& capturePath,const std::string& snapshot = {});
   bool Benchmark(const std::wstring& reportPath,bool verifyCommands=false);

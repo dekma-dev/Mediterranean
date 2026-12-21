@@ -2,7 +2,14 @@
   "format": "FGK1",
   "license": "New torso tailoring derived from Blender Studio realistic female base v1.4.1 (CC0-1.0); skirts and belts derived from the existing project wardrobe",
   "bytes": 33094168,
-  "sha256": "d0e6cfb40f3276b8f1d6bfdef4daed8df15b744a4d477e97b3740629d9366ca4",
+  "sha256": "9565df00bab35c8796f3775b6eb6b08c16bb0014f39c2c765af312ad3ac480b3",
+  "sleeve_fit": {
+    "source": "assets/authored/petite-sleeve-fit.blend",
+    "source_sha256": "af0e4842fc8e3f7b7f845ee982c41ad99c8237fc7b21413938bf18d1e8b5a13a",
+    "input_sha256": "d0e6cfb40f3276b8f1d6bfdef4daed8df15b744a4d477e97b3740629d9366ca4",
+    "parts": [0, 1, 7, 8, 14, 15],
+    "lods": [0, 1]
+  },
   "meshes": [
     {
       "part": 0,

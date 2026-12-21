@@ -36,6 +36,7 @@ struct WarningFrame {
   float reach=0,halfAngle=0,inner=0,outer=0;
   bool interruptible=false,threatens=false;
   float advance=0;
+  std::array<std::array<float,4>,4> cover{};
 };
 struct WarningBatch {
   static constexpr std::size_t capacity=8;
@@ -68,6 +69,7 @@ PlayerFrame CapturePlayer(const rpg::Simulation&);
 // Only evaluated presentation inputs. Quest state machines and reward ledgers
 // stay in Simulation; renderers cannot infer or commit objective completion.
 struct WorldFrame {
+  rpg::GateWatch watch{};
   bool courtActive=false,captainProtected=false,ritualActive=false,anchorStable=false,channeling=false;
   unsigned courtSeals=0;
   ActorFrame captain;

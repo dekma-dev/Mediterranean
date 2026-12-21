@@ -13,6 +13,7 @@ int Simulation::DefeatedCount() const {
 }
 
 int Simulation::Experience() const {
+  if(campaign_)return campaign_->Experience();
   // Each persistent objective contributes once. Loading or respawning cannot farm XP.
   return WildernessExperience()+40*((frontierCompleted_ || frontierActive_)?3:DefeatedCount())+250*frontierCompleted_+(quest_==Quest::Complete?60:0)+(HasWardArmor()?120:0);
 }
@@ -164,6 +165,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if(beastStrike)beastStrike->beastOutcome=absorbed<=0?BeastOutcome::Hit:
     applied>0?BeastOutcome::Partial:BeastOutcome::Absorbed;
   health_-=applied;
+  if(gate_.Active()){gate_.taken+=applied;gate_.absorbed+=absorbed;}
   if(ReplayActive()) {replayReport_.taken+=applied;replayReport_.absorbed+=absorbed;}
   if(applied>0) hurtFlash_=std::max(0.f,.25f-visualElapsed);
   damagedThisUpdate_=damagedThisUpdate_ || applied>0;
@@ -199,6 +201,67 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   if (sparring_ && health_<=1) EndSparring("Yielded");
 }
+bool Simulation::EnterGateDrill() {
+  if(!campaign_) {
+    if(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
+       care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
+       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting()) {
+      message_="Leave combat and stand on safe ground to train.";
+      return false;
+    }
+    campaign_=std::make_shared<const Simulation>(*this);
+  } else {
+    auto initial=campaign_;
+    *this=*initial;
+    campaign_=std::move(initial);
+  }
+  Respawn();
+  // Existing passage between the old gatehouse and the watch hall.
+  // Use the normal progression, equipment, spell and collision rules.
+  gate_={};gate_.phase=GateDrill::Phase::Approach;
+  health_=std::ceil(MaxHealth()*.75f);
+  player_=GateDrill::start;friendlyTarget_=-1;target_=0;
+  visualEventCount_=visualEventsDropped_=0;
+  lootReport_={};sparringReportTime_=replayReportTime_=0;
+  frontierActive_=false;trackedHunt_=-1;
+  enemies_.assign(2,Enemy{});
+  for(unsigned i=0;i<2;++i) {
+    auto& e=enemies_[i];
+    e.id=100+i;e.kind=i?EnemyKind::Reaver:EnemyKind::Wraith;
+    e.position=e.home=i?Vec2{21.63f,-59.62f}:Vec2{20.35f,-56.72f};
+    e.rank=std::max(1,Level()-1);
+    e.health=e.MaxHealth();
+    e.facing=std::atan2(player_.x-e.position.x,player_.z-e.position.z);
+    e.attackCooldown=i?0:.55f;
+  }
+  message_="Gate drill. Break the lance and defeat both sentries.";
+  return true;
+}
+bool Simulation::LeaveGateDrill() {
+  if(!campaign_)return false;
+  auto initial=campaign_;
+  *this=*initial;
+  visualEventCount_=visualEventsDropped_=0;
+  message_="Training over. Campaign restored.";
+  return true;
+}
+void Simulation::AdvanceGateDrill(float dt) {
+  using Phase=GateDrill::Phase;
+  gate_.time+=dt;
+  if(gate_.phase==Phase::Approach && gate_.time+.00002f>=GateDrill::ready) {
+    gate_.time=std::max(gate_.time,GateDrill::ready);
+    gate_.phase=Phase::Battle;
+  }
+  if(health_<=0)gate_.phase=Phase::Defeat;
+  else if(enemies_[0].health<=0 && enemies_[1].health<=0)gate_.phase=Phase::Victory;
+  else if(std::hypot(player_.x-GateDrill::start.x,player_.z-GateDrill::start.z)>11.f)gate_.phase=Phase::Boundary;
+  else if(gate_.time>=GateDrill::limit+GateDrill::ready)gate_.phase=Phase::Timeout;
+  if(!gate_.Finished())return;
+  for(auto& e:enemies_) {e.windup=e.movementSpeed=0;e.path.clear();}
+  StopMovement();
+  care_={};
+}
+
 void Simulation::StartSparring() {
   friendlyTarget_=-1; CancelAttack();
   trainer_=Enemy{}; trainer_.kind=EnemyKind::Trainer; trainer_.id=200;
@@ -215,6 +278,7 @@ void Simulation::EndSparring(const char* result) {
 }
 
 void Simulation::Respawn() {
+  watch_.alarm=watch_.work=watch_.delay=watch_.north.raising=watch_.convoy.work=0;
   chain_.Clear();discipline_.Clear();retreatThreat_=0;
   if(ReplayActive()) EndReplay(false);
   frostSeconds_=0;
@@ -237,6 +301,29 @@ void Simulation::Respawn() {
 }
 
 std::string Simulation::Objective() const {
+  if(WatchVisible() && watch_.tracking) {
+    const auto w=Watch();
+    if(w.raid.Active()) {
+      const auto& r=w.raid;
+      if(r.Report())return "THE BROKEN SEAL\nReport to the scout";
+      if(r.Searching())return r.Both()?"THE BROKEN SEAL\nChoose a plan in F8":r.trail?"THE BROKEN SEAL\nFollow the soot":"THE BROKEN SEAL\nExamine the press";
+      return r.west?"THE BROKEN SEAL\nWestern road":"THE BROKEN SEAL\nEastern yard";
+    }
+    if(w.night.Active())return w.night.Escaped()?"NIGHT CROSSING\nBoard the coach":"NIGHT CROSSING\nGuide the wounded";
+    if(w.convoy.Active()) {
+      if(w.convoy.Defending())return "RELIEF CONVOY\nDefend the cart";
+      if(w.convoy.Stopped())return "RELIEF CONVOY\nPress E by the cart";
+      return "RELIEF CONVOY\nFollow the wagon";
+    }
+    if(w.north.Active()) {
+      if(w.north.Clear())return "NORTHERN ORDERS\nRaise the signal by the hall";
+      if(w.north.Fight())return "NORTHERN ORDERS\nSecure the outpost";
+      return "NORTHERN ORDERS\nIntercept or follow the courier";
+    }
+    return w.Clear()?"THE SILENT BELL\nTake the ledger by the hall":
+      w.CanRing()?"THE SILENT BELL\nCut the rope or stop the lookout":
+      w.arrival>0?"THE SILENT BELL\nReinforcements approaching":"THE SILENT BELL\nClear the remaining guards";
+  }
   if(trackedHunt_>=0 && !ReplayActive())return std::string(DescribeQuest(QuestId(int(QuestId::Hunt1)+trackedHunt_)).title)+"\n"+HuntSummary(trackedHunt_);
   return CampaignObjective();
 }
@@ -264,6 +351,7 @@ std::string Simulation::CampaignObjective() const {
 }
 
 Vec2 Simulation::ObjectivePosition() const {
+  if(WatchVisible() && watch_.tracking)return WatchObjective();
   if(trackedHunt_>=0 && !ReplayActive())return HuntObjective(trackedHunt_);
   if(CourtActive() && courtSeals_!=7) {
     Vec2 nearest{};float best=10000;
@@ -327,6 +415,35 @@ void Simulation::EndReplay(bool victory) {
 }
 
 std::string Simulation::InteractionPrompt() const {
+  if(health_>0 && WatchVisible() && watch_.night.Home()) {
+    const auto r=Watch().raid;
+    if(r.Waiting() && r.nearScout)return "E   HEAR THE SCOUT";
+    if(r.Report() && r.nearScout)return "E   REPORT TO THE SCOUT";
+    if(r.nearPress)return "E   EXAMINE SEAL";
+    if(r.nearCache)return "E   TAKE THE FUSE";
+    if(r.nearFuse>=0)return "E   CUT FUSE";
+  }
+  if(health_>0 && WatchVisible() && watch_.night.Active()) {
+    const auto n=Watch().night;
+    if(n.Escaped() && n.distance<=3)return "E   BOARD THE COACH";
+    if(!n.Escaped() && n.distance<=NightCrossing::leadRange)return n.lit?"E   COVER LANTERN":"E   OPEN LANTERN";
+  }
+  if(!watch_.night.Active() && health_>0 && health_<MaxHealth() && WatchVisible() && watch_.convoy.Paid() && Watch().convoy.atCart)
+    return watch_.convoy.work?"TREATMENT / STAND STILL":"E   RECEIVE TREATMENT";
+  if(health_>0 && WatchVisible() && watch_.convoy.Stopped()) {
+    const auto c=Watch().convoy;
+    if(c.atCart)return c.work>0?"STAND STILL BY THE CART":
+      c.phase==ReliefConvoy::Phase::Arrival?"E   DELIVER MEDICINE":c.damage?"E   REPAIR AND DEPART":"E   RESUME THE MARCH";
+  }
+  if(health_>0 && WatchVisible() && watch_.north.Active()) {
+    const auto n=Watch().north;
+    if(n.nearSignal && n.Clear())return n.raising>0?"SIGNALLING / STAND STILL":"E   LIGHT THE SIGNAL";
+  }
+  if(health_>0 && watch_.Posted() && WatchVisible()) {
+    const auto w=Watch();
+    if(w.Clear() && w.nearLedger)return "E   TAKE THE LEDGER";
+    if(w.CanRing() && w.nearBell)return w.work>0?"CUTTING ROPE / STAND STILL":"E   CUT THE BELL ROPE";
+  }
   if(health_>0 && !ReplayActive()) for(int d:{2,5})if(hunts_[d]==1)for(int i=0;i<3;++i)
     if(!(huntMarks_[d]&(1u<<i)) && CanReadSurvey(population::Cache(d,i)))return "E RECOVER COMMISSION CACHE";
   if(CourtActive()) for(int i=0;i<3;++i) if(CanReadSurvey(WorldMap::courtSeals[i]))

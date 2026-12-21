@@ -1,5 +1,5 @@
 R"(
-struct SpellFieldData {float4 clock;float4 tint;float4 shape;float4 details;};
+struct SpellFieldData {float4 clock;float4 tint;float4 shape;float4 details;float4 cover0;float4 cover1;float4 cover2;float4 cover3;};
 cbuffer SpellFields : register(b7) {SpellFieldData spellFields[12];};
 float FieldLine(float distance,float width) {
  float aa=max(.0015,fwidth(distance));return 1-smoothstep(width,width+aa*1.5,abs(distance));
@@ -14,6 +14,16 @@ float FieldFracture(float2 p) {
   if(d<nearest){second=nearest;nearest=d;}else second=min(second,d);
  }
  return FieldLine(second-nearest,.022);
+}
+// Segment versus an obstacle footprint, both relative to the attack origin.
+// Return a continuous mask at the near face, including nearly parallel rays.
+float CoverMask(float2 ray,float4 box) {
+ if(box.z<=box.x)return 1;
+ float2 den=lerp(-1.0,1.0,step(0.0,ray))*max(abs(ray),.00001);
+ float2 u=box.xy/den,v=box.zw/den;
+ float2 lo=min(u,v),hi=max(u,v);
+ float enter=max(0.0,max(lo.x,lo.y)),leave=min(hi.x,hi.y);
+ return leave<enter?1:saturate((enter-1)*length(ray)*24+.5);
 }
 float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
  float2 p=i.uv.xy*f.clock.z;
@@ -41,7 +51,14 @@ float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
  color=lerp(color,float3(1,.87,.64)*light,rim*urgency*.32);
  // Keep a solid outer edge on the actual contact area. A separate,
  // feathered track shows where the hooves travel before contact.
- if(f.details.w>.5) {
+ if(f.details.w>2.5) {
+  // Paired violet fletching narrows toward the fixed firing line.
+  float shaft=FieldLine(side,.025)*inside;
+  float chevrons=FieldLine(sin(3.6*forward+abs(side)*5.5-phase*6.283),.12)*inside;
+  float pulse=saturate(shaft*.85+chevrons*.77+wave*.48);
+  alpha=max(alpha,pulse*(.59+urgency*.32));
+  color=lerp(color,lerp(light,float3(1,.86,1),shaft),pulse);
+ } else if(f.details.w>.5) {
   float bite=1-step(1.5,f.details.w);
   float edge=abs(side),sweep=saturate((phase-.63)*2.7);
   float narrow=FieldLine(edge-(.035+.26*(1-sweep)+.11*forward),.019);
@@ -69,6 +86,9 @@ float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
   // The final wave warns of an imminent strike only on a threatening field.
   color=lerp(color,float3(1,.21,.055),threat*urgency*wave*.82);
   alpha=max(alpha,inside*(.13+wave*.2+.11*threat));
+ }
+ if(f.cover0.z>f.cover0.x) {
+  alpha*=CoverMask(p,f.cover0)*CoverMask(p,f.cover1)*CoverMask(p,f.cover2)*CoverMask(p,f.cover3);
  }
  float z=effectSceneDepth.Load(int3((int2)i.p.xy,0));
  float depth=28/max(.0001,280-z*279.9);

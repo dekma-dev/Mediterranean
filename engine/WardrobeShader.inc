@@ -71,6 +71,35 @@ void DrapeOverLegs(inout float3 p,inout float3 normal,float3 bind,
  float facing=dot(normal,axis);
  normal=normalize(normal+axis*facing*lift*4-
      tangent*facing*fall*(cos(crease)*.23+wave*3.4));
+ // When the cuisse swings up it supports the skirt from underneath.
+ // A horizontal projection alone leaves the braid inside the upper rim
+ // or stretches the front into a shelf. Lift the front along the worn
+ // plate's inclined face. Keep the rear vents and the waistband free.
+ [branch] if(cut.z==1 && hem>.5 && bind.z>0) {
+  float front=smoothstep(0,.082,bind.z)*freedom;
+  [unroll] for(uint leg=0;leg<2;leg++) {
+   uint base=actor*RPG_SKIN_ROWS+RPG_SKIN_CONTACT_ROW+leg*4;
+   float4 root=bodyRows[base],joint=bodyRows[base+1];
+   float2 along=joint.yz-root.yz;
+   float len=max(.001,length(along));
+   along/=len;
+   float rising=smoothstep(.28,.73,along.y);
+   float2 face=float2(along.y,-along.x);
+   float2 q=p.yz-root.yz;
+   float span=dot(q,along)/len;
+   float4 centre=lerp(root,joint,saturate(span));
+   float dx=(p.x-centre.x)/max(.001,centre.w);
+   float edge=1-smoothstep(.55,1.15,abs(dx));
+   float extent=smoothstep(-.05,.22,span)*(1-smoothstep(.95,1.32,span));
+   float clearance=centre.w*(1-.34*dx*dx)+.014;
+   float depth=clamp(clearance-dot(q,face),0,.15);
+   float amount=front*rising*extent*edge;
+   float press=amount*smoothstep(0,.026,depth);
+   p.yz+=face*press*depth;
+   float3 support=float3(.54*dx,face);
+   normal=normalize(normal+support*(dot(normal,support)*press/max(.001,dot(support,support))));
+  }
+ }
 }
 
 // Bind-space border, twin couched threads and woven lozenges. Use the same
@@ -83,7 +112,8 @@ float BraidLine(float d,float band,float pixel) {
 void BootLeather(inout float3 base,inout float rough,float3 p,float bend,float petite,float pixel) {
  float z=p.z*(1+.075*petite);
  float h=p.y;
- float x=abs(p.x)-(.173-.29*z+.003*petite);
+ // Align the centre seam with the fitted sole below the stationary cuff.
+ float x=abs(p.x)-lerp(.18,.173-.29*z+.003*petite,smoothstep(.088,.157,h));
  float u=abs(x);
  float resolved=1-smoothstep(.003,.009,pixel);
  float angle=atan2(x,z-.02);

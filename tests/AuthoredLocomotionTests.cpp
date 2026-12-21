@@ -201,14 +201,44 @@ void FittingChecks() {
         for(unsigned side=0;side<2;++side) {
           const auto& leg=pose.legs[side];
           const auto plates=armor::Leg(leg,female?.80f:1.f);
+          if(shield)for(unsigned part=0;part<3;++part) {
+            const auto socket=armor::Sabaton(pose,side,part,female);
+            const float z=armor::fastenings[part];
+            const auto fastening=XMVector3TransformCoord(XMVectorSet(0,0,2*z,1),socket);
+            const auto target=pose.FootPoint(side,{0,-visual::Sole::ankle,z*(female?.93f:1.f)});
+            Check(XMVectorGetX(XMVector3Length(fastening-XMLoadFloat3(&target)))<.00001f,
+                  "Sabaton fastener drifted off its moving sole");
+            Check(std::abs(XMVectorGetX(XMVector3Dot(socket.r[1],socket.r[2])))<1e-6f,
+                  "Toe roll sheared a rigid plate");
+          }
           const auto cap=XMVector3Normalize(plates.knee.r[1]);
           const auto thigh=XMVector3Normalize(plates.thigh.r[1]),shin=XMVector3Normalize(plates.greave.r[1]);
+          const auto poleyn=armor::Poleyn(leg,female?.80f:1.f);
+          for(const auto* piece:{&poleyn.cop,&poleyn.upper,&poleyn.lower}) {
+            Check(XMVectorGetX(XMVector3Length(piece->r[3]-XMLoadFloat3(&leg.joint)))<1.e-5f &&
+                  XMVectorGetX(XMMatrixDeterminant(*piece))>0,"Knee slide lost its pivot or flipped");
+          }
+          Check(XMVectorGetX(XMVector3Dot(cap,XMVector3Normalize(poleyn.cop.r[1])))>.9999f &&
+                XMVectorGetX(XMVector3Dot(XMVector3Normalize(cap+thigh),-XMVector3Normalize(poleyn.upper.r[1])))>.9999f &&
+                XMVectorGetX(XMVector3Dot(XMVector3Normalize(cap+shin),XMVector3Normalize(poleyn.lower.r[1])))>.9999f,
+                "Knee slides no longer split the bend between the two rigid shells");
           Check(std::abs(XMVectorGetX(XMVector3Dot(cap,thigh-shin)))<.0001f,"Knee plate left the hinge bisector");
           Check(XMVectorGetX(XMVector3Length(plates.knee.r[3]-XMLoadFloat3(&leg.joint)))<.037f,
                 "Knee band separated from its hinge");
           const auto hand=BuildHandPose(pose,side,true,shield,0);
           const auto arm=armor::Bracer(pose.arms[side],XMLoadFloat4x4(&hand.frame),female?.80f:1.f,shield?.83f:.52f);
-          for(const auto* plate:{&plates.thigh,&plates.knee,&plates.greave,&arm}) {
+          const auto& chain=pose.arms[side];
+          const auto harness=armor::Harness(chain,female?.80f:1.f);
+          const auto pivot=XMLoadFloat3(&chain.joint);
+          const auto humerus=XMVector3Normalize(XMLoadFloat3(&chain.root)-pivot);
+          const auto radius=XMVector3Normalize(pivot-XMLoadFloat3(&chain.end));
+          Check(XMVectorGetX(XMVector3Length(harness.elbow.r[3]-pivot))<.0001f &&
+                XMVectorGetX(XMVector3Length(harness.upper.r[3]-pivot))<.0001f,
+                "Arm harness detached at the elbow pivot");
+          Check(XMVectorGetX(XMVector3Dot(humerus,XMVector3Normalize(harness.upper.r[1])))>.9999f &&
+                std::abs(XMVectorGetX(XMVector3Dot(humerus-radius,harness.elbow.r[1])))<.0001f,
+                "Arm plate left the upper arm or the elbow bisector");
+          for(const auto* plate:{&plates.thigh,&plates.knee,&plates.greave,&arm,&harness.elbow,&harness.upper}) {
             Check(XMVectorGetX(XMMatrixDeterminant(*plate))>0,"Folded or reflected plate");
             Check(std::abs(XMVectorGetX(XMVector3Dot(plate->r[1],plate->r[2])))<.00001f,"Sheared plate");
           }
@@ -226,7 +256,7 @@ void FittingChecks() {
   std::cout<<"Wrapped arm second difference "<<largestSeam<<" m, maximum bracer step at 240 Hz, gait "
            <<worstGait<<" m, heavy attack "<<worstStep<<" m\n";
   Check(largestSeam<.00003f,"Arm velocity kink at a wrapped key");
-  Check(worstGait<.025f && worstStep<.05f,"Bracer snapped across the elbow during a stride or cut");
+  Check(worstGait<.025f && worstStep<.040f,"Bracer snapped across the elbow during a stride or cut");
 }
 void HeelAcceptanceChecks(){
   for(int hz:{30,60,144}){
@@ -331,25 +361,40 @@ void NaturalGaitChecks(){
 }
 void AuthoredLegChecks(){
   const std::array<float,4> forward={1,0,0,0};
-  float recoveryPitch=0,livePitch=0,liveHeight=0;
+  float recoveryPitch=0,livePitch=0,liveHeight=0,passingClearance=1;
   for(int side=0;side<2;++side){
     Check(std::abs(playerclips::SwingPitch(forward,1,side,0,.4f)-.4f)<1e-6f,"Toe-off must retain its real orientation");
     Check(std::abs(playerclips::SwingPitch(forward,1,side,1,.4f))<1e-6f,"Touchdown must meet the flat world anchor");
     for(int k=0;k<=100;++k)recoveryPitch=std::max(recoveryPitch,playerclips::SwingPitch(forward,1,side,k/100.f,.4f));
   }
   Walker runner;
+  int passing[2]{};
   for(int k=0;k<300;++k){
     runner.Update(1.f/120,6,1,0);
     if(k<120)continue;
     const auto pose=BuildCharacterPose(0,0,false,runner.state.pose);
     for(int side=0;side<2;++side){
       livePitch=std::max(livePitch,pose.footPitch[side]);liveHeight=std::max(liveHeight,pose.legs[side].end.y);
+      // High ankle recovery can hide a second toe strike as the shin
+      // comes through. Measure both ends of the rotated boot above terrain.
+      const float phase=runner.state.pose.authoredPhase+side*.5f;
+      const float q=phase-std::floor(phase);
+      if(q>.58f && q<.85f) {
+        ++passing[side];
+        for(float z:{-.115f,.185f}) {
+          const auto pad=pose.FootPoint(side,{0,-visual::Sole::ankle,z});
+          const auto ground=rpg::WorldMap::Height({runner.position.x+pad.x,runner.position.z+pad.z});
+          passingClearance=std::min(passingClearance,pad.y-ground);
+        }
+      }
       Check(std::abs(Distance(pose.legs[side].root,pose.legs[side].joint)-CharacterPose::thigh)<1e-5f,"Authored knee plane stretched thigh");
       Check(std::abs(Distance(pose.legs[side].joint,pose.legs[side].end)-CharacterPose::shin)<1e-5f,"Authored knee plane stretched shin");
     }
   }
+  Check(passing[0]>10 && passing[1]>10,"Missing samples from the passing phase of the stride");
   Check(recoveryPitch>.65f&&livePitch>.65f,"Source ankle recovery was lost between Blender and native playback");
   Check(liveHeight>.32f&&liveHeight<.45f,"Running ankle recovery must remain compact instead of reaching half a metre");
+  Check(passingClearance>.035f && passingClearance<.15f,"A running boot brushed the ground or skipped the passing phase");
   auto sample=runner.state.pose;sample.feetActive=true;
   sample.feet[0]={-.13f,.42f,.12f,0,0};sample.feet[1]={.13f,.20f,-.08f,0,0};
   sample.authoredMotion.knees[0]={0,0,1};
@@ -1057,6 +1102,36 @@ void MantleGeometryChecks() {
 }
 // Record the hand, point and torso on the simulation clock so the same
 // contact can be inspected even when comparing different capture rates.
+void BrakingStrikeChecks() {
+  const ui::PreviewWeapon weapon(rpg::ClassId::Warrior);
+  // Change which boot is in the air as the player comes to a halt.
+  for(int hz:{30,60,120,144})for(int entry:{0,11,12,15})for(bool heavy:{false,true}) {
+    Walker walk;
+    animation::AuthoredWeaponController controller;
+    const float dt=1.f/hz;
+    const int contact=int(std::round(hz*combat::Contact(heavy)));
+    const bool longCatch=heavy && hz==120 && entry==15;
+    float sweep[2]{};
+    for(int tick=-2*hz-entry*hz/30;tick<=(longCatch?60:contact);++tick) {
+      const float age=dt*tick;
+      walk.Advance(dt,5.6f*std::clamp((.18f-age)/.32f,0.f,1.f),1,0,true,playerclips::Equipment::Sword);
+      auto& sample=walk.state.pose;
+      weapon.Advance(controller,dt,age>=0?age:-1,heavy,true,1,0);
+      weapon.Apply(sample,controller,sample.authoredClock,true);
+      walk.feet.Update(dt,walk.position,0,true,true,sample);
+      for(int side=0;side<2;++side)sweep[side]=std::max(sweep[side],sample.bootSweep[side]);
+      if(tick==contact)
+        Check(walk.feet.Planted(0)||walk.feet.Planted(1),"Braking sword strike landed with neither foot supporting the body");
+      if(longCatch && tick>=contact) {
+        const auto pose=BuildCharacterPose(0,0,false,sample);
+        const float split=std::abs(pose.legs[0].end.z-pose.legs[1].end.z);
+        Check(walk.feet.Planted(0)&&walk.feet.Planted(1),"Balanced catch started another step during follow-through");
+        Check(split>.30f && split<.49f && std::abs(pose.footYaw[0])>.20f,"Rear boot lost its open brace");
+        Check(std::min(sweep[0],sweep[1])>.12f,"Running heels no longer drive both folds of the cloak");
+      }
+    }
+  }
+}
 void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}) {
   const auto id=rpg::ClassId::Warrior;
   auto kit=CharacterOutfit::From(rpg::Inventory{},id);
@@ -1075,7 +1150,10 @@ void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}
     animation::AuthoredWeaponController controller;
     XMFLOAT3 lastGrip{},lastTip{};
     float gripSpeed=0,tipSpeed=0,split=0;
-    float rear=0,front=0;
+    float rear=0,front=0,liftPeak=0,cutPeak=0,followSpeed=0;
+    float shieldRear=1,shieldFront=-1;
+    float impactReach=0,returnReach=1,liftReach=1;
+    float cross=0,arms=0,legs=0,previousLift=0,previousRise=0,hipJolt=0;
     for(int f=-252;f<=180;++f) {
       const float age=f*dt;
       const float speed=heavy?5.6f*std::clamp((.18f-age)/.32f,0.f,1.f):0;
@@ -1087,14 +1165,43 @@ void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}
       if(f< -120)continue;
       const auto p=BuildCharacterPose(0,0,false,sample);
       const auto a=p.WeaponPoint(0),b=p.WeaponPoint(.96f);
+      const auto collar=p.UpperPoint({0,1.49f,-.117f});
+      const auto& pin=sample.yoke.pin;
+      Check(sample.yoke.active && Distance(collar,{pin.x,pin.y,pin.z})<.002f,
+            "Cloth is following the source clip instead of the fitted collar");
       const float left=p.mantle.edges[0].back().z,right=p.mantle.edges[1].back().z;
       if(heavy && age<-.2f){
+        // One complete 5.6 m/s cycle. Compare signed separations rather
+        // than absolute reach, which includes the forward sword carry.
+        if(f< -30) {
+          const float arm=p.arms[1].end.z-p.arms[0].end.z;
+          const float leg=p.legs[0].end.z-p.legs[1].end.z;
+          arms+=arm*arm;legs+=leg*leg;cross+=arm*leg;
+          const float rise=p.bodyLift-previousLift;
+          if(f> -119)hipJolt=std::max(hipJolt,std::abs(rise-previousRise));
+          previousLift=p.bodyLift;previousRise=rise;
+        }
         const float reach=p.arms[0].end.z-p.legs[0].root.z;
         rear=std::min(rear,reach);front=std::max(front,reach);
+        const auto guard=BuildCharacterPose(0,0,true,sample);
+        const auto grip=BuildHandPose(guard,0,true,true,0).Point({0,0,0});
+        const float plate=grip.z-guard.arms[0].root.z;
+        shieldRear=std::min(shieldRear,plate);shieldFront=std::max(shieldFront,plate);
       }
       if(age>=0 && age<.63f){
         gripSpeed=std::max(gripSpeed,Distance(lastGrip,a)/dt);
-        tipSpeed=std::max(tipSpeed,Distance(lastTip,b)/dt);
+        const float speedAtPoint=Distance(lastTip,b)/dt;
+        tipSpeed=std::max(tipSpeed,speedAtPoint);
+        const float impact=combat::Contact(heavy);
+        const float reach=Distance(p.arms[1].root,p.arms[1].end);
+        if(age>impact*.45f && age<impact*.75f)liftReach=std::min(liftReach,reach);
+        if(std::abs(age-impact)<=dt)impactReach=std::max(impactReach,reach);
+        if(age>impact+.18f && age<impact+.32f)returnReach=std::min(returnReach,reach);
+        // First complete sample interval after contact. The old independent
+        // recovery clock discarded most of the blade speed in one tick.
+        if(f==int(std::ceil(impact/dt))+1)followSpeed=speedAtPoint;
+        if(age<impact*.5f)liftPeak=std::max(liftPeak,speedAtPoint);
+        else if(age<impact+.025f)cutPeak=std::max(cutPeak,speedAtPoint);
         split=std::max(split,std::abs(left-right));
       }
       lastGrip=a;lastTip=b;
@@ -1125,6 +1232,19 @@ void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}
       if(heavy && f>=-12 && f<=108)shot("arc",-1.27f,3.92f,1.37f);
     }
     Check(gripSpeed<(heavy?13.f:17.f) && tipSpeed<(heavy?38.f:48.f),"Sword carry snaps during lift or contact");
+    std::cout<<(heavy?"Overhead":"Short cut")<<" tip speed in lift / cut: "<<liftPeak<<" / "<<cutPeak<<" m/s\n";
+    Check(liftPeak<.9f*cutPeak,"Sword lifts as fast as the committed strike");
+    if(heavy) {
+      const float opposition=cross/std::max(.0001f,std::sqrt(arms*legs));
+      std::cout<<"Running arm/leg opposition "<<opposition<<", maximum change in hip rise "<<hipJolt<<" m\n";
+      Check(opposition>.40f,"Sprint pumps the hand forward with the same leg");
+      Check(hipJolt<.014f,"Trailing foot jerked the pelvis at toe-off");
+    }
+    Check(followSpeed>.39f*cutPeak,"Sword stopped abruptly on the contact marker");
+    Check(impactReach>.524f && liftReach<impactReach-.028f && returnReach<impactReach-.028f,
+          "Sword elbow stayed locked during lift or recovery");
+    if(heavy)Check(shieldFront-shieldRear>.065f && shieldFront-shieldRear<.22f,
+                   "The running shield is either frozen or swinging like the empty hand");
     Check(split>.038f,"Cloak corners ignored the swing of the equipped hero");
     if(heavy)Check(rear<-.10f && front>.32f,"The free arm never passes the hip during a run");
   }
@@ -1216,7 +1336,7 @@ int main(int argc,char** argv){try{
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
   LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
-  FittingChecks();MantleGeometryChecks();StrideChecks();
+  FittingChecks();MantleGeometryChecks();BrakingStrikeChecks();StrideChecks();
   if(!(argc==2&&std::string_view(argv[1])=="--motion-only"))Captures();
   std::cout<<"PASS: imported gait loops, directional weapon carry, equipped jumps, combat guards, contacts, transition continuity, gameplay isolation and native comparison\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

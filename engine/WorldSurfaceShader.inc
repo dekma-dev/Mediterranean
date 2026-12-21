@@ -220,7 +220,7 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float seam=ThreadLine(border-.019,.0031,pixel)+.7*ThreadLine(border-.027,.0016,pixel);
  float stitch=ThreadLine(border-.009,.0012,pixel)*coarse*
               smoothstep(-.8,.15,sin((side<hem-p.y?p.y:p.x)*864));
- float motif=0,underlay=0;
+ float motif=0,underlay=0,applique=0;
  if(guard) {
    // An ogival frame surrounding a pointed cross and a split lower ray.
    float2 q=p-float2(0,.356);float y=abs(q.y);
@@ -235,6 +235,21 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
    float bud=ThreadLine(p.x+.52*abs(y-.182)-.014,.003,pixel);
    motif=max(max(outer,inner),max(max(spear,bar),max(jewel,bud)));
    underlay=(1-smoothstep(-.015,-.004,arch))*(1-smoothstep(.176,.21,y));
+   // Four lobes radiate from the same boss as the watch shield. A
+   // dark inset separates the wool from the worn couched thread.
+   float2 local=abs(q);
+   float r=length(local);
+   float fluting=4*local.x*local.y/max(.00001,dot(local,local))-1;
+   float relief=r-.066+.014*fluting;
+   float lobes=ThreadLine(relief,.0028,pixel);
+   float retainer=ThreadLine(relief-.006,.0012,pixel);
+   float leaf=ThreadLine(abs(p.x-.045)+.39*abs(y-.095)-.019,.0022,pixel);
+   float tracer=ThreadLine(arch+.012,.0017,pixel)*(1-smoothstep(.182,.197,y));
+   float tail=saturate((p.y-.511)/.136);
+   float finial=ThreadLine(p.x-.053*(1-tail)*(1-.79*tail),.0031*(1-.47*tail),pixel)*
+     smoothstep(.503,.529,p.y)*(1-smoothstep(.627,.648,p.y));
+   motif=max(motif,max(max(lobes,.68*retainer),max(leaf,max(tracer,finial))));
+   applique=(1-smoothstep(-.004,.002,relief))+.42*underlay;
  } else if(scout) {
    // Split yew branches and a bodkin down the centre of the back.
    float y=p.y-.376;
@@ -272,6 +287,12 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float3 wool=guard?float3(.316,.076,.060):scout?float3(.104,.172,.116):
              mage?float3(.094,.107,.209):float3(.256,.073,.061);
  wool*=1-.21*lining-.15*t+.12*underlay-.22*join+.19*beside;
+ wool=lerp(wool,float3(.126,.072,.060)*(.66+.51*wear),saturate(applique));
+ // Polished ridges and darker valleys follow the grain even when the
+ // cloak twists. A long, irregular tide mark runs into the lower binding.
+ float ridges=.5+.5*sin(57*i.tp.x+4*t+sin(13*i.tp.x-3*t)+.44*wear);
+ float dirt=smoothstep(.63,.89,t+.19*(wear-.5)+.078*(ridges-.5));
+ wool*=1+.12*(ridges-.5)-.21*dirt;
  wool=lerp(wool,float3(.244,.154,.104),.36*smoothstep(.61,.95,t+.17*(wear-.5)));
  float stain=smoothstep(.655,.99,t+.21*(wear-.5)+.042*(fibre-.5));
  float scuff=(1-smoothstep(.002,.013,border))*smoothstep(.38,.84,wear+.20*fibre);
@@ -285,7 +306,7 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  thread*=(.58+.42*smoothstep(.16,.61,fibre*.4+wear*.6))*(1-.48*stain-.32*scuff);
  float nap=coarse*sin((i.tp.y+.38*abs(i.tp.x))*1460+4*wear);
  albedo=lerp(wool*(.79+.33*wear+.10*fibre+.054*nap),braid,thread)*(.58+.53*detail);
- float rise=.00087*thread+.00024*lining+.00012*fibre*coarse-.00064*join+.00026*beside+.00007*nap;
+ float rise=.00087*thread+.00024*lining+.00012*fibre*coarse-.00064*join+.00026*beside+.00007*nap+.00057*applique;
  slope+=float2(ddx(rise),ddy(rise));
  roughness=lerp(.89,.53+.17*wear,thread);
 }

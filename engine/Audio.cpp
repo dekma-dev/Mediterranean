@@ -136,6 +136,28 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
       case Cue::TuskSweep:
         layer(Cue::BoarRush,0,.86f,.83f);layer(Cue::HoofDirt,.075f,.70f,.75f);
         layer(Cue::HoofDirt,.16f,.53f,1.14f);break;
+      case Cue::WatchBell: {
+        // A swung bronze bell gives two contacts. The partials drift apart
+        // during decay. Keep the wooden clapper much shorter than the rim.
+        mix.resize(size_t(sampleRate*2.35f));
+        const float hz=174.f+float(variant%3)*1.8f;
+        for(size_t i=0;i<mix.size();++i) {
+          const float t=float(i)/sampleRate;
+          for(unsigned strike=0;strike<2;++strike) {
+            const float u=t-strike*.61f;
+            if(u<0)continue;
+            const float hum=Tone(hz,u)*.48f+Tone(hz*2.016f,u)*.35f+Tone(hz*2.023f,u)*.26f;
+            const float body=Tone(hz*2.394f,u)*.47f+Tone(hz*3.014f,u)*.25f+Tone(hz*4.061f,u)*.23f;
+            const float edge=Tone(hz*5.39f,u)*.28f+Tone(hz*6.89f,u)*.21f;
+            mix[i]+=(strike?.82f:1.f)*(hum*Decay(u,.015f,1.85f)+body*Decay(u,.004f,2.6f)+
+              edge*Decay(u,.002f,5.4f)+.38f*Metal(1280.f,u)+.6f*Tone(94.f,u)*Decay(u,.002f,28.f));
+          }
+        }
+        break;
+      }
+      case Cue::RopeSnap:
+        layer(Cue::BowDraw,0,.45f,1.35f);layer(Cue::Bow,.09f,.64f,.66f);
+        layer(Cue::StepWood,.17f,.37f,1.27f);break;
       case Cue::Bandage:
         layer(Cue::StepGrass,0,.6f,.68f);layer(Cue::BowDraw,.025f,.24f,1.52f);
         layer(Cue::StepGrass,.128f,.51f,1.09f);break;
@@ -145,8 +167,8 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
       case Cue::ScoutEvasion:layer(Cue::StepDirt,0,.8f,.82f);layer(Cue::BowDraw,.018f,.48f,1.14f);break;
       default:break;
     }
-    if(cue>=Cue::MeteorFall)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::HolySanctuary?1.8f:1.5f))));
-    if(cue>=Cue::ShieldReady)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::ShieldBlock?.32f:.52f))));
+    if(cue>=Cue::MeteorFall && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::HolySanctuary?1.8f:1.5f))));
+    if(cue>=Cue::ShieldReady && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::ShieldBlock?.32f:.52f))));
     // Keep the new contacts percussive. The final 25 ms fade below also
     // applies to the shortened tails, including the cloth pull.
     if(cue==Cue::Pounce || cue==Cue::TuskSweep || cue==Cue::Bandage) {
@@ -412,13 +434,17 @@ void AmbientMix::Update(rpg::Vec2 p,float combat,float seconds) {
   for(size_t i=0;i<levels.size();++i) levels[i]+=(target[i]*duck-levels[i])*-std::expm1(-dt/1.5f);
 }
 std::vector<std::int16_t> GenerateAmbience(Ambience kind) {
-  std::vector<std::int16_t> result(sampleRate*6);
+  std::vector<std::int16_t> result(ambienceRate*6);
+  // Match the original wind decay in seconds and noise power per Hz.
+  constexpr float ratio=float(sampleRate)/ambienceRate;
+  const float slowRate=1-std::pow(1-.008f,ratio),softRate=1-std::pow(1-.045f,ratio);
+  const float gain=1/std::sqrt(ratio);
   std::uint32_t seed=0x57494e44+unsigned(kind)*1237;float slow=0,soft=0;
   for(size_t i=0;i<result.size();++i) {
-    const float t=float(i)/sampleRate;
+    const float t=float(i)/ambienceRate;
     seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
-    const float noise=float(seed&65535)/32767.5f-1;
-    slow+=.008f*(noise-slow);soft+=.045f*(noise-soft);
+    const float noise=gain*(float(seed&65535)/32767.5f-1);
+    slow+=slowRate*(noise-slow);soft+=softRate*(noise-soft);
     const float gust=.65f+.25f*Tone(1.f/6,t)+.10f*Tone(.5f,t);
     float value=.24f*slow*gust+.045f*soft;
     if(kind==Ambience::Village) {
@@ -554,7 +580,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(std::hypot(event.position.x-p.x,event.position.z-p.z)>18) continue;
     origin=event.position;
     height=std::max(event.height,map.Height(origin)+.08f);attached=~0u;
-    placed=event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
+    placed=event.kind==K::ConvoyShot || event.kind==K::ConvoyHit || event.kind==K::ConvoyBlock || event.kind==K::WatchAlarm || event.kind==K::WatchCut || event.kind==K::WatchArrival || event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
     if(event.kind==K::EnemyPrepare||event.kind==K::BossPrepare||event.kind==K::EnemySwing||event.kind==K::BeastBite||event.kind==K::BeastCharge)
       attached=event.actor;
     if(!placed){attached=0;height=state.Player().worldHeight+1.25f;}
@@ -585,6 +611,13 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     }
     case K::BossPrepare:add(Cue::BossPrepare);break;
     case K::SpellCast:add(ReleaseCue(event.school,event.ability,event.heavy));break;
+    case K::ConvoyShot:add(Cue::Fire);break;
+    case K::ConvoyHit:add(Cue::FireImpact);add(Cue::LandWood);break;
+    case K::ConvoyBlock:add(Cue::ShieldBlock);break;
+    case K::WatchAlarm:add(Cue::WatchBell);break;
+    case K::WatchCut:add(Cue::RopeSnap);break;
+    case K::WatchArrival:add(Cue::WarriorEffort);break;
+    case K::WatchPaid:add(Cue::ReserveReady);break;
     case K::WrapStart:case K::WrapTick:add(Cue::Bandage);break;
     case K::BeastBite:add(event.followUp?Cue::Pounce:Cue::WolfBite);break;
     case K::BeastCollision:
@@ -710,9 +743,12 @@ bool Audio::Initialize(bool muteOutput) {
   buffer.AudioBytes=recordedMusic_?combatTrack.bytes:UINT32(combatScore_.size()*2);buffer.pAudioData=recordedMusic_?combatTrack.data:reinterpret_cast<const BYTE*>(combatScore_.data());
   combatMusic_->SetVolume(0);
   if(FAILED(combatMusic_->SubmitSourceBuffer(&buffer))) return false;
+  auto windFormat=format;
+  windFormat.nSamplesPerSec=sound::ambienceRate;
+  windFormat.nAvgBytesPerSec=windFormat.nSamplesPerSec*windFormat.nBlockAlign;
   for(size_t i=0;i<ambience_.size();++i) {
     ambienceSamples_[i]=sound::GenerateAmbience(sound::Ambience(i));
-    if(FAILED(engine_->CreateSourceVoice(&ambience_[i],&format))) return false;
+    if(FAILED(engine_->CreateSourceVoice(&ambience_[i],&windFormat))) return false;
     buffer.AudioBytes=UINT32(ambienceSamples_[i].size()*2);
     buffer.pAudioData=reinterpret_cast<const BYTE*>(ambienceSamples_[i].data());
     ambience_[i]->SetVolume(0);

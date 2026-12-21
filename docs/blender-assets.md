@@ -1,5 +1,90 @@
 # Blender collection in the native renderer
 
+## Articulated knee defence
+
+`assets/authored/guardian-poleyn.blend` contains the knee cop and one
+sliding lame at each of two detail levels. The upper slide instances
+the lower mesh. The hidden class kit collection contains fitting guides
+from `oldstyle-classes.blend`. The original kit remains the NPC source.
+
+Export the local mesh of `poleyn` and `knee-lame` in each armour collection
+using the arm harness OBJ convention below. Omit the rotated instance and
+the guides. The origin is the knee pivot, the rivet axis is Blender X and
+the finished face points along Blender -Y. The four OBJ files follow the
+`assets/characters/guardian-<part>[-low].obj` naming convention.
+
+`armor::Poleyn` orients the cop halfway between the thigh and shin. The
+two slides share the rivet axis and each takes half the remaining angle.
+The upper instance rotates half a turn around its outward normal. The
+warrior draws 7,592 triangles per knee up close and 1,584 at distance.
+Both legs and both player builds share the same four buffers.
+
+Run `AuthoredLocomotionTests --fittings-only` for the pivots and
+`--capture-stride` for the running and cutting poses. `AnimationTests`
+checks that lateral changes carry through the cloak over time and that
+running backwards unloads the cloth. The torso and the final boot
+positions drive the same drape in the colour and shadow passes.
+
+## Fitted footwear and articulated sabatons
+
+`assets/authored/guardian-sabatons.blend` contains three rigid parts in the
+Sabaton collection and three matching distance meshes. The fitted boots
+and the smaller instanced fittings are guides. Export the local geometry of
+the two armour collections, omitting object translation. Use the arm
+harness OBJ convention below. The origin is on the ground directly below
+the ankle, with the toe along Blender -Y. The lined instep, sliding lame
+and toe cap share that origin. They cost 5,708 triangles per foot near
+the camera and 896 at distance. Both feet use the same buffers.
+
+The v30 fitted boot files remain the source. `BuildMesh` corrects the
+inverted close left female shell and straightens the last below the cuff
+once at load. The Blender guides already contain those corrections.
+Avoid exporting the guides over v30, which would apply them twice.
+`armor::Sabaton` scales the fastenings for the smaller boot and evaluates
+each plate on the tangent of the same sole curve used by the leather.
+The armoured warrior needs both boots and armour equipped. Other outfits
+keep the leather and share the corrected heel and toe alignment.
+
+The cloth solver receives the previous grounded collar pose from
+`FootSolver` together with the heel sweep. The attachment is sampled after
+the pelvis reach correction. The five rails respond to translation and
+rotation on the physics clock. Airborne or relocated actors discard the
+pin velocity history. Camera and shadow passes only read the visible pose.
+
+## Elbow armour and sleeve fit
+
+`assets/authored/guardian-arm-harness.blend` keeps the pauldron and
+bracer from `gothic-fittings.blend` as fitting guides. Export only the four
+objects with the `asset` property. The upper plate (rerebrace) and open elbow
+cup (couter) each have a near and a low mesh. Their common local origin is
+the elbow. Ignore the display translation in the Blender scene. For the
+vertex-coloured OBJ files in `assets/characters`, use local positions
+`2 * (X, Z, -Y)`, custom normals `(X, Z, -Y)` and the linear `Paint` RGB
+attribute raised to the power 1/2.2. Each side of the cup returns into a
+leather lining and a narrow inner strap. The two pieces together cost
+5,420 triangles per arm up close and 784 at distance.
+
+On the armoured player warrior the shoulder slot supplies the upper plate
+and gloves supply the cup. `armor::Harness` seats the plate on the upper
+arm and rotates the cup halfway through elbow flexion. The forearm retains
+its wrist twist. Human **normal** slots 19 and 20 supply two pairs of
+endpoints for cuff and sleeve clearance respectively. Zero radius disables
+the corresponding fit. This leaves the joint rows used by the cape intact.
+
+`petite-arm-fit.blend` and `petite-sleeve-fit.blend` in `assets/authored`
+are the final bind meshes for the female body and the six fitted tops.
+Start from the v33 sculpt for anatomy edits. Preserve these final weights
+when rebuilding the runtime archives. The inner elbow follows the arm
+instead of stretching towards the ribs as the sword rises. Both files keep
+the original ten vertex groups in PSK1 order. Convert metres with
+`(X, Z, -Y)`. The point attribute `Region` holds the body region or garment
+material. The garment attribute `Surface` holds the original vertex RGB.
+Keep all three body levels and both garment levels in their original
+vertex order. Replace only the corresponding entries in `female-body.skin`
+and `female-garments.kit`. The two JSON manifests identify the sources
+and the input and output hashes. `FemaleCharacterTests` checks the posed
+sleeves and elbows against the final arm axes through the attack.
+
 ## Cloak panels and sword footwork
 
 The two hanging panels are generated by `BuildMesh` in `engine/Geometry.cpp`.
@@ -8,27 +93,55 @@ profile in sync with `MantleEmbroidery` in `engine/WorldSurfaceShader.inc`
 when altering the cut. Binding vertices share the panel positions and
 have their own normals.
 
-`CloakMotion` steps five guides at 240 Hz. The edges and two inner folds
-move independently of the centre. Length and diagonal constraints limit
-stretch and shear. The first two rows stay pinned. `FitMantle` adjusts
-the folds and edges near the solved legs in the shoulder frame.
+`CloakMotion` steps five guides at 240 Hz. The first two rows stay pinned.
+Air pressure and the turn impulse travel down the guides with damping at
+each row. The weighted hem carries through a reversal. Both
+diagonals limit shear. Two-link constraints resist sharp creases along the
+edges and inner folds. `FitMantle` adjusts the guides near the solved legs
+in the shoulder frame.
 
 Human palette slots 21–29 hold 35 contiguous `float4` displacements in
 metres. Pack seven rows from collar to hem, each ordered left edge, left
 fold, centre, right fold, right edge. Keep them untransposed and pad only
 at the end. Both colour and shadow passes use `DrapeOffset` to interpolate
 the same 4 × 4 neighbourhood and its tangents before applying `CloakPoint`.
+`CloakSample::centre` restores the solved centre at every row, including
+its vertical rise. It is the difference from the analytic bend and lift
+already present in `CloakPoint`. Add it once to each of the five columns
+before estimating leg clearance. This keeps the authored pose overlay
+independent of the simulation.
 Keep the length and flare in `CloakPattern` aligned with the procedural
 mesh. After the torso turns, `CloakPoint` limits extension from the end of
-the rolled shoulder section at 24% of the drop. Body and quiver clearance
-use local approximations. There is no cloth self-collision.
+the rolled shoulder section at 24% of the drop. Human slots 30 and 31
+store each solved hip, knee, ankle and boot heel in shoulder space, with
+the clearance radius in W (metres). After twist and extension limits,
+`FitCloakLegs` pushes the panel behind these segments and corrects its
+normal. These are local collision approximations. There is no cloth
+self-collision.
 
-The sword controller redistributes travel before the original contact
-marker. Apply the weapon pose before solving foot contacts. The foot
+After foot placement, each raised heel supplies a separate rearward reach
+in `Sample::bootSweep`. On the next simulation update, only a heel that
+would catch the cloth pushes its inner fold back. The centre responds to
+the difference in loading. This delayed input keeps the solved legs
+independent of cloth forces. The shader still handles immediate clearance.
+When braking into a sword strike, the travelling step places the lead boot
+once and turns the trailing boot outward before contact. The stance holds
+through the follow-through if the catch is within reach.
+
+The travelling sword hangs low beside the hip. The shield has a shorter
+arc than the free arm and rolls behind the wrist. The sword controller
+shortens the withdrawal by keeping the point forward through the lift.
+The hand and weapon rotate together. `SwordContactPhase` matches the
+incoming and outgoing playback rates at the contact marker. Its time
+offset is zero at the marker. Apply the weapon pose before solving foot
+contacts. The foot
 solver chooses the lead boot on braking and places it for the stroke.
 Applying the take's foot translation again would slide the planted sole.
-The running heel folds up during recovery. With a free off hand, the
-sword gait swings that arm behind the hip and closes the fingers towards
+The running foot pivots over the toe before recovery. Account for this
+lift once. During forward recovery, clear the lower corner of the rotated
+sole as the knee passes. The pelvis settles onto each supporting leg as
+the chest rolls the other way. With a free off hand, the sword gait
+swings that arm behind the hip and closes the fingers towards
 contact. Keep occupied grips under the equipment solver.
 
 Run `AuthoredLocomotionTests --capture-stride` in a separate review
@@ -90,11 +203,23 @@ The paint attribute stores linear colour. Convert to the kit's gamma 2.2
 vertex values on export. The runtime reads `oldstyle-classes.kit` from
 resource 305. Its manifest records the source hashes and both mesh counts.
 
+Both detail levels include three overlapping shoulder lames, sliding
+tongues at the knee and rolled wrist bands on the three bracers. These
+seven parts occupy 14 of the 66 KIT1 records. The warrior shield uses
+part 4 at both detail levels. Its dark hide field follows the cambered
+oak beneath the raised iron leaves. The quilted hand pad, ferrules and
+two return straps are part of the rigid assembly. Keep the original bar
+and all garment weights when exporting.
+
 The shield bar runs along local Y at X = 35 mm, Z = -151 mm. In palm
 space its axis is 11 mm behind the origin. The bar, fittings and wood
 share one rigid transform. `armor::Leg` uses the solved hinge for the
 poleyn and both adjacent plates. `armor::Bracer` follows elbow flexion
-and part of the wrist twist. The cloak pattern uses cloth coordinates
+and part of the wrist twist. Normal slot 19 of the human palette carries
+the two wrist/elbow pairs in actor space with radius and length in W.
+Keep those rows untransposed. `FitCuff` uses the same coverage as the
+rigid bracer after skinning the sleeve and forearm. A zero radius disables
+this step when the gloves come off. The cloak pattern uses cloth coordinates
 before the wind and movement deformation.
 
 Run `AuthoredLocomotionTests --fittings-only` for the joint and clip checks.
@@ -148,6 +273,86 @@ The local Blender study `.blender-local/integration-06/Creator_Hair_Fits.blend`
 contains one collection per cut and detail level plus the reference heads and steel
 wireframes. For a different style enable its collection and hide the previous one.
 The headgear deformation and secondary motion run in the client.
+
+## The broken seal review
+
+The carter's press sits on an instance of the existing crate. Its three brass notches follow the same ring indices as the interactive dial. Footprints lead to the authored chest. The eastern yard uses the existing barrel and sack stack. Fuse length comes from the remaining burn time. The warning perimeter follows the terrain at the simulation damage radius. A triggered snare contracts and lifts, with a short burst of light. Captures reuse the native client, the campaign simulation and game audio events.
+
+```powershell
+cmake --build build-ninja-release --target SpellMotionReview
+.\build-ninja-release\SpellMotionReview.exe .\build-movement\seal-review --seal
+```
+
+Use `--seal-stills` for selected frames and `seal.csv` without the movie. The first take restores the seal, the second gathers both leads and the last saves only the long fuse. The comparison uses scripted movement, panel timing and camera direction. The CSV contains zero-based frame numbers, ring completion, track count, fuse recovery, spent devices, rescued cargo and reward totals. Trial characters use the same input and save rules as campaign characters.
+
+## Night crossing review
+
+The fourth playtest profile uses the result of the woodland delivery. A wounded scout and bearer share a stride phase, with separate hand placement, ground heights, postures and a hooded lantern. The same two characters appear at the village on success. All assets remain in the existing collection. The two amber search sectors follow the sampled terrain and use the simulated lookout angles. Night lighting changes world illumination and sky radiance before tone mapping. The moon follows the shadow direction. Lanterns use the scene light budget and UI colours remain independent.
+
+```powershell
+cmake --build build-ninja-release --target SpellMotionReview
+.\build-ninja-release\SpellMotionReview.exe .\build-movement\night-review --crossing
+```
+
+Use `--crossing-stills` to skip film encoding. The quiet and exposed runs use the same infirmary checkpoint, scripted game inputs and camera, and real guard AI. The frame table includes both detection timers, the alerted post mask, remaining breath and final payout.
+
+## Relief convoy review
+
+The moving handcart, chest, crate, sacks, bench and barrel use existing collection exports. The driver uses the human presentation rig with a distance-based walk and two arm solves. Shaft couplings adapt to changes in the slope. The cart measures front, rear and side ground heights. Wheel rotation uses distance travelled around the existing hub in the shared shadow and colour vertex path. Check all three mesh detail levels if the authored wheel, iron rim or axle changes.
+
+The local `pve_raid.mp4` sequence at 00:08–00:40 informed the visible connection between opponents and the unit at risk. `pve_loc.mp4` at 00:36–00:48 informed the objective panel during travel. The [Blizzard faction overview](https://worldofwarcraft.blizzard.com/en-us/news/23823105/dragonflight-major-factions-overview) describes a travelling caravan. The ambush rules, terrain routes and signal consequences here belong to Mediterranean.
+
+```powershell
+cmake --build build-ninja-release --target SpellMotionReview
+.\build-ninja-release\SpellMotionReview.exe .\build-movement\convoy-review --convoy
+```
+
+Use `--convoy-stills` for selected frames and the complete CSV without video. The 115-second film runs at 24 fps with five 120 Hz simulation steps per frame. The first 45 seconds show an interception in the woods. The ridge chapter lets three shots through to demonstrate damage, survival and repair. Both chapters start from a signal earned by the game. Movement, combat input and camera are scripted. Audio uses the game event cues mixed offline without music. The CSV distinguishes current integrity, permanent losses, interceptions and the delivery receipt. CameraControlsTests separately uses the actual F8 and mouse path.
+
+## Northern orders review
+
+The courier and captain use the existing raider and captain rigs. The carrier, lamp hook, road light, signal fire and animated standard are drawn by the game. The combat origin moves along the road while the identity used to bind the walk cycle remains fixed. No new Blender export is needed for this encounter.
+
+The framed route draws on the user's local `pve_loc.mp4` recording at 00:36–00:54 and the short `pve_loc2.mp4` sequence. Review target legibility during movement and the transition from a right-hand objective to enemy health. The [Blizzard starter guide](https://worldofwarcraft.blizzard.com/en-us/news/24315280/) also provides a reference for toggling tracked objectives while retaining quest progress. The pursuit, signal choices and travel rules are specific to Mediterranean.
+
+```powershell
+cmake --build build-ninja-release --target SpellMotionReview
+.\build-ninja-release\SpellMotionReview.exe .\build-movement\northern-orders --north
+```
+
+Use `--north-stills` for screenshots and CSV only. The full review uses a mage with the ledger earned by play. The silent gate leads into the first two takes. The bell has rung in the third. Chapters begin at 00:00, 00:24 and 00:58. The 98-second recording contains 2,352 rendered frames at 24 fps with five 120 Hz command steps per frame. The camera and inputs are scripted. The sound track uses event cues from the game. The CSV records each actor's health, distance, suspicion, exchange, countdown, committed attack and payment. Each take ends with an assertion on the outcome. The separate CameraControlsTests exercise real panel and tracker clicks.
+
+## The silent bell review
+
+The campaign contract at the southern gate adds an engine-built hollow bronze bell, a swinging yoke assembly, an alarm rope and a ledger desk. They reuse the gate masonry and existing materials. The authored character and environment models remain unchanged.
+
+Run `SpellMotionReview <directory> --watch` for a 49-second DirectX 11 playthrough, `watch.csv` and 32 marked PNG frames. Use `--watch-stills` for the marked frames and table alone. [WatchFixture.h](../tests/WatchFixture.h) drives a level-one mage through the ordinary combat simulation at 120 Hz. Four steps produce each 30 Hz movie frame. Camera angles are scripted and the combat cues are mixed offline.
+
+| Film time | Route | What to compare |
+|---|---|---|
+| 00:00 | Main road | Orders, arrival at 00:02, detection, signal, reserve, two target changes and the desk. |
+| 00:27 | Western trail | Arrival at 00:28, cutting the rope in cover, drawing one guard at a time, the silent bonus. |
+
+The local reference was the user's `pve_raid` recording, sampled over the first 88 seconds. The combat comparison focused on keeping the selected target and threat timing visible as the player changes position. The campaign scenario, prop geometry and sound were made for this project.
+
+## Gate drill review
+
+Enter the world and press **F6** on safe ground to try the passage between the ruined gatehouse and the watch hall. A first-level hero starts with 75% of maximum health, rounded up. The same fraction applies to later levels. F7 retries, F6 returns. The encounter retains your build and equipment and resets temporary combat state. The campaign stays in memory and supplies any save requested during the exercise.
+
+Run `SpellMotionReview <directory> --gate` to capture a 53-second `gate.mp4` with combat cues, `gate.csv` and 62 marked PNGs. Use `--gate-stills` to omit movie encoding. Each video frame represents four simulation steps at 120 Hz. Time is measured from the beginning of the two-second countdown. The first clip includes a complete victory. The other five compare the opening exchange. All inputs are scripted in [GateFixture.h](../tests/GateFixture.h). The replay uses live enemy navigation, cover, player abilities and HUD. Audio is mixed offline from combat cues.
+
+| Start | Hero | Watch for |
+|---|---|---|
+| 00:00 | Warrior | Interrupt the Reaver, guard against the lance, dash to the caster, turn back and finish the Reaver. Then pursue the Wraith. |
+| 00:13 | Mage | Start Flare before the enemy cast. The projectile interrupts on contact. Finish the caster under a ward. |
+| 00:21 | Scout | Interrupt from range, disengage, switch targets and fire at the approaching Reaver. |
+| 00:29 | Priest | Turn Greater Heal into a ward, take both attacks and interrupt the next lance. |
+| 00:37 | Priest | Step behind the left wall, finish the heal and target the guard. |
+| 00:45 | Mage | Step clear on open ground. Compare the dodge and cover counters with the previous take. |
+
+The retreat and re-entry at 00:12–00:20 in the supplied `allods_dange_fight.mp4` informed the target and warning checks. [Allods combat basics](https://allods.ru/about.php?show=base-knowledge) informed the emphasis on range and deliberate casts. [Blizzard’s UI notes](https://worldofwarcraft.blizzard.com/en-us/news/24244455) discuss highlighting dangerous casts and interrupt priorities. No recording frames, third-party game assets or changes to the authored meshes are needed.
+
+Ground warnings use up to four nearby obstacle bounds per attack. Terrain height and the simulation sight test still decide actual contact. Compare the centre ray with the open edge of the cone near a jamb. A still image alone cannot distinguish a miss from a fully absorbed hit. Use the CSV counters alongside the cast timers.
 
 ## Old Pine pursuit review
 

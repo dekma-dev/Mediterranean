@@ -663,9 +663,10 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
    r.DrawEffectSprite(Art::Smoke,p,.22f+age*.45f,.18f+age*.35f,a,{.39f,.34f,.47f,residue*.36f},true);
    r.DrawEffectSprite(Art::Slash,point(a,radius-.55f,.6f+age),.25f,.55f,-a,{.64f,.51f,1,body*.5f});}
  }else if(lance || execution){
-  const float range=execution?8.f:7.f,half=execution?.22f:.16f;
+  const float range=execution?8.f:(e.intercepted || e.lanceLength>0)?std::clamp(e.lanceLength,.01f,7.f):7.f;
+  const float half=execution?.22f:.16f;
   const float sx=std::sin(e.facing),cx=std::cos(e.facing);
-  const auto at=[&](float u,float side,float up){const float d=.20f+(range-.20f)*u;
+  const auto at=[&](float u,float side,float up){const float d=std::min(range,.2f)+(range-std::min(range,.2f))*u;
    const float lateral=side*std::tan(half)*d*.78f;
    return Ground({e.position.x+sx*d+cx*lateral,e.position.z+cx*d-sx*lateral},up);};
   // Split, tapering strands agree with the committed cone and remain visible
@@ -692,6 +693,23 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
   for(int n=0;n<count;++n){const float u=(n+.5f)/count;const auto p=at(u,0,.90f+age*.35f);
    r.DrawEffectSprite(Art::Arcane,p,.16f+age*.17f,.35f+age*.2f,e.facing+age*1.3f,{.62f,.40f,1,body*.66f});
    r.DrawEffectSprite(Art::Smoke,at(u,0,.22f+age*.3f),.16f+age*.32f,.13f+age*.22f,n*.7f,{.40f,.34f,.49f,residue*.32f},true);
+  }
+  if(lance && e.lanceLength>0 && e.destinationHeight>0) {
+    const auto hit=Ground(e.destination,e.destinationHeight);
+    const auto root=origin?*origin:at(0,0,.90f);
+    r.DrawEffectStreak(root,hit,.075f,{.65f,.37f,1,flash*.72f});
+    r.DrawEffectStreak(root,hit,.018f,{.93f,.88f,1,flash});
+    r.DrawEffectSprite(Art::Arcane,hit,.44f+age,.56f+age,-age*3,{.84f,.66f,1,flash});
+  }
+  if(lance && e.intercepted) {
+    const auto impact=at(1,0,.90f);
+    r.DrawEffectSprite(Art::Sparks,impact,.52f+age,.62f+age,-age*2,{.96f,.79f,1,flash});
+    for(int i=0;i<(fullDetail?9:4);++i) {
+      const float a=tau*i/9.f,spread=.08f+.7f*age;
+      const auto shard=XMFLOAT3{impact.x-sx*age+cx*std::sin(a)*spread,
+        impact.y+std::cos(a)*spread-age*age*2,impact.z-cx*age-sx*std::sin(a)*spread};
+      r.DrawEffectStreak(impact,shard,.018f,{.81f,.51f,1,body*.85f});
+    }
   }
   r.DrawEffectSprite(Art::Seal,origin?*origin:point(e.facing,.25f,1.05f),.25f+age*.4f,.25f+age*.4f,-age*3,{.72f,.50f,1,body*.55f});
  }else if(age<.48f){

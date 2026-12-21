@@ -1,3 +1,51 @@
+## The broken seal (2026-12-21)
+
+- Start ConvoyPlay twice. Select the fifth hero and verify the scout's exclamation mark and the unrelated keeper's prompt. Compare the briefing after quiet and noisy rescues. Check the English and Russian text at 1280 × 720, small-window and ultrawide sizes.
+- At the press, turn rings using both the engraved bands and their buttons. The centre must do nothing. Check hover, rotation direction and notch alignment against the physical press. Walk away, save, reload, use F6 and return. The angles must survive.
+- Walk past the last prints before the first. Check that only the next set advances the trail. Finish the trail first and the seal first on different saves. Check the two plan buttons and the map before committing.
+- On the west road, let the captain step into a blue loop during pursuit. Check stun, trap contraction, exposed window and follow-up attacks. A sprung loop stays spent. Recover from death and finish. Verify the second loop requires cord.
+- At the yard, cut the short fuse first and then try the reverse. Allow one or both kegs to burn. Confirm the blast radius, sound and damage, the guard's absence with a forged pass, and continued danger after killing the caster. Save during a fuse and reload. A resolved keg must never explode twice.
+- Return to the question mark and check the receipt against the gold and XP change. Check for the correct number of barrels at the village and debris at the yard. Revisit all travel stops. Verify the ordinary quests still work and repeated visits do not pay twice.
+
+## Night crossing (2026-12-21)
+
+- Choose the fourth playtest profile. Open F8 at the hospital. Confirm the north and village buttons still work, then choose Night crossing. Check the camera faces the blue path. Orbit to see the pair walking, the lamp swinging, the sectors sweeping over the hill and the distant sky. Confirm the ordinary menu and portraits retain their colours.
+- Cover the lantern with E. Hold E through several steps and check it toggles only once. Verify breath drops only while walking, exhaustion stops both walkers and opening the lantern restores them. Walk behind them or move too far away. They should wait. Use the atlas to find the trail and catch up.
+- Try evading both guards, fighting each separately and alerting both. Compare the watchman's facing with his cone. Check that selecting him does not start combat. Save during detection and after a fight. Die, return and check that penalties persist. Confirm an alerted guard blocks extraction until defeated.
+- Board with E at the coach. Confirm a single payment and the two survivors at the village, daylight after returning, correct gold after reload and no second departure if the infirmary is revisited.
+
+## Relief convoy (2026-12-21)
+
+- Run ConvoyPlay twice. Verify the three saved mages open at the signal, the ordinary roster is untouched and a manual save from one preview survives a relaunch. Check both locales and controller-free mouse picking at 1280 × 720, a small window and ultrawide.
+- Compare both departures from the same save. Read the signal, price and first warning before choosing. Inspect the map route, follow the lamp and fall back out of sight. Watch wheel contact, grips, clothing, ground shadow and cargo through bends, stops and a camera orbit. A stopped cart should wait.
+- Click the slinger row, interrupt him early, then reload and let the shot leave. Cross the line ahead of the fire. Check the green warning, shield pulse, sound and a single damage receipt. Cross behind the bolt on another run. Save with a bolt in flight, then load. Killing the shooter should never erase that shot.
+- Take three cart hits. Check the lost crates, broken axle, black smoke and reduced reward. Kill the attackers. Cancel a repair with movement, load mid-repair and try again. The dressing must only occur on departure. Die and rejoin from Dawnwatch. Compare the second wave and its warning on each route.
+- Deliver once, inspect the supplies and standard, travel home and return to the new stop. Interrupt treatment, complete it, reload and verify health, quest tracking, inventory, gold and XP. Returning to the beacon must not offer a second delivery.
+
+## Northern orders (2026-12-21)
+
+- Finish the gate quietly, save, open F8 and depart north. Confirm W approaches the lit road marker without camera input. The first six metres trigger the courier. Repeat with a save after a loud win. The red zone should widen by a metre.
+- In both languages, inspect the parchment, tracker, atlas, target names and speech at the hall. Test 1280 × 720, a resizable window and ultrawide. Select the courier from his row. Confirm clicking a tracker does not turn the camera. Watch the feet, satchel and hanging light through both stops.
+- Keep 7 to 10 m away, learn the password and approach the brazier. Check both guards leave. Move during the signal, reload a partial attempt and try E again. Look for a blue flame, raised colours and one 35 gold payment.
+- Reload before the trip. Strike immediately, then repeat after the runner spots you but before he reaches the hall. Both should permit separate fights. Confirm a green flame and 30 gold.
+- Let him escape. Sidestep the captain's directed attack. Restore a save with a committed attack and compare its direction and pattern. Die, return and finish. Check the amber fire and 20 gold. All three routes grant 60 XP without adding campaign kills.
+- Travel to both other stops, reload and return to the brazier. Check that the selected ending persists and no actor, loot or reward reappears. Try to take a coach outside a stop, in pursuit, while jumping and during wound care.
+
+## The silent bell (2026-12-21)
+
+- With a fresh mage, press F8 once. Compare Russian and English orders at 1280 × 720 and ultrawide. Check the reward line, disabled travel in combat, left-click isolation, closing the panel and personal waypoints. Accept on foot and switch to an active hunt and back.
+- Take the road. Interrupt the lookout, step out of sight during his next warning, then let him ring. Check the swinging bell, two audible strikes and the northern approach. Save during the countdown and after arrival. Reload each time and check that at most three guards can be fought.
+- With a fresh character take the trail. Start a cut with E, move to cancel, then finish it. Check the dangling fibres. Defeat the Reaver alone and withdraw. Save at home, reload and return by road. The rope stays cut and only the lookout remains.
+- Inspect the desk before and after taking the ledger. Confirm 40 XP and 15 or 25 gold. Repeat E, reload, try returning and take an F6 drill. Check for duplicate rewards or changes to the main quest. Load a save that predates the contract and verify the offer is available.
+
+## Gate patrol (2026-12-21)
+
+- Enter a campaign, rotate the camera and remember the position, XP, coins, health and equipment. Press F6 while grounded and safe. Hold the key through the countdown. Both sentries should wait for the start. During a pursuit in the campaign, F6 should leave the fight in place.
+- Let the first attacks overlap. Verify separate timers, distinct ground shapes, the combined warning and both names in Russian and English. Click the second row, then drag on the world. A panel click should select the Reaver without rotating the view. Check Ctrl+Tab before and after a cast expires.
+- Compare the [six input routes](docs/blender-assets.md#gate-drill-review). As Priest, move left after the lance locks, stand behind the masonry and complete the heal. Repeat in the open by pressing the heal key again to form a ward. Compare damage, cover and absorption. An exposed edge can still hit even if the centre strikes the wall.
+- Win, die, run out of bounds and wait out the timer while avoiding hits. Each outcome must freeze the result. Check F7 after each and F6 during a dash, after defeat and after victory. Recheck position, camera, potions, gear, health and quest progress. Use a disposable save for F5 followed by F9 and verify that it loads the campaign outside training.
+- In a frontier battle, interrupt a Wraith, save immediately and reload. Retry with a lethal interrupt. Check both the restored delay and the loot state. Check LMB free look in the space just vacated by an attack warning while the pursuit notice is visible.
+
 ## Old Pine pursuit and field dressing (2026-12-21)
 
 - Approach the wolf and boar together. Watch for both warnings. Switch targets during a windup. Step off the line of the wolf's second attack and compare it with the boar's wide second attack. Try stepping behind the boar. Check the warning, landing, sound source, health and miss text together.

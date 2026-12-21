@@ -3,6 +3,11 @@
 #include "engine/Renderer.h"
 #include "game/TerrainSurface.h"
 #include "game/CourtView.h"
+#include "game/WatchView.h"
+#include "game/NorthView.h"
+#include "game/ConvoyView.h"
+#include "game/CrossingView.h"
+#include "game/SealView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
 #include "game/ClassEffects.h"
@@ -14,6 +19,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   if(!ready_ || !renderer.FrameActive())return false;
   const localization::DisplayScope language(language_);
   renderer.SetAtmosphereTime(atmosphereTime_);
+  const auto& night=scene_.World().watch.night;
+  if(night.Active())renderer.SetNight(std::clamp((33.f-night.distance)/13.f,0.f,1.f));
   if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
   using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
@@ -38,6 +45,11 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   resources.Draw(renderer,hud_.Map(),time_,scene_.Sparring(),merchant_,keeper_,player,training_,&world_);
   populationview::Embers(renderer,scene_.Player().position,time_);
   courtview::Draw(renderer,scene_,time_);
+  watchview::Draw(renderer,scene_,time_);
+  northview::Draw(renderer,scene_,time_);
+  convoyview::Draw(renderer,scene_,time_);
+  crossingview::Draw(renderer,scene_,time_);
+  sealview::Draw(renderer,scene_,time_);
   expeditionview::Draw(renderer,scene_,time_);
   if(scene_.World().ritualActive) {
     const auto center=rpg::WorldMap::ritualSite;

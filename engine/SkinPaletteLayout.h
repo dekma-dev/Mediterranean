@@ -15,3 +15,5 @@
 #define RPG_SKIN_DRAPE_ROW 84
 #define RPG_SKIN_DRAPE_COUNT 7
 #define RPG_SKIN_DRAPE_WIDTH 5
+// Two hip, knee, ankle and boot-heel chains in shoulder space.
+#define RPG_SKIN_CLOAK_LEG_ROW 120

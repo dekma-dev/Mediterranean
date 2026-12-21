@@ -131,6 +131,17 @@ std::string Campaign(const std::string& veteran) {
   Check(s.QuestPrimaryAction()==QuestAction::AcceptFrontier,"Next frontier offer");
   Command accept;accept.questAction=QuestAction::AcceptFrontier;s.Update(.01f,accept);
   Check(s.FrontierActive() && s.Enemies()[0].rank==chapter+1 && s.DefeatedCount()==0,"New enemy squad");
+  if(chapter==0) {
+    auto practice=s;
+    auto& patrol=const_cast<std::vector<Enemy>&>(practice.Enemies());
+    auto caster=std::find_if(patrol.begin(),patrol.end(),[](const Enemy& e){return e.kind==EnemyKind::Wraith;});
+    Check(caster!=patrol.end(),"First patrol needs a caster");
+    caster->attackCooldown=2.f;
+    Roundtrip(practice);
+    caster->attackCooldown=2.01f;
+    const auto unchanged=s.Save();
+    Check(!s.Load(practice.Save()) && s.Save()==unchanged,"Long invalid lance recovery accepted");
+  }
   for(unsigned attack=0;attack<3;++attack) {
    auto snapshot=s;auto& boss=const_cast<std::vector<Enemy>&>(snapshot.Enemies())[2];
    boss.bossAttack=attack;boss.nextBossAttack=(attack+1)%3;

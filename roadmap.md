@@ -1,10 +1,46 @@
 # Mediterranean Roadmap
 
+## 2026-12-21 — The broken seal
+
+[The scout's investigation](START_AND_DEBUG.md#the-broken-seal) follows the night return. Both leads work independently. Extra evidence changes the western trap layout or the eastern enemy roster. The surviving cargo and defeated captain leave visible changes after the report.
+
+Next, connect the consequences to the watch. Give the recovered seal and preserved powder different uses during a village defence. Keep a viable fallback for heroes who saved neither keg and preserve unfinished investigations.
+
+## 2026-12-21 — Night crossing
+
+The [night evacuation](START_AND_DEBUG.md#night-crossing) now follows delivery. Two independent lookouts can be avoided or engaged. The light setting changes visibility and the scout's pace. Returning leaves two survivors and the watch standard in Dawnwatch.
+
+The rescued scout now offers The broken seal. The ordinary quest log and gate rehearsal remain independent.
+
+## 2026-12-21 — Relief convoy
+
+The [relief convoy](START_AND_DEBUG.md#relief-convoy) follows the northern signal. Both routes, two ambushes, physical interceptions, broken-axle recovery and permanent access to the field infirmary are playable. The first ambush remembers how the post fell.
+
+The stocked shelter now unlocks Night crossing.
+
+## 2026-12-21 — Northern orders
+
+The [northern road](START_AND_DEBUG.md#northern-orders) now continues the gate contract. A courier carries the alarm history into a pursuit. Interception, listening and discovery lead to different encounters, rewards and signal colours. Securing the fire opens return travel between three stops.
+
+The lit signal now unlocks the relief convoy.
+
+## 2026-12-21 — The silent bell
+
+The southern gate now has a [playable side contract](START_AND_DEBUG.md#the-silent-bell) available from level one. Two approaches can change the number of enemies, the order in which they fight and the reward. Returning to town, saving, dying and practising in the gate drill preserve the contract.
+
+The recovered ledger now opens Northern orders. Both the silent win and the alarm carry over after saving and loading.
+
+## 2026-12-21 — Crossfire at the gate
+
+Mixed patrols now coordinate during a lance windup. A free Reaver moves to one side of the firing lane while a Wraith commits to its original heading. The [gate drill](docs/blender-assets.md#gate-drill-review) provides a repeatable encounter for any campaign character. It supports interruption, retreat behind masonry, an open sidestep and a Priest converting a heal to protection.
+
+The silent bell above brings this encounter into the campaign. F6 remains available for practice.
+
 ## 2026-12-21 — A second exchange at Old Pine Lodge
 
 Wolves and boars now follow a bite or charge with a different committed attack. The player can break sight behind the pines, wait out the search or leave the hunting ground, bind wounds and return. A [four-class capture](docs/blender-assets.md#old-pine-pursuit-review) follows the entire climb and descent with the same two enemies.
 
-Next, take the longer encounter into a mixed melee and ranged patrol. Test a line cast through a doorway, a melee fighter closing the exit and a choice between interrupting, breaking sight and protecting a heal. Keep warning timing, target choice and recovery legible during the overlap.
+The mixed patrol follow-up is covered by the gate drill above.
 
 ## 2026-12-21 — Prayer under pressure
 

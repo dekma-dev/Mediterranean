@@ -2,6 +2,7 @@
 #include "game/AttackWarning.h"
 #include "tests/CounterFixture.h"
 #include "tests/HuntFixture.h"
+#include "tests/GateFixture.h"
 #include "game/Motion.h"
 #include "game/Population.h"
 #include <cstdlib>
@@ -439,8 +440,83 @@ void Pursuit() {
   }
 }
 
+void GateDrillTests() {
+  using namespace rpg;
+  using Phase=GateDrill::Phase;
+  Simulation base;
+  Require(!base.LeaveGateDrill() && base.EnterGateDrill(),"Safe rehearsal entry");
+  auto duo=base.Enemies();
+  auto& caster=duo[0];auto& guard=duo[1];
+  caster.position={17,-63};
+  Require(base.LanceLength(caster,0)>1.3f && base.LanceLength(caster,0)<1.6f &&
+          base.LanceLength(caster,3.14159f)>6.99f,"Solid gate wall did not clip the actual lance");
+  caster.position={0,-5};caster.facing=0;caster.windup=.6f;
+  guard.position=guard.home={1.4f,-2.2f};guard.attackCooldown=1;
+  caster.state=guard.state=EnemyState::Pursuing;
+  const auto clear=[](Vec2,bool){return true;};
+  const auto flank=ScreenLance(guard,{},duo,clear);
+  Require(flank.x>1.2f && flank.z>-.8f && CorridorGap(guard.position,flank,{})>1.14f,"Guard did not screen a visible lance");
+  for(bool blockCaster:{false,true})
+    Require(Distance(guard.position,ScreenLance(guard,{},duo,[&](Vec2,bool isCaster){return blockCaster!=isCaster;}))==0,
+      "Reaver planned through cover or into a blocked flank");
+  guard.windup=.1f;
+  Require(Distance(guard.position,ScreenLance(guard,{},duo,clear))==0,"Reaver steered a committed attack");
+  guard.windup=0;caster.stunned=1;
+  Require(Distance(guard.position,ScreenLance(guard,{},duo,clear))==0,"Reaver protected a cancelled lance");
+  Require(base.LeaveGateDrill(),"Missing suspended campaign");
+  const auto home=base.Save();
+  Require(base.EnterGateDrill(),"Rehearsal entry after return");
+  for(int t=0;t<300;++t)base.Update(1.f/30,{});
+  Require(base.Gate().phase==Phase::Defeat && base.Health()==0 && base.Gate().taken>0,"Passive player should lose");
+  const float clock=base.Gate().time;
+  for(int t=0;t<60;++t)base.Update(1.f/30,{});
+  Require(base.Gate().time==clock && base.Save()==home,"Defeat changed progress or advanced combat");
+  Require(base.EnterGateDrill() && base.Health()>0 && base.Gate().time==0 && base.Gate().taken==0,"Retry carried over damage");
+  Command flee;flee.movement={0,-1};
+  for(int t=0;t<240 && !base.Gate().Finished();++t)base.Update(1.f/30,flee);
+  Require(base.Gate().phase==Phase::Boundary && base.Save()==home,"Leaving the gate must end the attempt");
+  Require(base.Load(home) && !base.Gate().Active() && !base.LeaveGateDrill(),"Load retained a suspended campaign");
+  Require(base.Load(huntreview::Start(ClassId::Warrior)),"Pursuit start");
+  for(int i=0;i<40;++i)base.Update(1.f/60,{});
+  Require(base.Care().Threatened() && !base.EnterGateDrill(),"Rehearsal escaped live pursuit");
+  for(int hz:{30,60,120,144})for(int i=0;i<int(std::size(gatetest::roles));++i) {
+    Simulation s;
+    Require(s.CreateCharacter(gatetest::roles[i],"Raven"),"Create patrol hero");
+    const auto before=s.Save();
+    const auto start=s.Player();
+    const auto level=s.Level();
+    Require(s.EnterGateDrill() && s.TargetActor() && s.TargetActor()->id==100 && s.Enemies().size()==2,"Gate target setup");
+    int overlap=0;
+    bool protectedHit=false;
+    for(int n=-2*hz;n<6*hz;++n) {
+      s.Update(1.f/hz,gatetest::Actions(s,i,n,hz));
+      if(n<0)Require(Distance(s.Player(),GateDrill::start)==0 && s.Gate().taken==0,"Countdown leaked commands");
+      overlap+=s.Enemies()[0].windup>0 && s.Enemies()[1].windup>0;
+      for(unsigned k=0;k<s.VisualEventCount();++k) {
+        const auto& shot=s.VisualEvents()[k];
+        if(shot.kind==CombatVisualKind::EnemyLance && shot.destinationHeight>0 &&
+           Distance(shot.destination,s.Player())<.01f)protectedHit=true;
+      }
+    }
+    const auto& g=s.Gate();
+    Require(g.phase==Phase::Battle && overlap>hz/4 && g.dealt>30 && s.Level()==level,"Missing live response to overlapping attacks");
+    if(i==0) {
+      Require(g.interrupts==2 && g.absorbed>=30 && s.Enemies()[1].health==0,"Warrior break, guard and return");
+      for(int n=6*hz;n<11*hz;++n)s.Update(1.f/hz,gatetest::Actions(s,i,n,hz));
+      Require(g.phase==Phase::Victory && s.Health()==15 && g.dealt==221 && g.taken==60,"Warrior failed the full gate route");
+    }
+    if(i==1)Require(g.interrupts==1 && s.Enemies()[0].health==0 && g.absorbed>30,"Mage failed the caster priority route");
+    if(i==2)Require(g.interrupts==1 && g.dealt>89 && s.Enemies()[1].health<100,"Scout did not interrupt and retarget");
+    if(i==3)Require(g.absorbed>=50 && g.interrupts==1 && g.taken<=8,"Priest lost the ward response");
+    if(i==4)Require(g.cover && protectedHit && g.taken==0 && s.Health()==s.MaxHealth(),"Priest did not complete a protected heal");
+    if(i==5)Require(g.dodges && !g.cover && g.absorbed>30,"Open sidestep counted as cover");
+    Require(s.Save()==before && s.LeaveGateDrill() && !s.Gate().Active() && s.Save()==before &&
+            Distance(s.Player(),start)==0 && !s.VisualEventCount(),"Drill persisted in the campaign");
+  }
+}
 }
 int main(){
+  GateDrillTests();
   FieldDressing();Pursuit();
   Roster();ChargePredictions();MixedEncounters();Cover();FlankRoutes();CounterRoutes();
   rpg::Simulation base;Arrange(base);

@@ -2,6 +2,7 @@
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
+#include "tests/SealFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -23,6 +24,181 @@ struct Driver {
  void Button(int key,bool held){frame.down[key]=held;Step();}
  void Point(LONG x,LONG y){frame.client={x,y};frame.screen=frame.client;}
 };
+void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
+ using N=rpg::NorthRoad;
+ Driver d;
+ const auto& s=d.game->State();
+ Check(d.game->RestoreSnapshot(northtest::Ledger(false)),"Recover gate orders");
+ d.Settle();
+ const auto click=[&](int x,int y,const wchar_t* capture=nullptr) {
+   d.Point(x,y);
+   Check(renderer.BeginFrame(),"Northern HUD begin");
+   d.game->Render(renderer);
+   if(capture)Check(renderer.Capture((output/capture).wstring()),"Watch route capture");
+   Check(renderer.EndFrame(false),"Northern HUD render");
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+   Check(!d.game->WantsMouseLook(),"Northern HUD clicked through to world");
+ };
+ d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(126,397);
+ Check(s.Watch().north.phase==N::Phase::Waiting &&
+       std::abs(d.game->CameraPitch()-.13f)<.005f && std::abs(d.game->CameraYaw()-s.Facing())<.005f,
+       "Northern arrival did not frame the lantern");
+ click(1110,363);
+ Check(s.TargetActor() && s.TargetActor()->id==N::messenger,"Select road courier from tracker");
+ d.Button('W',true);
+ for(int i=0;i<60 && s.Watch().north.phase==N::Phase::Waiting;++i)d.Step();
+ d.Button('W',false);
+ Check(s.Watch().north.phase==N::Phase::Shadow,"Moving forward did not start pursuit");
+ presentation::Actor actor;
+ actor.Reset(presentation::ActorFrame(*watchtest::Find(s,N::messenger)));
+ const auto from=s.Watch().north.mark;
+ d.Settle();
+ const auto* runner=watchtest::Find(s,N::messenger);
+ Check(runner!=nullptr,"Courier vanished on first leg");
+ const presentation::ActorFrame now(*runner);
+ Check(actor.Matches(now) && northtest::Range(from,now.position)>.8f && now.movementDistance>0,
+       "Walking patrol must retain the same animation binding");
+ rpg::Simulation post;
+ Check(post.Load(s.Save()),"Continue from manual pursuit");
+ for(int i=0;i<24*120 && !post.Watch().north.paid;++i)post.Update(1.f/120,northtest::Play(post,0));
+ Check(post.Watch().north.paid && d.game->RestoreSnapshot(post.Save()),"Restore captured signal post");
+ d.Settle();
+ const auto coach=[&](int y,const wchar_t* file=nullptr) {
+   d.Button(VK_F8,true);d.Button(VK_F8,false);
+   click(200,y,file);
+ };
+ coach(397,L"north-travel.png");Check(s.Watch().atPass,"North to south");
+ coach(449);Check(s.Watch().atVillage,"South to village");
+ coach(397,L"watch-road.png");Check(s.Watch().north.atRoad && s.Watch().north.paid,"Village to secured outpost");
+ Check(!s.TargetActor() && s.Experience()==post.Experience() && s.Gold()==post.Gold(),"Visit replayed the encounter");
+ d.Settle();
+ Check(renderer.BeginFrame(),"Revisit begin");d.game->Render(renderer);
+ Check(renderer.Capture((output/"north-revisit.png").wstring()) && renderer.EndFrame(false),"Revisit capture");
+ const auto signal=s.Save();
+ d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(330,397,L"convoy-routes.png");
+ Check(s.Watch().convoy.Active() && s.Watch().convoy.ridge &&
+       std::abs(d.game->CameraYaw()-s.Facing())<.005f,"Ridge route failed to frame the cart");
+ Check(d.game->RestoreSnapshot(signal),"Return to the northern post");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(330,447);
+ Check(s.Watch().convoy.Active() && !s.Watch().convoy.ridge,"Woodland route not selected");
+ rpg::Simulation trap;
+ Check(trap.Load(s.Save()),"Continue from road choice");
+ for(int i=0;i<1200 && !trap.Watch().convoy.Defending();++i)
+   trap.Update(1.f/120,convoytest::Play(trap,0));
+ Check(trap.Watch().convoy.Defending() && d.game->RestoreSnapshot(trap.Save()),"Resume an ambush");
+ d.Point(630,302);d.Step();
+ click(1110,296,L"convoy-threat.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::ReliefConvoy::first,"Select the slinger from the escort tracker");
+ for(int i=0;i<60*120 && !trap.Watch().convoy.Paid();++i)
+   trap.Update(1.f/120,convoytest::Play(trap,0));
+ Check(trap.Watch().convoy.Paid() && d.game->RestoreSnapshot(trap.Save()),"Resume after delivery");
+ d.Settle();coach(397);
+ Check(s.Watch().atVillage,"Infirmary to village");
+ d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(330,448,L"convoy-station.png");
+ Check(s.Watch().convoy.atCart && s.Experience()==trap.Experience() && s.Gold()==trap.Gold(),"No permanent infirmary stop");
+ d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(332,397,L"crossing-brief.png");
+ Check(s.Watch().night.Active() && s.Watch().night.lit &&
+       std::abs(d.game->CameraYaw()-s.Facing())<.005f,"Night departure");
+ d.Settle();
+ d.Button('E',true);
+ for(int i=0;i<20;++i)d.Step();
+ Check(!s.Watch().night.lit,"Held E toggled lantern repeatedly");
+ d.Button('E',false);
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().night.lit,"Failed to reopen lamp");
+ click(1100,301,L"crossing-guard.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::NightCrossing::first && !s.Watch().night.alarm,"Looking at the guard raised the alarm");
+ using R=rpg::BrokenSeal;
+ rpg::Simulation field;
+ Check(field.Load(sealtest::Village()),"Bring the scout home");
+ sealtest::Play player(true,false);
+ for(int i=0;i<300 && !field.Watch().raid.nearScout;++i)field.Update(1.f/120,player.Step(field,120));
+ Check(field.Watch().raid.nearScout && d.game->RestoreSnapshot(field.Save()),"Approach the wounded scout");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().raid.Searching(),"Scout interaction did not start the investigation");
+ click(136,385,L"seal-brief.png");
+ Check(s.Watch().tracking && !s.Watch().raid.trail && field.Load(s.Save()),"Track the press");
+ for(int i=0;i<900 && !field.Watch().raid.nearPress;++i)field.Update(1.f/120,player.Step(field,120));
+ Check(field.Watch().raid.nearPress && d.game->RestoreSnapshot(field.Save()),"Restore at the cart");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ click(327,244,L"seal-lock.png");
+ Check(s.Watch().raid.ring[0]==0 && s.Watch().raid.ring[1]==4,"Wrong press ring");
+ click(137,283);
+ Check(s.Watch().raid.ring[2]==3,"Pressed through the centre of the seal");
+ click(183,283);
+ Check(s.Watch().raid.ring[1]==5,"Middle brass band is not clickable");
+ click(327,292);
+ click(137,260);click(137,306);click(327,340);
+ Check(s.Watch().raid.Seal() && !s.Watch().raid.wick,"Incomplete seal");
+ click(136,424,L"seal-choice.png");
+ Check(s.Watch().raid.west && s.Watch().raid.Marching() && field.Load(s.Save()),"West road dispatch");
+ for(int i=0;i<1500 && !field.Watch().raid.Fighting();++i)field.Update(1.f/120,player.Step(field,120));
+ Check(field.Watch().raid.Fighting() && d.game->RestoreSnapshot(field.Save()),"Reach the raider camp");
+ d.Point(630,302);d.Step();
+ click(1096,302,L"seal-west.png");
+ Check(s.TargetActor() && s.TargetActor()->id==R::captain,"Failed to select captain");
+}
+void WatchInput(Renderer& renderer) {
+ Driver d;
+ const auto& s=d.game->State();
+ const auto orders=[&](int x) {
+   d.Button(VK_F8,true);d.Button(VK_F8,false);
+   d.Point(x,398);
+   Check(renderer.BeginFrame(),"Order HUD begin");
+   d.game->Render(renderer);Check(renderer.EndFrame(false),"Order HUD render");
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+   Check(!d.game->WantsMouseLook(),"Order clicked through to world");
+ };
+ orders(333);
+ Check(s.Watch().Posted() && s.Player().x==rpg::GateWatch::trail.x,"Western departure");
+ Check(std::abs(d.game->CameraYaw()-s.Facing())<.001f,"Camera heading on western arrival");
+ d.Button('W',true);
+ for(int i=0;i<72 && !s.Watch().nearBell;++i)d.Step();
+ d.Button('W',false);
+ Check(s.Watch().nearBell,"Travel camera failed to face the rope");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().work>0,"No work from E");
+ d.Settle();d.Settle();
+ Check(s.Watch().cut && !s.Watch().rung,"E cut failed");
+ orders(220);Check(s.Watch().atVillage,"Coach did not return home");
+ orders(110);Check(s.Player().x==rpg::GateWatch::road.x && s.Watch().cut,"Road forgot prior work");
+ d.Point(1100,313);
+ Check(renderer.BeginFrame(),"Watch tracker begin");
+ d.game->Render(renderer);Check(renderer.EndFrame(false),"Watch tracker render");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(!d.game->WantsMouseLook() && s.TargetActor() && s.TargetActor()->id==rpg::GateWatch::first,
+       "Watch tracker did not select the lookout on the road");
+}
+void GateInput(Renderer& renderer) {
+ Driver d;
+ const auto& s=d.game->State();
+ d.game->SetCameraOrbit(.8f,.53f,7.5f);
+ const auto yaw=d.game->CameraYaw(),pitch=d.game->CameraPitch(),range=d.game->CameraRange();
+ const auto home=s.Save();
+ d.Button(VK_F6,true);d.Settle();
+ Check(s.Gate().Active() && s.Gate().time>.9f && s.Gate().time<1.2f,"Held F6 repeated the drill toggle");
+ d.Button(VK_F6,false);d.Settle();
+ Check(s.Gate().phase==rpg::GateDrill::Phase::Battle && s.TargetActor() && s.TargetActor()->id==100,"Starting gate target");
+ d.Point(1100,280);
+ Check(renderer.BeginFrame(),"Gate HUD begin");
+ d.game->Render(renderer);Check(renderer.EndFrame(false),"Gate HUD render");
+ d.Button(VK_LBUTTON,true);
+ Check(!d.game->WantsMouseLook() && s.TargetActor() && s.TargetActor()->id==101,"Clicking reaver row captured the world");
+ d.Button(VK_LBUTTON,false);
+ d.Button(VK_F7,true);d.Button(VK_F7,false);
+ Check(s.Gate().time<.1f && s.TargetActor() && s.TargetActor()->id==100,"Retry kept prior clock or target");
+ d.Button(VK_F6,true);
+ Check(!s.Gate().Active() && s.Save()==home && std::abs(d.game->CameraYaw()-yaw)<.001f &&
+       std::abs(d.game->CameraPitch()-pitch)<.001f && std::abs(d.game->CameraRange()-range)<.001f,
+       "F6 did not restore campaign and camera");
+ d.Button(VK_F6,false);d.Button(VK_F7,true);
+ Check(!s.Gate().Active(),"F7 entered an inactive drill");
+}
 void DressingInput(Renderer& renderer) {
  Driver d;
  auto snap=d.game->State().Save();
@@ -279,6 +455,6 @@ int main(int argc,char** argv){try{
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
+ NorthInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

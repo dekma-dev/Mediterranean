@@ -9,13 +9,19 @@ namespace visual {
 struct TransientLight {
  DirectX::XMFLOAT4 positionRadius{},colorPower{};
 };
+// Horizontal cone is measured in the same XZ plane as gameplay. Direction
+// and cosine cutoff avoid per-pixel angles. Axis.w is alert intensity.
+struct SearchBeam {
+ DirectX::XMFLOAT4 originRadius{},axis{};
+};
 struct TransientLightBlock {
  DirectX::XMFLOAT4 count{};
  std::array<TransientLight,4> lights{};
  // Colour-pass sight lines, independent of the optional light budget.
  DirectX::XMFLOAT4 canopyPlayer{},canopyOpponent{};
+ std::array<SearchBeam,2> searchBeams{};
 };
-static_assert(sizeof(TransientLightBlock)==176);
+static_assert(sizeof(TransientLightBlock)==240);
 // A frame-local top four. Stable geometric tie breaking makes dense effects
 // independent of event submission order; no per-light textures or shadow maps.
 class TransientLights {

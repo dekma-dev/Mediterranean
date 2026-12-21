@@ -26,8 +26,10 @@ struct BodyPalette {
 inline constexpr unsigned contactSlot=RPG_SKIN_CONTACT_ROW/RPG_SKIN_JOINT_ROWS;
 inline constexpr unsigned drapeSlot=RPG_SKIN_DRAPE_ROW/RPG_SKIN_JOINT_ROWS;
 inline constexpr unsigned drapeSlots=(RPG_SKIN_DRAPE_WIDTH*RPG_SKIN_DRAPE_COUNT+RPG_SKIN_JOINT_ROWS-1)/RPG_SKIN_JOINT_ROWS;
+inline constexpr unsigned cloakLegSlot=RPG_SKIN_CLOAK_LEG_ROW/RPG_SKIN_JOINT_ROWS;
 static_assert(drapeSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_DRAPE_ROW && drapeSlot>=contactSlot+2 &&
-              drapeSlot+drapeSlots<=paletteBones);
+              drapeSlot+drapeSlots==cloakLegSlot && cloakLegSlot+2<=paletteBones &&
+              cloakLegSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_CLOAK_LEG_ROW);
 static_assert(contactSlot>=bodyBones && contactSlot+2<=paletteBones &&
               contactSlot*RPG_SKIN_JOINT_ROWS==RPG_SKIN_CONTACT_ROW);
 enum class Tailoring : unsigned { None, Guard, Ranger, Magus, Celebrant };

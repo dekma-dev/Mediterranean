@@ -5,7 +5,11 @@
 
 namespace presentation {
 ActorFrame::ActorFrame(const rpg::Enemy& e) noexcept:
-  position(e.position),home(e.home),id(e.id),kind(e.kind),state(e.state),rank(e.rank),
+  // The patrol's combat leash moves with the courier. Keep a stable spawn
+  // identity here so a new step does not reset animation and voice bindings.
+  position(e.position),home(e.id==rpg::NorthRoad::messenger?rpg::NorthRoad::start:
+                            e.id==rpg::NorthRoad::officer?rpg::NorthRoad::captain:e.home),
+  id(e.id),kind(e.kind),state(e.state),rank(e.rank),
   health(e.health),hitFlash(e.hitFlash),movementDistance(e.movementDistance),facing(e.facing),
   windup(e.windup),stunned(e.stunned),rooted(e.rooted),snared(e.snared),exposed(e.exposed),contactHeight(e.ContactHeight()),
   bossAttack(e.bossAttack),looted(e.looted),followUp(e.followUp),
@@ -20,6 +24,27 @@ WarningBatch CaptureWarnings(const rpg::Simulation& s) {
     const bool quake=e.Boss() && e.bossAttack==0;
     result.rows[i]={ActorFrame(e),e.Reach()+source.advance,e.HalfAngle(),
       quake?rpg::Enemy::shockInner:0,quake?rpg::Enemy::shockOuter:0,e.Interruptible(),source.threatens,source.advance};
+    // Geometry is copied into the frame, so a later retarget or scene update
+    // cannot move cover under a previously published telegraph.
+    if(e.kind==rpg::EnemyKind::Wraith || e.kind==rpg::EnemyKind::Reaver || (e.Boss() && e.bossAttack==2)) {
+      auto& clipping=result.rows[i].cover;
+      std::array<float,4> nearest{};
+      nearest.fill(e.Reach()+.01f);
+      const float sx=std::sin(e.facing),cz=std::cos(e.facing);
+      for(const auto& obstacle:s.Map().Obstacles()) {
+        const float x=obstacle.center.x-e.position.x,z=obstacle.center.z-e.position.z;
+        const float w=obstacle.halfX+.05f,d=obstacle.halfZ+.05f;
+        const float range=std::hypot(std::max(0.f,std::abs(x)-w),std::max(0.f,std::abs(z)-d));
+        if(range>=nearest.back())continue;
+        if(e.HalfAngle()<.5f) {
+          const float depth=sx*x+cz*z,span=std::hypot(w,d);
+          if(depth+span<0 || std::abs(x*cz-z*sx)>span+std::tan(e.HalfAngle())*(depth+span))continue;
+        }
+        unsigned j=unsigned(nearest.size()-1);
+        while(j && range<nearest[j-1]){nearest[j]=nearest[j-1];clipping[j]=clipping[j-1];--j;}
+        nearest[j]=range;clipping[j]={x-w,z-d,x+w,z+d};
+      }
+    }
   }
   return result;
 }
@@ -66,6 +91,7 @@ void SceneSnapshot::Capture(const rpg::Simulation& s,std::uint64_t sequence) {
   if(const auto* target=s.TargetActor())target_=ActorFrame(*target);else target_.reset();
   warnings_=CaptureWarnings(s);
   player_=CapturePlayer(s);
+  world_.watch=s.Watch();
   world_.courtActive=s.CourtActive();world_.courtSeals=s.CourtSeals();
   world_.captain={};world_.captainProtected=false;
   for(const auto& enemy:s.Enemies())if(enemy.id==105) {

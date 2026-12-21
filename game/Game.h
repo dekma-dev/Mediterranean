@@ -41,6 +41,7 @@ public:
   void Update(double deltaSeconds, const Input& input, float wheel);
   void Render(Renderer& renderer,bool showInterface = true);
   void SetCameraOrbit(float yaw,float pitch,float distance);
+  bool SwitchGateDrill(bool retry=false);
   bool RestoreSnapshot(const std::string& snapshot);
   std::wstring WindowTitle() const;
   bool TakeFullscreenRequest() { const bool value=fullscreenRequest_; fullscreenRequest_=false; return value; }
@@ -132,6 +133,7 @@ private:
   std::unique_ptr<ui::SelectionLayout> selectionLayout_;
   mutable RenderPublicationStats renderStats_;
   unsigned audioGeneration_=0;
+  std::array<float,3> gateCamera_{};
   float yaw_ = 0, pitch_ = .45f, distance_ = 10, time_ = 0;
   double atmosphereTime_=0;
   motion::Actor playerPose_;

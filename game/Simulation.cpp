@@ -15,6 +15,7 @@ namespace {
 float Length(Vec2 v) { return std::sqrt(v.x*v.x + v.z*v.z); }
 Vec2 Difference(Vec2 a, Vec2 b) { return {a.x-b.x,a.z-b.z}; }
 constexpr float sideAngle=1.04719755f;
+constexpr float lanceDisruption=2.f;
 Vec2 RetreatAxis(float facing,int side) {
   const float heading=facing-side*sideAngle;
   return {-std::sin(heading),-std::cos(heading)};
@@ -439,6 +440,10 @@ void Simulation::UpdateFrostField(float dt) {
   frostSeconds_=std::max(0.f,frostSeconds_-dt);
   if(frostSeconds_==0) return;
   const auto chill=[&](Enemy& enemy) {
+    // A residual patch alone is not a hit. It must not put an escort on a
+    // combat timer while the route clock still owns its position.
+    if(NorthRoad::Member(enemy.id) && !watch_.north.Fight())return;
+    if(NightCrossing::Member(enemy.id) && !(watch_.night.alarm&(1u<<(enemy.id-NightCrossing::first))))return;
     if(enemy.health<=0 || enemy.state==EnemyState::Returning || CourtProtected(enemy) ||
        Length(Difference(enemy.position,frostField_))>frostFieldRadius || !HasLineOfSight(frostField_,enemy.position)) return;
     enemy.snared=std::max(enemy.snared,.3f+dt);
@@ -449,7 +454,7 @@ void Simulation::UpdateFrostField(float dt) {
 }
 
 void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
-  if(ReplayActive() && enemy.Beast())return;
+  if((gate_.Active() || ReplayActive()) && enemy.Beast())return;
   // The ward is a world objective: protected hits grant no resource or status.
   if(CourtProtected(enemy)) {
     Emit(FeedbackKind::Absorb,enemy.position,int(attackDamage_));
@@ -625,7 +630,10 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if(enemy.windup>0 && !enemy.Interruptible()) enemy.stunned=0;
   heal=std::min(heal,MaxHealth()-health_);health_+=heal;
   if(heal>0) Emit(FeedbackKind::Heal,player_,int(heal));
+  if(NightCrossing::Member(enemy.id))RaiseAlarm(enemy.id-NightCrossing::first);
+  if(NorthRoad::Member(enemy.id))EngageNorth(enemy.id);
   enemy.health-=damage;
+  if(gate_.Active())gate_.dealt+=damage;
   if(ReplayActive() && enemy.id>=100 && enemy.id<106) replayReport_.damage+=damage;
   // A practice target accepts real damage and effects but can never die or award loot.
   if(enemy.kind==EnemyKind::Dummy) enemy.health=std::max(1.f,enemy.health);
@@ -650,14 +658,35 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
       if(class_==ClassId::Scout) {enemy.exposed=std::max(enemy.exposed,6.f);classResource_=std::min(CombatStyleInfo().capacity,classResource_+1);}
       if(class_==ClassId::Priest)barrier_=std::max(barrier_,24.f);
     }
+    if(enemy.id==GateWatch::first)DisruptWatch();
+    if(gate_.Active())++gate_.interrupts;
+    if(enemy.kind==EnemyKind::Wraith)enemy.attackCooldown=std::max(enemy.attackCooldown,lanceDisruption);
     Emit(FeedbackKind::Interrupt,enemy.position);
     if(ReplayActive() && enemy.id>=100 && enemy.id<106) ++replayReport_.interrupts;
     EmitVisual(CombatVisualKind::Interrupt,enemy.position,1.4f,facing_,enemy.id,elapsed);
-    message_=std::string(Spell(index).name)+" interrupted the enemy attack.";
+    if(enemy.id!=GateWatch::first || watch_.delay<=0)
+      message_=std::string(Spell(index).name)+" interrupted the enemy attack.";
   }
   if (enemy.health<=0) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
     enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
+    if(BrokenSeal::Member(enemy.id)) {enemy.looted=true;return;}
+    if(NightCrossing::Member(enemy.id)) {enemy.looted=true;message_="Lookout down. Lead the scout to the coach.";return;}
+    if(ReliefConvoy::Member(enemy.id)) {
+      enemy.looted=true;message_="Ambusher down.";return;
+    }
+    if(NorthRoad::Member(enemy.id)) {
+      enemy.looted=true;
+      message_=Watch().north.Clear()?"Post secured. Raise the signal with E.":"One down. Secure the north post.";
+      return;
+    }
+    if(GateWatch::Member(enemy.id)) {
+      enemy.looted=true;
+      if(enemy.id==GateWatch::first)watch_.alarm=watch_.delay=watch_.work=0;
+      message_=Watch().Clear()?"Gate secured. Take the ledger beside the hall.":"Sentry defeated.";
+      return;
+    }
+    if(gate_.Active()){enemy.looted=true;return;}
     if (trainingTarget) { EndSparring("Victory"); return; }
     if(enemy.Beast()) {BeastDefeated(enemy,previousLevel);return;}
     if(FrontierActive()) {
@@ -890,6 +919,7 @@ void Simulation::UpdateSupplies(float dt,const Command& command) {
   }
 }
 void Simulation::Interact() {
+  if(WatchInteraction())return;
   if(!ReplayActive() && Grounded() && !Attacking() && !Dashing())
     for(int d:{2,5})if(hunts_[d]==1)for(int i=0;i<3;++i)if(!(huntMarks_[d]&(1u<<i)) && CanReadSurvey(population::Cache(d,i))) {
       huntMarks_[d]|=1u<<i;message_=HuntReady(d)?"Commission ready. Return to its speaker.":"Recovered a commission cache. The remaining sites are marked on the atlas.";return;
@@ -1150,6 +1180,7 @@ void Simulation::Update(float seconds,const Command& command) {
   else if(command.cancelCast && PreparingProjectile())BreakProjectile(CastFailure::Manual,0);
   const auto stepOrigin=player_;const float stepHeight=height_;
   const bool advanceAttack=Attacking(),advanceRecovery=CastingRecovery(),reserveWasReady=EmpoweredReady();
+  if(gate_.Active() && (command.restart || (command.respawn && gate_.Finished()))) {EnterGateDrill();return;}
   if (command.restart) { const auto name=nickname_;const auto look=appearance_;CreateCharacter(class_,name,look);return; }
   for (auto& feedback : feedback_) feedback.age+=dt;
   feedback_.erase(std::remove_if(feedback_.begin(),feedback_.end(),[](const CombatFeedback& f) { return f.age>=1.5f; }),feedback_.end());
@@ -1159,6 +1190,15 @@ void Simulation::Update(float seconds,const Command& command) {
   trainer_.hitFlash=std::max(0.f,trainer_.hitFlash-dt);
   for(auto& dummy:dummies_) dummy.hitFlash=std::max(0.f,dummy.hitFlash-dt);
   sparringReportTime_=std::max(0.f,sparringReportTime_-dt);
+  if(command.watchOrder!=WatchOrder::None && WatchVisible()) {
+    OrderWatch(command.watchOrder);
+    return;
+  }
+  if(gate_.Finished())return;
+  if(gate_.phase==GateDrill::Phase::Approach) {
+    AdvanceGateDrill(dt);
+    return;
+  }
   if (health_<=0) {
     chain_.Clear();discipline_.Clear();retreatThreat_=0;
     CloseQuestDialogue(); jumpBuffer_=0;
@@ -1350,9 +1390,11 @@ void Simulation::Update(float seconds,const Command& command) {
   // Establish the movement state before ground-only interactions. Otherwise a
   // purchase or training request on the activation frame sees an idle actor.
   if (command.ability==2 && !command.haltMovement && !(command.queueAttack && CanBufferAttack(2))) UseAbility(2,dt,command.dodgeSide);
-  if(command.collectLoot) CollectNearbyLoot();
-  else if (command.interact) Interact();
-  if (!command.interact && !command.collectLoot) ConfirmQuest(command.questAction);
+  if(!gate_.Active()) {
+    if(command.collectLoot) CollectNearbyLoot();
+    else if(command.interact) Interact();
+    else ConfirmQuest(command.questAction);
+  }
   const auto previousWeapon=inventory_.Worn(GearSlot::Weapon);
   if (command.equipWeapon) {
     const auto next=HasRewardWeapon() && !RewardWeaponEquipped()?Item::Watchguard:Item::Starter;
@@ -1448,9 +1490,10 @@ void Simulation::Update(float seconds,const Command& command) {
     if (Length(Difference(player_,WorldMap::trainingPost))>7) EndSparring("Left the arena");
     else if (sparringRemaining_==0) EndSparring("Time complete");
   }
-  UpdateBeasts(dt);
+  if(!gate_.Active())UpdateBeasts(dt);
   UpdateFrostField(dt);
   UpdateCombat(dt,advanceAttack,stepOrigin,stepHeight,advanceRecovery);
+  AdvanceWatch(dt,command);
   UpdateRitual(dt);
   UpdateCourt(dt,command);
   UpdateSupplies(dt,command);
@@ -1492,12 +1535,13 @@ void Simulation::Update(float seconds,const Command& command) {
   }
   if (questDialogue_!=QuestId::None && !CanTalkToKeeper()) CloseQuestDialogue();
   UpdateCare(dt,command);
+  if(gate_.Active())AdvanceGateDrill(dt);
   if(!reserveWasReady && EmpoweredReady() && health_>0) EmitVisual(CombatVisualKind::ReserveReady,player_,height_,facing_);
 }
 
 void Simulation::UpdateCare(float dt,const Command& command) {
   auto& care=care_;
-  if(health_<=0 || ReplayActive() || sparring_) {care={};return;}
+  if(health_<=0 || ReplayActive() || sparring_ || gate_.Active()) {care={};return;}
   care.hunting=care.searching=care.returning=0;care.searchLeft=0;
   for(const auto& actor:Combatants()) {
     if(actor.health<=0)continue;
@@ -1512,7 +1556,7 @@ void Simulation::UpdateCare(float dt,const Command& command) {
   else care.wait=std::max(0.f,care.wait-dt);
   const bool interrupted=command.cancelCast || command.haltMovement || command.jump ||
     command.interact || command.usePotion || command.ability>=0 || Length(command.movement)>.001f ||
-    !Grounded() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || questDialogue_!=QuestId::None;
+    !Grounded() || Channeling() || watch_.work>0 || watch_.north.raising>0 || watch_.convoy.work>0 || supplySite_>=0 || courtChannelSite_>=0 || questDialogue_!=QuestId::None;
   if(interrupted || care.wait>0 || health_>=MaxHealth()) {
     if(command.firstAid && !interrupted)message_=care.wait>0?"Break pursuit before dressing wounds.":"Already at full health.";
     care.Stop();
@@ -1545,8 +1589,14 @@ void Simulation::SeparateEnemies(float dt) {
   for (std::size_t i=0;i<Combatants().size();++i) for (std::size_t j=i+1;j<Combatants().size();++j) {
     auto& a=CombatantsMutable()[i]; auto& b=CombatantsMutable()[j];
     if (a.health<=0 || b.health<=0) continue;
-    const bool moveA=a.windup<=0 && a.rooted<=0 && a.stunned<=0;
-    const bool moveB=b.windup<=0 && b.rooted<=0 && b.stunned<=0;
+    // Keep the patrol on its saved route even when a roaming beast brushes it.
+    const auto movable=[this](const Enemy& e) {
+      return e.windup<=0 && e.rooted<=0 && e.stunned<=0 &&
+             (!NorthRoad::Member(e.id) || watch_.north.Fight()) &&
+             (!NightCrossing::Member(e.id) || (watch_.night.alarm&(1u<<(e.id-NightCrossing::first)))) &&
+             !(watch_.convoy.Defending() && e.id==watch_.convoy.Shooter() && e.state==EnemyState::Idle);
+    };
+    const bool moveA=movable(a),moveB=movable(b);
     if(!moveA && !moveB) continue;
     auto delta=Difference(a.position,b.position);
     const float distance=Length(delta);
@@ -1565,7 +1615,7 @@ void Simulation::SeparateEnemies(float dt) {
 void Simulation::UpdateEnemy(Enemy& enemy,float dt,float frameTail) {
   // Split at effect expiry: a snare or stun gets exactly its advertised time
   // at every refresh rate, including the remainder after player contact.
-  if(ReplayActive() && enemy.Beast())return;
+  if((gate_.Active() || ReplayActive()) && enemy.Beast())return;
   if(enemy.health<=0) {enemy.snared=enemy.rooted=enemy.stunned=enemy.exposed=enemy.assistance=0;return;}
   while(dt>0) {
     if(enemy.state==EnemyState::Returning) enemy.snared=enemy.rooted=enemy.stunned=enemy.exposed=0;
@@ -1623,6 +1673,20 @@ float Simulation::ChargeBudget(const Enemy& enemy,float seconds) const {
   const float along=toPlayer.x*sn+toPlayer.z*cs;
   const float across=std::abs(toPlayer.x*cs-toPlayer.z*sn);
   return across<.85f?std::min(travel,std::max(0.f,along-1.2f)):travel;
+}
+float Simulation::LanceLength(const Enemy& e,float heading) const {
+  const Vec2 ray{std::sin(heading)*e.Reach(),std::cos(heading)*e.Reach()};
+  const auto end=map_.MoveUntilContact(e.position,ray,.05f);
+  const float length=std::min(e.Reach(),Length(Difference(end,e.position)));
+  if(HasLineOfSight(e.position,end))return length;
+  // A ridge may cut the ray before the static obstacle.
+  float lo=0,hi=length;
+  for(int i=0;i<10;++i) {
+    const float mid=(lo+hi)*.5f;
+    if(HasLineOfSight(e.position,{e.position.x+ray.x*mid/e.Reach(),e.position.z+ray.z*mid/e.Reach()}))lo=mid;
+    else hi=mid;
+  }
+  return lo;
 }
 float Simulation::ForecastCharge(const Enemy& enemy) const {
   if(!enemy.Advances() || enemy.windup<=0 || enemy.stunned>0)return 0;
@@ -1713,14 +1777,28 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   enemy.attackCooldown=std::max(0.f,enemy.attackCooldown-dt);
   const float distance=Length(Difference(player_,enemy.position));
   const EnemyState previous=enemy.state;
+  // The blade watches the opening. From the trail a player can approach
+  // the rope without attracting either guard through the west wall.
+  const bool lookout=NightCrossing::Member(enemy.id);
+  if(lookout && !(watch_.night.alarm&(1u<<(enemy.id-NightCrossing::first))))return;
+  const bool northern=NorthRoad::Member(enemy.id);
+  if(northern && !watch_.north.Fight())return;
+  // Until hit, the slinger targets the wagon. An ordinary damaging spell
+  // switches it to the same pursuit and sight rules as any other caster.
+  const bool ambusher=ReliefConvoy::Member(enemy.id);
+  if(ambusher && enemy.id==watch_.convoy.Shooter() && enemy.state==EnemyState::Idle)return;
+  const bool sentry=GateWatch::Member(enemy.id) || BrokenSeal::Member(enemy.id) || northern || ambusher || lookout;
+  const float awareness=BrokenSeal::Member(enemy.id)?11.f:lookout?12.f:ambusher?10.f:northern?(watch_.north.phase==NorthRoad::Phase::Exposed?10.f:5.25f):enemy.Beast()?6.5f:!sentry?9.f:enemy.id==GateWatch::first+1?4.45f:
+    watch_.cut && enemy.id==GateWatch::first?4.4f:8.f;
   bool sight=(enemy.state==EnemyState::Pursuing ||
-    (enemy.state==EnemyState::Idle && distance<(enemy.Beast()?6.5f:9.f))) && HasLineOfSight(enemy.position,player_);
+    (enemy.state==EnemyState::Idle && distance<awareness)) && HasLineOfSight(enemy.position,player_);
   const bool perception=!enemy.Boss() && enemy.kind!=EnemyKind::Trainer && enemy.kind!=EnemyKind::Dummy;
-  if (enemy.state==EnemyState::Idle && distance<(enemy.Beast()?6.5f:9.f) && sight)
+  if (enemy.state==EnemyState::Idle && distance<awareness && sight)
     enemy.state=EnemyState::Pursuing;
-  if(enemy.state==EnemyState::Idle && !ReplayActive() && !CourtProtected(enemy)) {
+  if(enemy.state==EnemyState::Idle && !sentry && !ReplayActive() && !CourtProtected(enemy)) {
     bool alerted=false;
-    for(const auto& ally:Combatants())if(CanRequestAssistance(ally,enemy,player_)&&
+    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) &&
+      CanRequestAssistance(ally,enemy,player_) &&
       HasLineOfSight(ally.position,enemy.position)&&HasLineOfSight(enemy.position,player_)) {alerted=true;break;}
     enemy.assistance=alerted?enemy.assistance+dt:0;
     if(alerted)enemy.facing=motion::FollowAngle(enemy.facing,std::atan2(player_.x-enemy.position.x,player_.z-enemy.position.z),5.f,dt);
@@ -1794,7 +1872,26 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       auto* beastRelease=enemy.Beast() && releaseIndex<visualEventCount_?&visualEvents_[releaseIndex]:nullptr;
       if(beastRelease)beastRelease->beastOutcome=enemy.braced?BeastOutcome::Obstructed:BeastOutcome::Miss;
       if(beastRelease)beastRelease->followUp=enemy.followUp;
-      if (InStrike(enemy,0)) {
+      const bool connected=InStrike(enemy,0);
+      const bool lance=enemy.kind==EnemyKind::Wraith;
+      const bool screened=lance && !connected && !HasLineOfSight(enemy.position,player_);
+      if(lance && releaseIndex<visualEventCount_) {
+        auto& shot=visualEvents_[releaseIndex];
+        shot.lanceLength=LanceLength(enemy,enemy.facing);
+        shot.intercepted=shot.lanceLength<enemy.Reach()-.01f;
+        // A jamb can block the central bolt while an exposed edge of the
+        // cone still hits. Snapshot that contact, never the next player pose.
+        shot.destinationHeight=0;
+        if(connected) {
+          shot.destination=player_;
+          shot.destinationHeight=.9f+height_;
+        }
+      }
+      if(gate_.Active() && !connected) {
+        if(screened)++gate_.cover;
+        else ++gate_.dodges;
+      }
+      if (connected) {
         const bool frost=class_==ClassId::Mage && barrier_>0;
         // Circular and annular attacks can land beside or behind the caster.
         // Damage presentation follows the actual incoming direction, while
@@ -1808,6 +1905,9 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       }
       else Emit(FeedbackKind::Miss,player_,0,true);
       enemy.attackCooldown=std::max(0.f,enemy.AttackInterval()*(enemy.Enraged()?.65f:1.f)-afterContact);
+      // Breaking sight during a cast buys time to move or start a heal.
+      // A retreat in the open still gets the normal follow-up cadence.
+      if(screened)enemy.attackCooldown+=.95f;
       if(enemy.Beast())enemy.followUp=!enemy.followUp;
     }
     return;
@@ -1836,7 +1936,13 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     }
   }
   if(sight && !CourtProtected(enemy)) {
-    const auto goal=MeleeRecoveryGoal(enemy,player_,Combatants(),[&](Vec2 p) {
+    const auto flank=ScreenLance(enemy,player_,Combatants(),[&](Vec2 point,bool caster) {
+      if(caster)return HasLineOfSight(enemy.position,point) && HasLineOfSight(point,player_);
+      return map_.CanTravel(enemy.position,point,.45f) && HasLineOfSight(point,player_) &&
+        ClearEnemyStep(enemy,Difference(point,enemy.position));
+    });
+    const bool screening=Length(Difference(flank,enemy.position))>.08f;
+    const auto goal=screening?flank:MeleeRecoveryGoal(enemy,player_,Combatants(),[&](Vec2 p) {
       return map_.CanTravel(enemy.position,p,.45f) && HasLineOfSight(p,player_);
     });
     const auto delta=Difference(goal,enemy.position);
@@ -1846,7 +1952,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
       // performs the side step. The last 250 ms of recovery settles for a cast.
       enemy.facing=motion::Turn(enemy.facing,std::atan2(player_.x-enemy.position.x,player_.z-enemy.position.z),10.f,dt);
       const float travel=std::min(room,motion::Travel(enemy.movementSpeed,
-        std::min(1.35f,room*6.f)*(enemy.snared>0?.45f:1.f),8.f,dt));
+        std::min(screening?2.85f:1.35f,room*6.f)*(enemy.snared>0?.45f:1.f),screening?13.f:8.f,dt));
       const auto before=enemy.position;
       // Do not let general chase steering replace a chosen flank with an
       // inward detour through the player when another actor blocks this arc.
@@ -1986,6 +2092,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
 }
 
 std::string Simulation::Save() const {
+  if(campaign_)return campaign_->Save();
   if(ReplayActive()) {
     // Save live health, equipment, potions and cooldowns, but the original
     // campaign encounter. Loading deliberately leaves the transient rehearsal.
@@ -2074,9 +2181,12 @@ bool Simulation::Load(const std::string& data) {
     }
     if (!(input >> enemy.position.x >> enemy.position.z >> enemy.health >> enemy.attackCooldown)) return false;
     candidate.map_.RecoverOldSceneryPosition(enemy.position,.45f,version);
+    // A disrupted lance can outlast the normal interval, even if the
+    // interrupt was lethal. Preserve the original bounds for other actors.
+    const float recovery=enemy.kind==EnemyKind::Wraith?lanceDisruption:1.5f;
     if (!valid(enemy.position.x,-WorldMap::halfWidth,WorldMap::halfWidth) || !valid(enemy.position.z,-WorldMap::halfDepth,WorldMap::halfDepth) || !candidate.CanStand(enemy.position,.45f) ||
       !valid(enemy.health,0,version<3?80.f:enemy.MaxHealth()) ||
-      !valid(enemy.attackCooldown,0,version<3?1.4f:version>=11?std::max(1.5f,enemy.AttackInterval()):enemy.AttackInterval())) return false;
+      !valid(enemy.attackCooldown,0,version<3?1.4f:version>=11?std::max(recovery,enemy.AttackInterval()):enemy.AttackInterval())) return false;
     if (version<3) enemy.health=enemy.health/80.f*enemy.MaxHealth();
     if (enemy.health==0) ++defeated;
     if (version>=2) {

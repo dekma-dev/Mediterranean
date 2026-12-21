@@ -14,11 +14,11 @@ void RunAcousticsTests();
 bool Has(const sound::Events& events,sound::Cue cue) {
   return std::find(events.cues.begin(),events.cues.begin()+events.count,cue)!=events.cues.begin()+events.count;
 }
-void WriteWave(const char* path,const std::vector<std::int16_t>& samples,unsigned channels=1) {
+void WriteWave(const char* path,const std::vector<std::int16_t>& samples,unsigned channels=1,unsigned rate=sound::sampleRate) {
   std::ofstream out(path,std::ios::binary);
   const auto word=[&](unsigned value,int bytes) { for(int i=0;i<bytes;++i) out.put(char((value>>(8*i))&255)); };
   out.write("RIFF",4); word(36+unsigned(samples.size()*2),4); out.write("WAVEfmt ",8);
-  word(16,4); word(1,2); word(channels,2); word(sound::sampleRate,4); word(sound::sampleRate*2*channels,4); word(2*channels,2); word(16,2);
+  word(16,4); word(1,2); word(channels,2); word(rate,4); word(rate*2*channels,4); word(2*channels,2); word(16,2);
   out.write("data",4); word(unsigned(samples.size()*2),4);
   out.write(reinterpret_cast<const char*>(samples.data()),std::streamsize(samples.size()*2));
   Require(bool(out),"Audio preview write failed");
@@ -328,11 +328,11 @@ int main() {
   size_t bytes=0; std::vector<std::int16_t> preview;
   for(int region=0;region<3;++region) {
     const auto pcm=sound::GenerateAmbience(sound::Ambience(region));bytes+=pcm.size()*2;
-    Require(pcm.size()==sound::sampleRate*6 && pcm.front()==0 && pcm.back()==0 &&
+    Require(pcm.size()==sound::ambienceRate*6 && pcm.front()==0 && pcm.back()==0 &&
       pcm==sound::GenerateAmbience(sound::Ambience(region)),"Ambient loop length, endpoints or determinism failed");
     int peak=0;double energy=0;for(auto sample:pcm) {peak=std::max(peak,std::abs(int(sample)));energy+=double(sample)*sample;}
     Require(peak>100 && peak<6000 && energy/pcm.size()>100,"Ambience must be audible with room for combat");
-    const auto path="ambience-"+std::to_string(region)+".wav";WriteWave(path.c_str(),pcm);
+    const auto path="ambience-"+std::to_string(region)+".wav";WriteWave(path.c_str(),pcm,1,sound::ambienceRate);
   }
   for(unsigned i=0;i<unsigned(sound::Cue::Count);++i) {
     const auto samples=sound::Generate(sound::Cue(i)); bytes+=samples.size()*2;
@@ -349,6 +349,20 @@ int main() {
   }
   Require(sound::Generate(sound::Cue::Bow)!=sound::Generate(sound::Cue::Pistol) &&
     sound::Generate(sound::Cue::Bow)!=sound::Generate(sound::Cue::Cast),"Physical weapons must have distinct release sounds");
+  const auto bell=sound::Generate(sound::Cue::WatchBell);
+  const auto rope=sound::Generate(sound::Cue::RopeSnap);
+  Require(bell.size()>2*sound::sampleRate && rope.size()<sound::sampleRate,"Gate sounds lost their distinct lengths");
+  const auto bellEnergy=[&](float t){
+    double sum=0;
+    for(size_t i=0;i<sound::sampleRate/20;++i){
+      const double sample=bell[size_t(t*sound::sampleRate)+i];
+      sum+=sample*sample;
+    }
+    return sum;
+  };
+  Require(bellEnergy(.01f)>bellEnergy(.51f) && bellEnergy(.62f)>bellEnergy(.51f),"Bell needs two distinct clapper strikes");
+  WriteWave("watch-bell.wav",bell);
+  WriteWave("watch-rope.wav",rope);
   WriteWave("handbow-release.wav",sound::Generate(sound::Cue::Bow));
   WriteWave("pistol-release.wav",sound::Generate(sound::Cue::Pistol));
   for(int i=int(rpg::ClassId::Scout);i<=int(rpg::ClassId::Engineer);++i) {
@@ -407,6 +421,7 @@ int main() {
       Require(pcm!=sound::Generate(sound::Cue(j)),"Creature species/surface cues must differ");
   }
   Require(creatureBytes<=112*1024,"Creature cues exceeded their incremental PCM budget");
+  std::cout<<"Resident PCM bytes including the gate alarm: "<<bytes<<'\n';
   Require(bytes<8*1024*1024,"Resident PCM exceeded the two-score/four-class 8 MiB budget");
   size_t variationBytes=0;
   for(unsigned i=0;i<unsigned(sound::Cue::Count);++i){

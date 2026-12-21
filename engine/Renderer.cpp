@@ -523,7 +523,7 @@ bool Renderer::BeginFrame() {
  if(!Check(gpuQueue_.Begin(),L"Wait for queued GPU frame"))return false;
  frameActive_=true;
  bindings_.ResetStatistics();
- combatLights_.Reset();
+ combatLights_.Reset();night_=0;searchBeams_={};
  drawCalls_=0; stageDraws_={}; portrait_=false; skyPending_=true;
  cloudLightUpdates_=0;
  shadowCacheStats_={};
@@ -566,7 +566,7 @@ void Renderer::DrawSky() {
  D3D11_VIEWPORT viewport{0,0,float(width_),float(height_),0,1};
  context_->RSSetViewports(1,&viewport); context_->RSSetState(rasterizer_.Get());
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
- Constants data{}; data.atmosphere.x=atmospherePhase_;
+ Constants data{}; data.atmosphere.x=atmospherePhase_;data.color.x=night_;
  XMStoreFloat4x4(&data.world,XMMatrixTranspose(XMMatrixInverse(nullptr,XMLoadFloat4x4(&viewProjection_))));
  data.eyeAndHud={eye_.x,eye_.y,eye_.z,0};
  context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
@@ -574,6 +574,13 @@ void Renderer::DrawSky() {
  context_->VSSetShader(skyShader_.Get(),nullptr,0); context_->PSSetShader(skyPixel_.Get(),nullptr,0);
  context_->OMSetDepthStencilState(effectDepth_.Get(),0);
  context_->Draw(3,0); ++drawCalls_; ++triangles_;
+}
+void Renderer::SetSearchBeam(unsigned index,XMFLOAT3 p,float radius,float yaw,float halfArc,float alert) {
+ if(index>=searchBeams_.size() || portrait_ || !FrameActive())return;
+ for(float value:{p.x,p.y,p.z,radius,yaw,halfArc,alert})if(!std::isfinite(value))return;
+ if(radius<=0 || halfArc<=0 || halfArc>1.57f)return;
+ searchBeams_[index]={{p.x,p.y,p.z,radius},
+                     {std::sin(yaw),std::cos(yaw),std::cos(halfArc),std::clamp(alert,0.f,1.f)}};
 }
 void Renderer::SetAtmosphereTime(double seconds) {
  if (portrait_ || !std::isfinite(seconds) || seconds<0) return;
@@ -640,6 +647,18 @@ void Renderer::Draw(const XMMATRIX& world,const XMMATRIX& vp,const XMFLOAT4& col
  data.color=color; data.eyeAndHud={eye_.x,eye_.y,eye_.z,hud?1.f:0.f};
  context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
  context_->OMSetDepthStencilState(hud?depthOff_.Get():depthOn_.Get(),0); context_->Draw(count,start);
+}
+void Renderer::DrawRollingCart(const XMFLOAT3& position,float yaw,float pitch,float roll,float scale,float travel) {
+ if(!std::isfinite(scale) || scale<=0 || !std::isfinite(travel))return;
+ auto& carts=world_[authored::Slot(authored::Asset::Handcart)];
+ const auto before=carts.size();
+ DrawAuthoredAsset(authored::Asset::Handcart,position,{scale,scale,scale},yaw,3,pitch,roll);
+ if(carts.size()==before)return;
+ auto& instance=carts.back().instance;
+ instance.surface.z=-30.f;
+ // Shaft points down local -Z. Store a unit complex rotation for both passes.
+ const float angle=-travel/(.539f*scale);
+ instance.normal._14=std::cos(angle);instance.normal._24=std::sin(angle);
 }
 void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,const XMFLOAT3& scale,float yaw,unsigned detail,float pitch,float roll) {
  if(unsigned(asset)>=authored::assetCount || scale.x<=0 || scale.y<=0 || scale.z<=0) return;
@@ -873,7 +892,10 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  if(bodyCount_>=visual::maxBodies) { error_=L"Scene exceeded the 32 skinned-body budget."; frameFailed_=true; return visual::maxBodies; }
  auto& gpu=bodyPalettes_[bodyCount_]; gpu.colors=palette.colors;
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
- if(player)std::copy_n(palette.joints.begin()+visual::drapeSlot,visual::drapeSlots,
+ // Both arm segments use raw endpoint pairs. Clear them on NPC slot reuse.
+ for(unsigned i=visual::contactSlot;i<visual::contactSlot+2;++i)
+  gpu.normals[i]=player?palette.normals[i]:XMFLOAT4X4{};
+ if(player)std::copy_n(palette.joints.begin()+visual::drapeSlot,visual::drapeSlots+2,
                        gpu.joints.begin()+visual::drapeSlot);
  if(player && palette.deformation.z>0) {
   // These two entries are float4 endpoints, never transposed skin matrices.
@@ -1172,6 +1194,7 @@ bool Renderer::FlushWorld() {
  visual::TransientLightBlock combatLightBlock{};
  if(!portrait_) {
   if(combatLightingEnabled_)combatLightBlock=combatLights_.Block();
+  combatLightBlock.count.y=night_;combatLightBlock.searchBeams=searchBeams_;
   combatLightBlock.canopyPlayer=canopyPlayer_;combatLightBlock.canopyOpponent=canopyOpponent_;
  }
  context_->UpdateSubresource(combatLightConstants_.Get(),0,nullptr,&combatLightBlock,0,0);

@@ -60,6 +60,8 @@ public:
   }
   void SetShadowFocus(const DirectX::XMFLOAT3& focus);
   void SetAtmosphereTime(double seconds);
+  void SetSearchBeam(unsigned index,DirectX::XMFLOAT3 origin,float radius,float yaw,float halfArc,float alert);
+  void SetNight(float weight){night_=std::clamp(weight,0.f,1.f);}
   void AddCombatLight(DirectX::XMFLOAT3 position,float radius,DirectX::XMFLOAT3 color,float power){combatLights_.Add(position,radius,color,power,eye_);}
   unsigned CombatLightCount() const {return combatLights_.Count();}
   void SetCombatLightingEnabled(bool value){combatLightingEnabled_=value;}
@@ -140,6 +142,7 @@ public:
   [[nodiscard]] ElevationScope Elevate(float h) {return {*this,h};}
   void SetAttachmentLodEnabled(bool enabled) { attachmentLodEnabled_=enabled; }
   // detail=3 chooses a camera-dependent LOD; 0..2 force a review level.
+  void DrawRollingCart(const DirectX::XMFLOAT3& position,float yaw,float pitch,float roll,float scale,float travel);
   void DrawAuthoredAsset(authored::Asset asset,const DirectX::XMFLOAT3& position,
     const DirectX::XMFLOAT3& scale={1,1,1},float yaw=0,unsigned detail=3,float pitch=0,float roll=0);
   void DrawAnimatedAsset(authored::Asset asset,const DirectX::XMFLOAT3& position,float yaw,
@@ -187,12 +190,13 @@ public:
   void DrawSpellField(SpellField kind,DirectX::XMFLOAT2 center,float radius,float age,
     DirectX::XMFLOAT4 tint,const std::array<float,25>& heights,unsigned seed=0);
   unsigned SpellFieldCount() const { return spellFieldCount_; }
-  enum class AttackTrace { Standard, Bite, Charge };
+  enum class AttackTrace { Standard, Bite, Charge, Lance };
   struct AttackField {
     float reach=0,halfAngle=0,facing=0,inner=0,outer=0,progress=0;
     bool interruptible=true,threatens=false;
     float advance=0; // Position of the projected attack apex along facing.
     AttackTrace trace=AttackTrace::Standard;
+    std::array<std::array<float,4>,4> cover{};
     float Extent() const { return std::max(reach,outer)+.16f; }
   };
   struct AttackSurface {
@@ -276,6 +280,7 @@ private:
     resources::PreparedTexture& texture,const std::function<bool()>& keepLoading);
   bool CreatePipeline(const visual::BodyGeometry* previewBody,resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
   visual::TransientLights combatLights_;
+  std::array<visual::SearchBeam,2> searchBeams_{};
   bool combatLightingEnabled_=true;
   Microsoft::WRL::ComPtr<ID3D11Buffer> combatLightConstants_;
   bool FlushHud();
@@ -441,7 +446,7 @@ private:
   std::array<DirectX::XMFLOAT4X4,visual::shadowLayers> shadowProjection_{};
   DirectX::XMFLOAT3 eye_{};
   DirectX::XMFLOAT4 canopyPlayer_{},canopyOpponent_{};
-  float atmospherePhase_=0;
+  float atmospherePhase_=0,night_=0;
   int width_ = 1, height_ = 1;
   UINT drawCalls_ = 0;
   UINT triangles_ = 0;

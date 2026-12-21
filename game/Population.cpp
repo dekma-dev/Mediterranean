@@ -38,12 +38,16 @@ bool Simulation::HuntReady(int i) const {
     ((i!=3 && i!=4) || (huntMarks_[i]&32));
 }
 int Simulation::WildernessGold() const {
-  int result=2*Bits(beastLoot_);
+  int result=2*Bits(beastLoot_)+(watch_.Paid()?watch_.Reward():0)+(watch_.north.paid?watch_.north.Reward():0)
+    +(watch_.convoy.Paid()?watch_.convoy.Reward():0)+(watch_.night.Home()?watch_.night.Reward():0)
+    +(watch_.raid.Paid()?watch_.raid.Reward():0);
   for(int i=0;i<6;++i)if(hunts_[i]==2)result+=huntQuests[i].gold;
   return result;
 }
 int Simulation::WildernessExperience() const {
-  int result=0;
+  int result=(watch_.Paid()?GateWatch::xp:0)+(watch_.north.paid?NorthRoad::xp:0)
+    +(watch_.convoy.Paid()?ReliefConvoy::xp:0)+(watch_.night.Home()?NightCrossing::xp:0)
+    +(watch_.raid.Paid()?BrokenSeal::xp:0);
   for(int i=0;i<36;++i)if(beastKills_&(std::uint64_t(1)<<i))result+=i%6==5?25:10;
   for(int i=0;i<6;++i)if(hunts_[i]==2)result+=huntQuests[i].experience;
   return result;
@@ -118,7 +122,7 @@ void Simulation::ConfirmHunt(QuestAction action) {
   const int i=HuntIndex(questDialogue_);
   if(i<0||i>=6)return;
   if(action==QuestAction::AcceptHunt && hunts_[i]==0) {
-    hunts_[i]=1;huntMarks_[i]=0;trackedHunt_=i;message_=huntQuests[i].objective;
+    hunts_[i]=1;huntMarks_[i]=0;TrackHunt(i);message_=huntQuests[i].objective;
   } else if(action==QuestAction::CompleteHunt && hunts_[i]==1 && HuntReady(i)) {
     const int old=Level();hunts_[i]=2;gold_+=huntQuests[i].gold;RestoreForLevel(old);
     if(trackedHunt_==i)trackedHunt_=-1;
@@ -145,6 +149,7 @@ std::string Simulation::SaveWilderness() const {
     out<<"TRAIL "<<e.id<<' '<<e.lostSightTime<<' '<<e.lastSeenPlayer.x<<' '<<e.lastSeenPlayer.z<<' '
       <<e.seenStride.x<<' '<<e.seenStride.z<<' '<<e.searchFacing<<'\n';
   if(!care_.Threatened() && care_.wait>0)out<<"RESPITE "<<care_.wait<<'\n';
+  out<<SaveWatch();
   return out.str();
 }
 bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
@@ -203,6 +208,8 @@ bool Simulation::LoadWilderness(const std::string& data,int savedVersion) {
   }
   if(in.peek()=='R' && (!(in>>tag>>care_.wait) || tag!="RESPITE" ||
      !valid(care_.wait,0,FieldCare::respite) || !care_.wait))return false;
+  in>>std::ws;
+  if(savedVersion>=29 && !LoadWatch(in))return false;
   in>>std::ws;return in.eof();
 }
 }

@@ -52,6 +52,8 @@ struct Sample {
   float support=0,clothSide=0,clothBack=0;
   HairPose hair;
   CloakSample cloak;
+  BootSweep bootSweep{};
+  CloakYoke yoke{};
   std::array<Foot,2> departureFeet{};
   std::array<float,2> departureReachWeight{1,1};
   float departure=0,departureSupport=0;
@@ -91,6 +93,7 @@ struct Sample {
   DirectX::XMFLOAT3 focusPoint{};
   float focusWeight=0;
   float heroTechnique=0,heroSupport=1,strikeYaw=0;
+  float elbowReserve=0;
   float extendedFall=0; // Blend to falling only after ordinary jump descent.
 };
 inline int HeroStyle(rpg::ClassId id) {
@@ -101,6 +104,7 @@ inline void ApplyWeapon(Sample& pose,const AuthoredWeaponController& weapon) {
   pose.heroSupport=combat::Smooth(weapon.support);
   pose.strikeYaw=weapon.StrikeYaw();
   pose.heroStroke=weapon.heroStroke;pose.heroTechnique=weapon.heroTechnique;
+  pose.elbowReserve=weapon.elbowReserve;
   pose.authoredStrike=weapon.frame;pose.authoredStrikeWeight=weapon.weight;
   pose.authoredStrikePhase=weapon.phase;pose.authoredStrikeHeavy=weapon.heavy;
   pose.authoredAccent=weapon.accent;pose.authoredReady=weapon.ready;
@@ -343,7 +347,9 @@ struct State {
     const float clothBodyYaw=pose.authoredMotion.torso.y*(1-pose.authoredStrikeWeight)+
       (pose.heroStyle>=0?pose.strikeYaw:pose.authoredStrike.torso.y*pose.authoredStrikeWeight);
     pose.cloak=cloakMotion.Update(dt,travel/dt,velocity,pose.bank,forwardAcceleration,clothBodyYaw,rootYawRate,
-      pose.authoredPhase,pose.gaitWeights[3]-pose.gaitWeights[2],pose.authoredGait||pose.heroStyle>=0);
+      pose.authoredPhase,pose.gaitWeights[3]-pose.gaitWeights[2],pose.authoredGait||pose.heroStyle>=0,
+      onGround?pose.bootSweep:BootSweep{},onGround?pose.yoke:CloakYoke{},pose.gaitWeights[1]);
+    pose.bootSweep={};pose.yoke={};
     restWeight=(1-travelBlend)*(1-Unit(strike))*(1-pose.air);
     RefreshRecoil();
   }

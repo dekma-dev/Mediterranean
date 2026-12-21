@@ -16,6 +16,7 @@ inline constexpr char sceneShader[] =
 "#define RPG_SKIN_DRAPE_ROW " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_ROW) "\n"
 "#define RPG_SKIN_DRAPE_COUNT " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_COUNT) "\n"
 "#define RPG_SKIN_DRAPE_WIDTH " RPG_SHADER_TEXT(RPG_SKIN_DRAPE_WIDTH) "\n"
+"#define RPG_SKIN_CLOAK_LEG_ROW " RPG_SHADER_TEXT(RPG_SKIN_CLOAK_LEG_ROW) "\n"
 R"(
 cbuffer Scene : register(b0) {
  matrix world; matrix wvp; matrix normalWorld; matrix shadowVP[2];
@@ -45,7 +46,8 @@ Texture2DArray surfaceNormalSmall : register(t20);
 // extent selects the analytic reference path for regression diagnostics.
 cbuffer CloudField : register(b3) { float4 cloudField; };
 struct CombatLight { float4 positionRadius; float4 colorPower; };
-cbuffer CombatLights : register(b4) { float4 combatLightCount; CombatLight combatLights[4]; float4 canopyPlayer; float4 canopyOpponent; };
+struct SearchBeam { float4 originRadius; float4 axis; };
+cbuffer CombatLights : register(b4) { float4 combatLightCount; CombatLight combatLights[4]; float4 canopyPlayer; float4 canopyOpponent; SearchBeam searchBeams[2]; };
 struct SpellVolume { float4 centerKind; float4 rightRadius; float4 upRadius; float4 axisRadius; float4 clock; float4 tint; };
 cbuffer SpellVolumes : register(b5) { SpellVolume spellVolumes[24]; };
 SamplerState fontSampler : register(s2);
@@ -192,6 +194,47 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape)
  }
  return p;
 }
+// A tapered band swept along a solved limb, seen from behind the cloak.
+// Maximise depth over the whole segment. Projecting just onto XY misses
+// the upturned heel when the shin points directly back at the viewer.
+float3 ClothSupport(float3 p,float4 a,float4 b) {
+ float4 d=b-a;
+ float k=5.1;
+ float t=saturate((dot(p.xy-a.xy,d.xy)+(d.w-d.z)/ (2*k))/max(.000001,dot(d.xy,d.xy)));
+ float4 c=a+t*d;
+ float2 offset=p.xy-c.xy;
+ return float3(p.z-c.z+c.w-k*dot(offset,offset),-2*k*offset);
+}
+float3 JoinSupport(float3 a,float3 b) {
+ // Round the contact at a knee or the gap between the legs. YZ carry
+ // the surface gradient, so lighting follows the same rounded profile.
+ const float width=.024;
+ float t=saturate(.5+.5*(b.x-a.x)/width);
+ return lerp(a,b,t)+float3(width*t*(1-t),0,0);
+}
+void FitCloakLegs(inout float3 p,inout float3 n,uint actor) {
+ [branch] if(p.y>-.24)return;
+ uint start=actor*RPG_SKIN_ROWS+RPG_SKIN_CLOAK_LEG_ROW;
+ float3 contact=float3(-1,0,0);
+ [unroll] for(uint k=0;k<2;k++) {
+  uint i=start+k*4;
+  float4 hip=bodyRows[i],knee=bodyRows[i+1],ankle=bodyRows[i+2],heel=bodyRows[i+3];
+  float3 leg=JoinSupport(ClothSupport(p,hip,knee),ClothSupport(p,knee,ankle));
+  contact=JoinSupport(contact,JoinSupport(leg,ClothSupport(p,ankle,heel)));
+ }
+ [branch] if(contact.x<=0)return;
+ // Ease into contact over 18 mm. Leave a small amount of through-
+ // thickness compliance to keep the front and lining distinct.
+ float t=saturate(contact.x/.018);
+ float depth=.98*t*(contact.x-.009*t);
+ float slope=.98*t;
+ float q=saturate((-p.y-.24)/.19);
+ float blend=q*q*(3-2*q);
+ float2 gradient=contact.yz*(slope*blend);
+ gradient.y-=depth*(6/.19)*q*(1-q);
+ n.xy=n.xy*(1-slope*blend)+n.z*gradient;
+ p.z-=depth*blend;
+}
 // Player-specific motion in head metres. Moustache and beard sample
 // the same patch after identity morphs, including in the depth pass.
 float3 MouthMotion(float3 q,float expression) {
@@ -235,7 +278,17 @@ float3 FaceDisplacement(float3 p,float blink,float expression,float player,float
  if(player>0 && expression!=0)delta+=MouthMotion(q,expression);
  return delta/float3(.265,.42,.26);
 }
+)" R"(
 void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial,float4 bend,float4 ripple) {
+ // The handcart axle is worn iron. The timber rims and spokes sit outside
+ // the uprights at all three LODs. Transform normals and shadow vertices too.
+ [branch] if(surface.w==0 && surface.z==-30 && (abs(p.x)>.73 || partMaterial==13)) {
+   float2x2 wheel=float2x2(ripple.x,-ripple.y,ripple.y,ripple.x);
+   float2 hub=float2(.51,.16);
+   p.yz=hub+mul(wheel,p.yz-hub);
+   n.yz=mul(wheel,n.yz);
+   return;
+ }
  [branch] if(surface.w==0 && surface.z==-20) {
   // A pair of fabric waves travels across the unsupported span. Both
   // crossbars and side seams stay pinned in the shadow and colour passes.
@@ -308,8 +361,8 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  [branch] if (surface.w>0) {
   float e=.0005;
   float3 drape=0,du=0,dv=0;
-  [branch] if(surface.w>=1) {
-   uint id=(uint)surface.w;
+  uint id=(uint)surface.w;
+  [branch] if(id>0) {
    surface.w-=id;
    drape=DrapeOffset(p,id-1,ripple.w,du,dv);
   }
@@ -318,6 +371,7 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
   float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple,drape)-CloakPoint(p-float3(0,0,e),surface,bend,ripple,drape))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
   p=CloakPoint(p,surface,bend,ripple,drape);
+  [branch] if(id>0)FitCloakLegs(p,n,id-1);
  }
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
@@ -572,6 +626,7 @@ VOut VSWorld(InstanceIn i) {
   // Static instances carry a material family, a stable patch offset and
   // the inverse vertical scale for features at authored sill/eave heights.
   o.creator=float4(-i.surface.z,frac(i.w3.x*.37+i.w3.z*.13),0,1/max(.0001,size.y));
+  if(i.surface.z==-30)o.creator.xy=float2(18,.47);
   if(o.creator.x==25 || o.creator.x==26) {
     bool pitch=undeformed.y>(o.creator.x==25?1.72:2.34);
     // The old archive classifies alternate slates as worn metal. Keep the
@@ -659,6 +714,27 @@ float3 VolumeRotate(float4 q,float3 p) {
 }
 float3 VolumeTranslation(float4 q,float4 d) {
  return 2*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz,d.xyz));
+}
+// The rigid bracer rolls with the elbow, while the sleeve also inherits
+// palm twist. Ease the lining under the rim after the final skin blend.
+void FitCuff(inout float3 p,inout float3 n,uint actor,bool second,bool upper,float weight) {
+ uint row=actor*RPG_SKIN_ROWS+RPG_SKIN_NORMAL_ROW+RPG_SKIN_CONTACT_ROW+(second?2:0)+(upper?RPG_SKIN_JOINT_ROWS:0);
+ float4 wrist=bodyRows[row],elbow=bodyRows[row+1];
+ if(wrist.w<=0 || elbow.w<=0)return;
+ float3 axis=normalize(elbow.xyz-wrist.xyz);
+ float t=dot(p-wrist.xyz,axis);
+ float3 radial=p-wrist.xyz-axis*t;
+ float r=length(radial);
+ float radius=wrist.w*(1+.49*saturate(t/elbow.w));
+ float blend=smoothstep(-.029,.004,t)*(1-smoothstep(elbow.w-.005,elbow.w+.046,t));
+ // Ease out below the shoulder. A few residual bicep weights on the
+ // chest must never drag the breastplate onto the upper arm.
+ if(upper)blend*=smoothstep(.06,.64,weight)*(1-smoothstep(.115,.157,r));
+ float excess=max(0,r-radius);
+ float3 outward=radial/max(.0001,r);
+ p-=outward*(blend*excess);
+ float3 lining=outward-axis*(.49*wrist.w/elbow.w);
+ n=normalize(lerp(n,lining,smoothstep(0,.009,excess)*blend*saturate(dot(outward,n))));
 }
 void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
  // The same mesh is inspectable without an actor in the equipment gallery.
@@ -756,6 +832,17 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
   }
  }
  i.p=p; i.n=normalize(n);
+ [branch] if((i.surface.w==-8 && i.n3.z>=.79 && i.n3.w<1.5) || (i.surface.x==14 && i.surface.y>1.5)) {
+  float2 arm=0,sleeve=0;
+  [unroll] for(uint j=0;j<4;++j) {
+   if(joints[j]==6)sleeve.x+=weights[j];
+   if(joints[j]==8)sleeve.y+=weights[j];
+   if(joints[j]==7 || joints[j]==17)arm.x+=weights[j];
+   if(joints[j]==9 || joints[j]==18)arm.y+=weights[j];
+  }
+  [branch] if(max(sleeve.x,sleeve.y)>.06)FitCuff(i.p,i.n,actor,sleeve.y>sleeve.x,true,max(sleeve.x,sleeve.y));
+  [branch] if(max(arm.x,arm.y)>.02)FitCuff(i.p,i.n,actor,arm.y>arm.x,false,1);
+ }
  [branch] if(i.surface.w==-8 && i.n3.z<.79) {
   float4 cut=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW];
   if(cut.z>0)DrapeOverLegs(i.p,i.n,bind,actor,i.n3.z,cut);
@@ -1631,6 +1718,32 @@ float4 PSMain(VOut i) : SV_TARGET {
   float window=pow(saturate(dot(reflected,normalize(float3(-.22,.15,1)))),110);
   result+=float3(.88,.94,1)*window*.42*(.35+.65*visibility);
  }
+ // Night affects only the world light. Lanterns, fire, spells and portraits
+ // keep their own radiance. Count.y is the scene's nocturnal light weight.
+ float night=eyeAndHud.w==0?combatLightCount.y:0;
+ result*=lerp(float3(1,1,1),float3(.17,.305,.56),night);
+ [branch] if(night>0) {
+   float rim=pow(1-saturate(dot(view,n)),3);
+   result+=night*(.013+.024*rim)*float3(.54,.74,1.0)*(.5+.5*saturate(n.y));
+   [unroll] for(uint beamIndex=0;beamIndex<2;beamIndex++) {
+     SearchBeam beam=searchBeams[beamIndex];
+     float3 toLamp=beam.originRadius.xyz-i.wp;
+     float reach=beam.originRadius.w;
+     float distanceXZ=length(toLamp.xz);
+     [branch] if(reach>0 && distanceXZ<reach+.35 && toLamp.y>-.55) {
+       float alignment=dot(-toLamp.xz,beam.axis.xy)/max(.001,distanceXZ);
+       float lateral=(alignment-beam.axis.z)*max(.6,distanceXZ);
+       float margin=min(reach-distanceXZ,lateral);
+       float footprint=smoothstep(-.23,.25,margin)*smoothstep(.15,1.2,distanceXZ);
+       float boundary=(1-smoothstep(.0,.082,abs(margin)))*smoothstep(-.1,.1,lateral+.06);
+       float3 amber=lerp(float3(1,.52,.16),float3(1,.115,.028),beam.axis.w);
+       float3 incident=toLamp*rsqrt(max(.001,dot(toLamp,toLamp)));
+       float incidence=.32+.68*saturate(dot(n,incident));
+       float intensity=footprint*(1.8+1.2*beam.axis.w)/(1+.053*dot(toLamp,toLamp));
+       result+=night*amber*(intensity*incidence*(base+.082)+.22*boundary);
+     }
+   }
+ }
  // Bounded local spell light, before atmospheric extinction and tone mapping.
  // Face/head, skin, eyes and hair keep the frozen appearance. Portraits are
  // explicitly isolated; effects do not change UI or the sun/shadow solution.
@@ -1655,7 +1768,8 @@ float4 PSMain(VOut i) : SV_TARGET {
  float transmission=AirTransmission(eyeAndHud.xyz,i.wp);
  float3 sight=normalize(i.wp-eyeAndHud.xyz);
  float3 haze=SkyRadiance(normalize(float3(sight.x,max(sight.y,.035),sight.z)));
- result=lerp(haze,result,transmission);
+ haze=lerp(haze,float3(.029,.049,.103),night);
+ result=lerp(haze,result,lerp(transmission,transmission*transmission,night));
  return float4(DisplayDaylight(result),1);
 }
 )" R"(
@@ -1786,6 +1900,19 @@ float4 PSSky(SkyOut i) : SV_TARGET {
  float veil=smoothstep(.64,.84,CloudOctave(high,1,0,highFootprint)*.7+
    CloudOctave(high,2.1,7.3,highFootprint)*.3)*smoothstep(.02,.18,ray.y)*.055;
  radiance=lerp(radiance,SkyRadiance(float3(0,1,0))*.6+Daylight()*.45,veil*clouds.a);
+ [branch] if(color.x>0) {
+   // World-anchored stars disappear in cloud or haze. Draw the moon on
+   // the existing light axis to preserve the shadow direction.
+   float up=saturate(ray.y);
+   float3 dusk=lerp(float3(.029,.049,.103),float3(.002,.005,.022),sqrt(up));
+   float2 st=ray.xz/(1.12+ray.y)*154;
+   float seed=Hash(floor(st));
+   float star=smoothstep(.989,1,seed)*(1-smoothstep(.04,.165,length(frac(st)-.5)));
+   float lunar=1-smoothstep(.021,.021+width,angle);
+   dusk+=float3(.59,.76,1.0)*(2.8*lunar+.25*exp(-angle*angle*135)+star*smoothstep(.04,.34,up));
+   float3 cloudNight=clouds.rgb*float3(.025,.053,.115)+.012*(1-clouds.a);
+   radiance=lerp(radiance,cloudNight+dusk*clouds.a,color.x);
+ }
  return float4(DisplayDaylight(radiance),1);
 }
 )"

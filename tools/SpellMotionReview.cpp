@@ -7,6 +7,10 @@
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
 #include "tests/HuntFixture.h"
+#include "tests/GateFixture.h"
+#include "tests/WatchFixture.h"
+#include "tests/NorthFixture.h"
+#include "tests/SealFixture.h"
 #include "game/RenderFrame.h"
 #include "tests/FieldCombatFixture.h"
 #include "game/SelectionFrame.h"
@@ -255,6 +259,406 @@ void HuntReview(Renderer& renderer,const std::filesystem::path& out,bool stills)
    Check(leaps && sweeps && search && home && rejoin && s.Health()>0,"Incomplete hunt sequence");
  }
  if(movie)movie->Finish();
+}
+void SealReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using R=rpg::BrokenSeal;
+ constexpr int hz=24,seconds[]={32,34,33};
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"seal.mp4",hz,(seconds[0]+seconds[1]+seconds[2])*hz);
+ std::ofstream csv(out/"seal.csv");
+ csv<<"take,frame,pose,phase,x,z,hp,seal,tracks,wick,west,spent,saved,clock,enemies,gold,xp\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ int frame=0;
+ for(int i=0;i<3;++i) {
+   Check(game.RestoreSnapshot(sealtest::Village(i?3:0)),"Wounded scout save");
+   game.TakeSoundEvents();
+   const auto& s=game.State();
+   sealtest::Play play(!i,i==1,i!=0,i==2?2u:3u);
+   float yaw=.18f,pitch=.29f,zoom=7.f;
+   bool marked[24]{};
+   int wait=100,press=-1,brief=-1,plan=-1;
+   for(int f=0;f<seconds[i]*hz;++f,++frame) {
+     for(int tick=0;tick<5;++tick) {
+       const auto r=s.Watch().raid;
+       if(r.Searching() && brief<0){brief=f;wait=339;}
+       else if(r.nearPress && press<0){press=f;game.OpenPanel(ui::Panel::Dispatch);wait=140;}
+       else if(r.Searching() && (r.Seal() || (i==2 && r.wick)) && plan<0){plan=f;wait=228;}
+       if(wait==1 && !(r.nearPress || (r.Searching() && plan>0)))game.OpenPanel(ui::Panel::None);
+       const auto c=wait>0?(--wait,rpg::Command{}):play.Step(s,120);
+       if(c.watchOrder==rpg::WatchOrder::WestRoad || c.watchOrder==rpg::WatchOrder::EastYard)game.OpenPanel(ui::Panel::None);
+       game.ExecuteCommand(c,1.f/120);
+       const auto cues=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<cues.count;++j)movie->Contact(cues.cues[j]);
+     }
+     const auto r=s.Watch().raid;
+     const auto hero=s.Player();
+     const auto* foe=r.Fighting()?s.TargetActor():nullptr;
+     const bool briefing=r.Searching() && r.nearScout && !r.tracks;
+     float desired=r.Waiting() || briefing || r.Paid()?.35f:r.Report()?.04f:r.nearPress?-2.16f:
+                   r.Searching() && i && !r.wick?1.97f:r.Searching()?-2.f:3.08f;
+     if(i==2 && r.Fighting() && r.clock>4 && r.clock<6.4f)desired=-2.6f;
+     else if(foe)desired=std::atan2(foe->position.x-hero.x,foe->position.z-hero.z);
+     const float look=r.Fighting()?(i?.83f:.62f):r.Report() || r.Marching()?.88f:r.Waiting() || r.Paid() || briefing?.38f:.72f;
+     yaw+=std::clamp(std::remainder(desired-yaw,6.2831853f),-.082f,.082f);
+     pitch+=std::clamp(look-pitch,-.017f,.017f);
+     zoom+=std::clamp((r.Fighting()?10.2f:r.nearPress?5.9f:r.Paid()?6.4f:8.2f)-zoom,-.12f,.12f);
+     if(r.Paid() && f>seconds[i]*hz-28)game.OpenPanel(ui::Panel::None);
+     game.SetCameraOrbit(yaw,pitch,zoom);
+     const char* pose="";
+     const auto mark=[&](int k,bool when,const char* name){if(!*pose && when && !marked[k]){pose=name;marked[k]=true;}};
+     mark(0,f==12,"village");
+     mark(1,brief>0 && f==brief+21,"brief");
+     mark(2,r.Searching() && r.tracks==1,"soot");
+     mark(3,r.Searching() && r.tracks==3 && !r.wick,"cache");
+     mark(4,press>0 && f==press+24,"press");
+     mark(5,r.nearPress && !r.ring[1],"notch");
+     mark(6,plan>0 && f==plan+21,"order");
+     mark(7,r.Marching(),"road");
+     mark(8,r.Fighting(),"battle");
+     mark(9,r.Fighting() && (r.west?r.spent!=0:r.clock>.83f),"trap");
+     mark(10,r.Fighting() && r.saved==1,"wick");
+     mark(11,r.Fighting() && r.saved==3,"safe");
+     mark(12,r.Fighting() && foe && foe->health<foe->MaxHealth()*.73f,"strike");
+     mark(13,r.Report(),"victory");
+     mark(14,r.Paid(),"reward");
+     mark(15,f==seconds[i]*hz-6,"home");
+     mark(16,!r.west && r.Fighting() && r.spent && r.pulse[0]<.75f,"blast");
+     mark(17,r.west && r.Fighting() && r.pulse[0]>.3f && r.pulse[0]<.6f,"caught");
+     mark(18,r.Fighting() && r.saved==2,"long");
+     int life=0;
+     for(const auto& a:s.Combatants())if(R::Member(a.id))life+=int(std::max(a.health,0.f));
+     csv<<i<<','<<frame<<','<<pose<<','<<int(r.phase)<<','<<hero.x<<','<<hero.z<<','<<s.Health()<<','<<r.Seal()<<','<<r.tracks
+        <<','<<r.wick<<','<<r.west<<','<<r.spent<<','<<r.saved<<','<<r.clock<<','<<life<<','<<s.Gold()<<','<<s.Experience()<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Seal frame");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Seal capture");
+     if(movie)movie->Write(path);
+   }
+   const auto r=s.Watch().raid;
+   std::cout<<"Raid "<<i<<" paid "<<r.Paid()<<" traps "<<r.spent<<" saved "<<r.saved<<" hp "<<s.Health()<<" gold "<<s.Gold()<<std::endl;
+   Check(r.Paid() && (i==2?r.saved==2 && r.spent==1:i==1?r.saved==3:r.spent>0),"Incomplete seal branch");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Seal diagnostics");
+}
+
+void CrossingReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ constexpr int hz=24,seconds[]={24,32};
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"crossing.mp4",hz,(seconds[0]+seconds[1])*hz);
+ std::ofstream csv(out/"crossing.csv");
+ csv<<"take,frame,pose,hp,route,light,breath,seen,first,second,alarm,standing,home,gold,xp\n";
+ const auto start=nighttest::Hospital();
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ int frame=0;
+ for(int i=0;i<2;++i) {
+   Check(game.RestoreSnapshot(start),"Infirmary save");
+   game.OpenPanel(ui::Panel::Dispatch);game.TakeSoundEvents();
+   const auto& s=game.State();
+   float yaw=1.59f,pitch=.29f;
+   bool marked[16]{};
+   for(int f=0;f<seconds[i]*hz;++f,++frame) {
+     const int local=f-2*hz;
+     if(!local)game.OpenPanel(ui::Panel::None);
+     for(int tick=0;tick<5;++tick) {
+       const int u=local*5+tick;
+       game.ExecuteCommand(u<0?rpg::Command{}:u==0?convoytest::Order(rpg::WatchOrder::Night):nighttest::Lead(s,i?3:0),1.f/120);
+       const auto cues=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<cues.count;++j)movie->Contact(cues.cues[j]);
+     }
+     const auto n=s.Watch().night;
+     const auto* target=n.Fighting()?s.TargetActor():nullptr;
+     const auto hero=s.Player();
+     float desired=1.1f;
+     if(n.Active()) {
+       desired=n.Heading()+(n.u<.52f?-.51f:.53f);
+       if(target)desired=std::atan2(target->position.x-hero.x,target->position.z-hero.z);
+     } else if(n.Home())desired=.53f;
+     yaw+=std::clamp(std::remainder(desired-yaw,6.2831853f),-.061f,.061f);
+     const float look=n.Active()?(target?.47f:n.u<.12f?.27f:.62f):.29f;
+     pitch+=std::clamp(look-pitch,-.018f,.018f);
+     game.SetCameraOrbit(yaw,pitch,n.Active()?10.1f:6.8f);
+     const char* pose="";
+     const auto mark=[&](int k,bool when,const char* name){if(!*pose && when && !marked[k]){pose=name;marked[k]=true;}};
+     mark(0,f==18,"brief");
+     mark(1,n.u>.053f,"lamp");
+     mark(2,n.u>.17f,"path");
+     mark(3,n.u>.27f,"first");
+     mark(4,n.u>.38f,"road");
+     mark(5,n.u>.51f,"bend");
+     mark(6,n.u>.68f,"second");
+     mark(7,n.u>.86f,"escape");
+     mark(8,n.Escaped() && n.Active(),"coach");
+     mark(9,n.Active() && !n.lit && n.light<.05f,"hidden");
+     mark(10,n.exposure[0]>.57f,"seen");
+     mark(11,n.Fighting() && s.Attacking() && n.alarm==1,"ambush");
+     mark(12,n.Fighting() && s.Attacking() && n.alarm==3,"reaver");
+     mark(13,f==hz*seconds[i]-2,"home");
+     csv<<i<<','<<frame<<','<<pose<<','<<s.Health()<<','<<n.u<<','<<n.lit<<','<<n.breath<<','<<n.seen<<','<<n.exposure[0]<<','<<n.exposure[1]<<','<<n.alarm<<','<<n.standing<<','<<n.Home()<<','<<s.Gold()<<','<<s.Experience()<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Night frame");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Night capture");
+     if(movie)movie->Write(path);
+   }
+   const auto n=s.Watch().night;
+   std::cout<<"Night route "<<i<<" home "<<n.Home()<<" alarms "<<n.alarm<<" hp "<<s.Health()<<" xp "<<s.Experience()<<std::endl;
+   Check(n.Home() && n.alarm==unsigned(i?3:0),"Night crossing incomplete");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Night diagnostics");
+}
+
+// Both runs start at the captured post. The first takes a bolt, the second
+// deliberately loses an axle and recovers using ordinary field care and E.
+void ConvoyReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using C=rpg::ReliefConvoy;
+ using P=C::Phase;
+ constexpr int hz=24,seconds[]={45,70};
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"convoy.mp4",hz,(seconds[0]+seconds[1])*hz);
+ std::ofstream csv(out/"convoy.csv");
+ csv<<"take,frame,pose,x,z,hp,phase,route,range,ambush,cart,losses,guards,aim,flight,work,paid,gold,xp\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ int frame=0;
+ for(int i=0;i<2;++i) {
+   Check(game.RestoreSnapshot(convoytest::Signal(i)),"Outpost save");
+   game.OpenPanel(ui::Panel::Dispatch);game.TakeSoundEvents();
+   const auto& s=game.State();
+   float yaw=i?.35f:1.9f;
+   bool marked[18]{};
+   for(int f=0;f<seconds[i]*hz;++f,++frame) {
+     const int local=f-2*hz;
+     if(!local)game.OpenPanel(ui::Panel::None);
+     for(int tick=0;tick<5;++tick) {
+       const int u=local*5+tick;
+       game.ExecuteCommand(u<0?rpg::Command{}:u==0?convoytest::Order(i?rpg::WatchOrder::Ridge:rpg::WatchOrder::Hollow):convoytest::Play(s,i+1),1.f/120);
+       const auto cues=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<cues.count;++j)movie->Contact(cues.cues[j]);
+     }
+     const auto cart=s.Watch().convoy;
+     if(local>=0) {
+       const auto p=s.Player(),q=cart.Position();
+       const bool line=cart.Defending() && (cart.aim>0 || cart.bolt>0);
+       const bool fight=cart.Defending() && !line && s.TargetActor();
+       auto dest=fight?s.TargetActor()->position:q;
+       if(line)dest=cart.At(.28f);
+       const auto face=std::atan2(dest.x-p.x,dest.z-p.z);
+       const float desired=(!i && line && !cart.cleared)?1.78f:cart.Paid()?1.04f:
+         cart.phase==P::March?cart.Heading()-.38f:face;
+       yaw+=std::clamp(std::remainder(desired-yaw,6.2831853f),-.056f,.056f);
+       const float pitch=(!i && line && !cart.cleared)?.59f:cart.Defending()?.47f:cart.phase==P::March?.26f:.24f;
+       game.SetCameraOrbit(yaw,pitch,cart.Defending()?9.4f:7.35f);
+     }
+     const char* pose="";
+     auto mark=[&](int k,bool when,const char* name){if(!*pose && when && !marked[k]){pose=name;marked[k]=true;}};
+     mark(0,f==8,"orders");mark(1,local==9,"departure");mark(2,cart.progress>.17f,"road");
+     mark(3,cart.aim>0 && cart.aim<2.1f,"aim");mark(4,cart.bolt>.28f && cart.bolt<.44f,"bolt");
+     mark(5,cart.guard>.24f || cart.jolt>.30f,"contact");mark(6,cart.damage==3 && cart.jolt<.1f,"axle");
+     mark(7,cart.Defending() && !cart.cleared && s.Attacking() && !cart.aim,"fight");
+     mark(8,cart.phase==P::Rally && !cart.work,"rest");mark(9,cart.work>.17f && !cart.Paid(),"repair");
+     mark(10,cart.progress>.48f,"bend");mark(11,cart.Defending() && cart.cleared==1,"flank");
+     mark(12,cart.cleared==1 && cart.Defending() && s.Attacking() && !cart.aim,"counter");
+     mark(13,cart.phase==P::Rally && cart.cleared==2,"clear");
+     mark(14,cart.progress>.90f,"station");mark(15,cart.phase==P::Arrival && cart.work>.4f,"delivery");
+     mark(16,cart.Paid(),"receipt");mark(17,f==seconds[i]*hz-2,"result");
+     csv<<i<<','<<frame<<','<<pose<<','<<s.Player().x<<','<<s.Player().z<<','<<s.Health()<<','<<int(cart.phase)<<','
+        <<cart.progress<<','<<cart.distance<<','<<cart.cleared<<','<<cart.Integrity()<<','<<cart.losses<<','<<cart.blocks<<','
+        <<cart.aim<<','<<cart.bolt<<','<<cart.work<<','<<cart.Paid()<<','<<s.Gold()<<','<<s.Experience()<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Convoy frame");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Convoy capture");
+     if(movie)movie->Write(path);
+   }
+   const auto c=s.Watch().convoy;
+   std::cout<<"Convoy "<<i<<" paid "<<c.Paid()<<" losses "<<c.losses<<" blocks "<<c.blocks<<" hp "<<s.Health()<<" xp "<<s.Experience()<<std::endl;
+   Check(c.Paid() && (i?c.losses==3:c.blocks>0 && !c.losses),"Convoy run failed");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Convoy diagnostics");
+}
+
+// A continuous run of each outcome, starting from a legitimately earned ledger.
+void NorthReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ using N=rpg::NorthRoad;
+ using P=N::Phase;
+ constexpr int hz=24,seconds[]={24,34,40};
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"north.mp4",hz,(seconds[0]+seconds[1]+seconds[2])*hz);
+ std::ofstream csv(out/"north.csv");
+ csv<<"take,frame,pose,x,z,hp,courier,captain,phase,distance,notice,listen,signal,paid,gold,xp,clock,glance,windup,strike\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ int frame=0;
+ for(int i=0;i<3;++i) {
+   Check(game.RestoreSnapshot(northtest::Ledger(i==2)),"Ledger snapshot");
+   game.OpenPanel(ui::Panel::Dispatch);game.TakeSoundEvents();
+   const auto& s=game.State();
+   const int intro=i?hz:2*hz;
+   float yaw=-.675f;
+   bool encounter=false,seen=false,lit=false,done=false,glance=false;
+   for(int f=0;f<seconds[i]*hz;++f,++frame) {
+     const int local=f-intro;
+     if(!local)game.OpenPanel(ui::Panel::None);
+     for(int tick=0;tick<5;++tick) {
+       const int u=local*5+tick;
+       game.ExecuteCommand(u<0?rpg::Command{}:u==0?northtest::Order(rpg::WatchOrder::North):northtest::Play(s,i),1.f/120);
+       const auto cues=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<cues.count;++j)movie->Contact(cues.cues[j]);
+     }
+     const auto n=s.Watch().north;
+     const auto* runner=watchtest::Find(s,N::messenger);
+     const auto* captain=watchtest::Find(s,N::officer);
+     const auto dest=n.Clear()?N::signal:runner && runner->health>0?runner->position:N::captain;
+     if(local>=0) {
+       const auto p=s.Player();
+       const float desired=n.paid?-.63f:std::atan2(dest.x-p.x,dest.z-p.z);
+       yaw+=std::clamp(std::remainder(desired-yaw,6.2831853f),-.039f,.039f);
+       const float orbitScale=std::clamp((northtest::Range(p,N::signal)-2.f)/4.f,0.f,1.f);
+       game.SetCameraOrbit(yaw,n.Fight() && !n.Clear()?.27f:.065f+orbitScale*.065f,6.6f+orbitScale*2.1f);
+     }
+     const char* pose=f==7?"orders":local==3?"road":local==hz*2?"lantern":
+       n.looking && !glance?"turn":n.phase==P::Running && !seen?"escape":
+       n.Fight() && !encounter?"engage":local==5*hz?"pass":local==7*hz?"bend":
+       local==10*hz?"chase":local==13*hz?"post":local==14*hz?"listen":
+       local==16*hz?"watch":local==18*hz?"flank":local==20*hz?"hall":
+       local==22*hz?"turning":local==24*hz?"counter":local==26*hz?"hit":
+       local==29*hz?"strike":local==31*hz?"guard":local==33*hz?"return":
+       n.raising>.1f && n.raising<1 && !lit?"fire":n.paid && !done?"victory":
+       f==seconds[i]*hz-2?"result":"";
+     if(*pose) {
+       glance|=std::string(pose)=="turn";seen|=std::string(pose)=="escape";
+       encounter|=std::string(pose)=="engage";lit|=std::string(pose)=="fire";done|=std::string(pose)=="victory";
+     }
+     csv<<i<<','<<frame<<','<<pose<<','<<s.Player().x<<','<<s.Player().z<<','<<s.Health()<<','
+        <<(runner?std::max(0.f,runner->health):0)<<','<<(captain?std::max(0.f,captain->health):0)<<','<<int(n.phase)<<','
+        <<n.range<<','<<n.suspicion<<','<<n.heard<<','<<n.raising<<','<<n.paid<<','<<s.Gold()<<','<<s.Experience()<<','
+        <<n.clock<<','<<n.looking<<','<<(captain?captain->windup:0)<<','<<(captain?captain->bossAttack:0)<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Northern road frame");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Northern road capture");
+     if(movie)movie->Write(path);
+   }
+   const auto n=s.Watch().north;
+   std::cout<<"North "<<i<<" outcome "<<int(n.phase)<<" paid "<<n.paid<<" gold "<<s.Gold()<<" xp "<<s.Experience()<<std::endl;
+   Check(n.paid && n.phase==(i==0?P::Password:i==1?P::Intercept:P::Exposed),"Northern contract outcome");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"North diagnostics");
+}
+
+// Use normal gameplay commands and the same drill as F6.
+void GateReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ constexpr int excerpt=8*30,extra=5*30;
+ int frame=0;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"gate.mp4",30,extra+excerpt*unsigned(std::size(gatetest::roles)));
+ std::ofstream csv(out/"gate.csv");
+ csv<<"take,frame,pose,health,maximum,x,z,selected,wraith,reaver,lance,cleave,dealt,taken,blocked,interrupts,dodges,cover\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ for(unsigned i=0;i<std::size(gatetest::roles);++i){
+   rpg::Simulation seed;
+   seed.CreateCharacter(gatetest::roles[i],"Raven");
+   Check(game.RestoreSnapshot(seed.Save()) && game.SwitchGateDrill(),"Gate snapshot");
+   game.TakeSoundEvents();
+   const auto& s=game.State();
+   const auto& round=s.Gate();
+   int overlap=0;
+   const int frames=excerpt+(i==0?extra:0);
+   for(int f=0;f<frames;++f,++frame){
+     for(int n=0;n<4;++n){
+       game.ExecuteCommand(gatetest::Actions(s,i,4*f+n-240,120),1.f/120);
+       const auto audio=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<audio.count;++j)movie->Contact(audio.cues[j]);
+     }
+     const auto& w=s.Enemies()[0];const auto& m=s.Enemies()[1];
+     overlap+=w.windup>0 && m.windup>0;
+     const char* pose=f==15?"intro":f==80?"cross":f==98?"response":f==107?"cleave":f==110?"lance":
+         f==120?"clear":f==151?"reply":f==175?"release":f==204?"counter":f==239?"end":f==310?"pursuit":f==386?"victory":"";
+     csv<<i<<','<<frame<<','<<pose<<','<<s.Health()<<','<<s.MaxHealth()<<','<<s.Player().x<<','<<s.Player().z
+        <<','<<(s.TargetActor()?s.TargetActor()->id:0)<<','<<w.health<<','<<m.health<<','<<w.windup<<','<<m.windup
+        <<','<<round.dealt<<','<<round.taken<<','<<round.absorbed<<','<<round.interrupts<<','<<round.dodges<<','<<round.cover<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Gate review begin");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Gate capture");
+     if(movie)movie->Write(path);
+   }
+   std::cout<<"Gate "<<i<<" overlap "<<overlap<<" dealt "<<round.dealt<<" blocked "<<round.absorbed
+            <<" interrupts "<<round.interrupts<<" cover "<<round.cover<<" health "<<s.Health()<<std::endl;
+   Check(round.Active() && overlap && round.dealt>0 && s.Health()>0,"Incomplete gate sequence");
+   if(!i)Check(round.phase==rpg::GateDrill::Phase::Victory,"Gate victory");
+   Check(game.SwitchGateDrill(),"Return from gate");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Gate diagnostics");
+}
+// Capture the same contract as F8, through the ordinary command pipeline.
+// The camera only reframes the action. No actor, damage or timer is staged.
+void WatchReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
+ constexpr int front=27*30,west=22*30;
+ std::unique_ptr<Movie> movie;
+ if(!stills)movie=std::make_unique<Movie>(out/"watch.mp4",30,front+west);
+ std::ofstream csv(out/"watch.csv");
+ csv<<"take,frame,pose,x,z,hp,lookout,blade,reserve,alarm,delay,arrival,work,cut,rung,stage,gold,xp\n";
+ auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();
+ for(int i=0;i<2;++i) {
+   rpg::Simulation seed;seed.CreateCharacter(rpg::ClassId::Mage,"Raven");
+   Check(game.RestoreSnapshot(seed.Save()),"Contract snapshot");
+   game.OpenPanel(ui::Panel::Dispatch);
+   const int intro=i?30:60;
+   game.TakeSoundEvents();
+   const auto& s=game.State();int bells=0,arrivals=0,cuts=0;
+   for(int f=0;f<(i?west:front);++f) {
+     const int local=f-intro;
+     if(local==0)game.OpenPanel(ui::Panel::None);
+     for(int n=0;n<4;++n) {
+       const int tick=local*4+n;
+       const auto command=tick<0?rpg::Command{}:tick==0?watchtest::Start(i==1):watchtest::Play(s,tick-1,120,i?1:2);
+       game.ExecuteCommand(command,1.f/120);
+       const auto audio=game.TakeSoundEvents();
+       if(movie)for(unsigned j=0;j<audio.count;++j)movie->Contact(audio.cues[j]);
+       for(unsigned k=0;k<s.VisualEventCount();++k) {
+         const auto kind=s.VisualEvents()[k].kind;
+         bells+=kind==rpg::CombatVisualKind::WatchAlarm;
+         arrivals+=kind==rpg::CombatVisualKind::WatchArrival;
+         cuts+=kind==rpg::CombatVisualKind::WatchCut;
+       }
+     }
+     const auto w=s.Watch();
+     const auto ease=[local](float a,float b) {
+       const auto u=std::clamp((local/30.f-a)/(b-a),0.f,1.f);return u*u*(3-2*u);
+     };
+     if(local>=0) {
+       const float westward=i?1-ease(1.55f,3.15f):0;
+       const float signal=i?0:ease(2.35f,3.75f)-ease(5.f,6.5f);
+       const float overview=ease(i?13.f:19.f,i?16.f:22.f);
+       game.SetCameraOrbit(.02f+westward*.61f-signal*.25f,.52f-.14f*westward-.23f*signal+.24f*overview,
+                           7.9f-2.65f*westward+.6f*signal-1.45f*overview);
+     }
+     const auto hp=[&](unsigned id){const auto* e=watchtest::Find(s,id);return e?e->health:0;};
+     const char* pose=f==9?"orders":local==5?"approach":local==32?"rope":local==58?"wall":
+        local==93?"alert":local==121?"bell":local==156?"road":local==198?"reserve":
+        local==236?"combat":local==304?"recovery":local==385?"push":local==445?"return":
+        local==501?"east":local==560?"advance":local==657?"last":local==691?"ledger":
+        f==(i?west:front)-3?"result":"";
+     csv<<i<<','<<(i?front:0)+f<<','<<pose<<','<<s.Player().x<<','<<s.Player().z<<','<<s.Health()<<','
+        <<hp(110)<<','<<hp(111)<<','<<hp(112)<<','<<w.alarm<<','<<w.delay<<','<<w.arrival<<','<<w.work<<','
+        <<w.cut<<','<<w.rung<<','<<int(w.stage)<<','<<s.Gold()<<','<<s.Experience()<<'\n';
+     if(stills && !*pose)continue;
+     Check(renderer.BeginFrame(),"Contract frame");game.Render(renderer,true);
+     const auto path=out/(!*pose?"current.png":std::to_string(i)+"-"+pose+".png");
+     Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Contract capture");
+     if(movie)movie->Write(path);
+   }
+   std::cout<<"Route "<<i<<" bell "<<bells<<" reinforcements "<<arrivals<<" cuts "<<cuts
+      <<" hp "<<s.Health()<<" gold "<<s.Gold()<<" xp "<<s.Experience()<<std::endl;
+   Check(s.Watch().Paid() && s.Gold()==(i?25:15) && bells==1-i && arrivals==1-i && cuts==i,"Incomplete contract");
+ }
+ if(movie)movie->Finish();
+ Check(renderer.ValidateDebugMessages(),"Contract diagnostics");
 }
 void PrayerReview(Renderer& renderer,const std::filesystem::path& out,bool stills) {
  using K=rpg::CombatVisualKind;
@@ -1080,6 +1484,18 @@ int wmain(int argc,wchar_t** argv){try{
  const bool counter=counterStills || (argc==3 && std::wstring(argv[2])==L"--counter");
  const bool packStills=argc==3 && std::wstring(argv[2])==L"--pack-stills";
  const bool pack=packStills || (argc==3 && std::wstring(argv[2])==L"--pack");
+ const bool sealStills=argc==3 && std::wstring(argv[2])==L"--seal-stills";
+ const bool seal=sealStills || (argc==3 && std::wstring(argv[2])==L"--seal");
+ const bool crossingStills=argc==3 && std::wstring(argv[2])==L"--crossing-stills";
+ const bool crossing=crossingStills || (argc==3 && std::wstring(argv[2])==L"--crossing");
+ const bool convoyStills=argc==3 && std::wstring(argv[2])==L"--convoy-stills";
+ const bool convoy=convoyStills || (argc==3 && std::wstring(argv[2])==L"--convoy");
+ const bool northStills=argc==3 && std::wstring(argv[2])==L"--north-stills";
+ const bool north=northStills || (argc==3 && std::wstring(argv[2])==L"--north");
+ const bool watchStills=argc==3 && std::wstring(argv[2])==L"--watch-stills";
+ const bool watch=watchStills || (argc==3 && std::wstring(argv[2])==L"--watch");
+ const bool gateStills=argc==3 && std::wstring(argv[2])==L"--gate-stills";
+ const bool gate=gateStills || (argc==3 && std::wstring(argv[2])==L"--gate");
  const bool huntStills=argc==3 && std::wstring(argv[2])==L"--hunt-stills";
  const bool hunt=huntStills || (argc==3 && std::wstring(argv[2])==L"--hunt");
  const bool frontierStills=argc==3 && std::wstring(argv[2])==L"--frontier-stills";
@@ -1099,7 +1515,7 @@ int wmain(int argc,wchar_t** argv){try{
  const bool comboStills=argc==3 && std::wstring(argv[2])==L"--combo-stills";
  const bool combo=comboStills || (argc==3 && std::wstring(argv[2])==L"--combo");
  const bool portraits=combo || fitCheck || (argc==3 && std::wstring(argv[2])==L"--portraits");
- if(argc<2 || argc>4 || (!pursuit && !prayers && !arrows && !ember && !counter && !pack && !hunt && !frontierReview && !clash && !hillside && !heroes && !portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--pursuit|--pursuit-stills|--prayer|--prayer-stills|--arrows|--arrows-stills|--ember|--ember-stills|--counter|--counter-stills|--pack|--pack-stills|--hunt|--hunt-stills|--frontier|--frontier-stills|--clash|--clash-stills|--hillside|--hillside-standing|--hillside-stills|--combo|--combo-stills|--heroes|--heroes-stills|--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
+ if(argc<2 || argc>4 || (!seal && !crossing && !convoy && !north && !watch && !gate && !pursuit && !prayers && !arrows && !ember && !counter && !pack && !hunt && !frontierReview && !clash && !hillside && !heroes && !portraits && !footwork && !landing && argc>=3 && std::wstring(argv[2])!=L"--major" && std::wstring(argv[2])!=L"--fields" && std::wstring(argv[2])!=L"--moving" && std::wstring(argv[2])!=L"--crowded" && std::wstring(argv[2])!=L"--crowded-far" && std::wstring(argv[2])!=L"--signatures" && std::wstring(argv[2])!=L"--invocations" && std::wstring(argv[2])!=L"--opportunities" && std::wstring(argv[2])!=L"--chains" && std::wstring(argv[2])!=L"--priest") || (argc==4 && std::wstring(argv[3])!=L"--check-events")){std::cerr<<"Usage: SpellMotionReview <output-directory> [--seal|--seal-stills|--crossing|--crossing-stills|--convoy|--convoy-stills|--north|--north-stills|--watch|--watch-stills|--gate|--gate-stills|--pursuit|--pursuit-stills|--prayer|--prayer-stills|--arrows|--arrows-stills|--ember|--ember-stills|--counter|--counter-stills|--pack|--pack-stills|--hunt|--hunt-stills|--frontier|--frontier-stills|--clash|--clash-stills|--hillside|--hillside-standing|--hillside-stills|--combo|--combo-stills|--heroes|--heroes-stills|--portraits|--wardrobe|--footwork|--footwork-stills|--landing|--landing-stills|--major|--fields|--moving|--crowded|--crowded-far|--signatures|--invocations|--opportunities|--chains|--priest] [--check-events]\n";return 2;}
  const bool fields=argc>=3 && std::wstring(argv[2])==L"--fields",moving=argc>=3 && std::wstring(argv[2])==L"--moving";
  const bool farView=argc>=3 && std::wstring(argv[2])==L"--crowded-far";
  const bool crowded=farView || (argc>=3 && std::wstring(argv[2])==L"--crowded");
@@ -1112,6 +1528,12 @@ int wmain(int argc,wchar_t** argv){try{
  const auto out=std::filesystem::absolute(argv[1]);std::filesystem::create_directories(out);
  Win32Window window;Renderer r;if(!checkOnly){Check(window.Create(GetModuleHandleW(nullptr),width,height,L"Native spell motion review",false),"Window");
  Check(r.Initialize(window.GetHandle(),width,height),"Renderer");}
+ if(seal){SealReview(r,out,sealStills);MFShutdown();return 0;}
+ if(crossing){CrossingReview(r,out,crossingStills);MFShutdown();return 0;}
+ if(convoy){ConvoyReview(r,out,convoyStills);MFShutdown();return 0;}
+ if(north){NorthReview(r,out,northStills);MFShutdown();return 0;}
+ if(watch){WatchReview(r,out,watchStills);MFShutdown();return 0;}
+ if(gate){GateReview(r,out,gateStills);MFShutdown();return 0;}
  if(pursuit){HuntReview(r,out,longStills);MFShutdown();return 0;}
  if(prayers){PrayerReview(r,out,prayerStills);MFShutdown();return 0;}
  if(ember || arrows){ProjectileReview(r,out,emberStills || arrowStills,arrows);MFShutdown();return 0;}

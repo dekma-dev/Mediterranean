@@ -11,6 +11,58 @@ void Require(bool value,const char* message) {
   if (!value) { std::cerr<<message<<'\n'; std::exit(1); }
 }
 void CloakInertiaChecks() {
+  // Hold the speed fixed and change just the direction in the yoke
+  // frame. Reversing should unload the back, strafing should load one
+  // selvage, and changing sides cannot instantly reverse the hem.
+  for(int hz:{30,60,144}) {
+    animation::CloakMotion cloth;
+    float time=0;
+    const auto travel=[&](int ticks,float across,float reverse) {
+      animation::CloakSample result;
+      for(int i=0;i<ticks;++i) {
+        time+=1.f/hz;
+        result=cloth.Update(1.f/hz,5.2f,0,0,0,0,0,time*1.4f,across,true,{},{},reverse);
+      }
+      return result;
+    };
+    const auto forward=travel(2*hz,0,0);
+    const auto back=travel(2*hz,0,1);
+    const auto left=travel(2*hz,-1,0);
+    const auto reversal=travel(1,1,0);
+    const auto right=travel(2*hz,1,0);
+    Require(forward.hemBack>.12f && back.hemBack<forward.hemBack*.26f,
+            "Backpedalling still inflates the cape like a forward run");
+    Require(left.hemSide>.06f && reversal.hemSide>.04f && right.hemSide<-.06f,
+            "Crosswind stopped or teleported the weighted hem");
+    Require(left.hemBack<forward.hemBack*.72f && right.hemBack<forward.hemBack*.72f,
+            "Strafing applied full forward pressure");
+  }
+  // Hold speed, heading and authored phase constant. Only a displacement
+  // of the actual shoulder fastener can throw the lower panel backwards.
+  float referenceThrow=0;
+  for(int hz:{30,60,120,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakSample cape;
+    animation::CloakYoke yoke{{0,1.49f,-.117f},0,.8f,0,true};
+    auto tick=[&]{return cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);};
+    cape=tick();
+    Require(cape.hemBack<.0001f && std::abs(cape.hemSide)<.0001f,"First collar sample kicked the cloth");
+    float thrown=0;
+    for(int i=1;i<=hz*3;++i) {
+      const float t=std::min(1.f,5.f*i/hz);
+      yoke.pin.z=-.117f+.13f*t*t*(3-2*t);
+      cape=tick();
+      thrown=std::max(thrown,cape.hemBack);
+      Require(cloth.MaximumStretch()<.001f,"Collar recoil stretched the centre seam");
+    }
+    if(!referenceThrow)referenceThrow=thrown;
+    Require(thrown>.020f && std::abs(thrown-referenceThrow)<.006f,"Collar inertia missing or frame dependent");
+    Require(cape.hemBack<.002f,"Cloth did not settle on the new shoulder position");
+    yoke.active=false;tick();
+    yoke.active=true;yoke.pin.z=-.185f;yoke.yaw=-.8f;
+    cape=tick();
+    Require(cape.hemBack<.002f && std::abs(cape.hemSide)<.002f,"Rebinding to a different collar caused a false impulse");
+  }
   // Torso cuts and facing changes must excite a stationary cloak; reset must
   // establish a fresh shoulder pose, not differentiate across a teleport.
   for(int hz : {30,60,144}) {
@@ -88,10 +140,46 @@ void CloakInertiaChecks() {
     const auto p=samples[i].folds[k].back(),q=samples[0].folds[k].back();
     Require(std::abs(p.x-q.x)+std::abs(p.y-q.y)+std::abs(p.z-q.z)<.005f,"Interior fold depends on rendering rate");
   }
+  // Lift just one heel into a hanging panel. Air speed, turn and phase
+  // are zero, so this response can only come from the boot contact.
+  for(int side=0;side<2;++side) {
+    float reference=0;
+    for(int hz:{30,60,120,240}) {
+      animation::CloakMotion cloth;
+      animation::CloakSample s;
+      animation::BootSweep boots{};
+      boots[side]=.28f;
+      for(int i=0;i<hz/5;++i)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,boots);
+      const float split=s.folds[1-side].back().z-s.folds[side].back().z;
+      Require(split>.014f && s.hemBack>.002f,"Raised heel failed to load its fold and centre seam");
+      if(hz==30)reference=split;
+      else Require(std::abs(split-reference)<.001f,"Boot contact varies with render frequency");
+      for(int i=0;i<3*hz;++i)s=cloth.Update(1.f/hz,0,0,0);
+      Require(std::abs(s.folds[side].back().z)<.004f && s.hemBack<.005f,
+              "Boot pressure stayed in the fabric after release");
+    }
+  }
   animation::CloakMotion stride;
-  float left=0,right=0,buckle=0;
+  float left=0,right=0,buckle=0,curvature=0;
   for(int i=0;i<360;++i) {
     const auto s=stride.Update(1.f/120,5.6f,0,0,0,0,0,float(i%90)/90);
+    // Rebuild the seam from the same centre and residual as the GPU.
+    // A two-point curve can match both end positions while stretching
+    // intermediate links and losing the pressure wave from the yoke.
+    animation::ClothPoint previous{};
+    const float rise=.88f-std::sqrt(.88f*.88f-s.hemSide*s.hemSide-s.hemBack*s.hemBack);
+    for(int row=1;row<=animation::cloakLinks;++row) {
+      const float t=float(row)/animation::cloakLinks;
+      const auto bend=[=](float m,float b){return t*t*(8*m-b+t*(2*b-8*m));};
+      const auto d=s.centre[row];
+      const animation::ClothPoint p{d.x+bend(s.midSide,s.hemSide),d.y-.88f*t+rise*t*t,
+        d.z-std::max(0.f,bend(s.midBack,s.hemBack))};
+      const float link=std::hypot(p.x-previous.x,p.y-previous.y,p.z-previous.z);
+      Require(std::abs(link-.88f/animation::cloakLinks)<.001f,"Rendered cloak centre lost a solved link");
+      if(row==1)Require(std::abs(p.x)+std::abs(p.z)<1e-5f,"Cloak centre slipped off its pinned seam");
+      curvature=std::max(curvature,std::abs(d.z));
+      previous=p;
+    }
     const float difference=s.edges[0].back().z-s.edges[1].back().z;
     for(unsigned k=0;k<2;++k) {
       for(int row=0;row<=animation::cloakLinks;++row) {
@@ -108,6 +196,7 @@ void CloakInertiaChecks() {
   }
   Require(left<-.022f && right>.022f,"Both corners of a running cape move as a single rigid panel");
   Require(buckle>.009f,"Cloak interior is rigidly interpolated across the width");
+  Require(curvature>.002f,"Cloak centre discarded the intermediate guide positions");
   animation::State state;
   for(int i=0;i<120;++i)state.Update(1.f/60,0,0,.1f,true,0);
   Require(state.pose.cloak.active && state.pose.cloak.hemBack>.10f,"Locomotion did not drive cloak inertia");

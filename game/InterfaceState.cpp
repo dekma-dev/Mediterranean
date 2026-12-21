@@ -90,6 +90,7 @@ Rect Interface::WindowBounds(Panel panel) {
   case Panel::Character:return {12,106,438,510};
   case Panel::Inventory:return {994,186,276,462};
   case Panel::Merchant:return {470,126,506,522};
+  case Panel::Dispatch:return {16,100,450,445};
   case Panel::Quest:return {16,110,450,526};
   case Panel::Build:return {96,52,1088,595};
   case Panel::Map:return {130,44,1020,604};
@@ -99,7 +100,7 @@ Rect Interface::WindowBounds(Panel panel) {
 }
 bool Interface::PointerOverUi() const {
   return PointerOverWindow() || std::any_of(regions_.begin(),regions_.end(),[&](const Region& region) {
-    return region.event.action!=Action::SelectActor && region.rect.Contains(mouseX_,mouseY_);
+    return region.event.action!=Action::SelectActor && region.Contains(mouseX_,mouseY_);
   });
 }
 bool Interface::ApplyLayout(const HudLayout& result) {
@@ -174,7 +175,7 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
     CancelDrag(); InvalidateHitRegions(); return {};
   }
   const Region* hit=nullptr;
-  for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->rect.Contains(mouseX_,mouseY_)) { hit=&*it; break; }
+  for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->Contains(mouseX_,mouseY_)) { hit=&*it; break; }
   if(turningHero_) {
     if(rightClicked || !(held || released))CancelDrag();
     else {

@@ -21,7 +21,7 @@ void Renderer::DrawSpellField(SpellField kind,XMFLOAT2 center,float radius,float
 
 void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const AttackSurface& surface){
  if(portrait_ || !std::isfinite(center.x+center.y+f.reach+f.halfAngle+f.facing+f.inner+f.outer+f.progress+f.advance) ||
-   f.advance<0 || f.advance>=f.reach || (f.advance>0 && f.trace!=AttackTrace::Charge) ||
+   f.advance<0 || f.advance>=f.reach || (f.advance>0 && f.trace!=AttackTrace::Charge && f.trace!=AttackTrace::Bite) ||
    f.reach<=0 || f.reach>9 || f.halfAngle<=0 || f.halfAngle>3.141593f || f.inner<0 || f.outer<0 ||
    (f.outer>0 && f.inner>=f.outer) || f.outer>9 || f.progress<0 || f.progress>1 ||
    spellFieldCount_>=spellFields_.size() || !std::isfinite(surface.origin.x+surface.origin.y+surface.step) ||
@@ -49,11 +49,14 @@ void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const Attack
   for(const auto& v:{a,b,d,b,c,d})patch[count++]=v;
  }
  if(count==0 || groundMarks_.size()+count>3600 || EffectVertices()+count>maxEffectVertices)return;
- const auto tint=f.trace==AttackTrace::Bite?XMFLOAT4{.52f,.86f,1,1}:
+ const auto box=[&](unsigned i){const auto& a=f.cover[i];return XMFLOAT4{a[0],a[1],a[2],a[3]};};
+ const auto tint=f.trace==AttackTrace::Lance?XMFLOAT4{.76f,.48f,1,1}:
+   f.trace==AttackTrace::Bite?XMFLOAT4{.52f,.86f,1,1}:
    f.trace==AttackTrace::Charge?XMFLOAT4{1,.56f,.14f,1}:
    f.interruptible?XMFLOAT4{1,.38f,.075f,1}:XMFLOAT4{.70f,.43f,1,1};
  spellFields_[spellFieldCount_]={{f.progress,f.reach-f.advance,f.Extent(),4},tint,
-   {sx,cx,f.inner,f.outer},{f.halfAngle,f.threatens?1.f:0.f,f.advance,float(f.trace)}};
+   {sx,cx,f.inner,f.outer},{f.halfAngle,f.threatens?1.f:0.f,f.advance,float(f.trace)},
+   box(0),box(1),box(2),box(3)};
  groundMarks_.insert(groundMarks_.end(),patch.begin(),patch.begin()+count);
  ++spellFieldCount_;
 }

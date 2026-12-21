@@ -560,7 +560,45 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
  if(sim.RitualActive()) marker(rpg::WorldMap::ritualSite,{.5f,.7f,.95f,1},compact?4.f:7.f);
  if(sim.CourtActive()) for(int i=0;i<3;++i)
    marker(rpg::WorldMap::courtSeals[i],sim.CourtSeals()&(1u<<i)?Color{.35f,.52f,.33f,1}:Color{.92f,.39f,.13f,1},compact?4.f:7.f);
- if (sim.TrackedHunt()>=0 || sim.AnchorState()!=rpg::AnchorQuest::Complete || sim.FrontierCompleted()<rpg::frontierQuestCount) {
+ if(sim.Watch().night.Home() && !sim.Watch().raid.Paid()) {
+   using R=rpg::BrokenSeal;
+   const auto& r=sim.Watch().raid;
+   const auto size=compact?3.5f:6.f;
+   if(r.Waiting() || r.Report())marker(R::scout,{1,.87f,.35f,1},size);
+   if(r.Searching()) {
+     if(!r.Seal())marker(R::press,{.98f,.76f,.31f,1},size);
+     if(!r.wick)marker(r.TrailGoal(),{.49f,.88f,1,1},size);
+   }
+   if(r.Marching() || r.Fighting())marker(r.Site(),{1,.35f,.13f,1},size);
+ }
+ if(sim.Watch().night.Active()) {
+   const auto& run=sim.Watch().night;
+   if(!compact)for(int i=1;i<=24;++i) {
+     const float u=i/25.f;
+     marker(rpg::NightCrossing::Path(u),u>run.u?Color{.48f,.86f,1,1}:muted,1.45f);
+   }
+   marker(run.Position(),{1,.78f,.2f,1},compact?4.f:6.f);
+   marker(rpg::NightCrossing::exit,{.34f,.9f,.67f,1},compact?3.f:6.f);
+   for(int i=0;i<2;++i)if(run.standing&(1u<<i))marker(rpg::NightCrossing::posts[i],{1,.25f,.06f,1},compact?2.f:4.f);
+ } else if(sim.Watch().convoy.Started()) {
+   const auto& cart=sim.Watch().convoy;
+   if(!compact && !cart.Paid())for(int i=1;i<20;++i) {
+     const float u=float(i)/20;
+     marker(rpg::ReliefConvoy::Route(cart.ridge,u),u>cart.progress?Color{.34f,.78f,.86f,1}:muted,1.3f);
+   }
+   marker(rpg::ReliefConvoy::depot,{.57f,.9f,.67f,1},compact?3.f:6.f);
+   if(!cart.Paid())marker(cart.Position(),{.36f,.91f,1,1},compact?4.f:6.f);
+ }
+ if(sim.Watch().north.Started()) {
+   const auto& n=sim.Watch().north;
+   marker(rpg::NorthRoad::signal,n.paid?Color{.34f,.78f,.86f,1}:Color{.94f,.57f,.23f,1},compact?3.f:6.f);
+   if(n.Active() && !n.Clear() && !(n.fallen&1))marker(n.mark,{1,.84f,.33f,1},compact?4.f:6.f);
+ }
+ if(sim.Watch().Posted()) {
+   if(sim.Watch().CanRing())marker(rpg::GateWatch::bell,{1,.45f,.2f,1},compact?3.f:6.f);
+   marker(rpg::GateWatch::ledger,{.64f,.94f,.65f,1},compact?3.f:5.f);
+ }
+ if (sim.Watch().tracking || sim.TrackedHunt()>=0 || sim.AnchorState()!=rpg::AnchorQuest::Complete || sim.FrontierCompleted()<rpg::frontierQuestCount) {
   const auto p=MapPoint(a,sim.ObjectivePosition());
   c.Ring(p.x,p.y,compact?5.f:10.f,mapInk,compact?2.5f:3.5f);
   c.Ring(p.x,p.y,compact?5.f:10.f,{.98f,.85f,.40f,1},compact?1.f:2.f);
@@ -1231,7 +1269,7 @@ void Interface::AdvanceHud(float seconds,const HudSnapshot& s) {
  const float healthSeconds=seconds;
  const float frameSeconds=std::clamp(healthSeconds,0.f,.05f);
  if(characterOpen)fitting.Update(frameSeconds,s.Items(),previewYaw,s.Class());
- navigation_.Update(frameSeconds,s.Map(),s.Player(),hasWaypoint?waypoint:s.ObjectivePosition(),s.Health()>0 && (hasWaypoint || s.TrackedHunt()>=0 || s.ReplayActive() || s.AnchorState()!=rpg::AnchorQuest::Complete || s.FrontierCompleted()<rpg::frontierQuestCount),hasWaypoint);
+ navigation_.Update(frameSeconds,s.Map(),s.Player(),hasWaypoint?waypoint:s.ObjectivePosition(),s.Health()>0 && (hasWaypoint || s.Watch().tracking || s.TrackedHunt()>=0 || s.ReplayActive() || s.AnchorState()!=rpg::AnchorQuest::Complete || s.FrontierCompleted()<rpg::frontierQuestCount),hasWaypoint);
  playerHealth_.Update(s.Health(),s.MaxHealth(),0,healthSeconds);
  if(const auto* target=s.TargetActor()) targetHealth_.Update(target->health,target->MaxHealth(),target->id,healthSeconds);
  else targetHealth_.Reset();
@@ -1346,14 +1384,24 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    plates.Reserve(panelArea.x,panelArea.y,panelArea.w,panelArea.h);
  }
  const auto interactionPrompt=s.InteractionPrompt();
- const bool showInteractionPrompt=panel==Panel::None && s.Health()>0 && !interactionPrompt.empty() &&
+ const bool showInteractionPrompt=panel==Panel::None && !s.Watch().night.Active() && s.Health()>0 && !interactionPrompt.empty() &&
    !nearbyCombat && !s.Attacking() && !s.CastingRecovery();
  const auto quests=ReadQuestTracking(s);
  const bool showTracker=!inventoryOpen || panel!=Panel::None;
  const float questTextHeight=std::min(120.f,float(c.Lines(231,s.Objective(),13).size())*17);
  unsigned otherQuests=0;for(unsigned i=0;i<quests.count;++i)otherQuests+=!quests.entries[i].selected;
- const Rect tracker{1016,194,250,72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
- const bool showQuestNotices=combatLayout && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
+ const auto& northern=s.Watch().north;
+ const auto& convoy=s.Watch().convoy;
+ const auto& night=s.Watch().night;
+ const auto& raid=s.Watch().raid;
+ const bool showRaid=night.Home() && !raid.Paid() && combatLayout && s.Health()>0 &&
+   (s.Watch().tracking || raid.Fighting() || raid.nearPress || raid.nearCache || raid.nearScout || (raid.Waiting() && s.Watch().atVillage));
+ const bool showNight=night.Active() && combatLayout && s.Health()>0 && (s.Watch().tracking || night.distance<=14);
+ const bool showConvoy=!night.Active() && combatLayout && s.Health()>0 && ((convoy.Active() && (s.Watch().tracking || convoy.distance<=14)) || (convoy.Paid() && convoy.atCart));
+ const bool showNorth=!night.Active() && !showConvoy && combatLayout && northern.Started() && (northern.atRoad || s.Watch().tracking) && s.Health()>0;
+ const bool showWatchReceipt=!showNorth && !northern.paid && combatLayout && s.Watch().Paid() && s.Watch().atPass && s.Health()>0;
+ const Rect tracker{1016,194,250,(showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
+ const bool showQuestNotices=combatLayout && !s.Gate().Active() && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
  unsigned noticeCount=0;
  if(showQuestNotices)for(const auto& n:questActivity_.Notices())if(n.remaining>0)++noticeCount;
  // Keep the E instruction clear. Retain the newest two notices near a usable
@@ -1366,6 +1414,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(lootCard)plates.Reserve(lootBounds.x,lootBounds.y,lootBounds.w,lootBounds.h);
  const auto& incoming=s.Incoming();
  const auto warningInk=[](const HudActor& actor) {
+   if(actor.kind==rpg::EnemyKind::Wraith)return Color{.83f,.63f,1.f,1};
    if(actor.followUp)return actor.kind==rpg::EnemyKind::Wolf?Color{.75f,.7f,1,1}:Color{1,.42f,.25f,1};
    if(actor.kind==rpg::EnemyKind::Wolf)return Color{.52f,.86f,1,1};
    if(actor.kind==rpg::EnemyKind::Boar)return Color{1,.62f,.20f,1};
@@ -1393,7 +1442,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   plates.Reserve(board.x,board.y,board.w,board.h);
  }
  const auto& care=s.Care();
- const bool showHunt=combatLayout && s.Health()>0 && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+ const bool showHunt=combatLayout && s.Health()>0 && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
    counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
    (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
  const Rect pursuitBoard{463,boardTop,290,45};
@@ -1471,6 +1520,14 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     !renderer.Project({p.x,rpg::WorldMap::Height(p)+2.9f,p.z},projected))continue;
   const float x=c.layout.LocalX(projected.x*renderer.Width()),y=c.layout.LocalY(projected.y*renderer.Height());
   c.Center(x-14,y-14,28,s.HuntReady(d)?"?":s.HuntState(d)==0?"!":"...",25,gold);
+ }
+ if(night.Home() && (raid.Waiting() || raid.Report()) && raid.distance<18.f && combatLayout) {
+   const auto p=rpg::BrokenSeal::scout;
+   DirectX::XMFLOAT2 projected;
+   if(renderer.Project({p.x,rpg::WorldMap::Height(p)+2.35f,p.z},projected)) {
+     const float x=c.layout.LocalX(projected.x*renderer.Width()),y=c.layout.LocalY(projected.y*renderer.Height());
+     c.Center(x-15,y-17,30,raid.Report()?"?":"!",28,gold);
+   }
  }
  const auto button=[&](Rect rect,const std::string& label,Action action,int value=0,bool enabled=true) {
   const bool hover=rect.Contains(drawMouseX,drawMouseY);
@@ -1572,14 +1629,21 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    if(care.active)for(int mark=1;mark<4;++mark)c.Line(x+46+mark*58.5f,y+36,x+46+mark*58.5f,y+42,2,ink);
    // Include the intended direction in the hit region. A stale stop
    // cannot become a new start if healing completed between frames.
-   layoutResult.regions.push_back({pursuitBoard,{Action::FieldDressing,care.active?0:1},canWrap});
+   // Pursuit status replaces the old cast list in the same screen space.
+   // Only the actionable dressing control should intercept a camera press.
+   if(canWrap)layoutResult.regions.push_back({pursuitBoard,{Action::FieldDressing,care.active?0:1},true});
  }
   if(incoming.count) {
    HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
    const Rect board{438,boardTop,340,boardHeight};
    c.Gradient(board,{.025f,.022f,.019f,.88f},{.025f,.022f,.019f,.55f});
    c.Line(board.x,board.y,board.x+board.w,board.y,1,border);
-   c.FitText(board.x+8,board.y+3,324,"INCOMING ATTACKS / Ctrl+Tab",11,gold);
+   bool lance=false,blade=false;
+   for(unsigned i=0;i<incoming.count;++i)if(incoming.rows[i].threatens) {
+     lance|=incoming.rows[i].actor.kind==rpg::EnemyKind::Wraith;
+     blade|=incoming.rows[i].actor.kind==rpg::EnemyKind::Reaver;
+   }
+   c.FitText(board.x+8,board.y+3,324,lance && blade?"CROSSFIRE / Ctrl+Tab":"INCOMING ATTACKS / Ctrl+Tab",11,gold);
    layoutResult.regions.push_back({board,{},false});
    for(unsigned i=0;i<incoming.count;++i) {
     const auto& row=incoming.rows[i];const auto& enemy=row.actor;
@@ -1784,13 +1848,326 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  c.Banner({1118,158,104,23},"Atlas  [M]",12);
  layoutResult.regions.push_back({{1090,13,160,168},{Action::Map},true});
  }
- if (showTracker) {
+ if (showTracker && s.Gate().Active()) {
+  // The rehearsal replaces the campaign tracker without moving the live
+  // cast warnings. Each row keeps its actor id when the other sentry dies.
+  const auto& round=s.Gate();
+  using Phase=rpg::GateDrill::Phase;
+  const bool finished=round.Finished();
+  const auto title=round.phase==Phase::Victory?"Gate secured":round.phase==Phase::Defeat?"Patrol prevailed":
+    round.phase==Phase::Boundary?"Left the pass":round.phase==Phase::Timeout?"Time elapsed":"GATE DRILL";
+  const Color amethyst{.79f,.61f,1,1},copper{1,.64f,.33f,1},jade{.52f,.94f,.75f,1};
+  c.Gradient(tracker,{.057f,.047f,.035f,.92f},{.027f,.022f,.02f,.83f});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1026,199,163,title,14,round.phase==Phase::Victory?jade:gold);
+  const auto elapsed=std::max(0.f,round.time-rpg::GateDrill::ready);
+  c.Center(1192,199,70,Tenths(finished?elapsed:std::max(0.f,rpg::GateDrill::limit-elapsed))+"s",14,ink);
+  layoutResult.regions.push_back({tracker,{},false});
+  for(int j=0;j<2;++j) {
+    const auto& unit=s.Combatants()[j];
+    const auto hue=j?copper:amethyst;
+    const float y=225.f+j*40;
+    const bool focused=s.TargetActor() && s.TargetActor()->id==unit.id;
+    const Rect row{1022,y-3,237,37};
+    if(focused || row.Contains(drawMouseX,drawMouseY))c.RectFill(row,{.32f,.24f,.14f,.51f});
+    c.Line(1023,y,1023,y+29,focused?3.f:1.f,hue);
+    c.FitText(1030,y,139,unit.Name(),12,hue);
+    const auto state=unit.health<=0?"Defeated":unit.searchLeft>0?"Searching":
+      unit.state==rpg::EnemyState::Returning?"Returning":unit.stunned>0?"Stunned":
+      unit.windup>0?(j?"Winding up":"Casting"):unit.state==rpg::EnemyState::Pursuing?"Pursuing":"Ready";
+    c.FitText(1174,y,80,state,11,ink);
+    c.RectFill({1030,y+19,220,5},{.06f,.04f,.04f,1});
+    const float health=std::clamp(unit.health/unit.MaxHealth(),0.f,1.f);
+    if(health>0)c.Gradient({1030,y+19,220*health,5},hue,{hue.x*.38f,hue.y*.38f,hue.z*.38f,1});
+    if(round.phase==Phase::Battle && unit.health>0 && unit.searchLeft<=0)
+      layoutResult.regions.push_back({row,{Action::GateTarget,int(unit.id)},true});
+  }
+  const auto stat=[&](float x,float y,const char* key,int value,Color tint) {
+    c.FitText(x,y,79,key,11,muted);c.Center(x+78,y,33,std::to_string(value),12,tint);
+  };
+  stat(1028,305,"Damage dealt",int(round.dealt),ink);
+  stat(1144,305,"Taken",int(round.taken),copper);
+  stat(1028,326,"Interrupts",int(round.interrupts),jade);
+  stat(1144,326,"Absorbed",int(round.absorbed),amethyst);
+  stat(1028,347,"Dodged",int(round.dodges),jade);
+  stat(1144,347,"Cover",int(round.cover),jade);
+  c.Line(1025,369,1256,369,1,border);
+  c.FitText(1028,377,226,"F7   Retry     /     F6   Return",13,gold);
+  c.FitText(1028,397,225,"Practice only. Progress is safe.",11,muted);
+  if(round.phase==Phase::Approach || finished) {
+    const Rect badge{444,150,392,71};
+    c.Gradient(badge,{.044f,.029f,.025f,.95f},{.04f,.02f,.02f,.68f});
+    c.Line(444,150,836,150,1,gold);
+    c.Center(444,156,392,finished?std::string(title):Tenths(std::max(0.f,rpg::GateDrill::ready-round.time)),22,gold);
+    c.FitText(462,191,360,finished?"F7   Retry     /     F6   Return":"Use the arch for cover or interrupt the lance.",14,ink);
+    layoutResult.regions.push_back({badge,{},false});
+  }
+ } else if(showTracker && showRaid) {
+  using R=rpg::BrokenSeal;
+  const auto& r=raid;
+  constexpr Color frost{.58f,.86f,1,1},flame{1,.48f,.22f,1},safe{.48f,.92f,.71f,1};
+  c.Gradient(tracker,{.101f,.083f,.062f,.97f},{.027f,.033f,.039f,.91f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1027,202,174,"THE BROKEN SEAL",14,gold);
+  if(!r.Searching() || !r.Both())c.Center(1200,202,55,Tenths(r.distance)+"m",12,ink);
+  c.Line(1026,225,1256,225,1,{.57f,.4f,.18f,.64f});
+  if(r.Fighting()) {
+    for(unsigned i=0;i<2;++i) {
+      const float y=234.f+29*i;
+      if(r.west && i && !r.wick)continue;
+      c.FitText(1027,y,118,r.west?(i?"Second snare":"First snare"):(i?"Long fuse":"Short fuse"),13,ink);
+      const bool spent=r.spent&(1u<<i);
+      const auto tint=spent?muted:r.west?frost:r.Armed(i)?flame:safe;
+      const auto left=R::Fuse(i)-r.clock;
+      const std::string state=r.west?(spent?"Sprung":"Set"):spent?"Burned":r.Armed(i)?Seconds(left):"Safe";
+      c.FitText(1153,y,96,state,13,tint);
+      c.RectFill({1027,y+19,227*(r.Armed(i) && !r.west?left/R::Fuse(i):1.f),3},tint);
+    }
+    unsigned slot=0;
+    for(const auto& a:s.Combatants())if(R::Member(a.id)) {
+      const float y=294+29.f*slot++;
+      const Rect row{1022,y-3,238,28};
+      const bool alive=a.health>0;
+      if(alive && ((s.TargetActor() && s.TargetActor()->id==a.id)||row.Contains(drawMouseX,drawMouseY)))
+        c.RectFill(row,{.24f,.19f,.11f,.91f});
+      c.FitText(1027,y,152,a.Name(),12,alive?ink:muted);
+      c.FitText(1186,y,68,alive?std::to_string(int(std::ceil(a.health)))+" HP":"Defeated",12,alive?flame:muted);
+      if(alive) {
+        c.RectFill({1027,y+18,227*a.health/a.MaxHealth(),4},flame);
+        layoutResult.regions.push_back({row,{Action::WatchTarget,int(a.id)},true});
+      }
+    }
+    c.FitText(1027,355,225,r.west?(r.Armed(0)||r.Armed(1)?"Lure him onto the rope":"Defeat the captain"):
+      r.nearFuse>=0?"E   CUT FUSE":r.Armed(0)||r.Armed(1)?"Reach the burning fuse":"Defeat the raiders",13,gold);
+  } else {
+    c.FitText(1027,237,226,r.Waiting()?"THE SCOUT'S ACCOUNT":r.Report()?"THE ROAD IS CLEAR":
+      r.Searching()?"EVIDENCE":r.west?"WESTERN ROAD":"EASTERN YARD",13,gold);
+    if(r.Searching()) {
+      c.FitText(1027,264,207,r.Seal()?"Seal restored":"Carter's press",13,r.Seal()?safe:ink);
+      c.FitText(1027,289,170,r.wick?"Fuse recovered":"Soot tracks",13,r.wick?safe:ink);
+      c.FitText(1210,289,42,std::to_string(r.tracks)+" / 3",13,ink);
+    } else if(r.Report()) {
+      c.FitText(1027,268,225,"Report to the scout",14,ink);
+      c.FitText(1027,294,225,"85 XP / "+std::to_string(r.Reward())+" gold",15,safe);
+    } else c.Wrap(1027,265,222,r.Waiting()?"The scout is beside the village standard.":r.west?"Lead the captain across a blue rope.":"Reach the yard and save the powder.",13,ink,3);
+    const char* hint=r.Waiting()?(r.nearScout?"E   HEAR THE SCOUT":"Meet the scout"):r.Report()?"E   REPORT TO THE SCOUT":
+      r.Marching()?"Approach the marked site":r.nearPress?"E   EXAMINE SEAL":r.nearCache?"E   TAKE THE FUSE":
+      r.Both()?"Choose a plan in F8":r.trail?"Follow the soot":"Find the press";
+    c.FitText(1027,325,225,hint,14,frost);
+    if(r.Searching() && (r.Seal() || r.wick))c.FitText(1027,353,222,"F8   Choose the ambush",13,gold);
+  }
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && showNight) {
+  using N=rpg::NightCrossing;
+  constexpr Color frost{.52f,.84f,1,1},fire{1,.48f,.22f,1},safe{.45f,.9f,.68f,1};
+  c.Gradient(tracker,{.055f,.089f,.139f,.97f},{.027f,.03f,.048f,.91f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,frost);
+  c.FitText(1027,201,169,"NIGHT CROSSING",14,gold);
+  c.Center(1199,201,57,Tenths(night.distance)+"m",12,ink);
+  const auto bar=[&](float y,float v,Color col){
+    c.RectFill({1027,y,227,5},{.2f,.19f,.16f,1});
+    c.RectFill({1027,y,227*std::clamp(v,0.f,1.f),5},col);
+  };
+  bar(222,night.u,frost);
+  c.FitText(1027,234,148,"Scout's breath",13,ink);
+  c.Center(1188,234,66,std::to_string(int(std::ceil(100*night.breath)))+"%",13,ink);
+  bar(254,night.breath,night.breath<.28f?fire:safe);
+  const bool close=night.distance<=N::leadRange;
+  const auto hint=!close?"Return to the scout":night.Fighting()?"Defeat the alerted guard":
+    night.Escaped()?(night.distance>3?"Meet the scout at the coach":"E   BOARD THE COACH"):
+    night.seen?(night.lit?"E   COVER LANTERN":"Step away from the lookout"):
+    !night.breath?"E   OPEN LANTERN":!night.leading?"Walk ahead on the blue trail":
+    night.lit?"E   COVER LANTERN":"E   OPEN LANTERN";
+  c.FitText(1027,266,226,hint,14,(night.seen || night.Fighting())?fire:gold);
+  for(const auto& actor:s.Combatants())if(N::Member(actor.id)) {
+    const auto i=actor.id-N::first;
+    const bool danger=night.alarm&(1u<<i),alive=actor.health>0;
+    const float y=291+32.f*i;
+    const Rect row{1023,y-3,237,29};
+    if(alive && ((s.TargetActor() && s.TargetActor()->id==actor.id) || row.Contains(drawMouseX,drawMouseY)))
+      c.RectFill(row,{.22f,.2f,.16f,.88f});
+    c.FitText(1027,y,132,actor.Name(),12,alive?ink:muted);
+    const auto state=!alive?"Defeated":danger?"Alarm":night.exposure[i]>0?"Watching":"Unaware";
+    c.FitText(1166,y,86,state,12,!alive?muted:danger || night.exposure[i]>0?fire:safe);
+    bar(y+19,danger?actor.health/actor.MaxHealth():night.exposure[i]/N::notice,fire);
+    if(alive)layoutResult.regions.push_back({row,{Action::WatchTarget,int(actor.id)},true});
+  }
+  c.FitText(1027,357,149,night.lit?"Lantern open":"Lantern covered",13,night.lit?gold:frost);
+  c.Center(1180,357,75,std::to_string(night.Reward())+" gold",12,gold);
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && showConvoy) {
+  using C=rpg::ReliefConvoy;
+  using P=C::Phase;
+  const auto& cart=s.Watch().convoy;
+  constexpr Color blue{.4f,.82f,.91f,1},good{.52f,.9f,.64f,1},red{1,.44f,.24f,1};
+  const bool shot=cart.aim>0 || cart.bolt>0;
+  const auto glow=cart.inLane?good:shot?red:gold;
+  const auto meter=[&](float y,float h,float t,Color col){
+    c.RectFill({1027,y,227,h},{.21f,.14f,.10f,1});
+    c.RectFill({1027,y,227*std::clamp(t,0.f,1.f),h},col);
+  };
+  c.Gradient(tracker,{.085f,.059f,.033f,.96f},{.025f,.023f,.019f,.89f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1027,200,167,"RELIEF CONVOY",14,gold);
+  c.Center(1195,201,60,Tenths(cart.distance)+"m",12,ink);
+  c.FitText(1027,221,173,cart.damage==3?"Broken axle":"Wagon integrity",13,cart.damage?red:ink);
+  c.Center(1201,221,54,std::to_string(cart.Integrity())+"%",13,ink);
+  meter(240,7,cart.Integrity()*.01f,cart.damage>1?red:good);
+  if(cart.Defending()) {
+    const char* warning=cart.distance>15?"Return to the ambush":!shot?cart.damage==3?"Clear the road to repair":"Defeat the ambushers":
+      cart.inLane?"Covering the cart":cart.bolt>0?"Fire in flight!":"Block the line or hit the slinger";
+    c.FitText(1027,253,184,warning,13,glow);
+    if(shot)c.Center(1212,253,43,Tenths(cart.aim+cart.bolt)+"s",12,glow);
+    meter(274,4,cart.bolt>0?cart.bolt/C::flight:cart.aim/5.5f,glow);
+    for(const auto& actor:s.Combatants())if(C::Member(actor.id)) {
+      const auto y=284.f+(actor.id-cart.Shooter())*31.f;
+      const Rect row{1023,y-2,237,29};
+      const bool alive=actor.health>0;
+      if((s.TargetActor() && s.TargetActor()->id==actor.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.33f,.25f,.1f,.65f});
+      c.FitText(1028,y,162,actor.Name(),13,alive?ink:muted);
+      const auto ratio=std::clamp(actor.health/actor.MaxHealth(),0.f,1.f);
+      c.Center(1190,y,64,alive?std::to_string(int(std::ceil(ratio*100)))+"%":"Defeated",11,ink);
+      meter(y+19,4,ratio,red);
+      if(alive)layoutResult.regions.push_back({row,{Action::WatchTarget,int(actor.id)},true});
+    }
+    if(s.Watch().Ambushers()==1)c.FitText(1027,319,226,"The false order drew off the blade.",12,good);
+  } else {
+    c.FitText(1027,254,225,cart.Paid()?"Medicine delivered":cart.waiting?"The wagon is waiting":cart.ridge?"Ridge road":"Woodland road",14,blue);
+    meter(280,4,cart.progress,blue);
+    for(float stop:{0.f,.30f,.72f,1.f})c.Oval(1027+227*stop,282,4,4,cart.progress>=stop?gold:muted);
+    c.Wrap(1027,295,227,cart.work>0?"Remain beside the wagon.":cart.Paid()?
+      (s.Health()<s.MaxHealth()?"E   RECEIVE TREATMENT":"The infirmary is stocked. Take the coach home."):
+      cart.phase==P::Arrival?"E   DELIVER MEDICINE":cart.phase==P::Rally?(cart.damage?"E   REPAIR AND DEPART":"E   RESUME THE MARCH"):
+      cart.waiting?"Catch up with the wagon.":"Stay within nine metres. Watch both sides of the road.",13,ink,2);
+    if(cart.work>0)meter(336,5,1-cart.work/cart.WorkTime(),good);
+  }
+  c.FitText(1027,351,150,"Shots blocked",12,muted);
+  c.Center(1160,351,30,std::to_string(cart.blocks),12,ink);
+  c.Center(1192,351,64,std::to_string(cart.Reward())+" gold",12,gold);
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && showNorth) {
+  using N=rpg::NorthRoad;
+  using P=N::Phase;
+  const auto& n=s.Watch().north;
+  const bool listening=n.phase==P::Exchange;
+  const bool chase=n.phase==P::Running;
+  const bool hidden=n.phase==P::Password;
+  const Color fire{1,.56f,.29f,1},jade{.53f,.93f,.74f,1};
+  const auto accent=n.Clear()?jade:chase || n.suspicion>0 || n.phase==P::Exposed?fire:gold;
+  c.Gradient(tracker,{.073f,.051f,.029f,.96f},{.025f,.022f,.018f,.84f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1026,200,189,"NORTHERN ORDERS",14,gold);
+  c.Center(1214,200,43,n.paid?"3 / 3":n.Clear()?"2 / 3":n.Fight() || listening?"1 / 3":"0 / 3",12,ink);
+  const char* status=n.paid?"Signal lit":n.raising>0?"Lighting signal":n.Clear()?(hidden?"Password learned":"Post secured"):
+    n.phase==P::Intercept?"Courier intercepted":n.phase==P::Exposed?"Post alerted":
+    n.phase==P::Waiting?"Approach the lantern":chase?"Stop the runner!":listening?"Listen to the exchange":
+    n.looking?"He is looking back!":n.suspicion>0?"Too close!":n.seen?"Follow the lantern":"Losing sight";
+  c.FitText(1026,225,182,status,14,accent);
+  if(!n.Clear() && !n.Fight())c.Center(1207,225,52,Tenths(n.range)+"m",13,ink);
+  const auto bar=[&](float y,float fraction,Color color) {
+    c.RectFill({1027,y,227,5},{.22f,.17f,.11f,1});
+    c.RectFill({1027,y,227*std::clamp(fraction,0.f,1.f),5},color);
+  };
+  if(n.Clear()) {
+    bar(249,n.paid?1.f:n.raising>0?1-n.raising/N::signalTime:0.f,jade);
+    c.Wrap(1027,264,225,n.paid?(hidden?"The password sent the patrol away.":n.phase==P::Intercept?"The captain fell without reinforcements.":"The road is safe after the battle."):
+       n.raising>0?"Keep still by the fire.":n.nearSignal?"E   LIGHT THE SIGNAL":hidden?"Password: Third flame. Light the brazier by the hall.":"Light the brazier beside the northern hall.",13,ink,3);
+    c.FitText(1027,328,227,hidden?"60 XP / 35 gold":n.phase==P::Intercept?"60 XP / 30 gold":"60 XP / 20 gold",13,gold);
+  } else if(n.Fight()) {
+    c.Wrap(1027,252,226,n.phase==P::Exposed?"Dodge the captain's blows. Break his line of fire.":"Stop the courier and defeat the captain by the hall.",13,ink,3);
+    for(const auto& actor:s.Combatants())if(N::Member(actor.id)) {
+      const float y=306.f+33.f*(actor.id-N::messenger);
+      const Rect row{1022,y-2,237,30};
+      if((s.TargetActor() && s.TargetActor()->id==actor.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.33f,.25f,.1f,.65f});
+      c.FitText(1027,y,165,actor.Name(),13,actor.health>0?ink:muted);
+      const float hp=std::clamp(actor.health/actor.MaxHealth(),0.f,1.f);
+      c.Center(1191,y,64,hp>0?std::to_string(int(std::ceil(hp*100)))+"%":"Defeated",11,ink);
+      bar(y+19,hp,fire);
+      if(hp>0)layoutResult.regions.push_back({row,{Action::WatchTarget,int(actor.id)},true});
+    }
+  } else {
+    // The safe band moves as the runner turns. The pip is the actual range.
+    const auto x=[](float metres){return 1027.f+227.f*std::clamp(metres/14.f,0.f,1.f);};
+    c.RectFill({1027,250,227,9},{.16f,.12f,.1f,1});
+    c.RectFill({1027,250,x(n.radius)-1027,9},{.61f,.19f,.11f,1});
+    c.RectFill({x(n.radius),250,x(listening?10.f:12.f)-x(n.radius),9},{.19f,.52f,.37f,1});
+    c.RectFill({x(n.range)-2,247,4,15},ink);
+    c.Wrap(1027,268,226,chase?"Hit him before he reaches the post!":
+      listening?(n.observed<N::recall-.0001f?"You missed his route. Prepare to fight.":n.heard>1.2f?"Courier: The third flame.":n.heard>.15f?"Captain: Which light guides the column?":"Keep 6 to 10 m away until you hear the password."):
+      n.phase==P::Waiting?"Approach to 6 m. Attack or follow him.":
+      "Keep the mark in the green band. Attack to intercept.",13,ink,3);
+    c.FitText(1027,322,164,listening?"Password":chase?"Flight":"Suspicion",12,muted);
+    if(listening)c.Center(1199,322,60,Tenths(N::window-n.exchange)+"s",12,fire);
+    bar(340,listening?n.heard/N::listen:chase?n.clock/12.f:n.suspicion/N::warning,listening?jade:fire);
+    if(!(n.fallen&1))button({1024,352,235,25},"Select courier",Action::WatchTarget,int(N::messenger),n.seen);
+  }
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && showWatchReceipt) {
+  const auto& w=s.Watch();
+  c.Gradient(tracker,{.075f,.082f,.055f,.94f},{.027f,.026f,.021f,.83f});
+  c.Line(1016,194,1266,194,1,gold);
+  c.Center(1025,200,232,"THE SILENT BELL",14,gold);
+  c.Center(1025,224,232,"Dispatch complete",14,{.64f,.90f,.55f,1});
+  c.FitText(1029,250,223,w.rung?"Received 40 XP and 15 gold":"Received 40 XP and 25 gold",13,ink);
+  c.FitText(1029,271,223,w.rung?"Bell sounded":"No alarm / bonus paid",12,muted);
+  layoutResult.regions.push_back({tracker,{},false});
+  button({1023,302,237,30},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)) {
+  const auto& w=s.Watch();
+  constexpr Color copper{1,.58f,.28f,1},jade{.52f,.91f,.72f,1};
+  const bool danger=w.alarm>0 || w.arrival>0;
+  const auto hue=danger?copper:w.CanRing()?gold:jade;
+  c.Gradient(tracker,{.055f,.041f,.027f,.95f},{.027f,.026f,.021f,.78f});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1026,200,185,"THE SILENT BELL",14,gold);
+  c.Center(1213,200,47,std::to_string(w.Defeated())+" / "+std::to_string(w.Required()),13,ink);
+  const char* status=w.Clear()?"Pass secured":w.work>0?"Cutting rope":w.arrival>0?"Reserve inbound":w.rung?"Bell sounded":
+    w.cut?"Rope severed":!w.CanRing()?"Lookout down":w.delay>0?"Call disrupted":w.alarm>0?"Raising alarm":"Bell armed";
+  const float remaining=w.work>0?w.work:w.arrival>0?w.arrival:w.delay>0?w.delay:w.alarm>0?rpg::GateWatch::soundTime-w.alarm:0;
+  const float total=w.work>0?rpg::GateWatch::cutTime:w.arrival>0?rpg::GateWatch::arrivalTime:w.delay>0?4.f:rpg::GateWatch::soundTime;
+  c.FitText(1026,226,171,status,14,hue);
+  if(remaining>0)c.Center(1201,226,56,Tenths(remaining)+"s",13,hue);
+  c.RectFill({1027,247,227,5},{.23f,.16f,.1f,1});
+  if(remaining>0)c.RectFill({1027,247,227*std::clamp(1-remaining/total,0.f,1.f),5},hue);
+  const char* detail=w.Clear()?(w.nearLedger?"E   TAKE THE LEDGER":"Collect the watch ledger by the eastern hall."):
+    w.arrival>0?"Watch the northern road. A third guard is coming.":
+    w.alarm>0?"Break sight, interrupt the lookout or cut the rope.":
+    w.work>0?"Hold still until the rope breaks.":w.nearBell && w.CanRing()?"E   CUT THE BELL ROPE":
+    w.CanRing()?"West wall / E at the rope":"Defeat the remaining sentries.";
+  c.Wrap(1027,260,226,detail,13,ink,2);
+  layoutResult.regions.push_back({tracker,{},false});
+  for(const auto& unit:s.Combatants())if(rpg::GateWatch::Member(unit.id)) {
+    const float y=304+25.f*(unit.id-rpg::GateWatch::first);
+    const Rect rect{1022,y-2,237,24};
+    const bool focused=s.TargetActor() && s.TargetActor()->id==unit.id;
+    if(focused || (unit.health>0 && rect.Contains(drawMouseX,drawMouseY)))c.RectFill(rect,{.35f,.25f,.12f,.6f});
+    c.FitText(1027,y,166,unit.Name(),12,unit.health<=0?muted:focused?gold:ink);
+    const float hp=std::clamp(unit.health/unit.MaxHealth(),0.f,1.f);
+    if(hp>0)c.Center(1196,y,56,std::to_string(int(std::ceil(hp*100)))+"%",11,ink);
+    else c.FitText(1193,y,61,"Defeated",11,jade);
+    if(hp>0) {
+      c.RectFill({1027,y+17,224*hp,2},unit.id==rpg::GateWatch::first?Color{.77f,.53f,.97f,1}:copper);
+      layoutResult.regions.push_back({rect,{Action::WatchTarget,int(unit.id)},true});
+    }
+  }
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if (showTracker) {
   // Text and a quiet backing preserve the view of the world. The actual entry
   // opens the journal, rather than behaving as a dead decorative rectangle.
   c.Gradient(tracker,{.025f,.021f,.016f,.60f},{.025f,.021f,.016f,.12f});
   c.Line(1020,217,1262,217,1,{.58f,.45f,.25f,.75f});
   c.FitText(1028,198,195,s.ReplayActive()?"VETERAN REHEARSAL":"EXPEDITION",12,gold);
   c.Center(1234,198,25,"J",12,gold);
+  if(combatLayout && s.Health()>0 && !s.ReplayActive() && !s.Sparring() && !s.Care().Threatened() && s.Care().wait<=0)
+    c.FitText(1028,tracker.y+tracker.h+3,229,"F6   Gate drill",12,gold);
+  if(combatLayout && s.Health()>0 && !s.ReplayActive() && !s.Sparring() && (!northern.paid || s.Watch().atPass || s.Watch().atVillage))
+    button({1020,tracker.y+tracker.h+22,242,26},northern.paid?"F8   Watch road":s.Watch().Paid()?"F8   Northern orders":"F8   The silent bell",Action::Dispatch);
   c.Paragraph({1028,225,231,questTextHeight},s.Objective(),13,ink,4);
   c.Line(1020,225,1020,225+questTextHeight,2,{gold.x,gold.y,gold.z,.8f});
   layoutResult.regions.push_back({tracker,{Action::Journal},true});
@@ -2429,6 +2806,221 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Gradient({487,578,471,39},{.31f,.22f,.10f,.20f},{.05f,.04f,.025f,.12f});
   c.Wrap(496,583,451,merchantNotice.empty()?"Unequip gear before selling. Buyback is saved until reclaimed or R resets the expedition.":merchantNotice,12,ink,2);
   c.Text(490,624,"E or X closes trade. C opens your equipment.",12,muted);
+ } else if(panel==Panel::Dispatch) {
+  using O=rpg::WatchOrder;
+  const auto& w=s.Watch();
+  blockWindow(WindowBounds(Panel::Dispatch));
+  close({429,121,24,24},Panel::Dispatch);
+  const auto& caseFile=w.raid;
+  if(w.night.Home() && (caseFile.Active() || w.atVillage) &&
+     !w.convoy.atCart && !w.north.atRoad && !w.atPass) {
+    using R=rpg::BrokenSeal;
+    const auto& r=caseFile;
+    const bool story=r.Waiting() || (r.Searching() && r.nearScout && !r.Seal() && !r.tracks);
+    const bool ready=s.CanTakeCoach();
+    const bool village=std::hypot(s.Player().x-rpg::WorldMap::spawn.x,s.Player().z-rpg::WorldMap::spawn.z)<=21.f;
+    const Color inkBrown{.215f,.125f,.06f,1},jade{.47f,.95f,.77f,1};
+    c.Banner({44,103,378,42},"The broken seal",20);
+    c.Center(29,153,423,r.nearPress?"THE CARTER'S PRESS":r.Paid()?"WATCH REPORT":story?"THE SCOUT'S ACCOUNT":
+        r.Searching()?"EVIDENCE":r.Report()?"THE ROAD IS CLEAR":r.west?"WESTERN ROAD":"EASTERN YARD",14,gold);
+    if(r.nearPress) {
+      // Each band has six physical stops. Match the split gold line at twelve.
+      c.Gradient({34,181,411,200},{.12f,.092f,.065f,1},{.052f,.043f,.031f,1});
+      constexpr float x=137,y=283;
+      c.Ring(x,y,88,{.13f,.09f,.06f,1},8);
+      c.Ring(x,y,89,gold,2);
+      c.Line(x-9,y-97,x,y-84,3,gold);c.Line(x,y-84,x+9,y-97,3,gold);
+      c.Line(x,y-81,x,y,2,{1,.8f,.38f,.72f});
+      const char* labels[]{"Turn outer ring","Turn middle ring","Turn inner ring"};
+      for(int i=0;i<3;++i) {
+        const float radius=69.f-23*i;
+        const bool aligned=!r.ring[i];
+        const Color metal=aligned?jade:gold;
+        c.Ring(x,y,radius,{.23f,.135f,.067f,1},20);
+        c.Ring(x,y,radius-9,metal,1.4f);
+        c.Ring(x,y,radius+9,metal,1.4f);
+        for(unsigned j=0;j<6;++j) {
+          const float a=j*1.04719755f,dx=std::sin(a),dy=-std::cos(a);
+          const bool notch=r.ring[i]==j;
+          c.Line(x+dx*(radius-7),y+dy*(radius-7),x+dx*(radius+7),y+dy*(radius+7),
+                 notch?7.f:2.f,notch?metal:Color{.52f,.35f,.17f,.9f});
+          if(notch)c.Ring(x+dx*radius,y+dy*radius,5,ink,1.25f);
+        }
+        // The brass dial itself and its matching row use the same order.
+        const float extent=radius+11;
+        Region band{{x-extent,y-extent,extent*2,extent*2},{Action::WatchOrder,int(O::OuterRing)+i},ready};
+        band.innerRatio=(radius-11)/extent;
+        layoutResult.regions.push_back(band);
+        if(ready && band.Contains(drawMouseX,drawMouseY)) {
+          c.Ring(x,y,radius-9,ink,2);c.Ring(x,y,radius+9,ink,2);
+        }
+        button({235,224+48.f*i,200,41},labels[i],Action::WatchOrder,int(O::OuterRing)+i,ready);
+      }
+      c.Ring(x,y,6,jade,5);
+      c.FitText(239,193,194,"Align all three marks",14,ink);
+      c.Wrap(41,397,390,"Line up the bright notches under the top arrow. Each click turns one band by one stop.",15,ink,3);
+    } else {
+      const char* text=r.Paid()?(r.west?
+        "The seal is ours. We changed the watchword at every gate. His riders will never get through on forged orders again.":
+        r.saved==3?"Both powder kegs are safe. I heard the watch haul them in. Tonight there will be lights on every stretch of wall.":
+        r.saved?"One keg survived. That buys us a night. Tomorrow I will walk the walls myself.":
+        "We lost the powder, but the fire raiser paid for it. I will send the men to clear the ashes. Take your pay."):
+        story?(w.night.alarm?
+        "They heard us on the ridge. I saw their captain seal two orders. Check the cart west of the road and the black tracks south of the stall.":
+        "They never saw us. I heard two orders. Their captain rides west. Someone is taking powder east. Find the press on the cart and the soot below the stall."):
+        r.Searching()?(r.Both()?"The captain rides west. Your second snare is ready. Or use his pass in the east yard to send the guard away. You can only stop one raid.":
+        r.Seal()?"The seal names the captain. Ambush him on the western road with one snare, or follow the soot to get cord for another.":
+        r.wick?"The fuse leads to the east yard. The fire raiser has a guard. Restore the seal at the cart to send him away, or attack them both.":
+        "Two leads, one raid. Examine the brass press at the western cart. Or follow three sets of boot prints south of the stall. Each clue opens a plan."):
+        r.Report()?"Bring the news back to the scout beside the standard in Dawnwatch. The watch will pay for the evidence and the cargo saved.":
+        r.west?"Stand beyond a blue snare so the captain walks into it. It interrupts his attack and leaves him exposed. Keep clear of his shock wave.":
+        "The raid begins as you enter the yard. Cut the short fuse first. Use E at each keg between attacks. Leave a red circle before it erupts.";
+      c.Parchment({32,180,416,155});
+      c.Wrap(47,191,386,text,15,inkBrown,5);
+      c.Line(47,294,432,294,1,inkBrown);
+      if(r.Paid()) {
+        c.FitText(47,304,320,"Reward received",14,inkBrown);
+        c.FitText(43,353,156,"85 XP",19,jade);
+        c.FitText(245,353,172,std::to_string(r.Reward())+" gold",19,gold);
+        c.FitText(43,395,384,r.Both()?"Both clues verified":r.west?"Seal restored":"Fuse recovered",14,ink);
+        button({37,440,402,35},"Return to game",Action::Close,int(Panel::Dispatch));
+      } else c.FitText(47,304,380,"85 XP / 35 to 55 gold",14,inkBrown);
+      if(r.Waiting()) {
+        c.FitText(39,350,402,"The scout is beside the village standard.",14,ink);
+        button({37,384,402,40},"Hear the scout",Action::WatchOrder,int(O::Investigate),ready && r.nearScout);
+      } else if(r.Searching()) {
+        c.FitText(38,342,402,village?"Choose a lead or commit to one battle.":"Return to Dawnwatch to choose a plan.",14,gold);
+        button({37,367,197,37},r.Seal()?"Seal restored":"Find the press",Action::WatchOrder,int(O::SealLead),!r.Seal());
+        button({242,367,197,37},r.wick?"Fuse recovered":"Follow the soot",Action::WatchOrder,int(O::TrackLead),!r.wick);
+        button({37,407,197,37},"Western ambush",Action::WatchOrder,int(O::WestRoad),ready && village && r.Seal());
+        button({242,407,197,37},"Defend the yard",Action::WatchOrder,int(O::EastYard),ready && village && r.wick);
+      } else if(!r.Paid()) {
+        c.FitText(38,354,402,r.Report()?"E   REPORT TO THE SCOUT":r.west?"Lure him onto the rope":"Cut fuses between attacks",15,gold);
+        if(r.Report())c.FitText(38,385,402,std::to_string(r.Reward())+" gold",16,jade);
+      }
+      if(r.Active())button({37,447,402,33},w.tracking?"Track other quests":"Track the investigation",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    }
+    if(w.atVillage) {
+      button({37,484,130,34},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,484,130,34},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,484,132,34},"Infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    } else c.FitText(38,489,402,"F8   Orders and travel",14,muted);
+  } else if(w.night.Active()) {
+    const auto& run=w.night;
+    const bool here=w.atVillage || w.atPass || w.north.atRoad || w.convoy.atCart;
+    c.Banner({44,103,378,42},"Night crossing",20);
+    c.Center(29,154,423,run.lit?"Lantern open":"Lantern covered",14,gold);
+    c.Parchment({32,180,416,156});
+    const Color umber{.215f,.125f,.06f,1};
+    c.Wrap(47,193,385,"Lead the wounded along the blue trail. E covers the flame inside a patrol sweep. Open it outside the sweep to restore breath. Keep your distance from both guards.",15,umber,6);
+    c.Line(48,297,430,297,1,umber);
+    c.FitText(47,305,382,"60 XP / 40 gold less 10 per alert",14,umber);
+    c.FitText(39,348,405,"Rejoin at the village, gate or outpost.",14,gold);
+    button({37,380,402,40},"Rejoin the wounded",Action::WatchOrder,int(O::Rejoin),here && s.CanTakeCoach() && run.distance>rpg::NightCrossing::leadRange);
+    button({37,429,402,40},w.tracking?"Track other quests":"Track the wounded",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    c.FitText(38,503,402,"F8   Orders and travel",14,muted);
+  } else if(w.convoy.Active() || (w.convoy.Paid() && w.convoy.atCart)) {
+    const auto& cart=w.convoy;
+    const bool ready=s.CanTakeCoach();
+    const bool here=w.atVillage || w.atPass || w.north.atRoad;
+    c.Banner({44,103,378,42},"Relief convoy",20);
+    c.Center(29,154,423,cart.ridge?"Ridge road":"Woodland road",14,gold);
+    c.Parchment({32,180,416,156});
+    const Color umber{.215f,.125f,.06f,1};
+    const bool rescue=cart.Paid() && !w.night.Home();
+    const char* note=rescue?"A wounded scout needs a coach to Dawnwatch. Guide him past two lookouts. Cover your lantern with E to slip through the beams. At the infirmary, E treats your wounds.":cart.Paid()?"The wounded have their medicine. Press E to receive treatment. The coach now connects the infirmary to all watch stops.":
+      cart.Defending()?"Stand on the burning line to take the shot yourself, or hit the slinger before he fires. A bolt in flight will keep going.":
+      cart.Stopped()?"Approach the wagon and press E. Keep still while the drover secures the cargo or unloads it at the infirmary.":
+      "Guard the medicine on the way to the field hospital. The drover will wait if you fall behind. Each hit costs five gold, up to fifteen.";
+    c.Wrap(47,194,385,note,15,umber,6);
+    c.Line(48,297,430,297,1,umber);
+    if(rescue)c.FitText(47,305,382,"60 XP / 40 gold less 10 per alert",14,umber);
+    else {
+      c.FitText(47,305,312,"Delivery reward",14,umber);
+      c.Center(335,305,93,std::to_string(cart.Reward())+" gold",14,umber);
+    }
+    if(cart.Paid()) {
+      button({37,380,rescue?196.f:402.f,40},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+      if(rescue)button({241,380,198,40},"Night crossing",Action::WatchOrder,int(O::Night),ready);
+      button({37,429,402,40},"Ride to the northern outpost",Action::WatchOrder,int(O::North),ready);
+    } else {
+      c.FitText(39,348,405,"Rejoin at the village, gate or outpost.",14,gold);
+      button({37,380,402,40},"Rejoin the convoy",Action::WatchOrder,int(O::Rejoin),here && ready && cart.distance>rpg::ReliefConvoy::escortRange);
+      button({37,429,402,40},w.tracking?"Track other quests":"Track the convoy",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    }
+    c.FitText(38,503,402,"F8   Orders and travel",14,muted);
+  } else if(w.Paid()) {
+    using N=rpg::NorthRoad;
+    using P=N::Phase;
+    const auto& n=w.north;
+    const bool offer=n.paid && n.atRoad && !w.convoy.Started();
+    c.Banner({44,103,378,42},offer?"Relief convoy":"Northern orders",20);
+    c.Center(29,154,423,n.paid?"WATCH ROAD OPEN":w.rung?"THE GATE WARNED THE COURIER":"THE COURIER SUSPECTS NOTHING",13,gold);
+    c.Parchment({32,180,416,156});
+    const Color umber{.215f,.125f,.06f,1};
+    const char* brief=offer?"The wounded need medicine. Escort the wagon through two ambushes. The ridge pays more, but a reaver holds the pass. The woodland route is quicker.":n.paid?(n.phase==P::Password?"The false password sent the patrol north. A blue flame now marks the free road.":
+      n.phase==P::Intercept?"The order never reached its captain. The watch flies our colours again.":"The post fell after a hard fight. The watch keeps a fire for those who fell."):
+      n.Clear()?"Light the signal by the watch hall. Press E and stand still until the flame changes.":
+      n.Fight()?"The captain can strike the ground or sweep a blade around him. Step out of his reach, then relight the post.":
+      "The ledger names a courier on the north road. Stop him and fight the captain alone, or follow his lantern and learn the password. Keep 7 to 10 m away when he looks back.";
+    c.Wrap(47,193,385,brief,15,umber,6);
+    c.Line(48,297,430,297,1,umber);
+    c.FitText(47,305,382,offer?"75 XP / lose 5 gold per hit, up to 15":n.Clear()?(n.phase==P::Password?"60 XP / 35 gold":n.phase==P::Intercept?"60 XP / 30 gold":"60 XP / 20 gold"):
+       "60 XP / 20 to 35 gold",14,umber);
+    const bool ready=s.CanTakeCoach();
+    if(n.paid) {
+      const bool here=w.atVillage || w.atPass || n.atRoad;
+      c.FitText(39,348,405,offer?(n.phase==P::Password?"Blue flame / lone slinger, first shot in 4.3 s":n.phase==P::Intercept?"Green flame / two foes, first shot in 5.5 s":"Amber flame / two foes, first shot in 2.45 s"):here && ready?"Choose a stop on the watch road":"Travel from a watch post or Dawnwatch when safe.",14,gold);
+      if(offer) {
+        button({37,380,196,40},"Ride to the south gate",Action::WatchOrder,int(O::Road),ready);
+        button({37,429,196,40},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+        button({241,380,198,40},"Ridge / 45 gold",Action::WatchOrder,int(O::Ridge),ready);
+        button({241,429,198,40},"Woods / 35 gold",Action::WatchOrder,int(O::Hollow),ready);
+      } else if(here) {
+        button({37,380,402,40},n.atRoad?"Ride to the south gate":"Ride to the northern outpost",
+               Action::WatchOrder,int(n.atRoad?O::Road:O::North),ready);
+        button({37,429,w.convoy.Paid()?196.f:402.f,40},w.atVillage?"Ride to the south gate":"Return to Dawnwatch",
+               Action::WatchOrder,int(w.atVillage?O::Road:O::Home),ready);
+        if(w.convoy.Paid())button({241,429,198,40},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+      }
+    } else {
+      const bool depart=(w.atVillage || w.atPass);
+      c.FitText(39,348,405,n.Busy()?"The courier is on the move.":depart?"Depart for the northern road":"Travel available at the gate and in Dawnwatch",14,gold);
+      if(depart)button({37,380,w.atPass?197.f:402.f,40},"Northern road",Action::WatchOrder,int(O::North),ready);
+      if(w.atPass || n.atRoad)button({depart?243.f:37.f,380,depart?196.f:402.f,40},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+      button({37,454,402,36},w.tracking?"Track other quests":n.Active()?"Track northern orders":"Accept and mark on the atlas",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace),n.Active() || ready);
+    }
+    c.FitText(38,503,402,"F8   Orders and travel",14,muted);
+  } else {
+  c.Banner({44,103,378,42},"The silent bell",20);
+  c.Center(29,154,423,"DAWNWATCH   /   SOUTHERN ROAD",13,gold);
+  c.Parchment({32,180,416,156});
+  const Color umber{.215f,.125f,.06f,1};
+  const char* brief=w.Clear()?"The ledger lies on a wooden stand outside the eastern hall. Take it with E. The watch pays only once.":
+    w.rung?"The watch heard the alarm. Defeat the reserve and the sentries, then collect the ledger at the eastern hall.":
+    w.cut?"The bell is silent. Defeat both guards, then take the ledger from the stand by the eastern hall.":
+    "A lookout watches the pass. Break his sight or interrupt his cast before the bell rings. The western trail leads to the rope. Stand by the wall and press E to cut it. Defeat the guards and take their ledger.";
+  c.Wrap(47,193,385,brief,15,umber,6);
+  c.Line(48,297,430,297,1,umber);
+  c.FitText(47,305,382,"40 XP / 15 gold / 10 extra for silence",14,umber);
+  const auto ready=s.CanTakeCoach();
+  const char* info=w.atVillage?"Choose an approach or travel on foot":
+      w.atPass?"Return coach available outside combat":"The coach departs from Dawnwatch.";
+  c.FitText(39,349,402,info,14,gold);
+  if(w.atVillage) {
+    button({37,380,194,40},"Main road",Action::WatchOrder,int(O::Road),ready);
+    button({241,380,198,40},"Western trail",Action::WatchOrder,int(O::Trail),ready);
+    c.FitText(43,423,183,"Direct assault",12,muted);
+    c.FitText(247,423,185,"Behind the bell",12,muted);
+  } else if(w.atPass && w.Posted()) {
+    button({37,380,402,40},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+  } else {
+    c.Wrap(39,386,400,"You can follow the marked route on foot. Start outside the pass.",14,ink,2);
+  }
+  button({37,454,402,36},w.tracking?"Track other quests":w.Posted()?"Track the gate contract":"Accept and mark on the atlas",
+    Action::WatchOrder,int(w.tracking?O::Untrack:O::Track),w.Posted() || (ready && !w.atPass));
+  c.FitText(39,507,395,"F8   Orders and travel",14,muted);
+  }
  } else if (panel==Panel::Quest) {
   // Conversations block pointer input within their window, while movement stays live.
   blockWindow(WindowBounds(Panel::Quest));
@@ -2871,7 +3463,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  // Their final regions must match their visual order and vanish on cancellation.
  if(dragging_ && dragSpell_>=0) drawHotbars();
  // Reverse hit order matches pointer dispatch: covered cells never leak tooltips.
- for (auto it=layoutResult.regions.rbegin();!dragging_ && it!=layoutResult.regions.rend();++it) if (it->rect.Contains(drawMouseX,drawMouseY)) {
+ for (auto it=layoutResult.regions.rbegin();!dragging_ && it!=layoutResult.regions.rend();++it) if (it->Contains(drawMouseX,drawMouseY)) {
   if(it->hint) {
    const float x=std::clamp(it->rect.x-60,940.f,1090.f);c.Frame({x,636,180,30});c.Center(x+6,643,168,it->hint,13,ink);
   } else if(it->event.action==Action::InspectStatus) {
@@ -3005,7 +3597,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Frame({465,111,510,58},{.035f,.06f,.025f,.95f});
   c.Wrap(477,123,486,inventoryNotice,14,ink,2);
  }
- if (s.Health()<=0 && panel==Panel::None) {
+ if (s.Health()<=0 && panel==Panel::None && !s.Gate().Active()) {
   c.Window({460,285,510,146}); c.Banner({481,276,468,37},"Return to Dawnwatch",23);
   c.Center(460,336,510,"Press Enter to recover with your progress intact.",17);
   c.Center(460,374,510,"Quests, equipment and collected loot are retained.",14,muted);

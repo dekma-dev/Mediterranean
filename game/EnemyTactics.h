@@ -69,6 +69,37 @@ inline float CorridorGap(Vec2 from,Vec2 to,Vec2 point) {
   return std::hypot(px-t*x,pz-t*z);
 }
 
+// A reaver screens a visible lance from the near flank. While the caster
+// commits, keep the line open and approach the exit on the reaver's side.
+// Formation never moves an actor during its own committed swing.
+template<class Range,class Open>
+Vec2 ScreenLance(const Enemy& actor,Vec2 player,const Range& actors,Open open) {
+  const auto pos=actor.position;
+  if(actor.kind!=EnemyKind::Reaver || actor.windup>0 || actor.stunned>0 ||
+     actor.rooted>0 || actor.state!=EnemyState::Pursuing || actor.health<=0 ||
+     (actor.attackCooldown<=.25f && std::hypot(pos.x-player.x,pos.z-player.z)<=actor.CastRange()))
+    return pos;
+  const Enemy* caster=nullptr;
+  for(const auto& other:actors) {
+    if(other.kind!=EnemyKind::Wraith || other.health<=0 || other.stunned>0 ||
+       other.state!=EnemyState::Pursuing || other.Searching() || other.windup<=0 ||
+       std::hypot(other.position.x-pos.x,other.position.z-pos.z)>8)continue;
+    if(!caster || other.windup<caster->windup)caster=&other;
+  }
+  if(!caster || !open(caster->position,true))return pos;
+  const Vec2 along{std::sin(caster->facing),std::cos(caster->facing)};
+  const Vec2 side{along.z,-along.x};
+  const auto lateral=[&](Vec2 p){return (p.x-caster->position.x)*side.x+(p.z-caster->position.z)*side.z;};
+  const float sign=lateral(pos)>=0?1.f:-1.f;
+  for(const float step:{1.82f,1.38f}) {
+    const Vec2 goal{player.x+sign*side.x*step-along.x*.52f,player.z+sign*side.z*step-along.z*.52f};
+    if(std::abs(lateral(goal))<.95f || std::hypot(goal.x-actor.home.x,goal.z-actor.home.z)>12.5f ||
+       CorridorGap(pos,goal,player)<1.15f || !open(goal,false))continue;
+    return goal;
+  }
+  return pos;
+}
+
 // Leave a charging ally's lane open. A wolf already within bite range may
 // commit immediately. It is never moved out of an accepted attack.
 template<class Range,class Clear>

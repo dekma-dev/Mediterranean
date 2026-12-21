@@ -32,12 +32,12 @@
       "name": "WarriorShoulder",
       "lods": [
         {
-          "vertices": 20209,
-          "triangles": 39344
+          "vertices": 27625,
+          "triangles": 53024
         },
         {
-          "vertices": 4797,
-          "triangles": 8860
+          "vertices": 6309,
+          "triangles": 11884
         }
       ]
     },
@@ -58,12 +58,12 @@
       "name": "WarriorShield",
       "lods": [
         {
-          "vertices": 35405,
-          "triangles": 61900
+          "vertices": 51219,
+          "triangles": 88660
         },
         {
-          "vertices": 8107,
-          "triangles": 12488
+          "vertices": 11345,
+          "triangles": 17272
         }
       ]
     },
@@ -357,12 +357,12 @@
       "name": "WarriorBracer",
       "lods": [
         {
-          "vertices": 6497,
-          "triangles": 12016
+          "vertices": 8683,
+          "triangles": 15524
         },
         {
-          "vertices": 1612,
-          "triangles": 2651
+          "vertices": 2228,
+          "triangles": 3771
         }
       ]
     },
@@ -370,12 +370,12 @@
       "name": "WarriorGreave",
       "lods": [
         {
-          "vertices": 6497,
-          "triangles": 12016
+          "vertices": 9803,
+          "triangles": 17520
         },
         {
-          "vertices": 1612,
-          "triangles": 2651
+          "vertices": 2192,
+          "triangles": 3499
         }
       ]
     },
@@ -383,12 +383,12 @@
       "name": "WarriorKnee",
       "lods": [
         {
-          "vertices": 6453,
-          "triangles": 11960
+          "vertices": 10361,
+          "triangles": 18472
         },
         {
-          "vertices": 1587,
-          "triangles": 2642
+          "vertices": 2419,
+          "triangles": 3898
         }
       ]
     },
@@ -396,12 +396,12 @@
       "name": "WarriorThigh",
       "lods": [
         {
-          "vertices": 6497,
-          "triangles": 12016
+          "vertices": 8150,
+          "triangles": 14768
         },
         {
-          "vertices": 1615,
-          "triangles": 2650
+          "vertices": 1905,
+          "triangles": 3074
         }
       ]
     },
@@ -409,12 +409,12 @@
       "name": "ScoutBracer",
       "lods": [
         {
-          "vertices": 10579,
-          "triangles": 19800
+          "vertices": 12765,
+          "triangles": 23308
         },
         {
-          "vertices": 2784,
-          "triangles": 4431
+          "vertices": 3400,
+          "triangles": 5551
         }
       ]
     },
@@ -422,18 +422,18 @@
       "name": "MageCuff",
       "lods": [
         {
-          "vertices": 8591,
-          "triangles": 15816
+          "vertices": 10777,
+          "triangles": 19324
         },
         {
-          "vertices": 2238,
-          "triangles": 3431
+          "vertices": 2854,
+          "triangles": 4551
         }
       ]
     }
   ],
-  "bytes": 39056172,
-  "sha256": "8cbb9702cb253ec27388c531852dd60986aec9ed225ceded03298373eaf4c42a",
+  "bytes": 41887508,
+  "sha256": "059e975456d683e073f21d5b489bb4104e090eee6f94dc26572c3584c7e13ed2",
   "blend_sha256": "c536b1910b0438d3b75386a84a239f9c27f35891fe381e87ef3a9e11f60cfef5",
   "cloth_revision": "Reference 3: tailored starter/veteran clothing and waist-bound weighted hems",
   "garment_weights_sha256": "870ab822283ca7bcee0b70aedd54c5ba2da65dc48fd52d8e2755fdb722000797",
@@ -480,7 +480,7 @@
   "weapon_revision": "v24: laminated bow limbs, attached nocks/string, fitted grips, carved ash shafts and constructed crown settings; other 29 records and garment weights preserved",
   "fittings": {
     "source": "gothic-fittings.blend",
-    "sha256": "b516bff686adf56a065c96665a57e4058d0fd96cfe6dda64ba1eb8f3be98fbd1",
+    "sha256": "e94be0074e23f820a1e3313a96e8e0253eebbca1add4682f4603b0ff02cb6ff1",
     "parts": [
       2,
       4,
@@ -492,7 +492,7 @@
       32
     ],
     "base_kit_sha256": "e2fb2742dadc8704c20c28b090ed4429cb17cde0ab90e324b3babcb4ed9e6207",
-    "revision": "Forged flutes, riveted plates and stitched cuffs. Two-sided oak shield with chased boss and a palm-fitted wrapped bar."
+    "revision": "XII. Quilted backing, folded sockets, dark hide field, cusped iron edge inlays and raised cross on the watch shield, with the original hand bar."
   },
   "quiver": {
     "source": "ranger-quivers.blend",

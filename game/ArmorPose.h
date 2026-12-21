@@ -32,10 +32,58 @@ inline LegPlates Leg(const LimbPose& chain,float fit) {
   const auto bisector=XMVector3Normalize(thigh+shin);
   const float flex=1.f-XMVectorGetX(XMVector3Dot(thigh,shin));
   return {
-    Shell(hinge,thigh,XMVectorLerp(hip,knee,.34f),.215f*fit,.242f,.245f*fit,.010f*fit),
+    Shell(hinge,thigh,XMVectorLerp(hip,knee,.39f),.215f*fit,.242f,.245f*fit,.010f*fit),
     Shell(hinge,bisector,knee,.192f*fit,.186f,.166f*fit,(.022f+.007f*flex)*fit),
     Shell(hinge,shin,XMVectorLerp(ankle,knee,.491f),.19f*fit,.291f,.19f*fit,.009f*fit)
   };
+}
+// The two sliding lames split the angle between the knee cop and the
+// adjacent bone. All three parts rotate about the same pair of rivets.
+struct KneeHarness { XMMATRIX cop,upper,lower; };
+inline KneeHarness Poleyn(const LimbPose& leg,float fit) {
+  const auto pivot=XMLoadFloat3(&leg.joint);
+  const auto thigh=XMVector3Normalize(XMLoadFloat3(&leg.root)-pivot);
+  const auto shin=XMVector3Normalize(pivot-XMLoadFloat3(&leg.end));
+  const auto hinge=Hinge(leg,false);
+  const auto middle=thigh+shin;
+  const auto up=XMVectorGetX(XMVector3LengthSq(middle))>1.e-8f?XMVector3Normalize(middle):
+    XMVector3Normalize(XMVector3Cross(hinge,thigh));
+  const float scale=.5f*fit;
+  // Turn the upper instance over about its outward normal. This keeps
+  // positive winding and the finished rim facing the thigh.
+  const auto slide=XMVector3Normalize(up+thigh);
+  const auto lower=XMVector3Normalize(up+shin);
+  return {Shell(hinge,up,pivot,scale,scale,scale,0),
+          Shell(-hinge,-slide,pivot,scale,scale,scale,0),
+          Shell(hinge,lower,pivot,scale,scale,scale,0)};
+}
+// The three shells overlap like shingles. Follow the local tangent of
+// the bent sole at each fastening without bending the steel itself.
+inline constexpr float fastenings[]={.052f,.102f,.156f};
+inline XMMATRIX Sabaton(const CharacterPose& pose,unsigned side,unsigned plate,bool petite) {
+  const auto& sole=pose.soles[side];
+  const auto& ankle=pose.legs[side].end;
+  const float length=petite?.93f:1.f,width=petite?.84f:1.f;
+  const float z=fastenings[plate]*length;
+  const auto fastener=sole.Bend({0,-visual::Sole::ankle,z});
+  const float angle=sole.flex*std::clamp((z-visual::Sole::hinge)/visual::Sole::span,0.f,1.f);
+  return XMMatrixScaling(.5f*width,.5f,.5f*length)*XMMatrixTranslation(0,0,-z)*
+    XMMatrixRotationX(-angle)*XMMatrixTranslation(0,fastener.y,fastener.z)*
+    sole.Frame(pose.footPitch[side],pose.footYaw[side])*XMMatrixTranslation(ankle.x,ankle.y,ankle.z);
+}
+struct ArmHarness { XMMATRIX upper,elbow; };
+inline ArmHarness Harness(const LimbPose& chain,float fit) {
+  // The OBJ pivot is the elbow. The open side of the cop faces the
+  // crease. Both hinges stay independent of the roll of the sword hand.
+  const auto pivot=XMLoadFloat3(&chain.joint);
+  const auto upper=XMVector3Normalize(XMLoadFloat3(&chain.root)-pivot);
+  const auto lower=XMVector3Normalize(pivot-XMLoadFloat3(&chain.end));
+  const auto hinge=Hinge(chain,true);
+  const auto middle=upper+lower;
+  const auto bisector=XMVectorGetX(XMVector3LengthSq(middle))>1e-8f?XMVector3Normalize(middle):upper;
+  const float span=.50f*fit;
+  return {Shell(hinge,upper,pivot,span,.50f,span,0),
+          Shell(hinge,bisector,pivot,span,.50f,span,0)};
 }
 inline XMMATRIX Bracer(const LimbPose& chain,const XMMATRIX& palm,float fit,float end) {
   const auto wrist=XMLoadFloat3(&chain.end),elbow=XMLoadFloat3(&chain.joint);

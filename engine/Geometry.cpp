@@ -49,6 +49,20 @@
 #include "ShoulderRight.generated.h"
 #include "ShoulderLeftLow.generated.h"
 #include "ShoulderLeft.generated.h"
+#include "Rerebrace.generated.h"
+#include "RerebraceLow.generated.h"
+#include "Couter.generated.h"
+#include "CouterLow.generated.h"
+#include "Instep.generated.h"
+#include "InstepLow.generated.h"
+#include "SabatonLame.generated.h"
+#include "SabatonLameLow.generated.h"
+#include "ToeCap.generated.h"
+#include "ToeCapLow.generated.h"
+#include "Poleyn.generated.h"
+#include "PoleynLow.generated.h"
+#include "KneeLame.generated.h"
+#include "KneeLameLow.generated.h"
 #include "engine/Geometry.h"
 #include "game/TradingPlatform.h"
 #include "engine/ClassArt.h"
@@ -490,6 +504,20 @@ Geometry BuildMesh(Mesh mesh) {
   if(IsClassArt(mesh)){const unsigned index=unsigned(mesh)-unsigned(Mesh::OldWarriorChest);return classart::Collection()[index/2][index%2];}
   if(mesh==Mesh::GuardShoulderLeft) return compiled_mesh::ShoulderLeft();
   if(mesh==Mesh::GuardShoulderLeftLow) return compiled_mesh::ShoulderLeftLow();
+  if(mesh==Mesh::Rerebrace) return compiled_mesh::Rerebrace();
+  if(mesh==Mesh::RerebraceLow) return compiled_mesh::RerebraceLow();
+  if(mesh==Mesh::Couter) return compiled_mesh::Couter();
+  if(mesh==Mesh::CouterLow) return compiled_mesh::CouterLow();
+  if(mesh==Mesh::Instep) return compiled_mesh::Instep();
+  if(mesh==Mesh::InstepLow) return compiled_mesh::InstepLow();
+  if(mesh==Mesh::SabatonLame) return compiled_mesh::SabatonLame();
+  if(mesh==Mesh::SabatonLameLow) return compiled_mesh::SabatonLameLow();
+  if(mesh==Mesh::ToeCap) return compiled_mesh::ToeCap();
+  if(mesh==Mesh::ToeCapLow) return compiled_mesh::ToeCapLow();
+  if(mesh==Mesh::Poleyn) return compiled_mesh::Poleyn();
+  if(mesh==Mesh::PoleynLow) return compiled_mesh::PoleynLow();
+  if(mesh==Mesh::KneeLame) return compiled_mesh::KneeLame();
+  if(mesh==Mesh::KneeLameLow) return compiled_mesh::KneeLameLow();
   if(mesh==Mesh::GuardShoulderRight) return compiled_mesh::ShoulderRight();
   if(mesh==Mesh::GuardShoulderRightLow) return compiled_mesh::ShoulderRightLow();
   if(mesh==Mesh::GuardFauld) return compiled_mesh::Fauld();
@@ -500,6 +528,19 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh>=Mesh::WeaponMace && mesh<=Mesh::WeaponCleaver) return Equipment(mesh);
   if (IsBodyMesh(mesh)) return CharacterBody(BodyMeshLevel(mesh),MeshBodyModel(mesh)).mesh;
   if (IsHandMesh(mesh)) return CharacterHand((unsigned(mesh)-unsigned(Mesh::Hand))/2,(unsigned(mesh)-unsigned(Mesh::Hand))%2!=0).mesh;
+  if (mesh==Mesh::WatchBell) {
+    // Run down the hollow inner wall, across the flared lip and back
+    // over the waist, two raised mouldings and the suspension crown.
+    return Lathe({{.32f,.02f,.02f},{.31f,.162f,.162f},{.27f,.199f,.199f},
+      {-.15f,.255f,.255f},{-.33f,.335f,.335f},{-.445f,.455f,.455f},
+      {-.474f,.495f,.495f},{-.453f,.518f,.518f},{-.419f,.514f,.514f},
+      {-.405f,.493f,.493f},{-.345f,.421f,.421f},{-.259f,.366f,.366f},
+      {-.239f,.37f,.37f},{-.215f,.36f,.36f},{-.209f,.343f,.343f},
+      {-.12f,.31f,.31f},{.14f,.267f,.267f},{.15f,.28f,.28f},
+      {.17f,.279f,.279f},{.18f,.26f,.26f},{.266f,.249f,.249f},
+      {.321f,.212f,.212f},{.35f,.114f,.114f},{.385f,.071f,.071f},
+      {.49f,.071f,.071f},{.5f,.004f,.004f}},36);
+  }
   if (mesh==Mesh::TradingPlatform)return TradingPlatform();
   if (mesh==Mesh::StandingCollar)return StandingCollar();
   if (mesh==Mesh::CoatPanel) {
@@ -568,7 +609,15 @@ Geometry BuildMesh(Mesh mesh) {
         const float grain=u*13.2f+.78f*std::sin(4.85f*u+1.72f*t)+.37f*t;
         const float rise=std::sin(t*1.5707963f);
         const float gather=.011f*std::sin(u*24.f-1.8f*rise)*std::exp(-6.f*t);
-        const float fold=gather+rise*((.013f+.025f*t)*(std::cos(grain)+.19f*std::cos(2*grain+.62f))
+        // A shallow boxed pleat runs out from each shoulder. Its inner
+        // return sits under tension, while the loose drop fans into wider
+        // folds. Let the two cuts hang slightly differently on each side.
+        const float dart=(edge-.53f+.076f*t+.028f*std::sin(7*t+u*2))/.113f;
+        const float pleat=.014f*std::exp(-dart*dart)-.009f*std::exp(-(dart-1.07f)*(dart-1.07f));
+        const float pinch=std::sin(t*3.14159265f)*std::exp(-2.6f*t);
+        const float ripple=.009f*pinch*std::sin(36*t-8*edge+2*u);
+        const float fold=gather+pleat*(.38f+1.46f*pinch)+ripple+
+          rise*((.013f+.025f*t)*(std::cos(grain)+.19f*std::cos(2*grain+.62f))
             +.011f*std::sin(6.7f*u+t*4.4f)+.005f*std::sin(u*27.6f+5.1f*t));
         // Three worn points on the watch cloak, a shallower skirt on the
         // others. Keep the same profile in the material's binding coordinates.
@@ -793,7 +842,30 @@ Geometry BuildMesh(Mesh mesh) {
       case 6:g=compiled_mesh::PlayerBootFemaleFittedRight();break;
       default:g=compiled_mesh::PlayerBootFemaleFittedRightLow();break;
     }
-    for(auto& v:g.vertices)v.color.w=float(Material::WornLeather);
+    // Only the close left female export in v30 was wound inside out.
+    // Keep back-face culling and repair its normals and winding together.
+    if(mesh==Mesh::BootFemaleLeft) {
+      for(std::size_t i=0;i<g.indices.size();i+=3)std::swap(g.indices[i+1],g.indices[i+2]);
+      for(auto& v:g.vertices)v.normal={-v.normal.x,-v.normal.y,-v.normal.z};
+    }
+    // The v30 last has a medial sweep in bind space. Centre the welt on
+    // the same line as the heel and toe contacts before skinning. The
+    // calf fit and all vertices shared with the shin stay untouched.
+    const float sign=(index&2)?1.f:-1.f;
+    const float slope=sign*(index>=4?.207f:.233f),bias=sign*(index>=4?.010f:.0116f);
+    for(auto& v:g.vertices) {
+      v.color.w=float(Material::WornLeather);
+      auto& p=v.position;
+      if(p.y>=.157f)continue;
+      const float t=std::clamp((p.y-.088f)/.069f,0.f,1.f);
+      const float fade=1-t*t*(3-2*t),shift=bias+slope*p.z;
+      p.x+=fade*shift;
+      // Inverse transpose of the varying shear, including the vamp.
+      auto& n=v.normal;
+      n.y+=n.x*shift*(6*t*(1-t)/.069f);
+      n.z-=n.x*fade*slope;
+      XMStoreFloat3(&n,XMVector3Normalize(XMLoadFloat3(&n)));
+    }
     return g;
   }
   if(mesh==Mesh::PlayerBoot) return compiled_mesh::PlayerBoot();

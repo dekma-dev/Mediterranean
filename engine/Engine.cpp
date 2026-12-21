@@ -35,7 +35,8 @@ bool Engine::PumpLoadingMessages() {
   return true;
 }
 
-bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible, bool fullscreen,const std::string& snapshot) {
+bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible, bool fullscreen,const std::string& snapshot,
+                        const std::filesystem::path& roster) {
   window_ = std::make_unique<Win32Window>();
   if (!window_->Create(instance, width, height, localization::Wide(L"Mediterranean").c_str(), visible,fullscreen)) {
     error_ = L"Could not create the application window.";
@@ -68,7 +69,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   }
   if(visible) {
     if(!loading(ui::LoadingStage::Chronicles)) return false;
-    game_->ChooseCharacter(std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save");
+    game_->ChooseCharacter(roster.empty()?std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save":roster);
     if(!loading(ui::LoadingStage::Sound)) return false;
     audio_=std::make_unique<Audio>();
     if(!audio_->Initialize()) audio_.reset();

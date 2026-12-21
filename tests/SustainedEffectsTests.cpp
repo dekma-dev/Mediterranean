@@ -105,6 +105,19 @@ void FieldGeometry(Renderer& r,const std::filesystem::path& out){
  const auto lane=Capture(r,out/"warning-rush.png");
  Check(difference(lane,0,4.1f)>1 && difference(lane,1.1f,2.2f)<.01 &&
    difference(lane,0,5.7f)<.01,"Charge painted a safe shoulder or lost the projected hit");
+ auto bite=charge;bite.trace=Renderer::AttackTrace::Bite;bite.advance=1.6f;bite.reach=3.5f;
+ begin();r.DrawAttackField({0,0},bite,surface);
+ Check(r.SpellFieldCount()==1,"Advancing pounce warning was discarded");
+ auto leap=Capture(r,out/"warning-leap.png");
+ Check(difference(leap,0,2.7f)>1 && difference(leap,0,4.5f)<.01,"Pounce warning disagrees with projected bite");
+ auto doorway=field;doorway.facing=0;doorway.trace=Renderer::AttackTrace::Lance;
+ doorway.cover[0]={-.65f,2,.65f,2.15f};
+ begin();r.DrawAttackField({0,0},doorway,surface);
+ auto clipped=Capture(r,out/"warning-jamb.png");
+ Check(difference(clipped,0,1.35f)>1 && difference(clipped,0,4)<.01,"Lance projected through cover");
+ doorway.cover[0]={.4f,2,1.2f,2.15f};
+ begin();r.DrawAttackField({0,0},doorway,surface);
+ Check(difference(Capture(r,out/"warning-gap.png"),0,4)>1,"Open doorway clipped the lance");
  const auto wall=[&]{r.DrawMesh(visual::Mesh::Box,{0,1,0},{20,1,20},{.3f,.3f,.3f,1},visual::Material::Stone);};
  begin();wall();const auto blocked=Capture(r,out/"warning-occluder.png");
  begin();wall();r.DrawAttackField({0,0},field,surface);

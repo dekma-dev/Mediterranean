@@ -39,20 +39,40 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
       const float runWeight=Unit(s.runBlend);
       const float pace=(.27f+.73f*runWeight)*(i==0?1.f:i==1?-.60f:.30f);
       const float cycle=motion::tau*s.authoredPhase;
-      const float swing=std::sin(cycle-2.02f)*pace;
+      // The forward sprint's boot reaches ahead before the planted marker.
+      // Bring the opposite elbow through at the catch, while leaving the
+      // landing, pelvis and vertical chest channels on their own phase.
+      const float advance=i==0?.266f*runWeight:0.f;
+      const float armPhase=phase+advance;
+      const float armCycle=cycle+motion::tau*advance;
+      if(advance>0) {
+        const auto arms=clip.At(armPhase);
+        for(unsigned side=0;side<2;++side) {
+          step.side[side].reach=arms.side[side].reach;
+          step.side[side].elbow=arms.side[side].elbow;
+        }
+        step.weapon=arms.weapon;
+        step.guard=arms.guard;
+        step.chest.y=arms.chest.y;
+      }
+      const float swing=std::sin(armCycle-2.02f)*pace;
       const float loadStep=std::cos(2*(cycle-.46f))*std::abs(pace);
       step.chest.y+=.064f*swing;
       step.pelvis.y-=.031f*swing;
       step.chest.z-=.012f*std::cos(cycle-.39f)*std::abs(pace);
       step.chest.x+=.018f*loadStep;
-      const auto trail=clip.At(phase-(.047f+.030f*runWeight));
+      const auto trail=clip.At(armPhase-(.047f+.030f*runWeight));
+      // Filter the loaded arm on the cyclic take, centred between shoulder
+      // and wrist times. The same sample is used at 30 and 144 Hz.
+      const auto middle=clip.At(armPhase-(.0235f+.015f*runWeight));
       for(unsigned side=0;side<2;++side) {
         auto& arm=step.side[side];
         const auto& past=trail.side[side];
         const float load=side?.49f:.34f;
-        XMStoreFloat3(&arm.reach,XMVectorLerp(XMLoadFloat3(&arm.reach),XMLoadFloat3(&past.reach),load));
+        const auto delayed=XMVectorLerp(XMLoadFloat3(&arm.reach),XMLoadFloat3(&past.reach),load);
+        XMStoreFloat3(&arm.reach,XMVectorLerp(delayed,XMLoadFloat3(&middle.side[side].reach),.44f*runWeight));
         // The elbow leads, the wrist follows a lower arc through passing.
-        const float follow=std::sin(cycle-2.28f)*pace*(side?-1.f:1.f);
+        const float follow=std::sin(armCycle-2.28f)*pace*(side?-1.f:1.f);
         const float extension=side?.033f:.049f;
         arm.reach.z+=extension*follow;
         arm.reach.y+=extension*(.38f*follow-.24f*loadStep);
@@ -63,15 +83,36 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
         // A heavy sword travels closer to the hip as the elbow draws back.
         // The blade pitches later than the wrist, without breaking the grip.
         const float carry=(i==0?1.f:i==1?.28f:.18f)*runWeight*(1-.74f*Unit(s.authoredReady));
-        const float back=.5f+.5f*std::cos(cycle-4.19f);
+        const float back=.5f+.5f*std::cos(armCycle-4.19f);
         step.side[1].reach.z-=.126f*back*carry;
         step.side[1].reach.y-=.041f*back*carry;
         step.side[1].reach.x+=.026f*back*carry;
         // A travelling sword rests low and outboard. The attack, guard and
         // jump layers take ownership after the carry has been composed.
         const float lower=(.08f+.25f*runWeight)*(1-Unit(s.authoredReady));
-        const float settle=carry*(.079f+.14f*std::cos(cycle-4.53f));
+        const float settle=carry*(.079f+.14f*std::cos(armCycle-4.53f));
         blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(lower+settle,.36f*lower+.064f*back*carry,0));
+        // Carry a long blade by the hip. Let the elbow travel first,
+        // the hand clears the belt and the point trails through passing.
+        // The complete prop rotates with the grip before any IK is solved.
+        const float passing=std::sin(armCycle-.72f);
+        step.side[1].reach.x-=carry*(.031f+.015f*back);
+        step.side[1].reach.z-=carry*(.049f+.061f*(1-back));
+        step.side[1].reach.y+=carry*(.017f-.032f*passing);
+        // Keep a yielding elbow on the returning side. The wrist follows
+        // an arc near the thigh while the point still carries forward.
+        const float pump=std::cos(armCycle-1.15f);
+        const float pull=std::sin(armCycle-1.15f);
+        step.side[1].reach.z+=carry*(.029f*pump-.031f);
+        step.side[1].reach.y+=carry*(.028f*pump-.024f*pull+.016f*pump*pump);
+        step.side[1].reach.x+=carry*(.013f-.024f*pump);
+        const auto tucked=XMVector3Normalize(XMVectorSet(.48f+.18f*back,-.66f,-.88f,0));
+        XMStoreFloat3(&step.side[1].elbow,XMVector3Normalize(XMVectorLerp(
+          XMLoadFloat3(&step.side[1].elbow),tucked,.31f*carry)));
+        const auto up=XMVector3Rotate(XMVectorSet(0,1,0,0),blade);
+        const auto down=XMVector3Cross(up,XMVectorSet(0,-1,0,0));
+        if(XMVectorGetX(XMVector3LengthSq(down))>1e-6f)
+          blade=XMQuaternionMultiply(blade,XMQuaternionRotationAxis(down,carry*(.193f-.059f*std::cos(armCycle-3.25f))));
       }
       XMStoreFloat4(&step.weapon,XMQuaternionNormalize(blade));
       XMStoreFloat4(&step.guard,XMQuaternionSlerp(XMLoadFloat4(&step.guard),XMLoadFloat4(&trail.guard),.55f));

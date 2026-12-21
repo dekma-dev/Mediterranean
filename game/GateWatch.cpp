@@ -1,0 +1,308 @@
+#include "game/Simulation.h"
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
+
+namespace rpg {
+namespace {
+using W=GateWatch;
+float Range(Vec2 a,Vec2 b) {return std::hypot(a.x-b.x,a.z-b.z);}
+constexpr Vec2 posts[]{{20.35f,-56.72f},{21.63f,-59.62f},{20.55f,-51.45f}};
+}
+
+GateWatch Simulation::Watch() const {
+  if(!WatchVisible())return {};
+  auto v=watch_;
+  if(v.Paid()) {v.fallen=v.rung?7:3;DescribeNorth(v);DescribeConvoy(v);DescribeCrossing(v);if(v.night.Home())DescribeRaid(v);}
+  v.atVillage=Range(player_,WorldMap::spawn)<=8;
+  v.atPass=Range(player_,W::bell)<=16;
+  if(v.Posted()) {
+    for(unsigned i=0;i<WatchCount();++i)if(watchActors_[i].health<=0)v.fallen|=1u<<i;
+    const auto close=[&](Vec2 p){return Range(player_,p)<=2.15f && HasLineOfSight(player_,p);};
+    v.nearBell=close(W::bell);
+    v.nearLedger=close(W::ledger);
+  }
+  return v;
+}
+void Simulation::SetWatchActor(unsigned i) {
+  auto& e=watchActors_[i];e=Enemy{};
+  e.id=W::first+i;e.position=e.home=posts[i];
+  e.kind=i==0?EnemyKind::Wraith:i==1?EnemyKind::Reaver:EnemyKind::Raider;
+  e.rank=1;e.health=e.MaxHealth();
+  e.facing=std::atan2(W::road.x-e.position.x,W::road.z-e.position.z);
+}
+bool Simulation::CanTakeCoach() const {
+  return WatchVisible() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
+    !care_.Threatened() && !care_.active && care_.wait<=0 && !Attacking() && !CastingRecovery() &&
+    !Dashing() && !Channeling() && supplySite_<0 && courtChannelSite_<0 && watch_.work<=0 &&
+    watch_.alarm<=0 && watch_.arrival<=0;
+}
+void Simulation::OrderWatch(WatchOrder order) {
+  if(!WatchVisible() || sparring_ || health_<=0 || questDialogue_!=QuestId::None)return;
+  const auto view=Watch();
+  if(order==WatchOrder::Untrack) {watch_.tracking=false;return;}
+  if(order>=WatchOrder::Investigate || (order==WatchOrder::Trace && view.raid.Active())) {
+    OrderRaid(order);return;
+  }
+  if(view.night.Active()) {
+    if(order==WatchOrder::Trace){watch_.tracking=true;trackedHunt_=-1;}
+    else if(order==WatchOrder::Rejoin)OrderCrossing(order);
+    return;
+  }
+  if(order==WatchOrder::Night){OrderCrossing(order);return;}
+  if(order==WatchOrder::Ridge || order==WatchOrder::Hollow || order==WatchOrder::Rejoin) {
+    OrderConvoy(order);return;
+  }
+  if(view.convoy.Active() && order==WatchOrder::Trace) {
+    watch_.tracking=true;trackedHunt_=-1;return;
+  }
+  // A lit signal opens the route permanently. Route these orders separately
+  // so revisiting a post never restarts either encounter or replaces tracking.
+  if(view.north.paid) {
+    if(!CanTakeCoach() || !(view.atVillage || view.atPass || view.north.atRoad || (view.convoy.Paid() && view.convoy.atCart))) {
+      message_="Travel from a watch post or Dawnwatch when safe.";return;
+    }
+    if(order==WatchOrder::Infirmary && view.convoy.Paid() && !view.convoy.atCart) {
+      player_=ReliefConvoy::coach;facing_=.86f;
+      message_="Field infirmary. Press E at the wagon to receive treatment.";
+    } else if(order==WatchOrder::North && !view.north.atRoad) {
+      player_=NorthRoad::meeting;facing_=-1.93f;
+      message_="Northern outpost. The watch road is open.";
+    } else if(order==WatchOrder::Road && !view.atPass) {
+      player_=W::road;facing_=0;
+      message_="South gate. The watch road is open.";
+    } else if(order==WatchOrder::Home && !view.atVillage) {
+      player_=WorldMap::spawn;facing_=0;
+      message_="Back at Dawnwatch. The gate remembers your progress.";
+    } else return;
+  } else if(order==WatchOrder::North || order==WatchOrder::Trace) {OrderNorth(order);return;}
+  else if(order==WatchOrder::Home) {
+    if((!view.atPass && !view.north.atRoad) || view.stage==W::Stage::Available || !CanTakeCoach()) {
+      message_="Leave the fight before taking the road home.";return;
+    }
+    player_=WorldMap::spawn;facing_=0;
+    message_="Back at Dawnwatch. The gate remembers your progress.";
+  } else {
+    const bool coach=order==WatchOrder::Road || order==WatchOrder::Trail;
+    if(view.Paid() || (!coach && order!=WatchOrder::Track))return;
+    if(coach && (!view.atVillage || !CanTakeCoach())) {
+      message_="The coach leaves from Dawnwatch outside combat.";return;
+    }
+    if(!view.Posted()) {
+      if(!CanTakeCoach() || (!coach && view.atPass)) {
+        message_="Take the contract outside the pass on safe ground.";return;
+      }
+      watch_.stage=W::Stage::Posted;
+      for(unsigned i=0;i<2;++i)SetWatchActor(i);
+      target_=friendlyTarget_=-1;
+    }
+    trackedHunt_=-1;
+    watch_.tracking=true;
+    message_="The silent bell. Recover the ledger at the south gate.";
+    if(!coach)return;
+    player_=order==WatchOrder::Trail?W::trail:W::road;
+    facing_=order==WatchOrder::Trail?1.09f:0.f;
+    message_=order==WatchOrder::Trail?"Stay behind the wall. Cut the rope with E.":"The lookout can call reinforcements. Break his sight.";
+  }
+  StopMovement();frostSeconds_=0;target_=friendlyTarget_=-1;
+  feedback_.clear();lootReport_={};
+}
+Vec2 Simulation::WatchObjective() const {
+  const auto v=Watch();
+  if(v.raid.Active())return v.raid.goal;
+  if(v.night.Active())return v.night.distance>NightCrossing::leadRange?v.night.Position():v.night.Ahead();
+  if(v.convoy.Active())return v.convoy.Position();
+  if(v.north.Active())return NorthObjective();
+  if(v.Clear())return W::ledger;
+  if(v.CanRing() && (!v.atPass || player_.x<19))return W::bell;
+  for(unsigned i=0;i<WatchCount();++i)if(watchActors_[i].health>0)return watchActors_[i].position;
+  return posts[2];
+}
+bool Simulation::WatchInteraction() {
+  if(WatchVisible() && watch_.night.Home() && !watch_.raid.Paid() && RaidInteraction())return true;
+  if(WatchVisible() && watch_.night.Active())return CrossingInteraction();
+  if(WatchVisible() && watch_.convoy.Started())return ConvoyInteraction();
+  if(WatchVisible() && watch_.north.Active())return SignalInteraction();
+  if(!WatchVisible() || !watch_.Posted())return false;
+  const auto v=Watch();
+  if(v.Clear() && v.nearLedger) {
+    if(!Grounded() || Attacking() || Dashing() || CastingRecovery()) {
+      message_="Finish your action before taking the ledger.";return true;
+    }
+    const int level=Level();
+    watch_.stage=W::Stage::Paid;watch_.tracking=false;
+    gold_+=v.Reward();
+    target_=friendlyTarget_=-1;
+    Emit(FeedbackKind::Experience,player_,W::xp);
+    EmitVisual(CombatVisualKind::WatchPaid,W::ledger,.85f,0);
+    RestoreForLevel(level);
+    message_=v.rung?"Ledger recovered. +40 XP, +15 gold. F8 for the return coach.":
+      "Silent victory. +40 XP, +25 gold. F8 for the return coach.";
+    return true;
+  }
+  if(v.nearBell && v.CanRing()) {
+    if(!Grounded() || Dashing() || Attacking() || CastingRecovery()) {
+      message_="Stand still to cut the bell rope.";return true;
+    }
+    if(watch_.work<=0) {
+      care_.Stop();
+      StopMovement();watch_.work=W::cutTime;
+      message_="Cutting the rope. Stay still.";
+    }
+    return true;
+  }
+  if(v.nearLedger) {message_="Defeat the guards before collecting the ledger.";return true;}
+  return false;
+}
+void Simulation::DisruptWatch() {
+  if(!watch_.Posted() || watch_.cut || watch_.rung)return;
+  watch_.alarm=0;watch_.delay=4.f;
+  message_="Signal interrupted. Four seconds of silence.";
+}
+void Simulation::AdvanceWatch(float dt,const Command& c) {
+  if(WatchVisible() && watch_.raid.Active()){AdvanceRaid(dt);return;}
+  if(WatchVisible() && watch_.night.Active()){AdvanceCrossing(dt);return;}
+  if(WatchVisible() && (watch_.convoy.Active() || watch_.convoy.work)){AdvanceConvoy(dt,c);return;}
+  if(WatchVisible() && watch_.north.Active()){AdvanceNorth(dt,c);return;}
+  if(!WatchVisible() || !watch_.Posted())return;
+  auto& w=watch_;
+  if(w.arrival>0) {
+    w.arrival-=dt;
+    if(w.arrival<=.00002f) {
+      w.arrival=0;SetWatchActor(2);
+      auto& runner=watchActors_[2];
+      runner.state=EnemyState::Pursuing;
+      runner.lastSeenPlayer=posts[0];runner.hasSeenPlayer=true;
+      EmitVisual(CombatVisualKind::WatchArrival,runner.position,1,0);
+      message_="The reserve has reached the gate.";
+    }
+    return;
+  }
+  const auto& lookout=watchActors_[0];
+  if(w.cut || w.rung || lookout.health<=0) {
+    w.work=w.alarm=w.delay=0;return;
+  }
+  if(w.work>0) {
+    if(health_<=0 || !Grounded() || Dashing() || Attacking() || CastingRecovery() || damagedThisUpdate_ ||
+       c.haltMovement || c.cancelCast || c.jump || c.usePotion || c.ability>=0 || std::hypot(c.movement.x,c.movement.z)>.001f ||
+       !Watch().nearBell) {
+      w.work=0;
+      if(health_>0)message_="Rope left intact. Press E to try again.";
+    } else if((w.work-=dt)<=.00002f) {
+      w.work=w.delay=w.alarm=0;w.cut=true;
+      EmitVisual(CombatVisualKind::WatchCut,W::bell,1,0);
+      message_="Rope cut. The watch cannot call for help.";
+      return;
+    }
+  }
+  w.delay=std::max(0.f,w.delay-dt);
+  const bool spotted=health_>0 && lookout.state==EnemyState::Pursuing && lookout.stunned<=0 &&
+    !lookout.Searching() && w.delay<=0 && HasLineOfSight(lookout.position,player_);
+  if(!spotted) {
+    if(w.alarm>0 && health_>0)message_="Sight broken. The alarm stopped.";
+    w.alarm=0;return;
+  }
+  if(w.alarm==0)message_="Lookout raising the alarm. Interrupt or break sight!";
+  w.alarm+=dt;
+  if(w.alarm+.00002f>=W::soundTime) {
+    w.alarm=w.work=0;w.rung=true;w.arrival=W::arrivalTime;
+    EmitVisual(CombatVisualKind::WatchAlarm,W::bell,1.8f,0);
+    message_="Bell sounded! Reinforcements from the north.";
+  }
+}
+
+// One optional, tagged extension to the wilderness record. The reserve is
+// either en route or present, never both. Mid-cut actions restart on load.
+std::string Simulation::SaveWatch() const {
+  if(watch_.stage==W::Stage::Available)return {};
+  const auto& w=watch_;
+  std::ostringstream out;
+  out<<std::setprecision(9)<<"BELL "<<int(w.stage)<<' '<<w.tracking<<' '<<w.cut<<' '<<w.rung<<' '
+     <<w.alarm<<' '<<w.delay<<' '<<w.arrival<<'\n';
+  if(w.north.Started())SaveNorth(out);
+  if(w.convoy.Started())SaveConvoy(out);
+  if(w.night.Active() || w.night.Home())SaveCrossing(out);
+  if(!w.raid.Waiting())SaveRaid(out);
+  for(unsigned i=0;i<WatchCount();++i) {
+    const auto& e=watchActors_[i];
+    out<<"SENTRY "<<e.id<<' '<<e.position.x<<' '<<e.position.z<<' '<<std::max(0.f,e.health)<<' '
+       <<int(e.state)<<' '<<e.attackCooldown<<' '<<e.windup<<' '<<e.facing<<' '<<e.stunned<<' '
+       <<e.snared<<' '<<e.rooted<<' '<<e.exposed;
+    // The player may save behind a wall. Resume the same search, including
+    // the approach direction the guard actually observed before losing sight.
+    const bool memory=e.state==EnemyState::Pursuing && e.hasSeenPlayer;
+    out<<' '<<memory;
+    if(memory)out<<' '<<e.lostSightTime<<' '<<e.lastSeenPlayer.x<<' '<<e.lastSeenPlayer.z
+                 <<' '<<e.seenStride.x<<' '<<e.seenStride.z<<' '<<e.searchFacing;
+    if(e.id==NorthRoad::officer || e.id==BrokenSeal::captain)out<<' '<<e.bossAttack<<' '<<e.nextBossAttack;
+    out<<'\n';
+  }
+  return out.str();
+}
+bool Simulation::LoadWatch(std::istream& in) {
+  watch_={};watchActors_={};
+  if(in.peek()!='B')return true;
+  std::string tag;int stage=0;
+  auto& w=watch_;
+  if(!(in>>tag>>stage>>w.tracking>>w.cut>>w.rung>>w.alarm>>w.delay>>w.arrival) ||
+      tag!="BELL" || stage<1 || stage>2 || (w.cut && w.rung))return false;
+  w.stage=W::Stage(stage);
+  const auto valid=[](float value,float max){return std::isfinite(value) && value>=0 && value<=max;};
+  if(!valid(w.alarm,W::soundTime) || w.alarm>=W::soundTime || !valid(w.delay,4.f) ||
+     !valid(w.arrival,W::arrivalTime) || (w.arrival && !w.rung) ||
+     ((w.alarm || w.delay) && (w.rung || w.cut || w.Paid())) || (w.alarm && w.delay) ||
+     (w.Paid() && w.arrival))return false;
+  in>>std::ws;
+  if(in.peek()=='N' && (!w.Paid() || !LoadNorth(in)))return false;
+  in>>std::ws;
+  if(in.peek()=='C' && (!w.north.paid || !LoadConvoy(in)))return false;
+  in>>std::ws;
+  if(in.peek()=='E' && (!w.convoy.Paid() || !LoadCrossing(in)))return false;
+  if(w.night.Home()) {
+    in>>std::ws;
+    if(in.peek()=='S' && !LoadRaid(in))return false;
+  }
+  if((w.Paid() && w.tracking && !w.north.Active() && !w.convoy.Active() && !w.night.Active() && !w.raid.Active()) || (w.tracking && trackedHunt_>=0))return false;
+  for(unsigned i=0;i<WatchCount();++i) {
+    if(w.raid.Fighting())PlaceRaider(i);
+    else if(w.night.Active())PlaceLookout(i);
+    else if(w.convoy.Defending())SpawnAmbusher(i);
+    else if(w.north.Active())StartNorthActor(i);
+    else SetWatchActor(i);
+    auto& e=watchActors_[i];
+    int state=0;unsigned id=0;
+    if(!(in>>tag>>id>>e.position.x>>e.position.z>>e.health>>state>>e.attackCooldown>>e.windup>>
+         e.facing>>e.stunned>>e.snared>>e.rooted>>e.exposed) || tag!="SENTRY" || id!=e.id ||
+       !valid(Range(e.home,e.position),20) || !CanStand(e.position,.45f) || !valid(e.health,e.MaxHealth()) ||
+       state<0 || state>3 || (state==3)!=(e.health==0) || !valid(e.windup,e.WindupDuration()) ||
+       !valid(e.attackCooldown,std::max(2.f,e.AttackInterval())) || !valid(std::abs(e.facing),3.142f) ||
+       !valid(e.stunned,30) || !valid(e.snared,30) || !valid(e.rooted,30) || !valid(e.exposed,30))return false;
+    e.state=EnemyState(state);e.looted=e.health<=0;
+    if(!(in>>e.hasSeenPlayer))return false;
+    if(e.hasSeenPlayer) {
+      if(e.state!=EnemyState::Pursuing ||
+         !(in>>e.lostSightTime>>e.lastSeenPlayer.x>>e.lastSeenPlayer.z>>
+           e.seenStride.x>>e.seenStride.z>>e.searchFacing) ||
+         !valid(e.lostSightTime,Enemy::memorySeconds) || !valid(std::abs(e.searchFacing),3.142f) ||
+         !valid(Range(e.lastSeenPlayer,e.home),20.f) || !map_.CanStand(e.lastSeenPlayer,.4f))return false;
+      const auto stride=std::hypot(e.seenStride.x,e.seenStride.z);
+      if(stride!=0 && (!valid(stride,1.001f) || stride<.999f))return false;
+    }
+    if(w.night.Active() && !(w.night.alarm&(1u<<i)) &&
+       (e.state!=EnemyState::Idle || e.health!=e.MaxHealth() || Range(e.position,e.home)>.001f ||
+        e.attackCooldown || e.windup || e.stunned || e.snared || e.rooted || e.exposed))return false;
+    if(w.convoy.Defending() && i==0 && w.convoy.aim>0 &&
+       (e.state!=EnemyState::Idle || Range(e.home,e.position)>.001f))return false;
+    if((e.id==NorthRoad::officer || e.id==BrokenSeal::captain) && (!(in>>e.bossAttack>>e.nextBossAttack) ||
+        e.bossAttack>2 || e.nextBossAttack>2 || (e.id==NorthRoad::officer && !w.north.Fight() && (e.bossAttack || e.nextBossAttack)) ||
+        (e.windup>0 && e.nextBossAttack!=(e.bossAttack+1)%3)))return false;
+    if(w.north.Active() && !w.north.Fight() &&
+       (e.state!=EnemyState::Idle || e.health!=e.MaxHealth() || Range(e.position,e.home)>.001f ||
+        e.attackCooldown || e.stunned || e.snared || e.rooted || e.exposed))return false;
+    if((e.windup>0 && (e.state!=EnemyState::Pursuing || e.attackCooldown>0)) ||
+       (i==0 && ((w.alarm && (e.state!=EnemyState::Pursuing || e.Searching())) || (w.delay && e.health<=0))))return false;
+  }
+  return true;
+}
+}

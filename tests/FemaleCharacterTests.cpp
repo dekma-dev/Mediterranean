@@ -42,6 +42,27 @@ void Archive() {
  Check(AttachmentMesh(Mesh::FemaleHair,2)==Mesh::FemaleHairLow,"Female hair LOD mapping");
  Check(ModelScale(BodyModel::Female)>.85f&&ModelScale(BodyModel::Female)<.90f,"Petite stature lost");
 }
+void SleeveFit(const visual::BodyGeometry& mesh,const CharacterPose& pose,const visual::BodyPalette& rig) {
+ using namespace DirectX;
+ unsigned count[2]{};
+ for(std::size_t i=0;i<mesh.influences.size();++i) {
+  const auto& v=mesh.mesh.vertices[i];
+  if(v.position.y<1.12f || v.position.y>1.235f || std::abs(v.position.x)<.235f)continue;
+  const unsigned side=v.position.x>0;
+  ++count[side];
+  const auto& arm=pose.arms[side];
+  const auto point=visual::SkinVertex(v,mesh.influences[i],rig).position;
+  const auto distance=[&](XMFLOAT3 end) {
+   const auto pivot=XMLoadFloat3(&arm.joint);
+   const auto axis=XMLoadFloat3(&end)-pivot;
+   const auto offset=XMLoadFloat3(&point)-pivot;
+   const float t=XMVectorGetX(XMVector3Dot(offset,axis))/XMVectorGetX(XMVector3LengthSq(axis));
+   return XMVectorGetX(XMVector3Length(offset-axis*std::clamp(t,0.f,1.f)));
+  };
+  Check(std::min(distance(arm.root),distance(arm.end))<.105f,"Torso dragged an elbow or sleeve away from the arm");
+ }
+ Check(count[0]&&count[1],"Elbow coverage missing from fitted body or sleeve");
+}
 void Motion() {
  using namespace DirectX;using namespace visual;
  for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Scout,rpg::ClassId::Mage}) {
@@ -63,6 +84,11 @@ void Motion() {
    Check(std::abs(pose.shoulderOffset[0].x-male.shoulderOffset[0].x-.035f)<1e-6f,"Female left shoulder retarget drift");
    Check(std::abs(pose.shoulderOffset[1].x-male.shoulderOffset[1].x+.035f)<1e-6f,"Female right shoulder retarget drift");
    const auto rig=BuildCharacterRig(pose,kit,{.3f,.3f,.3f,1});
+   if(step==125 || step==137 || step==165) {
+    for(unsigned lod=0;lod<bodyLodCount;++lod)SleeveFit(CharacterBody(lod,BodyModel::Female),pose,rig);
+    for(unsigned part=0;part<6;++part)
+     for(const auto& garment:femaleart::Collection()[part])SleeveFit(garment,pose,rig);
+   }
    for(const auto& limb:pose.arms) {
     const float upper=XMVectorGetX(XMVector3Length(XMLoadFloat3(&limb.joint)-XMLoadFloat3(&limb.root)));
     const float lower=XMVectorGetX(XMVector3Length(XMLoadFloat3(&limb.end)-XMLoadFloat3(&limb.joint)));

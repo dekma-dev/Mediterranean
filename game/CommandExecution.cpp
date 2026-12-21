@@ -22,6 +22,17 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.LandingSpeed());f.Add(state.LandingElapsed());f.Add(state.JumpedThisUpdate());f.Add(state.DashedThisUpdate());
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
   f.Add(state.PrayerWard());f.Add(state.PrayerSeconds());f.Add(state.PrayerAnswered());
+  const auto watch=state.Watch();
+  f.Add(watch.stage);f.Add(watch.tracking);f.Add(watch.cut);f.Add(watch.rung);
+  f.Add(watch.alarm);f.Add(watch.delay);f.Add(watch.arrival);f.Add(watch.work);f.Add(watch.fallen);
+  const auto& courier=watch.north;
+  f.Add(courier.phase);f.Add(courier.paid);f.Add(courier.clock);f.Add(courier.suspicion);
+  f.Add(courier.observed);f.Add(courier.heard);f.Add(courier.exchange);f.Add(courier.withdraw);f.Add(courier.raising);
+  const auto& convoy=watch.convoy;
+  f.Add(convoy.work);f.Add(convoy.pace);f.Add(convoy.jolt);f.Add(convoy.guard);f.Add(convoy.catchPoint);
+  const auto& gate=state.Gate();
+  f.Add(gate.phase);f.Add(gate.time);f.Add(gate.taken);f.Add(gate.absorbed);f.Add(gate.dealt);
+  f.Add(gate.dodges);f.Add(gate.interrupts);f.Add(gate.cover);
   const auto& care=state.Care();
   f.Add(care.hunting);f.Add(care.searching);f.Add(care.returning);f.Add(care.searchLeft);
   f.Add(care.wait);f.Add(care.elapsed);f.Add(care.ticks);f.Add(care.active);
@@ -43,7 +54,7 @@ std::uint64_t Observe(const Simulation& state) {
   for(std::size_t i=0;i<state.VisualEventCount();++i){const auto& e=state.VisualEvents()[i];
     f.Add(e.kind);f.Add(e.position);f.Add(e.height);f.Add(e.facing);f.Add(e.actor);f.Add(e.elapsed);f.Add(e.destination);f.Add(e.school);
     f.Add(e.ability);f.Add(e.flight);f.Add(e.source);f.Add(e.sourceHeight);f.Add(e.heavy);f.Add(e.empowered);f.Add(e.technique);
-    f.Add(e.restored);f.Add(e.absorbed);f.Add(e.wardGain);f.Add(e.prayerContact);f.Add(e.prayerBroken);f.Add(e.followUp);
+    f.Add(e.restored);f.Add(e.absorbed);f.Add(e.wardGain);f.Add(e.prayerContact);f.Add(e.prayerBroken);f.Add(e.followUp);f.Add(e.lanceLength);f.Add(e.intercepted);
     f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.pinned);f.Add(e.evaded);f.Add(e.target);f.Add(e.beastOutcome);f.Add(e.castFailure);
   }
   return f.value;

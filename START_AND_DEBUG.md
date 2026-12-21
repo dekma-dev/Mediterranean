@@ -1,3 +1,82 @@
+## The broken seal
+
+Finish [Night crossing](#night-crossing) or use the fifth hero, **Сломанная печать**, in [ConvoyPlay](#relief-convoy). To compare routes, save with **F5** before choosing a battle. Use **F9** to return to that save.
+
+1. Walk towards the green or rust-coloured standard at the village entrance. The wounded scout stands beside the lantern. Press **E** when the scout prompt appears. The keeper across the street has a separate campaign.
+2. Choose a lead in **F8**. **M** shows the press and the next set of tracks. Changing the tracked lead leaves both clues intact.
+3. At the cart west of the road, press **E**. Click a brass ring or its button to rotate it one step. Align all three bright marks with the arrow at twelve o'clock. A completed seal opens the western ambush. You can walk away and return with the partial alignment saved.
+4. For the eastern lead, walk over three sets of glowing footprints south of the stall. Press **E** at the chest to take the fuse. This opens the yard defence.
+5. Use **F8** to pick **Western ambush** or **Defend the yard**. The choice commits the expedition. Walk to the marked location. Each plan can use evidence from the other lead.
+   - **West** — Stand on the far side of a blue loop. The captain has to step into it. A snare interrupts his attack and briefly exposes him. The recovered fuse gives you a second loop.
+   - **East** — The short and long fuses burn for 5.5 and 10.5 seconds. Move within two metres of each keg and press **E** between attacks. Get out of the red circle before an explosion. The restored seal diverts the guard. Killing the fire raiser does not stop the timers.
+6. Report to the scout under the question mark. The watch pays 85 XP, 35 gold, an extra 10 gold for both clues and either 10 gold for the captain or 5 per saved keg. Saved kegs move beside the village standard.
+
+The campaign and rehearsal remain separate. After a defeat press **Enter** to recover, then follow the objective back to the site. Resolved kegs and triggered snares stay resolved.
+
+## Night crossing
+
+1. Deliver the [relief convoy](#relief-convoy). Return to the field infirmary from a watch stop with **F8**, or start **ConvoyPlay** below and enter as **Ночной дозор**. Save before leaving to compare outcomes. At the tent, open **F8** and choose **Night crossing**.
+2. Lead the scout and his companion along the blue trail. Stay within eight metres and in sight. Wait for them if they fall behind. Clicking a guard in the tracker selects him. Attacking calls him into battle.
+3. The amber sectors sweep across the route. Press **E** near the pair to cover the lantern before a sweep reaches them. Walking in the dark costs breath. Open the lantern in a gap to recover breath and speed. Stepping within 2.45 metres of a lookout risks discovery even in the dark. Each guard has a separate awareness bar. Breaking detection in time drains it.
+4. On alarm, the scout waits until you defeat the alerted guard. After a defeat press **Enter**, then **F8** at a watch stop to rejoin the group. At the end of the blue trail stand next to the pair and press **E** outside combat to board the coach. The survivors remain beside the Dawnwatch entrance. The return pays 60 XP plus 40 gold, less 10 for each alerted post.
+
+Night lighting applies to the mission area during the crossing. The ordinary campaign continues in daylight. [Recording commands and lighting notes](docs/blender-assets.md#night-crossing-review).
+
+## Relief convoy
+
+**Campaign.** Finish [Northern orders](#northern-orders). If you are back in Dawnwatch or at the south gate, take the northern coach with **F8**. Save at the lit beacon before choosing a road. Older saves with a lit signal qualify. The contract is once per hero.
+
+**Immediate playtest.** In a testing build, run these commands from the repository root.
+
+```powershell
+cmake --build build-ninja-release --target ConvoyPlay
+.\build-ninja-release\ConvoyPlay.exe
+```
+
+This optional executable has its own character list beside the executable in `convoy-playtest`. It creates only missing starter slots. The first three level-two mages have already earned the signal. Their names reflect the beacon colour. A fourth mage, **Ночной дозор**, has delivered the convoy and can start the night crossing immediately. The fifth, **Сломанная печать**, is back in Dawnwatch after the rescue. Choose a hero, enter the world and press **F8**. Use **F9** to go back to your last save. **F5** updates that character's playtest checkpoint. Normal campaign slots are separate. Passing `--verify` to ConvoyPlay provisions and reads back the roster without opening a window.
+
+| Hero | First ambush | Time to first launch |
+| --- | --- | --- |
+| Синий огонь | The password diverted the second guard | 4.3 s |
+| Зелёный огонь | Interception bought time against two attackers | 5.5 s |
+| Янтарный огонь | The post was alerted and both enemies are ready | 2.45 s |
+
+1. Take the woodland road for 35 gold or the ridge for 45. Both pay 75 XP. In the woods the cart moves faster and the second slinger gives you 2.9 seconds. On the ridge a reaver guards him and you have 3.8 seconds. Follow the lamp within nine metres. The driver waits if he loses sight of you.
+2. At the first halt, click the slinger in the tracker. Damage him before release to draw his attention. If the fire is already in flight, step onto the dashed line ahead of the bolt. The line turns green when you cover the cart. A hit on the hero deals 9 damage before mitigation. A hit on the cart costs 5 gold up to 15 for the whole trip. Three hits in one ambush break the axle.
+3. Defeat both waves one at a time. After each fight press **E** near the wagon and stay still for 0.55 to 2.2 seconds. The driver secures the cargo and dresses your wounds once. A worse hit means less healing. Repairs restore the wagon's integrity but lost freight still reduces your pay. If you die, press **Enter** and rejoin via **F8** from a watch stop once safe.
+4. Press **E** again at the tent to deliver the medicine. Afterward you can take the coach from any watch stop to the infirmary. When wounded and out of combat, stand near the cart and press **E** for two seconds of treatment. Movement cancels treatment. The station stays open after reload.
+
+## Northern orders
+
+1. Recover the ledger in [The silent bell](#the-silent-bell). A previous save with a paid gate contract also works. **F5** here gives you a checkpoint before the choice. Close any panels. Press **F8** at the south gate or in Dawnwatch and choose **Northern road**. You can also mark the atlas from safe ground away from the route and walk there.
+2. Walk towards the hanging lantern. The courier sets off within six metres. Click his tracker row to select him. Pick a tactic in the world.
+
+| Approach | What to do | Result at the post | Reward |
+| --- | --- | --- | --- |
+| Follow | Keep the mark in the green band, ideally 7 to 10 m behind him. He looks back twice. Stay within earshot at the hall until the bar fills. | Both guards withdraw. The fire burns blue. | 60 XP and 35 gold |
+| Intercept | Land a hit before he reaches the hall. If he spots you, you still have until he reaches the captain. | Fight the courier on the road and the captain at the hall. The fire burns green. | 60 XP and 30 gold |
+| Alert | Let the fleeing courier arrive, miss the exchange or attack the captain. | Fight both guards. The fire burns amber. | 60 XP and 20 gold |
+
+3. If the bell sounded, give the courier an extra metre. For a quiet win, keep him in sight for 2.4 seconds on the road and listen from a safe distance within 10 metres for 2.2 seconds during the six-second exchange. Losing the trail still lets you finish through combat. Against the captain, step clear of the circle or move across the aimed strike.
+4. Approach the brazier by the watch hall. Press **E** once and stand still for 1.35 seconds. If interrupted, press **E** again. The signal pays once. **F8** now connects Dawnwatch, the southern gate and the captured outpost. At the outpost, use it within six metres of the fire. Travel requires safe ground outside combat.
+5. To try another route, load the earlier checkpoint with **F9** before overwriting it. A save during pursuit resumes the courier's journey. A save during the final interaction keeps the outcome and requires a fresh signal.
+
+## The silent bell
+
+1. Enter the world with a new or existing character. Close other panels. Press **F8** or click the order below the quest tracker. The contract pays once per character. The main quest remains available.
+2. On safe ground within eight metres of the Dawnwatch starting point, select **Main road** or **Western trail**. Otherwise you can accept the contract on foot outside the pass and follow the atlas. Clear a personal waypoint first if it takes precedence. Open **F8** again to switch tracking.
+3. On the road the lookout needs 3.2 seconds of continuous sight. Break sight behind the wall, kill him or interrupt his cast. A successful interrupt buys four seconds. A completed alarm calls one extra guard from the north after 2.5 seconds. The right panel shows the countdown and lets you select a visible opponent.
+4. On the western trail approach the hanging rope and press **E** once. Stand still for 1.2 seconds. Damage or movement cancels the cut. Pull the Reaver around the corner while the lookout stays at his post.
+5. Defeat the remaining guards. Follow the marker to the desk by the eastern hall and press **E** to take the ledger. Both routes pay 40 XP and 15 gold. Avoiding the alarm adds 10 gold. Near the gate, wait for pursuit and recovery to end, then open **F8** to travel home.
+
+F5 and F9 preserve completed work, the alarm and any approaching reinforcement. An interrupted cut starts over. **F6** opens the separate practice encounter. Use it to rehearse before committing to the contract.
+
+## Testing mixed encounters
+
+Launch `RPGNative.exe` and enter the world. Close other windows in the game and stand still outside combat. Press **F6**. After two seconds of preparation, two sentries attack at the gate. Click either portrait row on the right to select a visible opponent. The warning rows at the top let you select a caster directly. **Ctrl+Tab** cycles active warnings.
+
+Defeat both within 60 seconds and stay within 11 metres of the entrance. Try interrupting the caster or retreating left once the cast starts. **F7** restarts from the same setup at 75% health. **F6** restores your position, camera, inventory, health and campaign. Saving in a drill writes the suspended campaign. Loading it leaves training. Press F6 again for a new attempt. See the [gate capture guide](docs/blender-assets.md#gate-drill-review).
+
 Character creator update (2026-12-04): the current Release game is build-ninja-release/RPGNative.exe. The verified MSVC Debug game/PDB are also available in build-local/Debug (built through Ninja in this session). Create a character and use the appearance arrows at the bottom of the right column to access all four pages. Set scar depth separately after selecting Cheek or Brow; both can coexist. New appearance settings use save version 26; existing saves migrate automatically. Details and regeneration instructions: docs/blender-assets.md. After cloning, the creator.meshes runtime archive must be hydrated by Git LFS before building; it is covered by .gitattributes. Blender is not required to build or run the game.
 
 Current frame admission and profiling (2026-12-03): restart build-ninja-release/RPGNative.exe for play or build-local/Debug/RPGNative.exe for debugging. GPU capacity waits now precede input sampling and yield to window messages. Existing quality, VSync and 60/30 Hz presentation limits remain unchanged.

@@ -157,6 +157,26 @@ void Game::ChooseCharacter(const std::filesystem::path& save) {
   CancelUiGesture(); selection_.Open(save); choosingCharacter_=true; inputBarrier_=false;
 }
 
+bool Game::SwitchGateDrill(bool retry) {
+  const bool inside=simulation_.Gate().Active();
+  if(choosingCharacter_ || (!inside && retry))return false;
+  if(inside && !retry)simulation_.LeaveGateDrill();
+  else if(!simulation_.EnterGateDrill())return false;
+  if(!inside)gateCamera_={yaw_,pitch_,distance_};
+  execution_.InvalidateTrace();
+  CancelUiGesture();
+  interface_.SetOnly(ui::Panel::None);
+  interface_.noticeTime=0;
+  if(simulation_.Gate().Active()) {
+    yaw_=0;pitch_=.46f;distance_=8;
+  } else {
+    yaw_=gateCamera_[0];pitch_=gateCamera_[1];distance_=gateCamera_[2];
+  }
+  worldView_.ResetWildlife();
+  ResetMotion();
+  return true;
+}
+
 bool Game::RestoreSnapshot(const std::string& snapshot) {
   if (!simulation_.Load(snapshot)) return false;
   execution_.InvalidateTrace();
@@ -197,6 +217,18 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   if (input.Pressed(VK_F11)) { CancelUiGesture(); interface_.InvalidateHitRegions(); }
   if (input.Pressed(VK_F2)) { hudVisible_=!hudVisible_; interface_.InvalidateHitRegions(); }
   if (input.Pressed(VK_F3)) debugOverlay_=!debugOverlay_;
+  if(input.Focused() && !interface_.HasPanels() && !interface_.Dragging() &&
+     (input.Pressed(VK_F6) || (simulation_.Gate().Active() && input.Pressed(VK_F7)))) {
+    SwitchGateDrill(!input.Pressed(VK_F6));
+    return;
+  }
+  if(input.Focused() && input.Pressed(VK_F8) && simulation_.WatchVisible() &&
+      simulation_.Health()>0 && !simulation_.Sparring() && !interface_.Dragging() &&
+      (!interface_.HasPanels() || interface_.panel==ui::Panel::Dispatch)) {
+    CancelUiGesture();
+    interface_.SetOnly(interface_.panel==ui::Panel::Dispatch?ui::Panel::None:ui::Panel::Dispatch);
+    return;
+  }
   if (input.Pressed(VK_F5)) {SaveProgress();interface_.menuNotice=simulation_.Message();}
   if (input.Pressed(VK_F9)) LoadProgress();
   const auto previousUi=interface_.StateKey();
@@ -233,6 +265,30 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.firstAid=start!=care.active && !care.Threatened() && care.wait<=0;
     break;
   }
+  case ui::Action::Dispatch:
+    if(simulation_.WatchVisible() && simulation_.Health()>0 && !simulation_.Sparring())interface_.SetOnly(ui::Panel::Dispatch);
+    break;
+  case ui::Action::WatchOrder:
+    if(interface_.panel==ui::Panel::Dispatch) {
+      command.watchOrder=static_cast<rpg::WatchOrder>(event.value);
+      if(!rpg::TurnSeal(command.watchOrder))interface_.Close(ui::Panel::Dispatch);
+      interface_.hasWaypoint=false;
+    }
+    break;
+  case ui::Action::WatchTarget:
+    if((simulation_.Watch().Posted() && rpg::GateWatch::Member(event.value)) ||
+       (simulation_.Watch().north.Active() && rpg::NorthRoad::Member(event.value)) ||
+       (simulation_.Watch().raid.Fighting() && rpg::BrokenSeal::Member(event.value)) ||
+       (simulation_.Watch().night.Active() && rpg::NightCrossing::Member(event.value)) ||
+       (simulation_.Watch().convoy.Defending() && rpg::ReliefConvoy::Member(event.value)))
+      command.selectActor=rpg::EntityId(event.value);
+    break;
+  case ui::Action::GateTarget:
+    if(simulation_.Gate().Active() && !simulation_.Gate().Finished() && event.value>0) {
+      for(const auto& e:simulation_.Enemies())
+        if(e.id==rpg::EntityId(event.value) && e.health>0 && !e.Searching())command.selectActor=e.id;
+    }
+    break;
   case ui::Action::SelectThreat: if(event.value>0) command.selectThreat=rpg::EntityId(event.value); break;
   case ui::Action::SelectActor: if(event.value>0) command.selectActor=rpg::EntityId(event.value); break;
   case ui::Action::Language:
@@ -329,6 +385,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   case ui::Action::Quit: quitRequested_=true; break;
   case ui::Action::CharacterSelection:
     if(!SaveProgress()) {interface_.menuNotice=simulation_.Message();break;}
+    if(simulation_.Gate().Active())simulation_.LeaveGateDrill();
     SuspendInput();
     interface_.SetOnly(ui::Panel::None);
     interface_.menuNotice.clear();
@@ -418,7 +475,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
       else command.nextTarget=true;
     }
     command.interact=input.Pressed('E') && !closingMerchant && !closingQuest;
-    command.restart=input.Pressed('R');
+    command.restart=!simulation_.Gate().Active() && input.Pressed('R');
     command.usePotion=command.usePotion || input.Pressed('Q'); command.equipWeapon=command.equipWeapon || input.Pressed('G');
     for (int i=0;i<10;++i) if (input.Pressed(i==9?'0':'1'+i)) {
       const bool control=(input.Modifiers(i==9?'0':'1'+i)&KeyTransitions::Control)!=0;
@@ -428,7 +485,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     }
   }
   // Recovery stays reachable even if the player opens a central panel after death.
-  command.respawn=simulation_.Health()<=0 && input.Pressed(VK_RETURN);
+  command.respawn=!simulation_.Gate().Active() && simulation_.Health()<=0 && input.Pressed(VK_RETURN);
   if (command.restart || command.respawn) {
     CancelUiGesture();
     interface_.SetOnly(ui::Panel::None); yaw_=0; pitch_=.45f; distance_=10;
@@ -483,10 +540,30 @@ Game::FrameResult Game::ExecuteFrame(const rpg::Command& command,float seconds) 
 rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds) {
   InvalidateRenderLayout();
   creatureSteps_.Reset();
+  const auto origin=simulation_.Player();
+  const auto beforeRaid=command.interact?simulation_.Watch().raid:rpg::BrokenSeal{};
   const auto step=execution_.Advance(simulation_,seconds,command);
+  if(command.interact && interface_.panel==ui::Panel::None) {
+    const auto& caseFile=simulation_.Watch().raid;
+    if((caseFile.Searching() && (beforeRaid.Waiting() || caseFile.nearPress || (beforeRaid.nearCache && caseFile.wick))) ||
+       (beforeRaid.Report() && caseFile.Paid())) {
+      CancelOrbit();CancelUiGesture();
+      interface_.SetOnly(ui::Panel::Dispatch);
+    }
+  }
   const auto start=std::chrono::steady_clock::now();
   scene_.Capture(simulation_,step.sequence);
   hud_.Capture(simulation_,step.sequence,&step.events);
+  const bool departure=command.watchOrder==rpg::WatchOrder::Ridge || command.watchOrder==rpg::WatchOrder::Hollow;
+  const bool escort=departure || command.watchOrder==rpg::WatchOrder::Night || command.watchOrder==rpg::WatchOrder::Rejoin;
+  const bool boarded=command.interact && simulation_.Watch().night.Home() && std::hypot(origin.x-simulation_.Player().x,origin.z-simulation_.Player().z)>20.f;
+  if((boarded || command.watchOrder!=rpg::WatchOrder::None) && (origin.x!=simulation_.Player().x || origin.z!=simulation_.Player().z ||
+      (departure && simulation_.Watch().convoy.phase==rpg::ReliefConvoy::Phase::March && simulation_.Watch().convoy.progress==0))) {
+    const bool north=command.watchOrder==rpg::WatchOrder::North && !simulation_.Watch().north.paid;
+    yaw_=simulation_.Facing();pitch_=escort?.32f:north?.13f:.46f;distance_=escort?9.8f:north?8.7f:8.f;
+    worldView_.ResetWildlife();ResetMotion();
+    return step;
+  }
   if(step.seconds<=0){interface_.AdvanceHud(0,hud_);return step;}
   const auto generation=audioGeneration_;
   soundDelivery_.Advance(step.seconds);

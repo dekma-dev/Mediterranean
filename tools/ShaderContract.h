@@ -34,12 +34,15 @@ inline std::vector<Buffer> Layouts() {
       NAMED(visual::TransientLightBlock,count,"combatLightCount"),
       {"combatLights",offsetof(visual::TransientLightBlock,lights),sizeof(visual::TransientLightBlock::lights),0,4,
         {FIELD(visual::TransientLight,positionRadius),FIELD(visual::TransientLight,colorPower)}},
-      FIELD(visual::TransientLightBlock,canopyPlayer),FIELD(visual::TransientLightBlock,canopyOpponent)}},
+      FIELD(visual::TransientLightBlock,canopyPlayer),FIELD(visual::TransientLightBlock,canopyOpponent),
+      {"searchBeams",offsetof(visual::TransientLightBlock,searchBeams),sizeof(visual::TransientLightBlock::searchBeams),0,2,
+        {FIELD(visual::SearchBeam,originRadius),FIELD(visual::SearchBeam,axis)}}}},
     {"SpellVolumes",slot::volumes,sizeof(Volumes),{{"spellVolumes",0,sizeof(Volumes),0,unsigned(std::tuple_size_v<Volumes>),{
       FIELD(Volume,centerKind),FIELD(Volume,rightRadius),FIELD(Volume,upRadius),FIELD(Volume,axisRadius),FIELD(Volume,clock),FIELD(Volume,tint)}}}},
     {"SpellGlow",slot::glow,sizeof(Glow),{NAMED(Glow,texel,"glowTexel"),NAMED(Glow,screen,"glowScreen"),NAMED(Glow,region,"glowRegion")}},
     {"SpellFields",slot::fields,sizeof(Fields),{{"spellFields",0,sizeof(Fields),0,unsigned(std::tuple_size_v<Fields>),{
-      FIELD(Field,clock),FIELD(Field,tint),FIELD(Field,shape),FIELD(Field,details)}}}},
+      FIELD(Field,clock),FIELD(Field,tint),FIELD(Field,shape),FIELD(Field,details),
+      FIELD(Field,cover0),FIELD(Field,cover1),FIELD(Field,cover2),FIELD(Field,cover3)}}}},
     {"PressureScene",slot::pressure,sizeof(Pressure),{
       {"pressureInverseVP",offsetof(Pressure,inverseVP),sizeof(Pressure::inverseVP),4},
       {"pressureVP",offsetof(Pressure,vp),sizeof(Pressure::vp),4},

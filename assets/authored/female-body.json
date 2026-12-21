@@ -301,7 +301,13 @@
   ],
   "stature_scale": 0.88,
   "bytes": 3043120,
-  "sha256": "897ee5a5ca7e25825680630da5924a3ca154e95822a16fd5588b500b3a8a779b",
+  "sha256": "71d37a0d768a2314db011c9baf845c420ff8558c8a228b479ac35515baacc18f",
+  "elbow_fit": {
+    "source": "assets/authored/petite-arm-fit.blend",
+    "source_sha256": "2b13b2154839ba60cf4be3d822a26f32b0ef0a32efb082e51072d75d06a7f3c9",
+    "input_sha256": "897ee5a5ca7e25825680630da5924a3ca154e95822a16fd5588b500b3a8a779b",
+    "lods": [0, 1, 2]
+  },
   "editable_vertices": 60477,
   "source": "assets/authored/player-female-anatomy-v2.blend",
   "source_sha256": "9abe365cfe371bdadec2bd660d18265aa78b6aa32b23c4ab6bde303c75bda31a",
