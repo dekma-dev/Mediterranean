@@ -32,6 +32,16 @@ int wmain(int argc,wchar_t** argv) {
     assets::ObjLimits limits;
     limits.coordinate=.5001f; // Current reusable equipment slots use a unit box.
     limits.triangles=4096; limits.vertices=8192;
+    // The hand-fitted swords are authored in decimetres to keep the fine
+    // edges of the fuller above the importer's triangle-area threshold.
+    std::wstring_view part=name;
+    if(part.size()>3 && part.substr(part.size()-3)==L"Low")part.remove_suffix(3);
+    const bool swordBlade=part==L"ArmingBlade" || part==L"VigilBlade";
+    if(swordBlade || part==L"ArmingHilt" || part==L"ArmingInlay" ||
+       part==L"VigilHilt" || part==L"VigilInlay" || part==L"SwordGrip") {
+      limits.coordinate=swordBlade?9.61f:1.75f;
+      if(part.size()==name.size())limits.triangles=8192;
+    }
     // The anatomical near head has a separate budget from reusable props.
     if(name==L"PlayerHead" || name==L"FaceBroadHead" || name==L"FaceLeanHead" || name==L"FaceYoungHead" || name==L"FaceMatureHead" || name==L"FaceElderHead")limits.triangles=16000;
     if(name==L"PlayerBootMaleFitted" || name==L"PlayerBootFemaleFitted" ||

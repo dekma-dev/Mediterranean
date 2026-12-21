@@ -133,6 +133,9 @@ struct AuthoredWeaponController {
   hero::Pose heroStroke{},outgoingStroke{};
   float heroTechnique=0,outgoingTechnique=0;
   float elbowReserve=0,outgoingReserve=0;
+  // Contact weight and premultiplied grip roll (radians). Keep both on
+  // interruption so changing attack type can't flip the edge mid-swing.
+  DirectX::XMFLOAT2 cuttingEdge{},outgoingEdge{};
   float weight=0,phase=0,last=-1,clock=-1,blendAge=1,cancelAge=1,outgoingWeight=0,rate=1;
   float ready=0,entryReady=0,restAge=4;
   float support=1;
@@ -163,6 +166,7 @@ struct AuthoredWeaponController {
     const bool begin=active&&(last<0||seconds<last-.001f||isHeavy!=heavy||isStaff!=staff||isBow!=bow||currentAbility!=ability||currentStyle!=style);
     if(begin) {
       outgoingStroke=heroStroke;outgoingTechnique=heroTechnique;outgoingReserve=elbowReserve;
+      outgoingEdge=cuttingEdge;
       entryReady=previousReady;outgoing=frame;outgoingAccent=accent;outgoingMechanics=mechanics;
       outgoingWeight=weight;blendAge=0;heavy=isHeavy;staff=isStaff;bow=isBow;ability=currentAbility;style=currentStyle;
     }
@@ -317,22 +321,29 @@ struct AuthoredWeaponController {
           SwordContactPhase(raw,clock,heavy,impact,track.load,track.contact,recovery):raw;
         auto sampled=take.At(t);
         float reserve=0;
+        DirectX::XMFLOAT2 edge{};
         if(style==0 && lowEntry) {
           // Round the reversal at the top of the lift in time, not in
           // key indices. The arclength clock runs fastest through this
           // part of the take. Keep the pelvis, feet and hit sample exact.
           const float soften=combat::Smooth(loadTime/.32f)*(1-combat::Smooth((loadTime-.64f)/.34f));
           if(soften>0) {
-            const float radius=std::min({heavy?.116f:.122f,loadTime,1-loadTime});
+            // Filter in action time. Use a second pair of samples to
+            // spread the reversal across the whole forearm. Keep the
+            // quick blade turn a little tighter than its hand path.
+            const float radius=std::min({heavy?.078f:.118f,.5f*loadTime,.5f*(1-loadTime)});
             const auto liftAt=[&](float u) {
               return take.At(SwordContactPhase(impact*SwordWindup(u,heavy),u*contact,heavy,impact,
                                                track.load,track.contact,recovery));
             };
-            const auto adjacent=hero::Blend(liftAt(loadTime-radius),liftAt(loadTime+radius),.5f);
-            const auto arc=hero::Blend(sampled,adjacent,(heavy?.68f:.48f)*soften);
+            const auto earlier=liftAt(loadTime-radius);
+            const auto adjacent=hero::Blend(earlier,liftAt(loadTime+radius),.5f);
+            const auto outer=hero::Blend(liftAt(loadTime-2*radius),liftAt(loadTime+2*radius),.5f);
+            const auto arc=hero::Blend(sampled,hero::Blend(adjacent,outer,heavy?.4f:.25f),
+                                       (heavy?.86f:.60f)*soften);
             sampled.side[1].reach=arc.side[1].reach;
             sampled.side[1].elbow=arc.side[1].elbow;
-            sampled.weapon=arc.weapon;
+            sampled.weapon=heavy?arc.weapon:hero::Blend(sampled,adjacent,.48f*soften).weapon;
           }
           // Start the turn at the waist; let the shoulder catch the pelvis
           // before contact. A short cut has less room for a full backswing.
@@ -344,6 +355,10 @@ struct AuthoredWeaponController {
           // fold on the lift, open into the contact and lead the return.
           // Work in the action clock so rate changes preserve the hit.
           const float after=clock-contact;
+          edge.x=combat::Smooth((loadTime-.12f)/.66f)*(1-combat::Smooth((after-.058f)/(heavy?.34f:.25f)));
+          // Fitted blade local X runs between the two cutting edges.
+          // Index it along the tangential travel at the impact marker.
+          edge.y=edge.x*(heavy?1.035f:1.66f);
           const float gatherArm=combat::Smooth(loadTime/.43f)*(1-combat::Smooth((loadTime-.54f)/.46f));
           const float drawIn=combat::Smooth((after-.016f)/(heavy?.29f:.22f));
           const float recover=1-combat::Smooth((after-(heavy?.34f:.26f))/(heavy?.38f:.32f));
@@ -352,12 +367,15 @@ struct AuthoredWeaponController {
           // to draw in. Keep the crossguard and all fingers in that frame.
           if(after>0) {
             using namespace DirectX;
-            const float check=combat::Smooth((after-.076f)/(heavy?.26f:.19f))*recover;
+            const float check=combat::Smooth((after-.045f)/(heavy?.26f:.19f))*recover;
             auto& held=sampled.side[1];
             held.reach.y+=drawIn*recover*(heavy?.048f:.030f);
             held.reach.x+=check*(heavy?.052f:.034f);
+            // Return from the elbow. As the hand crosses the ribs the
+            // point comes up first, leaving room for the wrist to uncoil.
+            held.elbow.y+=check*.43f;
             const auto brake=XMQuaternionRotationRollPitchYaw(
-              (heavy?-.167f:-.074f)*check,(heavy?.060f:.127f)*check,-.044f*check);
+              (heavy?-.717f:-.504f)*check,(heavy?.203f:.265f)*check,-.044f*check);
             XMStoreFloat4(&sampled.weapon,XMQuaternionNormalize(XMQuaternionMultiply(
               XMLoadFloat4(&sampled.weapon),brake)));
           }
@@ -454,7 +472,17 @@ struct AuthoredWeaponController {
         }
         heroStroke=hero::Blend(outgoingStroke,sampled,outgoingWeight>0?frameBlend:1.f);
         elbowReserve=outgoingReserve+(reserve-outgoingReserve)*frameBlend;
+        cuttingEdge.x=outgoingEdge.x+(edge.x-outgoingEdge.x)*frameBlend;
+        cuttingEdge.y=outgoingEdge.y+(edge.y-outgoingEdge.y)*frameBlend;
         const bool special=style==0 && (ability==8 || ability==11 || ability==12 || ability==14);
+        // Open the sword elbow through an interrupted return cut. The
+        // two elbow guides can cross the shoulder-to-wrist axis even
+        // though both endpoints are valid. Start on the handoff clock,
+        // before the new attack has enough weight to guide the elbow.
+        if(style==0 && ability==12 && outgoingWeight>0) {
+          const float open=4*blend*(1-blend)*outgoingWeight;
+          heroStroke.side[1].elbow.x+=.48f*open;
+        }
         heroTechnique=outgoingTechnique+(float(special)-outgoingTechnique)*frameBlend;
       }
       // A weighted linear direction can collapse between opposing cuts. Its

@@ -14,7 +14,8 @@ constexpr Vec2 posts[]{{20.35f,-56.72f},{21.63f,-59.62f},{20.55f,-51.45f}};
 GateWatch Simulation::Watch() const {
   if(!WatchVisible())return {};
   auto v=watch_;
-  if(v.Paid()) {v.fallen=v.rung?7:3;DescribeNorth(v);DescribeConvoy(v);DescribeCrossing(v);if(v.night.Home())DescribeRaid(v);}
+  if(v.Paid()) {v.fallen=v.rung?7:3;DescribeNorth(v);DescribeConvoy(v);DescribeCrossing(v);if(v.night.Home())DescribeRaid(v);if(v.raid.Paid())DescribeDefence(v);}
+  if(v.defence.Secured())DescribeAfterBell(v);
   v.atVillage=Range(player_,WorldMap::spawn)<=8;
   v.atPass=Range(player_,W::bell)<=16;
   if(v.Posted()) {
@@ -33,7 +34,7 @@ void Simulation::SetWatchActor(unsigned i) {
   e.facing=std::atan2(W::road.x-e.position.x,W::road.z-e.position.z);
 }
 bool Simulation::CanTakeCoach() const {
-  return WatchVisible() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
+  return WatchVisible() && !watch_.after.Busy() && !watch_.defence.Assault() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
     !care_.Threatened() && !care_.active && care_.wait<=0 && !Attacking() && !CastingRecovery() &&
     !Dashing() && !Channeling() && supplySite_<0 && courtChannelSite_<0 && watch_.work<=0 &&
     watch_.alarm<=0 && watch_.arrival<=0;
@@ -42,6 +43,9 @@ void Simulation::OrderWatch(WatchOrder order) {
   if(!WatchVisible() || sparring_ || health_<=0 || questDialogue_!=QuestId::None)return;
   const auto view=Watch();
   if(order==WatchOrder::Untrack) {watch_.tracking=false;return;}
+  if(order>=WatchOrder::JoinWork){OrderAfterBell(order);return;}
+  if(order>=WatchOrder::Muster){OrderDefence(order);return;}
+  if((view.after.Active() || view.defence.Active()) && order==WatchOrder::Trace){watch_.tracking=true;trackedHunt_=-1;return;}
   if(order>=WatchOrder::Investigate || (order==WatchOrder::Trace && view.raid.Active())) {
     OrderRaid(order);return;
   }
@@ -110,6 +114,8 @@ void Simulation::OrderWatch(WatchOrder order) {
 }
 Vec2 Simulation::WatchObjective() const {
   const auto v=Watch();
+  if(v.after.Active())return v.after.goal;
+  if(v.defence.Active())return v.defence.goal;
   if(v.raid.Active())return v.raid.goal;
   if(v.night.Active())return v.night.distance>NightCrossing::leadRange?v.night.Position():v.night.Ahead();
   if(v.convoy.Active())return v.convoy.Position();
@@ -120,6 +126,8 @@ Vec2 Simulation::WatchObjective() const {
   return posts[2];
 }
 bool Simulation::WatchInteraction() {
+  if(WatchVisible() && watch_.defence.Secured() && AfterBellInteraction())return true;
+  if(WatchVisible() && watch_.defence.Active() && DefenceInteraction())return true;
   if(WatchVisible() && watch_.night.Home() && !watch_.raid.Paid() && RaidInteraction())return true;
   if(WatchVisible() && watch_.night.Active())return CrossingInteraction();
   if(WatchVisible() && watch_.convoy.Started())return ConvoyInteraction();
@@ -161,6 +169,10 @@ void Simulation::DisruptWatch() {
   message_="Signal interrupted. Four seconds of silence.";
 }
 void Simulation::AdvanceWatch(float dt,const Command& c) {
+  // Treatment is also available between waves and on the return trip.
+  if(WatchVisible() && watch_.convoy.work && watch_.convoy.Paid()){AdvanceConvoy(dt,c);return;}
+  if(WatchVisible() && watch_.defence.Secured()){AdvanceAfterBell(dt);return;}
+  if(WatchVisible() && watch_.defence.Active()){AdvanceDefence(dt);return;}
   if(WatchVisible() && watch_.raid.Active()){AdvanceRaid(dt);return;}
   if(WatchVisible() && watch_.night.Active()){AdvanceCrossing(dt);return;}
   if(WatchVisible() && (watch_.convoy.Active() || watch_.convoy.work)){AdvanceConvoy(dt,c);return;}
@@ -224,6 +236,8 @@ std::string Simulation::SaveWatch() const {
   if(w.convoy.Started())SaveConvoy(out);
   if(w.night.Active() || w.night.Home())SaveCrossing(out);
   if(!w.raid.Waiting())SaveRaid(out);
+  if(!w.defence.Dormant())SaveDefence(out);
+  if(!w.after.Offer())SaveAfterBell(out);
   for(unsigned i=0;i<WatchCount();++i) {
     const auto& e=watchActors_[i];
     out<<"SENTRY "<<e.id<<' '<<e.position.x<<' '<<e.position.z<<' '<<std::max(0.f,e.health)<<' '
@@ -235,7 +249,7 @@ std::string Simulation::SaveWatch() const {
     out<<' '<<memory;
     if(memory)out<<' '<<e.lostSightTime<<' '<<e.lastSeenPlayer.x<<' '<<e.lastSeenPlayer.z
                  <<' '<<e.seenStride.x<<' '<<e.seenStride.z<<' '<<e.searchFacing;
-    if(e.id==NorthRoad::officer || e.id==BrokenSeal::captain)out<<' '<<e.bossAttack<<' '<<e.nextBossAttack;
+    if(e.Boss())out<<' '<<e.bossAttack<<' '<<e.nextBossAttack;
     out<<'\n';
   }
   return out.str();
@@ -263,9 +277,18 @@ bool Simulation::LoadWatch(std::istream& in) {
     in>>std::ws;
     if(in.peek()=='S' && !LoadRaid(in))return false;
   }
-  if((w.Paid() && w.tracking && !w.north.Active() && !w.convoy.Active() && !w.night.Active() && !w.raid.Active()) || (w.tracking && trackedHunt_>=0))return false;
+  if(w.raid.Paid()) {
+    in>>std::ws;
+    if(in.peek()=='W' && !LoadDefence(in))return false;
+  }
+  if(w.defence.Secured()) {
+    in>>std::ws;
+    if(in.peek()=='R' && !LoadAfterBell(in))return false;
+  }
+  if((w.Paid() && w.tracking && !w.after.Active() && !w.defence.Active() && !w.north.Active() && !w.convoy.Active() && !w.night.Active() && !w.raid.Active()) || (w.tracking && trackedHunt_>=0))return false;
   for(unsigned i=0;i<WatchCount();++i) {
-    if(w.raid.Fighting())PlaceRaider(i);
+    if(w.defence.Assault())PlaceBesieger(i);
+    else if(w.raid.Fighting())PlaceRaider(i);
     else if(w.night.Active())PlaceLookout(i);
     else if(w.convoy.Defending())SpawnAmbusher(i);
     else if(w.north.Active())StartNorthActor(i);
@@ -294,7 +317,15 @@ bool Simulation::LoadWatch(std::istream& in) {
         e.attackCooldown || e.windup || e.stunned || e.snared || e.rooted || e.exposed))return false;
     if(w.convoy.Defending() && i==0 && w.convoy.aim>0 &&
        (e.state!=EnemyState::Idle || Range(e.home,e.position)>.001f))return false;
-    if((e.id==NorthRoad::officer || e.id==BrokenSeal::captain) && (!(in>>e.bossAttack>>e.nextBossAttack) ||
+    if(VillageDefence::Ram(e.id)) {
+      const auto& d=w.defence;
+      if(e.position.x!=0 || e.position.z<VillageDefence::startZ || e.position.z>VillageDefence::contactZ ||
+         e.windup || e.attackCooldown || e.hasSeenPlayer || e.facing ||
+         (e.health>0 && e.state!=EnemyState::Pursuing) ||
+         ((d.charge || d.recoil) && e.position.z!=VillageDefence::contactZ) ||
+         (e.health<=0 && (d.bolt || d.charge || d.recoil)))return false;
+    }
+    if(e.Boss() && (!(in>>e.bossAttack>>e.nextBossAttack) ||
         e.bossAttack>2 || e.nextBossAttack>2 || (e.id==NorthRoad::officer && !w.north.Fight() && (e.bossAttack || e.nextBossAttack)) ||
         (e.windup>0 && e.nextBossAttack!=(e.bossAttack+1)%3)))return false;
     if(w.north.Active() && !w.north.Fight() &&

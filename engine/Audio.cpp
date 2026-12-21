@@ -40,6 +40,11 @@ Cue GroundCue(const rpg::WorldMap& map,rpg::Vec2 p,bool landing) {
   return landing?Cue::LandGrass:Cue::StepGrass;
 }
 float CueLevel(Cue cue) {
+  // A full cart produces a contact every half-turn. Leave speech, combat
+  // warnings and the two manual hammer blows above that rolling rhythm.
+  if(cue==Cue::Axle)return .27f;
+  if(cue==Cue::FocusingGlass)return .46f;
+  if(cue==Cue::FillPail || cue==Cue::Quench || cue==Cue::HammerBrace)return .69f;
   if(cue==Cue::WarriorEffort)return .48f;
   if(cue==Cue::BowDraw || cue==Cue::FireGather || cue==Cue::FrostGather || cue==Cue::ArcaneGather || cue==Cue::HolyGather)return .55f;
   return cue>=Cue::PawGrass && cue<=Cue::HoofWood?.23f:cue==Cue::UiClick?.35f:IsStep(cue)?.35f:cue==Cue::Jump?.55f:IsLanding(cue)?.75f:1.f;
@@ -47,8 +52,8 @@ float CueLevel(Cue cue) {
 unsigned CuePriority(Cue cue) {
   if(IsStep(cue) || cue==Cue::UiClick)return 1;
   if(IsPreparation(cue) || cue==Cue::WarriorEffort || cue==Cue::Jump)return 2;
-  if(cue==Cue::BossPrepare || cue==Cue::EnemyPrepare || cue==Cue::Interrupt || cue==Cue::Hurt)return 5;
-  if(cue==Cue::Hit || cue==Cue::HeavyHit || cue==Cue::ArrowImpact || cue==Cue::ArrowPierce || cue==Cue::ArrowPin ||
+  if(cue==Cue::RamBrace || cue==Cue::BossPrepare || cue==Cue::EnemyPrepare || cue==Cue::Interrupt || cue==Cue::Hurt)return 5;
+  if(cue==Cue::GateImpact || cue==Cue::Hit || cue==Cue::HeavyHit || cue==Cue::ArrowImpact || cue==Cue::ArrowPierce || cue==Cue::ArrowPin ||
      cue==Cue::FireImpact || cue==Cue::FrostImpact || cue==Cue::ArcaneImpact || cue==Cue::HolyImpact ||
      cue==Cue::MeteorImpact || cue==Cue::FirestormImpact || cue==Cue::HolySanctuary || cue==Cue::ShieldBlock)return 4;
   return 3;
@@ -98,14 +103,29 @@ Placement Place3D(AcousticPoint offset,float cameraYaw) {
   const float angle=(pan+1)*pi*.25f;
   return {gain,std::cos(angle),std::sin(angle)};
 }
+static std::vector<std::int16_t> FullEffect(Cue cue,unsigned variant);
 std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
+  // Composite layers use their complete recordings. Only the final voice
+  // can release a tail that stays below -60 dBFS through the last sample.
+  auto pcm=FullEffect(cue,variant);
+  size_t end=pcm.size();
+  while(end && std::abs(int(pcm[end-1]))<=32)--end;
+  constexpr size_t fade=sampleRate/100;
+  if(end && pcm.size()-end>fade) {
+    for(size_t n=0;n<fade;++n)pcm[end+n]=std::int16_t(int(pcm[end+n])*int(fade-1-n)/int(fade));
+    pcm.resize(end+fade);
+    pcm.shrink_to_fit();
+  }
+  return pcm;
+}
+static std::vector<std::int16_t> FullEffect(Cue cue,unsigned variant) {
   auto recorded=RecordedEffect(cue,variant);if(!recorded.empty())return recorded;
   if(cue>=Cue::BowTwin && cue<Cue::Count) {
     // Compose from the same physical recordings / acoustic palette. Secondary
     // transients describe the ability; peak normalization keeps headroom fixed.
     std::vector<float> mix;unsigned layerIndex=0;
     const auto layer=[&](Cue source,float delay,float gain,float rate=1.f) {
-      const auto pcm=Generate(source,(variant+layerIndex++)%3);const size_t start=size_t(delay*sampleRate);
+      const auto pcm=FullEffect(source,(variant+layerIndex++)%3);const size_t start=size_t(delay*sampleRate);
       const size_t length=size_t(pcm.size()/rate);mix.resize(std::max(mix.size(),start+length));
       for(size_t n=0;n<length;++n){const float at=float(n)*rate;const auto i=size_t(at);
         const float value=pcm[i]+(pcm[std::min(i+1,pcm.size()-1)]-pcm[i])*(at-float(i));
@@ -136,6 +156,94 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
       case Cue::TuskSweep:
         layer(Cue::BoarRush,0,.86f,.83f);layer(Cue::HoofDirt,.075f,.70f,.75f);
         layer(Cue::HoofDirt,.16f,.53f,1.14f);break;
+      case Cue::MusterHorn: {
+        // Lip attack into the open fifth, with two much quieter reflections
+        // off the palisade. Bend the partials together to keep phase continuous.
+        mix.resize(size_t(1.018f*sampleRate));
+        for(size_t n=0;n<mix.size();++n) {
+          const float time=float(n)/sampleRate;
+          for(float delay:{0.f,.089f,.224f}) {
+            const float t=time-delay;
+            if(t<0)continue;
+            const float envelope=std::min(1.f,t/.094f)*std::exp(-std::max(0.f,t-.445f)*10.5f);
+            const float phase=2*pi*(110*t-.35f*(1-std::exp(-17*t))+.021f*std::sin(t*27));
+            const float edge=.42f+.58f*std::min(1.f,t/.22f);
+            const float body=.62f*std::sin(phase)+.69f*std::sin(phase*2)+.46f*std::sin(phase*3);
+            const float bite=edge*(.22f*std::sin(phase*4)+.16f*std::sin(phase*5)+.073f*std::sin(phase*7));
+            mix[n]+=envelope*(body+bite)*std::exp(-11.f*delay);
+          }
+        }
+        break;
+      }
+      case Cue::FillPail: case Cue::Quench: case Cue::Axle: case Cue::HammerBrace: case Cue::FocusingGlass: {
+        // Filtered water, intermittent wheel contacts and freely decaying
+        // resonators. Keep all timing in seconds, independent of render rate.
+        const bool steam=cue==Cue::Quench;
+        const float span=steam?.69f:cue==Cue::FillPail?.47f:cue==Cue::Axle?.206f:cue==Cue::HammerBrace?.427f:.69f;
+        mix.resize(size_t(sampleRate*span));
+        unsigned seed=0x5e11011u+variant*97531u;
+        auto random=[&](){seed=1664525u*seed+1013904223u;return (seed>>8)*(1.f/16777216.f);};
+        const float tune=1.f+.025f*(int(variant%3)-1);
+        float bass=0,air=0;
+        for(size_t n=0;n<mix.size();++n) {
+          const float t=float(n)/sampleRate,noise=2*random()-1;
+          bass+=.042f*(noise-bass);air+=.36f*(noise-air);
+          if(cue==Cue::FocusingGlass) {
+            const float f=534.f*tune;
+            const float beat=Tone(f,t)+.7f*Tone(f*1.004f,t)+.53f*Tone(f*2.39f,t);
+            mix[n]=.35f*beat*Decay(t,.069f,3.8f)+.21f*Metal(f*3,t)
+              +.12f*(air-bass)*Decay(t,.028f,12.f);
+            if(t>.137f)mix[n]+=.28f*Tone(f*1.498f,t-.137f)*Decay(t-.137f,.018f,2.95f);
+          } else if(cue==Cue::Axle || cue==Cue::HammerBrace) {
+            const bool wheel=cue==Cue::Axle;
+            const float pitch=(wheel?98.f:166.f)*tune;
+            for(float offset:{0.f,wheel?.103f:.231f}) {
+              const float u=t-offset;
+              if(u<0)continue;
+              const float strike=offset==0?1.f:wheel?.37f:.83f;
+              mix[n]+=strike*((Tone(pitch,u)+.56f*Tone(pitch*1.78f,u)+bass)*Decay(u,.003f,wheel?39:28)
+                +1.19f*(air-bass)*Decay(u,.001f,94.f)+.24f*Metal(pitch*6,u));
+            }
+            if(wheel)mix[n]+=.21f*Tone(269*tune+38*std::sin(t*16),t)*Decay(t,.065f,10.f)+.38f*bass*Decay(t,.023f,7.f);
+            else mix[n]+=.25f*Tone(841*tune,t)*Decay(t,.004f,6.f);
+          } else {
+            const float flow=.79f+.18f*Tone(9.73f,t)+.1f*Tone(13.13f,t);
+            mix[n]=flow*(1.9f*bass+.47f*air)*Decay(t,.039f,steam?8.f:6.f);
+            if(steam && t>.052f)mix[n]+=.65f*(noise-air+.58f*(air-bass))*Decay(t-.052f,.13f,3.86f);
+            if(!steam)mix[n]+=.15f*Metal(672*tune,t)+.13f*Tone(131+77*t,t)*Decay(t,.04f,6.4f);
+          }
+        }
+        // Entrained bubbles have short, pitched attacks at staggered times.
+        if(steam || cue==Cue::FillPail)for(int j=0;j<68;++j) {
+          const float q=random(),start=.38f*q*q,f=360+2140*random();
+          const float gain=(.045f+.14f*random())*(1-start);
+          for(size_t k=size_t(sampleRate*start);k<mix.size();++k) {
+            const float u=float(k)/sampleRate-start;
+            if(u<0)continue;
+            if(u>.08f)break;
+            mix[k]+=gain*Tone(f*(1+u*1.6f),u)*Decay(u,.001f,96.f);
+          }
+        }
+        break;
+      }
+      case Cue::Ballista:
+        layer(Cue::Bow,0,1,.62f);layer(Cue::LandWood,.013f,.74f,.84f);
+        for(int k=0;k<4;++k)layer(Cue::ShieldBlock,.024f+.041f*k,.32f-.068f*k,1.48f-.12f*k);
+        break;
+      case Cue::RamBrace:
+        // The ratchet accelerates as the suspended beam is hauled back.
+        layer(Cue::BowDraw,0,.85f,.52f);
+        for(float at:{.012f,.114f,.19f,.244f})layer(Cue::HoofWood,at,.66f,1.24f-1.46f*at);
+        break;
+      case Cue::GateImpact:
+        layer(Cue::LandWood,0,1,.59f);layer(Cue::HeavyHit,.018f,.6f,.71f);
+        layer(Cue::HoofWood,.113f,.56f,.81f);layer(Cue::StepWood,.26f,.42f,.83f);
+        layer(Cue::ShieldBlock,.198f,.22f,.78f);
+        for(size_t n=0;n<mix.size();++n) {
+          const float t=float(n)/sampleRate;
+          mix[n]+=.51f*Tone(64,t)*Decay(t,.008f,11.8f)+.28f*Tone(114,t)*Decay(t,.007f,9);
+        }
+        break;
       case Cue::WatchBell: {
         // A swung bronze bell gives two contacts. The partials drift apart
         // during decay. Keep the wooden clapper much shorter than the rim.
@@ -167,8 +275,10 @@ std::vector<std::int16_t> Generate(Cue cue,unsigned variant) {
       case Cue::ScoutEvasion:layer(Cue::StepDirt,0,.8f,.82f);layer(Cue::BowDraw,.018f,.48f,1.14f);break;
       default:break;
     }
-    if(cue>=Cue::MeteorFall && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::HolySanctuary?1.8f:1.5f))));
-    if(cue>=Cue::ShieldReady && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::ShieldBlock?.32f:.52f))));
+    if(cue>=Cue::MeteorFall && cue<Cue::MusterHorn && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::HolySanctuary?1.8f:1.5f))));
+    if(cue>=Cue::ShieldReady && cue<Cue::MusterHorn && cue!=Cue::WatchBell)mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::ShieldBlock?.32f:.52f))));
+    if(cue==Cue::Ballista || cue==Cue::RamBrace || cue==Cue::GateImpact)
+      mix.resize(std::min(mix.size(),size_t(sampleRate*(cue==Cue::Ballista?.247f:cue==Cue::RamBrace?.316f:.432f))));
     // Keep the new contacts percussive. The final 25 ms fade below also
     // applies to the shortened tails, including the cloth pull.
     if(cue==Cue::Pounce || cue==Cue::TuskSweep || cue==Cue::Bandage) {
@@ -580,7 +690,9 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(std::hypot(event.position.x-p.x,event.position.z-p.z)>18) continue;
     origin=event.position;
     height=std::max(event.height,map.Height(origin)+.08f);attached=~0u;
-    placed=event.kind==K::ConvoyShot || event.kind==K::ConvoyHit || event.kind==K::ConvoyBlock || event.kind==K::WatchAlarm || event.kind==K::WatchCut || event.kind==K::WatchArrival || event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
+    placed=event.kind==K::FillPail || event.kind==K::Quench || event.kind==K::Axle ||
+      event.kind==K::HammerBrace || event.kind==K::FocusingGlass || event.kind==K::MusterHorn || event.kind==K::BallistaShot || event.kind==K::RamBrace || event.kind==K::GateImpact ||
+      event.kind==K::ConvoyShot || event.kind==K::ConvoyHit || event.kind==K::ConvoyBlock || event.kind==K::WatchAlarm || event.kind==K::WatchCut || event.kind==K::WatchArrival || event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
     if(event.kind==K::EnemyPrepare||event.kind==K::BossPrepare||event.kind==K::EnemySwing||event.kind==K::BeastBite||event.kind==K::BeastCharge)
       attached=event.actor;
     if(!placed){attached=0;height=state.Player().worldHeight+1.25f;}
@@ -611,6 +723,15 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     }
     case K::BossPrepare:add(Cue::BossPrepare);break;
     case K::SpellCast:add(ReleaseCue(event.school,event.ability,event.heavy));break;
+    case K::FillPail:add(Cue::FillPail);break;
+    case K::Quench:add(Cue::Quench);break;
+    case K::Axle:add(Cue::Axle);break;
+    case K::HammerBrace:add(Cue::HammerBrace);break;
+    case K::FocusingGlass:add(Cue::FocusingGlass);break;
+    case K::MusterHorn:add(Cue::MusterHorn);break;
+    case K::BallistaShot:add(Cue::Ballista);break;
+    case K::RamBrace:add(Cue::RamBrace);break;
+    case K::GateImpact:add(Cue::GateImpact);break;
     case K::ConvoyShot:add(Cue::Fire);break;
     case K::ConvoyHit:add(Cue::FireImpact);add(Cue::LandWood);break;
     case K::ConvoyBlock:add(Cue::ShieldBlock);break;

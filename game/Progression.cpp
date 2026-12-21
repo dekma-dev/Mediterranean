@@ -205,7 +205,7 @@ bool Simulation::EnterGateDrill() {
   if(!campaign_) {
     if(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
-       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting()) {
+       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy()) {
       message_="Leave combat and stand on safe ground to train.";
       return false;
     }
@@ -303,6 +303,20 @@ void Simulation::Respawn() {
 std::string Simulation::Objective() const {
   if(WatchVisible() && watch_.tracking) {
     const auto w=Watch();
+    if(w.after.Active()) {
+      const auto& b=w.after;
+      if(b.cargo.Road())return b.cargo.pulling?"THE FIRST LOAD\nTow the cart through the gate":"THE FIRST LOAD\nReturn to the cart";
+      if(b.Report())return b.wood?"AFTER THE BELL\nReturn to the carpenter":"AFTER THE BELL\nReport to the scout";
+      if(b.wood)return b.water?"AFTER THE BELL\nExtinguish the post":b.Hauling()?"AFTER THE BELL\nTow the timber":
+        b.wet==3?"AFTER THE BELL\nRecover a beam":"AFTER THE BELL\nFetch water";
+      return b.lit==3?"AFTER THE BELL\nOpen the lockbox":b.aiming?"AFTER THE BELL\nHold the beam steady":"AFTER THE BELL\nAlign the lamps";
+    }
+    if(w.defence.Active()) {
+      const auto& d=w.defence;
+      if(d.Report())return "DAWNWATCH UNDER SIEGE\nReport to the scout";
+      if(d.Ready())return "DAWNWATCH UNDER SIEGE\nSound the horn";
+      return d.liveRam?"DAWNWATCH UNDER SIEGE\nBreak the ram":"DAWNWATCH UNDER SIEGE\nDefeat the escort";
+    }
     if(w.raid.Active()) {
       const auto& r=w.raid;
       if(r.Report())return "THE BROKEN SEAL\nReport to the scout";
@@ -415,6 +429,32 @@ void Simulation::EndReplay(bool victory) {
 }
 
 std::string Simulation::InteractionPrompt() const {
+  if(health_>0 && WatchVisible() && watch_.defence.Secured()) {
+    const auto b=Watch().after;
+    if(b.atBoss && b.Offer())return b.wood?"E   SPEAK TO THE CARPENTER":"E   HEAR THE SCOUT";
+    if(b.atBoss && b.Report())return b.wood?"E   REPORT TO THE CARPENTER":"E   REPORT TO THE SCOUT";
+    if(b.Working() && b.wood) {
+      if(b.water && b.nearPier>=0 && !b.Cold(b.nearPier))return "E   DOUSE THE FIRE";
+      if(b.atWater && b.wet!=3 && !b.water)return "E   FILL THE BUCKET";
+      if(b.Hauling() && b.nearPier==int(b.tow))return "E   SECURE THE BRACE";
+      if(!b.Hauling() && b.wet==3 && b.nearWreck>=0 && !b.Tied(b.nearWreck))return "E   HITCH THE BEAM";
+    }
+    if(b.Working() && !b.wood) {
+      if(b.aiming)return b.aligned?"HOLD STILL":"STAND ON THE GOLD MARK";
+      if(b.atLens)return b.lit==3?"E   OPEN THE LOCKBOX":"E   TAKE THE LAMP";
+    }
+    if(b.Paid() && !b.cargo.Done()) {
+      if(b.cargo.pulling)return b.cargo.nearDock?"E   UNLOAD THE CART":b.cargo.pickup>=0?"E   LOAD THE CRATE":"E   PARK THE CART";
+      if(b.cargo.nearCart)return "E   TAKE THE CART";
+    }
+    if(b.Paid() && b.atMill)return "F8   Return to Dawnwatch";
+  }
+  if(health_>0 && WatchVisible() && watch_.defence.Active()) {
+    const auto d=Watch().defence;
+    if(d.atGate && d.Ready())return d.Breach()?"E   RETRY WAVE":"E   SOUND THE HORN";
+    if(d.CanFire())return d.station==1 && d.stock?"E   FIRE POWDER":"E   FIRE CHAIN";
+    if(d.atScout && d.Report())return "E   REPORT TO THE SCOUT";
+  }
   if(health_>0 && WatchVisible() && watch_.night.Home()) {
     const auto r=Watch().raid;
     if(r.Waiting() && r.nearScout)return "E   HEAR THE SCOUT";

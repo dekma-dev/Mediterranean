@@ -3,6 +3,7 @@
 #include "game/WorldMap.h"
 #include "game/GaitTiming.h"
 #include "game/CharacterPose.h"
+#include "game/ArmorPose.h"
 #include "game/FootSurface.h"
 #include <cstdint>
 #include <optional>
@@ -38,6 +39,7 @@ public:
     std::optional<rpg::Vec2> footfall;
     sample.feetActive=false;
     sample.bootSweep={};sample.yoke={};
+    if(!grounded || !alive || !ready_)sample.tassetSwing={};
     sample.pelvisStabilized=false;
     sample.support=0;
     if (!std::isfinite(dt) || dt<=0 || !std::isfinite(position.x) || !std::isfinite(position.z) || !std::isfinite(yaw)) return {};
@@ -63,6 +65,7 @@ public:
       grade=slope(x,z);crossfall=slope(z,-x);
     }
     const bool relocated=std::hypot(position.x-previous_.x,position.z-previous_.z)>.85f/scale;
+    if(relocated)sample.tassetSwing={};
     sample.grade=relocated?grade:motion::Ease(Signed(sample.grade),grade,13,dt);
     sample.crossfall=relocated?crossfall:motion::Ease(Signed(sample.crossfall),crossfall,13,dt);
     if(!grounded){
@@ -173,6 +176,7 @@ public:
         sample.authoredEquipment==playerclips::Equipment::Bow?rpg::WeaponForm::Handbow:rpg::WeaponForm::Blade;
       const auto solved=BuildCharacterPose(0,0,false,sample,form,model);
       for(int side=0;side<2;++side) {
+        sample.tassetSwing[side].Advance(armor::ThighLift(solved,side),dt);
         const auto heel=solved.FootPoint(side,{0,-.06f,-.107f});
         // The fabric is about 30 cm behind the hip at the lower fold.
         // A toe planted behind the body must not kick it at ground level.
@@ -196,6 +200,19 @@ public:
         const auto pin=solved.UpperPoint({0,1.49f,small_?-.105f:-.117f});
         sample.yoke={{pin.x,pin.y+sample.pelvisLimit-solved.bodyLift,pin.z},
                      solved.upperPitch,solved.upperYaw,solved.upperRoll,true};
+        // Use the same boot pivot, radius and collar rotation as the
+        // per-vertex clearance pass. Momentum survives the instant the
+        // boot leaves the cloth, even if it crossed the centre seam.
+        using namespace DirectX;
+        const auto local=XMMatrixTranspose(XMMatrixRotationRollPitchYaw(
+          solved.upperPitch+.068f,solved.upperYaw,solved.upperRoll));
+        for(int side=0;side<2;++side) {
+          const auto heel=solved.FootPoint(side,{0,-.102f,-.060f});
+          XMFLOAT3 p;
+          XMStoreFloat3(&p,XMVector3TransformNormal(XMVectorSubtract(XMLoadFloat3(&heel),XMLoadFloat3(&pin)),local));
+          sample.yoke.heels[side]={p.x,p.y,p.z};
+        }
+        sample.yoke.heelTrack=true;
       }
     }
     return footfall;
@@ -446,7 +463,8 @@ private:
     foot.point.y=std::max(foot.point.y,rocker+clearance)+ease*ease*(.25f/.016f);
     if(foot.age>=foot.duration){PivotSole(foot,foot.goal.pitch);foot.duration=0;}
   }
-  static void RollSupport(Step& foot,float dt,rpg::Vec2 position,rpg::Vec2 velocity,float heel=0,float uphill=0) {
+  static void RollSupport(Step& foot,float dt,rpg::Vec2 position,rpg::Vec2 velocity,float heel=0,float uphill=0,
+                          float pushOff=0) {
     // The toe remains fixed in world space while the heel rises. Storing the
     // flat contact separately also lets a stopped or interrupted step settle
     // without either sliding the sole or snapping the ankle to its flat pose.
@@ -459,7 +477,7 @@ private:
     // The toe pad flexes through the first .60 rad. Continue the ankle
     // rotation past that bend on a run so the heel can leave the ground
     // before the trailing leg runs out of extension.
-    const float target=heel+(.62f+.46f*push)*roll*Unit(forward/.8f)*(1-Unit(-heel/.08f));
+    const float target=heel+std::max(pushOff,(.62f+.46f*push)*roll*Unit(forward/.8f))*(1-Unit(-heel/.08f));
     PivotSole(foot,motion::Ease(foot.point.pitch,target,24,dt));
   }
   void Tick(float dt,rpg::Vec2 position,float yaw,rpg::Vec2 velocity,const Sample& sample) {
@@ -483,7 +501,18 @@ private:
     if(sample.authoredGait&&(speed>.1f||recovering)) {
       TickAuthored(dt,position,yaw,velocity,sample,speed);return;
     }
-    for(auto& foot:feet_)if(!foot.Stepping())RollSupport(foot,dt,position,velocity);
+    for(int i=0;i<2;++i)if(!feet_[i].Stepping()) {
+      float pushOff=0;
+      if(leadFoot_==1-i && !feet_[1-i].Stepping()) {
+        // Wait for the leading foot to catch the lunge. Roll around
+        // the rear pad, never translate its flat world-space anchor.
+        const auto& a=feet_[i].goal;const auto& b=feet_[1-i].goal;
+        const float reach=(b.x-a.x)*std::sin(yaw)+(b.z-a.z)*std::cos(yaw);
+        pushOff=sample.swordDrive*(sample.authoredStrikeHeavy?.245f:.166f)*
+          SmoothStep((reach-.08f)/.17f);
+      }
+      RollSupport(feet_[i],dt,position,velocity,0,0,pushOff);
+    }
     // Alternate ordinary steps. A supporting foot may release early during a
     // fast run/reversal to keep the leg reachable instead of sliding its contact.
     for (int order=0;order<2;++order) {

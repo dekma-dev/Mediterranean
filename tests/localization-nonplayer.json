@@ -1,6 +1,12 @@
 {
   "HOTBARS 9\n": "Versioned hotbar file header",
   "-character-": "Generated character profile filename segment",
+  "REBUILD": "Village reconstruction save record",
+  "REBUILD ": "Village reconstruction save record",
+  "TIMBER": "Sawmill delivery save record",
+  "TIMBER ": "Sawmill delivery save record",
+  "WALL": "Village siege save record",
+  "WALL ": "Village siege save record",
   "SEAL": "Broken seal save record",
   "SEAL ": "Broken seal save record",
   "EVAC": "Night crossing save record",

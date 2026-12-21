@@ -1,5 +1,9 @@
 # Mediterranean
 
+**After the bell** — [Rebuild the gate or relight the signal road](START_AND_DEBUG.md#after-the-bell) according to the siege result. Open the sawmill route, then bring the first timber cart home. Two optional crates change the load and payment.
+
+**Dawnwatch under siege** — [Hold the south barricade](START_AND_DEBUG.md#dawnwatch-under-siege) through three waves. Use a recovered seal to divert an escort, spend salvaged powder at the east winch or interrupt every ram with chain. The gate's condition determines the final payment.
+
 **The broken seal** — Meet the wounded scout after the night rescue. Restore a brass seal, read the tracks or collect both clues. Lure a captain into a snare or save powder from two burning fuses. [Start the investigation](START_AND_DEBUG.md#the-broken-seal) · [Replay three outcomes](docs/blender-assets.md#the-broken-seal-review).
 
 **Night crossing** — At the stocked infirmary choose **F8** and **Night crossing**. Guide two walkers through moving search beams. Cover the lantern with **E** to slip past and open it again to let the scout recover. The [playtest](START_AND_DEBUG.md#night-crossing) includes a hero waiting at the infirmary.

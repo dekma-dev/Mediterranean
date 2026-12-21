@@ -2,7 +2,7 @@
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
-#include "tests/SealFixture.h"
+#include "tests/AfterBellFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -142,6 +142,38 @@ void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
  d.Point(630,302);d.Step();
  click(1096,302,L"seal-west.png");
  Check(s.TargetActor() && s.TargetActor()->id==R::captain,"Failed to select captain");
+ using D=rpg::VillageDefence;
+ Check(d.game->RestoreSnapshot(defencetest::AfterRaid(false,true,3)),"Recover siege orders");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(132,456,L"siege-order.png");
+ Check(s.Watch().defence.Rally() && s.Watch().defence.diverted==2 && field.Load(s.Save()),"Seal did not divert marksman");
+ for(int i=0;i<900 && !field.Watch().defence.Assault();++i)
+   field.Update(1.f/120,defencetest::Play(field,rpg::WatchOrder::DivertBow));
+ Check(field.Watch().defence.Assault() && field.Watch().defence.station==0 && d.game->RestoreSnapshot(field.Save()),"Restore at the west winch");
+ d.Settle();d.Button('E',true);
+ for(int k=0;k<18;++k)d.Step();
+ Check(s.Watch().defence.bolt>0 && s.Watch().defence.stock==2,"Winch shot lost or powder spent on chain");
+ d.Button('E',false);
+ click(1096,293,L"siege-ram.png");
+ Check(s.TargetActor() && D::Ram(s.TargetActor()->id),"Siege ram selection");
+ click(1096,322);
+ Check(s.TargetActor() && s.TargetActor()->id==D::first+1,"Siege escort selection");
+ Check(d.game->RestoreSnapshot(belltest::EndSiege(true)),"Recover carpenter work order");
+ Check(std::cos(d.game->CameraYaw())<-.8f && d.game->CameraRange()<8,"Lost the south gate on entry");
+ Check(d.game->RestoreSnapshot(belltest::EndSiege(false)),"Recover scout work order");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(141,456,L"bell-orders.png");
+ Check(s.Watch().after.Working() && field.Load(s.Save()),"Scout did not assign the lamps");
+ for(int n=0;n<6000 && !(field.Watch().after.Report() && field.Watch().after.atBoss);++n)
+   field.Update(1.f/120,belltest::Play(field));
+ Check(field.Watch().after.Report() && field.Watch().after.atBoss && d.game->RestoreSnapshot(field.Save()),"Return the pass");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().after.Paid(),"E did not hand in the pass");
+ click(143,456,L"bell-paid.png");
+ Check(s.Watch().after.atMill,"Cannot take sawmill coach");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(144,456,L"bell-return.png");
+ Check(s.Watch().atVillage && !s.Watch().after.atMill,"Cannot return from sawmill");
 }
 void WatchInput(Renderer& renderer) {
  Driver d;

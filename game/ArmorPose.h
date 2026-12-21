@@ -23,6 +23,79 @@ inline XMMATRIX Shell(FXMVECTOR right,FXMVECTOR up,FXMVECTOR centre,float width,
   return {right*width,up*length,front*depth,XMVectorSetW(centre+front*inset,1)};
 }
 struct LegPlates { XMMATRIX thigh,knee,greave; };
+// The two buckles are fixed to the belt. Project the solved femur into
+// the forward plane of each buckle, including a turned pelvis on a strafe.
+inline float TassetYaw(unsigned side) {return side?.268f:-.268f;}
+inline float ThighLift(const CharacterPose& pose,unsigned side) {
+  const auto& leg=pose.legs[side];
+  const auto local=XMMatrixTranspose(pose.PelvisTransform())*XMMatrixRotationY(-TassetYaw(side));
+  const auto d=XMVector3TransformNormal(XMLoadFloat3(&leg.joint)-XMLoadFloat3(&leg.root),local);
+  const float angle=std::atan2(XMVectorGetZ(d),std::max(.03f,-XMVectorGetY(d)));
+  // Smooth the first few degrees of engagement with the padding.
+  const float u=std::clamp(angle/.14f,0.f,1.f);
+  return std::clamp(angle*u*(2-u),0.f,1.18f);
+}
+struct TassetFrames { XMMATRIX mount,upper,lower; };
+inline constexpr float tassetHinge=.091f;
+inline TassetFrames Tasset(const CharacterPose& pose,unsigned side,bool petite,float swing) {
+  const float sign=side?1.f:-1.f;
+  const float lift=ThighLift(pose,side);
+  const float free=std::clamp(swing-lift,0.f,.54f);
+  // The folded skirt and mail lift the upper edge first. Keep the buckle
+  // axis fixed when the knee reaches across the body.
+  const float engagement=std::clamp((lift+.5f*free)/.42f,0.f,1.f);
+  const float padding=engagement*engagement*(3-2*engagement);
+  const float first=std::min(1.53f,.13f+1.13f*lift+.19f*padding+.52f*free);
+  const float second=std::min(1.46f,.047f+.98f*lift+.17f*padding+.92f*free);
+  const float width=petite?.84f:1.f;
+  const auto socket=XMMatrixRotationY(TassetYaw(side))*
+    XMMatrixTranslation(sign*(petite?.096f:.112f),.919f,petite?.162f:.171f)*pose.PelvisTransform();
+  const auto scale=XMMatrixScaling(.5f*width,.5f,.5f*width);
+  const auto top=XMMatrixRotationX(-first)*socket;
+  // Each OBJ is relative to its own hinge. Transport the second pin
+  // through the upper plate before applying the lower plate's rotation.
+  const auto lower=XMMatrixRotationX(first-second)*XMMatrixTranslation(0,-tassetHinge,0)*top;
+  return {scale*socket,scale*top,scale*lower};
+}
+// In actor space the two inner faces share the lateral axis and the pin.
+// Pack them without the OBJ scale for the cloth contact in WardrobeShader.
+inline XMFLOAT4X4 TassetContact(const TassetFrames& frame) {
+  const auto unit=[](FXMVECTOR v){return XMVector3Normalize(v);};
+  XMFLOAT4X4 contact;
+  const float halfWidth=.17f*XMVectorGetX(XMVector3Length(frame.upper.r[0]));
+  XMStoreFloat4x4(&contact,XMMATRIX(
+    XMVectorSetW(frame.upper.r[3],halfWidth),
+    XMVectorSetW(unit(frame.upper.r[0]),tassetHinge),
+    XMVectorSetW(unit(frame.upper.r[2]),0),
+    XMVectorSetW(unit(frame.lower.r[2]),0)));
+  return contact;
+}
+// The rigid cuisse rides on leather straps underneath the tasset. Seat
+// the padding where the crown of the cuisse meets the lower pin. Sample
+// its longitudinal ridge in the original WarriorThigh mesh coordinates.
+inline XMMATRIX SeatCuisse(XMMATRIX thigh,const TassetFrames& frame) {
+  const auto upper=XMVector3Normalize(frame.upper.r[2]);
+  const auto lower=XMVector3Normalize(frame.lower.r[2]);
+  const auto into=XMVector3Normalize(thigh.r[2]);
+  const auto lateral=XMVector3Normalize(frame.upper.r[0]);
+  const auto down=XMVector3Cross(lateral,upper);
+  const float radius=XMVectorGetX(XMVector3Length(frame.upper.r[0]))*.17f;
+  float sink=0;
+  for(auto ridge:{XMFLOAT2{.28f,.368f},XMFLOAT2{.04f,.396f},XMFLOAT2{-.166f,.386f},
+                  XMFLOAT2{-.383f,.353f}}) {
+    const auto relative=thigh.r[3]+ridge.x*thigh.r[1]+ridge.y*thigh.r[2]-frame.lower.r[3];
+    const float across=std::abs(XMVectorGetX(XMVector3Dot(relative,lateral)));
+    const float along=XMVectorGetX(XMVector3Dot(relative,down));
+    const float overlap=std::clamp((radius+.045f-across)/.05f,0.f,1.f)*
+                        std::clamp((.178f-std::abs(along-.020f))/.06f,0.f,1.f);
+    const auto normal=XMVector3Normalize(XMVectorLerp(upper,lower,std::clamp(.5f+along*22,0.f,1.f)));
+    const float depth=XMVectorGetX(XMVector3Dot(relative,normal))+.009f;
+    const float incidence=XMVectorGetX(XMVector3Dot(into,normal));
+    if(incidence>.25f)sink=std::max(sink,overlap*depth/incidence);
+  }
+  thigh.r[3]-=into*std::min(sink,.032f);
+  return thigh;
+}
 inline LegPlates Leg(const LimbPose& chain,float fit) {
   const auto hip=XMLoadFloat3(&chain.root),knee=XMLoadFloat3(&chain.joint),ankle=XMLoadFloat3(&chain.end);
   const auto thigh=XMVector3Normalize(hip-knee),shin=XMVector3Normalize(knee-ankle);

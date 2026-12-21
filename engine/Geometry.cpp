@@ -63,6 +63,28 @@
 #include "PoleynLow.generated.h"
 #include "KneeLame.generated.h"
 #include "KneeLameLow.generated.h"
+#include "TassetMount.generated.h"
+#include "TassetMountLow.generated.h"
+#include "TassetUpper.generated.h"
+#include "TassetUpperLow.generated.h"
+#include "TassetLower.generated.h"
+#include "TassetLowerLow.generated.h"
+#include "ArmingBlade.generated.h"
+#include "ArmingBladeLow.generated.h"
+#include "ArmingHilt.generated.h"
+#include "ArmingHiltLow.generated.h"
+#include "ArmingInlay.generated.h"
+#include "ArmingInlayLow.generated.h"
+#include "VigilBlade.generated.h"
+#include "VigilBladeLow.generated.h"
+#include "VigilHilt.generated.h"
+#include "VigilHiltLow.generated.h"
+#include "VigilInlay.generated.h"
+#include "VigilInlayLow.generated.h"
+#include "SwordGrip.generated.h"
+#include "SwordGripLow.generated.h"
+#include "BracerLiner.generated.h"
+#include "BracerLinerLow.generated.h"
 #include "engine/Geometry.h"
 #include "game/TradingPlatform.h"
 #include "engine/ClassArt.h"
@@ -491,7 +513,36 @@ float Hash(int x,int y) {
 }
 }
 
+static void AppendFitting(Geometry& base,Geometry part,Material surface) {
+  const auto offset=static_cast<std::uint32_t>(base.vertices.size());
+  for(auto& v:part.vertices)v.color.w=float(surface);
+  base.vertices.insert(base.vertices.end(),part.vertices.begin(),part.vertices.end());
+  for(auto i:part.indices)base.indices.push_back(offset+i);
+}
+
+// The grip is common to both kits. Keep material seams independent
+// without splitting each carried weapon into four draws.
+static Geometry FittedSword(bool veteran,bool low) {
+  using namespace compiled_mesh;
+  Geometry sword;
+  AppendFitting(sword,veteran?(low?VigilBladeLow():VigilBlade()):(low?ArmingBladeLow():ArmingBlade()),Material::ForgedSteel);
+  AppendFitting(sword,veteran?(low?VigilHiltLow():VigilHilt()):(low?ArmingHiltLow():ArmingHilt()),Material::ForgedSteel);
+  AppendFitting(sword,veteran?(low?VigilInlayLow():VigilInlay()):(low?ArmingInlayLow():ArmingInlay()),Material::WornMetal);
+  AppendFitting(sword,low?SwordGripLow():SwordGrip(),Material::SaddleLeather);
+  return sword;
+}
+
 Geometry BuildMesh(Mesh mesh) {
+  if(mesh==Mesh::LinedBracer || mesh==Mesh::LinedBracerLow) {
+    const bool low=mesh==Mesh::LinedBracerLow;
+    auto shell=classart::Collection()[unsigned(classart::Part::WarriorBracer)][low];
+    AppendFitting(shell,low?compiled_mesh::BracerLinerLow():compiled_mesh::BracerLiner(),Material::SaddleLeather);
+    return shell;
+  }
+  if(mesh==Mesh::ArmingSword || mesh==Mesh::ArmingSwordLow)
+    return FittedSword(false,mesh==Mesh::ArmingSwordLow);
+  if(mesh==Mesh::VigilSword || mesh==Mesh::VigilSwordLow)
+    return FittedSword(true,mesh==Mesh::VigilSwordLow);
   if(IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).mesh;
   if(mesh>=Mesh::PortraitHair0 && mesh<=Mesh::Moustache3)return creator::Geometry(26+unsigned(mesh)-unsigned(Mesh::PortraitHair0));
   if(IsCreatorHair(mesh)){const unsigned i=unsigned(mesh)-unsigned(Mesh::CreatorHair0);return creator::Geometry(i<8?3+i:i<16?16+i-8:i<18?11+i-16:24+i-18);}
@@ -518,6 +569,12 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::PoleynLow) return compiled_mesh::PoleynLow();
   if(mesh==Mesh::KneeLame) return compiled_mesh::KneeLame();
   if(mesh==Mesh::KneeLameLow) return compiled_mesh::KneeLameLow();
+  if(mesh==Mesh::TassetMount) return compiled_mesh::TassetMount();
+  if(mesh==Mesh::TassetMountLow) return compiled_mesh::TassetMountLow();
+  if(mesh==Mesh::TassetUpper) return compiled_mesh::TassetUpper();
+  if(mesh==Mesh::TassetUpperLow) return compiled_mesh::TassetUpperLow();
+  if(mesh==Mesh::TassetLower) return compiled_mesh::TassetLower();
+  if(mesh==Mesh::TassetLowerLow) return compiled_mesh::TassetLowerLow();
   if(mesh==Mesh::GuardShoulderRight) return compiled_mesh::ShoulderRight();
   if(mesh==Mesh::GuardShoulderRightLow) return compiled_mesh::ShoulderRightLow();
   if(mesh==Mesh::GuardFauld) return compiled_mesh::Fauld();

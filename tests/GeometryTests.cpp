@@ -1,4 +1,6 @@
 #include "engine/Geometry.h"
+#include "engine/ClassArt.h"
+#include "engine/MailLinks.h"
 #include "engine/Landscape.h"
 #include "engine/InstanceTransform.h"
 #include "game/WorldMap.h"
@@ -44,6 +46,28 @@ int main() {
     Check(std::abs(prepared.radiusScale-std::max({x,y,z}))<.00001f,"Optimized transform changed culling bounds.");
   }
   const auto coat=visual::BuildMesh(visual::Mesh::CoatPanel);
+  for(auto kind:{visual::Mesh::OldWarriorSkirt,visual::Mesh::OldWarriorSkirtLow,
+                 visual::Mesh::FemaleWarriorSkirt,visual::Mesh::FemaleWarriorSkirtLow}) {
+    auto cloth=visual::BuildMesh(kind);
+    auto weights=classart::GarmentInfluences(kind);
+    Check(weights.size()==cloth.vertices.size(),"Missing skirt skinning weights");
+    visual::FitMailLinks(cloth,cloth.vertices.data(),weights.data());
+    unsigned links=0;
+    for(std::size_t k=0;k<cloth.indices.size();k+=3) {
+      const auto i=cloth.indices[k];
+      if(cloth.vertices[i].color.w!=float(visual::Material::RivetedMail))continue;
+      ++links;
+      for(unsigned j=1;j<3;++j) {
+        const auto n=cloth.indices[k+j];
+        const auto& a=weights[i];const auto& b=weights[n];
+        Check(a.bones==b.bones && XMVector4Equal(XMLoadFloat4(&a.weights),XMLoadFloat4(&b.weights)),
+              "Metal link is pulled apart by the two legs");
+        Check(std::abs(cloth.vertices[i].position.x-cloth.vertices[n].position.x)<.015f,
+              "Mail still spans the centre vent");
+      }
+    }
+    if(kind==visual::Mesh::OldWarriorSkirt)Check(links>0,"Missing mail fringe");
+  }
   for(auto plate:{visual::Mesh::Instep,visual::Mesh::SabatonLame,visual::Mesh::ToeCap}) {
     const auto nearShell=visual::BuildMesh(plate);
     const auto farShell=visual::BuildMesh(visual::AttachmentMesh(plate,1));
@@ -81,6 +105,8 @@ int main() {
   std::size_t playerPortraitBytes=0,playerPortraitTriangles=0;
   std::size_t cloakBytes=0,cloakTriangles=0,sabatonBytes=0,sabatonTriangles=0;
   std::size_t poleynBytes=0,poleynTriangles=0;
+  std::size_t tassetBytes=0,tassetTriangles=0;
+  std::size_t swordBytes=0,swordTriangles=0;
   for (unsigned mesh=0;mesh<static_cast<unsigned>(visual::Mesh::Count);++mesh) {
     const auto g=visual::BuildMesh(static_cast<visual::Mesh>(mesh));
     Check(!g.vertices.empty() && !g.indices.empty() && g.indices.size()%3==0,"Missing or incomplete mesh.");
@@ -163,6 +189,55 @@ int main() {
       else if(mesh>=unsigned(visual::Mesh::Poleyn) && mesh<=unsigned(visual::Mesh::KneeLameLow)) {
         poleynBytes+=cost;poleynTriangles+=g.indices.size()/3;
       }
+      else if(mesh>=unsigned(visual::Mesh::TassetMount) && mesh<=unsigned(visual::Mesh::TassetLowerLow)) {
+        tassetBytes+=cost;tassetTriangles+=g.indices.size()/3;
+      }
+      else if(mesh>=unsigned(visual::Mesh::ArmingSword) && mesh<=unsigned(visual::Mesh::VigilSwordLow)) {
+        swordBytes+=cost;swordTriangles+=g.indices.size()/3;
+        float gripX=0,gripZ=0,tip=0,span=0,web=0;
+        for(const auto& v:g.vertices) {
+          const float x=std::abs(v.position.x)*visual::swordUnit,z=std::abs(v.position.z)*visual::swordUnit;
+          const float y=v.position.y*visual::swordUnit;
+          if(v.color.w==float(visual::Material::SaddleLeather) && std::abs(y)<.04f) {
+            gripX=std::max(gripX,x);gripZ=std::max(gripZ,z);
+          }
+          if(y>.32f && y<.66f && x<.0002f)web=std::max(web,z);
+          if(y>.08f && y<.17f)span=std::max(span,x);
+          tip=std::max(tip,y);
+        }
+        Check(std::abs(gripX-.020f)<.0012f && std::abs(gripZ-.016f)<.0013f,
+              "Replacement sword grip no longer fits the finger pads");
+        Check(web>.001f && web<.0055f && span>.11f && span<.145f && std::abs(tip-.96f)<.004f,
+              "Fuller, guard or sword tip moved outside the fitted weapon");
+      }
+      else if(mesh==unsigned(visual::Mesh::LinedBracer)||mesh==unsigned(visual::Mesh::LinedBracerLow)) {
+        const bool low=mesh==unsigned(visual::Mesh::LinedBracerLow);
+        const auto original=visual::BuildMesh(low?visual::Mesh::OldWarriorBracerLow:visual::Mesh::OldWarriorBracer);
+        const auto extra=g.indices.size()-original.indices.size();
+        Check(extra>0 && extra<=3*(low?1000:4096) && cost<(low?200:800)*1024,
+              "Warrior bracer is missing its pad or exceeded its geometry budget");
+        // Probe the surface at the centre and flanks of the straps.
+        // The distance mesh spans a strap with a single quad.
+        const auto depth=[&](float x,float y) {
+          float outer=0;
+          for(auto i=original.indices.size();i<g.indices.size();i+=3) {
+            const auto a=g.vertices[g.indices[i]].position,b=g.vertices[g.indices[i+1]].position,
+                       c=g.vertices[g.indices[i+2]].position;
+            const float area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+            if(std::abs(area)<1e-9f)continue;
+            const float u=((x-a.x)*(c.y-a.y)-(y-a.y)*(c.x-a.x))/area;
+            const float v=((b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x))/area;
+            if(u>=0 && v>=0 && u+v<=1)
+              outer=std::max(outer,-(a.z+u*(b.z-a.z)+v*(c.z-a.z)));
+          }
+          return outer;
+        };
+        for(float x:{-.11f,0.f,.11f}) {
+          Check(std::abs(depth(x,-.32f)-(x==0?.394f:.375f))<.010f &&
+                std::abs(depth(x,.30f)-(x==0?.458f:.444f))<.010f,
+                "The leather pad detached from a retaining strap");
+        }
+      }
       else if(mesh==unsigned(visual::Mesh::Ridge)) {ridgeBytes+=cost;ridgeTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::GuardCuirass) && mesh<=unsigned(visual::Mesh::GuardCloak)) {armorBytes+=cost;armorTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::WeaponMace) && mesh<=unsigned(visual::Mesh::WeaponCleaver)) {weaponBytes+=cost;weaponTriangles+=g.indices.size()/3;}
@@ -194,6 +269,17 @@ int main() {
   Check(authoredGearBytes<=160*1024 && authoredGearTriangles<=3400,"Authored shoulder/fauld geometry exceeded its dedicated budget");
   Check(sabatonBytes<=256*1024 && sabatonTriangles<=6800,"Shared sabatons exceeded their geometry budget");
   Check(poleynBytes<=384*1024 && poleynTriangles<=10240,"Shared knee plates exceeded their geometry budget");
+  Check(tassetBytes<=352*1024 && tassetTriangles<=9300,"Paired tassets exceeded their geometry budget");
+  Check(swordBytes<=2560*1024 && swordTriangles<=68000,"Player swords exceeded their shared geometry budget");
+  for(auto part:{visual::Mesh::ArmingSword,visual::Mesh::VigilSword}) {
+    const auto detail=visual::BuildMesh(part),distant=visual::BuildMesh(visual::AttachmentMesh(part,1));
+    Check(5*distant.indices.size()<detail.indices.size(),"Player sword retained too much detail at distance");
+  }
+  for(auto part:{visual::Mesh::TassetMount,visual::Mesh::TassetUpper,visual::Mesh::TassetLower}) {
+    const auto nearPlate=visual::BuildMesh(part),farPlate=visual::BuildMesh(visual::AttachmentMesh(part,1));
+    Check(!farPlate.indices.empty() && 3*farPlate.indices.size()<nearPlate.indices.size(),
+          "Tasset failed to switch to its reduced mesh");
+  }
   for(auto part:{visual::Mesh::Poleyn,visual::Mesh::KneeLame}) {
     const auto nearPlate=visual::BuildMesh(part),farPlate=visual::BuildMesh(visual::AttachmentMesh(part,1));
     Check(!farPlate.indices.empty() && farPlate.indices.size()*4<nearPlate.indices.size(),

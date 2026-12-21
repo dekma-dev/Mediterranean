@@ -670,6 +670,10 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if (enemy.health<=0) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
     enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
+    if(VillageDefence::Member(enemy.id)) {
+      if(VillageDefence::Ram(enemy.id))watch_.defence.fall=1;
+      enemy.looted=true;return;
+    }
     if(BrokenSeal::Member(enemy.id)) {enemy.looted=true;return;}
     if(NightCrossing::Member(enemy.id)) {enemy.looted=true;message_="Lookout down. Lead the scout to the coach.";return;}
     if(ReliefConvoy::Member(enemy.id)) {
@@ -709,12 +713,17 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
     // just because its actor appeared first in the vector.
     while (remaining>0 && health_>0) {
       float step=prayer_.remaining>0?std::min(remaining,prayer_.remaining):remaining;
+      // A bolt arriving before a ram strike interrupts that strike even
+      // when both contacts fall in one frame. A tie goes to the attacker.
+      const auto& siege=watch_.defence;
+      if(siege.Assault() && siege.bolt>0)step=std::min(step,siege.bolt);
       for (const auto& enemy : CombatantsMutable())
         if (enemy.health>0 && enemy.windup>0) step=std::min(step,enemy.windup);
       if (sparring_ && trainer_.windup>0) step=std::min(step,trainer_.windup);
       const float tail=std::max(0.f,remaining-step);
       TurnShield(step,frameTail+tail);
       for (auto& enemy : CombatantsMutable()) UpdateEnemy(enemy,step,frameTail+tail);
+      if(siege.Assault() && siege.bolt>0)AdvanceBolt(step);
       if (sparring_) UpdateEnemy(trainer_,step,frameTail+tail);
       for(auto& dummy:dummies_) {
         dummy.health=std::min(200.f,dummy.health+200.f*step);
@@ -1278,7 +1287,8 @@ void Simulation::Update(float seconds,const Command& command) {
     if (moving) {
       const Vec2 ahead{player_.x+command.movement.x/length*.5f,player_.z+command.movement.z/length*.5f};
       const float grade=airborne?0:(map_.Height(ahead)-map_.Height(player_))*2;
-      const float speed=(airborne?airSpeedLimit_:(command.sprint?7.f:4.f)*pace)*std::min(1.f,length)/std::sqrt(1+grade*grade);
+      const float walk=watch_.after.cargo.pulling?2.9f:watch_.after.Hauling()?2.45f:watch_.after.water?3.5f:command.sprint?7.f:4.f;
+      const float speed=(airborne?airSpeedLimit_:walk*pace)*std::min(1.f,length)/std::sqrt(1+grade*grade);
       target={command.movement.x/length*speed,command.movement.z/length*speed};
     } else if (airborne) target=movementVelocity_; // Keep takeoff momentum without input.
     // Extra planted traction opposes an existing stride during a reversal,
@@ -1591,7 +1601,7 @@ void Simulation::SeparateEnemies(float dt) {
     if (a.health<=0 || b.health<=0) continue;
     // Keep the patrol on its saved route even when a roaming beast brushes it.
     const auto movable=[this](const Enemy& e) {
-      return e.windup<=0 && e.rooted<=0 && e.stunned<=0 &&
+      return !VillageDefence::Ram(e.id) && e.windup<=0 && e.rooted<=0 && e.stunned<=0 &&
              (!NorthRoad::Member(e.id) || watch_.north.Fight()) &&
              (!NightCrossing::Member(e.id) || (watch_.night.alarm&(1u<<(e.id-NightCrossing::first)))) &&
              !(watch_.convoy.Defending() && e.id==watch_.convoy.Shooter() && e.state==EnemyState::Idle);
@@ -1776,6 +1786,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   if (health_<=0) return;
   enemy.attackCooldown=std::max(0.f,enemy.attackCooldown-dt);
   const float distance=Length(Difference(player_,enemy.position));
+  if(VillageDefence::Ram(enemy.id)){AdvanceRam(enemy,dt,frameTail);return;}
   const EnemyState previous=enemy.state;
   // The blade watches the opening. From the trail a player can approach
   // the rope without attracting either guard through the west wall.
@@ -1787,8 +1798,9 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   // switches it to the same pursuit and sight rules as any other caster.
   const bool ambusher=ReliefConvoy::Member(enemy.id);
   if(ambusher && enemy.id==watch_.convoy.Shooter() && enemy.state==EnemyState::Idle)return;
-  const bool sentry=GateWatch::Member(enemy.id) || BrokenSeal::Member(enemy.id) || northern || ambusher || lookout;
-  const float awareness=BrokenSeal::Member(enemy.id)?11.f:lookout?12.f:ambusher?10.f:northern?(watch_.north.phase==NorthRoad::Phase::Exposed?10.f:5.25f):enemy.Beast()?6.5f:!sentry?9.f:enemy.id==GateWatch::first+1?4.45f:
+  const bool besieger=VillageDefence::Member(enemy.id);
+  const bool sentry=besieger || GateWatch::Member(enemy.id) || BrokenSeal::Member(enemy.id) || northern || ambusher || lookout;
+  const float awareness=besieger?16.f:BrokenSeal::Member(enemy.id)?11.f:lookout?12.f:ambusher?10.f:northern?(watch_.north.phase==NorthRoad::Phase::Exposed?10.f:5.25f):enemy.Beast()?6.5f:!sentry?9.f:enemy.id==GateWatch::first+1?4.45f:
     watch_.cut && enemy.id==GateWatch::first?4.4f:8.f;
   bool sight=(enemy.state==EnemyState::Pursuing ||
     (enemy.state==EnemyState::Idle && distance<awareness)) && HasLineOfSight(enemy.position,player_);
@@ -1797,7 +1809,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     enemy.state=EnemyState::Pursuing;
   if(enemy.state==EnemyState::Idle && !sentry && !ReplayActive() && !CourtProtected(enemy)) {
     bool alerted=false;
-    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) &&
+    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) && !VillageDefence::Member(ally.id) &&
       CanRequestAssistance(ally,enemy,player_) &&
       HasLineOfSight(ally.position,enemy.position)&&HasLineOfSight(enemy.position,player_)) {alerted=true;break;}
     enemy.assistance=alerted?enemy.assistance+dt:0;
@@ -1824,7 +1836,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
         enemy.state=EnemyState::Returning;
     }
   }
-  if (enemy.state==EnemyState::Pursuing && (Length(Difference(player_,enemy.home))>(enemy.Beast()?20.f:13.f) || health_<=0))
+  if (enemy.state==EnemyState::Pursuing && (Length(Difference(player_,enemy.home))>(besieger?19.f:enemy.Beast()?20.f:13.f) || health_<=0))
     enemy.state=EnemyState::Returning;
   if (enemy.state==EnemyState::Returning) {enemy.windup=0;enemy.ForgetHunt();}
   if (enemy.state==EnemyState::Returning && Length(Difference(enemy.position,enemy.home))<.015f) {
@@ -2149,10 +2161,6 @@ bool Simulation::Load(const std::string& data) {
     candidate.frontierCompleted_=completed;candidate.frontierActive_=active!=0;candidate.legacyLoot_=looted;
     if(completed || active) candidate.PrepareFrontierEnemies(completed+active);
   }
-  if(version>=22) {
-    const auto wilderness=data.find("\nWILDERNESS ");
-    if(wilderness==std::string::npos || !candidate.LoadWilderness(data.substr(wilderness+1),version))return false;
-  }
   if (!(input >> candidate.player_.x >> candidate.player_.z >> candidate.health_ >> candidate.facing_ >> quest >> candidate.gold_)) return false;
   candidate.map_.RecoverOldSceneryPosition(candidate.player_,.4f,version);
   auto valid=[](float value,float min,float max) { return std::isfinite(value) && value>=min && value<=max; };
@@ -2160,6 +2168,12 @@ bool Simulation::Load(const std::string& data) {
     !candidate.CanStand(candidate.player_) || !std::isfinite(candidate.health_) || candidate.health_<0 ||
     (version<3 && candidate.health_>100) ||
     !valid(candidate.facing_,-3.142f,3.142f) || quest<0 || quest>3 || candidate.gold_<0 || (version<6 && candidate.gold_>90)) return false;
+  // Tethers and light alignment are validated against the restored hero.
+  // Read their rewards before validating level-dependent inventory and stats.
+  if(version>=22) {
+    const auto wilderness=data.find("\nWILDERNESS ");
+    if(wilderness==std::string::npos || !candidate.LoadWilderness(data.substr(wilderness+1),version))return false;
+  }
   candidate.quest_=static_cast<Quest>(quest);
   if (version>=2) {
     if (!(input >> potions >> owned >> equipped >> candidate.potionCooldown_) ||

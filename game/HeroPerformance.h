@@ -87,11 +87,14 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
         step.side[1].reach.z-=.126f*back*carry;
         step.side[1].reach.y-=.041f*back*carry;
         step.side[1].reach.x+=.026f*back*carry;
-        // A travelling sword rests low and outboard. The attack, guard and
-        // jump layers take ownership after the carry has been composed.
-        const float lower=(.08f+.25f*runWeight)*(1-Unit(s.authoredReady));
-        const float settle=carry*(.079f+.14f*std::cos(armCycle-4.53f));
-        blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(lower+settle,.36f*lower+.064f*back*carry,0));
+        // Clear the leading knee to the outside, not by dropping the
+        // point in line with the forearm. The elbow can pump under a
+        // quiet guard without the blade nodding on every footfall.
+        const float relaxed=1-Unit(s.authoredReady);
+        const float lift=relaxed*(.115f+.31f*runWeight);
+        const float settle=carry*.092f*std::cos(armCycle-4.53f);
+        const float outside=relaxed*(.177f+.146f*runWeight)+.044f*back*carry;
+        blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(settle-lift,outside,0));
         // Carry a long blade by the hip. Let the elbow travel first,
         // the hand clears the belt and the point trails through passing.
         // The complete prop rotates with the grip before any IK is solved.
@@ -105,14 +108,16 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
         const float pull=std::sin(armCycle-1.15f);
         step.side[1].reach.z+=carry*(.029f*pump-.031f);
         step.side[1].reach.y+=carry*(.028f*pump-.024f*pull+.016f*pump*pump);
+        // Take the peak out of the hand lift. At the high return the
+        // original hilt was almost level with the shoulder, folding the
+        // elbow until the forearm ran along the blade.
+        auto& height=step.side[1].reach.y;
+        const float high=height+.351f;
+        height-=.37f*carry*(high+std::hypot(high,.042f));
         step.side[1].reach.x+=carry*(.013f-.024f*pump);
         const auto tucked=XMVector3Normalize(XMVectorSet(.48f+.18f*back,-.66f,-.88f,0));
         XMStoreFloat3(&step.side[1].elbow,XMVector3Normalize(XMVectorLerp(
           XMLoadFloat3(&step.side[1].elbow),tucked,.31f*carry)));
-        const auto up=XMVector3Rotate(XMVectorSet(0,1,0,0),blade);
-        const auto down=XMVector3Cross(up,XMVectorSet(0,-1,0,0));
-        if(XMVectorGetX(XMVector3LengthSq(down))>1e-6f)
-          blade=XMQuaternionMultiply(blade,XMQuaternionRotationAxis(down,carry*(.193f-.059f*std::cos(armCycle-3.25f))));
       }
       XMStoreFloat4(&step.weapon,XMQuaternionNormalize(blade));
       XMStoreFloat4(&step.guard,XMQuaternionSlerp(XMLoadFloat4(&step.guard),XMLoadFloat4(&trail.guard),.55f));

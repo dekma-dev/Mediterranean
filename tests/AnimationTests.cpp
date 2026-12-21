@@ -11,6 +11,24 @@ void Require(bool value,const char* message) {
   if (!value) { std::cerr<<message<<'\n'; std::exit(1); }
 }
 void CloakInertiaChecks() {
+  // When the turn checks, the top starts the return while the heavy
+  // lower binding is still going out. A rigid twist cannot do this.
+  for(int hz:{30,60,120,144}) {
+    animation::CloakMotion cloth;
+    animation::CloakSample cape;
+    cloth.Update(1.f/hz,0,0,0,0,0);
+    for(int tick=0;tick<hz;++tick) {
+      cape=cloth.Update(1.f/hz,0,0,0,0,0,tick<hz/2?4.f:0.f);
+      if(tick+1==hz*2/3) {
+        Require(cape.edges[1][3].z-cape.edges[0][3].z<-.005f &&
+              cape.edges[1].back().z-cape.edges[0].back().z>.15f,
+              "The return wave reached the hem before the shoulders");
+      }
+    }
+    Require(cape.edges[1].back().z-cape.edges[0].back().z<-.04f &&
+          cape.folds[1].back().z-cape.folds[0].back().z<-.015f,
+          "The hem did not follow the upper cloth back after a turn");
+  }
   // Hold the speed fixed and change just the direction in the yoke
   // frame. Reversing should unload the back, strafing should load one
   // selvage, and changing sides cannot instantly reverse the hem.
@@ -158,6 +176,31 @@ void CloakInertiaChecks() {
       Require(std::abs(s.folds[side].back().z)<.004f && s.hemBack<.005f,
               "Boot pressure stayed in the fabric after release");
     }
+  }
+  // The left foot crosses under the right fold. A per-side wake or an
+  // extra kick from the old envelope would lift the wrong side.
+  float crossing=0;
+  for(int hz:{30,60,144,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.heelTrack=true;
+    yoke.heels[1]={.16f,-1.4f,-.41f};
+    animation::CloakSample s;
+    for(int tick=0;tick<=hz/6;++tick) {
+      const float t=6.f*tick/hz;
+      yoke.heels[0]={.16f,-1.17f+.31f*t,-.30f};
+      s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{.3f,0},yoke);
+      if(tick==0)Require(std::abs(s.folds[0].back().z)+std::abs(s.folds[1].back().z)<.0001f,
+                         "Boot below the hem caught the fabric");
+    }
+    const float bend=s.folds[0].back().z-s.folds[1].back().z;
+    Require(bend>.016f,"Crossed heel failed to load the opposite fold");
+    if(hz==30)crossing=bend;
+    else Require(std::abs(bend-crossing)<.002f,"Moving heel pressure depends on display rate");
+    yoke.heels[0].y=-1.42f;
+    for(int tick=0;tick<3*hz;++tick)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+    Require(std::abs(s.folds[1].back().z)<.004f && s.hemBack<.005f,
+            "The moving heel left a permanent crease after release");
   }
   animation::CloakMotion stride;
   float left=0,right=0,buckle=0,curvature=0;

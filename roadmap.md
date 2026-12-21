@@ -1,10 +1,22 @@
 # Mediterranean Roadmap
 
+## 2026-12-22 — After the bell
+
+[Reconstruction and the first load](START_AND_DEBUG.md#after-the-bell) carry the siege score into a different job and a persistent change at the gate. The carpenter salvages the rams and the scout restores a signal route. Both open two-way travel to the sawmill. The optional timber run pays for what actually arrives.
+
+Next, give the delivered timber a use during a night watch. Let the player spend the recovered crates on a choice of field repairs or lantern supplies. Keep an unassisted route open for heroes who left both crates behind.
+
+## 2026-12-21 — Dawnwatch under siege
+
+[The village defence](START_AND_DEBUG.md#dawnwatch-under-siege) carries the investigation's outcome into a three-wave battle. The player can divert a marksman or a raider, fire the village winches and fight beside the gate. A failed wave can be retried. The watch pays for the surviving gate after the marshal falls.
+
+The aftermath now leads into After the bell. The original defence receipt and older travel stops remain available.
+
 ## 2026-12-21 — The broken seal
 
 [The scout's investigation](START_AND_DEBUG.md#the-broken-seal) follows the night return. Both leads work independently. Extra evidence changes the western trap layout or the eastern enemy roster. The surviving cargo and defeated captain leave visible changes after the report.
 
-Next, connect the consequences to the watch. Give the recovered seal and preserved powder different uses during a village defence. Keep a viable fallback for heroes who saved neither keg and preserve unfinished investigations.
+The seal and powder now carry forward into [Dawnwatch under siege](#2026-12-21--dawnwatch-under-siege).
 
 ## 2026-12-21 — Night crossing
 

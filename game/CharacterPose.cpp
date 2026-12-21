@@ -475,6 +475,19 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     pose.bodyLift+=(take.shift.y-pose.bodyLift)*base;
     XMStoreFloat3(&pose.pelvisRotation,XMVectorLerp(XMLoadFloat3(&pose.pelvisRotation),XMLoadFloat3(&take.pelvis),base));
   }
+  if(dynamics.feetActive && dynamics.swordDrive>0 && contactWeight>0) {
+    // Follow whichever foot actually caught the stop. Press the front
+    // hip over the foot while the chest finishes travelling over it.
+    const float span=sourceFeet[1].z-sourceFeet[0].z;
+    const float direction=animation::Signed(span/.28f);
+    const float load=dynamics.swordDrive*animation::SmoothStep(dynamics.baseSettled)*
+      contactWeight*(1-air)*(1-landing)*(1-hit)*(1-burst);
+    pose.bodyShift+=.047f*direction*load;
+    pose.bodyLift+=.028f*load;
+    pose.pelvisRotation.z-=.054f*direction*load;
+    pose.upperRoll+=.042f*direction*load;
+    pose.upperPitch-=.047f*load;
+  }
   // Blend the loaded runner towards one compression per support. The
   // ankle solver below still has final say on extension and terrain.
   const float forwardRun=dynamics.authoredGait?
@@ -484,11 +497,12 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const float phase=motion::tau*dynamics.authoredPhase;
     const float load=std::cos(2*(phase-.43f));
     const float side=std::cos(phase-.58f);
-    pose.bodyLift+=.78f*forwardRun*(-.022f-.048f*load-pose.bodyLift);
-    // Keep the pelvis loaded while the rear heel rolls up. Rising with
-    // the chest here exhausted reach before the ankle left its anchor.
-    const float push=std::max(0.f,std::cos(2*(phase-1.22f)));
-    pose.bodyLift-=.065f*push*push*forwardRun;
+    // A single low point over each support leg. The previous separate
+    // push pulse compressed the runner a second time before toe-off.
+    // Broaden the bottom of the arc so the rear knee still has room
+    // to unfold before the shorter, airborne part of the stride.
+    const float supportArc=-.055f-.045f*std::cos(2*phase-1.20f)+.011f*std::cos(4*phase-1.81f);
+    pose.bodyLift+=.95f*forwardRun*(supportArc-pose.bodyLift);
     pose.bodyShift-=.012f*side*forwardRun;
     pose.pelvisRotation.z+=.027f*side*forwardRun;
     pose.upperRoll-=.023f*side*forwardRun;
@@ -670,19 +684,19 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const auto root=pose.PelvisPoint({side*CharacterPose::hipHalfWidth,.93f,0});
     // Keep the same reserve on the first airborne frame. forwardRun
     // already carries the departing contact weight through the blend.
-    const float support=dynamics.feetActive?dynamics.feetReachWeight[i]:dynamics.departureReachWeight[i];
-    if(forwardRun>0 && support<1.f) {
+    const float reachWeight=dynamics.feetActive?dynamics.feetReachWeight[i]:dynamics.departureReachWeight[i];
+    if(forwardRun>0 && reachWeight<1.f) {
       // A fully straight knee is singular under two-bone IK. Ease into
       // a shorter arc during recovery, while the airborne ankle can still
       // move. Never shorten a supporting leg or change its ground anchor.
       const float phase=dynamics.authoredPhase+.5f*i;
       const float sincePlant=phase-std::floor(phase);
-      const float free=forwardRun*(1-animation::Unit(support))*
-        animation::SmoothStep((sincePlant-.183f)/.075f);
+      const float free=forwardRun*(1-animation::Unit(reachWeight))*
+        animation::SmoothStep((sincePlant-.172f)/.053f);
       const auto axis=XMLoadFloat3(&targets[i])-XMLoadFloat3(&root);
       const float distance=XMVectorGetX(XMVector3Length(axis));
-      constexpr float limit=CharacterPose::thigh+CharacterPose::shin-.044f;
-      constexpr float zone=.080f;
+      constexpr float limit=CharacterPose::thigh+CharacterPose::shin-.026f;
+      constexpr float zone=.106f;
       if(distance>limit-zone) {
         const float excess=distance-limit;
         const float ease=std::max(0.f,zone-std::abs(excess));
@@ -987,6 +1001,25 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       shaftUp=safe;
     }
     shaftForward=XMVector3Cross(shaftRight,shaftUp);
+    if(pose.fittedBladeGrip && dynamics.heroStyle==0 && authoredGripFrame) {
+      // The performance take supplies the path of the hilt, but its roll
+      // was keyed for a different palm. Index the oval handle to the
+      // elbow-to-grip line before solving the actual offset wrist.
+      const auto arm=XMVector3Normalize(XMLoadFloat3(&pose.arms[1].end)-XMLoadFloat3(&pose.arms[1].joint));
+      const float x=XMVectorGetX(XMVector3Dot(arm,shaftRight));
+      const float z=XMVectorGetX(XMVector3Dot(arm,shaftForward));
+      // Centre the continuous roll interval on the loaded carry. A small
+      // bias towards that axis keeps a nearly axial arm from flipping.
+      constexpr float rest=1.53f;
+      const float along=x*std::cos(rest)+z*std::sin(rest);
+      const float acrossArm=z*std::cos(rest)-x*std::sin(rest);
+      const float carry=rest+std::atan2(acrossArm,.5f*(along+std::hypot(along,.32f))+.38f);
+      const auto edge=dynamics.cuttingEdge;
+      const float impact=stroke.weight*(1-performance.counter);
+      const float roll=performance.arms*(carry*(1-impact*edge.x)+impact*edge.y);
+      shaftRight=shaftRight*std::cos(roll)+shaftForward*std::sin(roll);
+      shaftForward=XMVector3Cross(shaftRight,shaftUp);
+    }
     wristOffset=-shaftRight*.055f+shaftForward*.043f;
     XMStoreFloat3(&pose.weaponDirection,shaftUp);
   }

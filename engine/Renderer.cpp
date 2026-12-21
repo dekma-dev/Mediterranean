@@ -7,6 +7,7 @@
 #include "engine/CreatorArt.h"
 #include "game/Appearance.h"
 #include "engine/ClassArt.h"
+#include "engine/MailLinks.h"
 #include "game/WorldMap.h"
 #include "SceneBytecode.generated.h"
 #include "engine/Shadow.h"
@@ -306,6 +307,10 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   else if(visual::IsGarmentMesh(static_cast<visual::Mesh>(i))) {
     const auto& weights=classart::GarmentInfluences(static_cast<visual::Mesh>(i));
     influences.insert(influences.end(),weights.begin(),weights.end());
+    if(kind==visual::Mesh::OldWarriorSkirt || kind==visual::Mesh::OldWarriorSkirtLow ||
+       kind==visual::Mesh::FemaleWarriorSkirt || kind==visual::Mesh::FemaleWarriorSkirtLow)
+      visual::FitMailLinks(mesh,vertices.data()+(vertices.size()-mesh.vertices.size()),
+                           influences.data()+(influences.size()-weights.size()));
   }
   else if(visual::IsHandMesh(static_cast<visual::Mesh>(i))) {
     const auto index=i-unsigned(visual::Mesh::Hand);
@@ -894,6 +899,10 @@ unsigned Renderer::DrawBody(XMFLOAT3 position,float yaw,const visual::BodyPalett
  gpu.volume=palette.volume;gpu.deformation=palette.deformation;
  // Both arm segments use raw endpoint pairs. Clear them on NPC slot reuse.
  for(unsigned i=visual::contactSlot;i<visual::contactSlot+2;++i)
+  gpu.normals[i]=player?palette.normals[i]:XMFLOAT4X4{};
+ // The drape grid occupies only the joint matrices. Its first two
+ // corresponding normal matrices store the hanging armour contacts.
+ for(unsigned i=visual::drapeSlot;i<visual::drapeSlot+2;++i)
   gpu.normals[i]=player?palette.normals[i]:XMFLOAT4X4{};
  if(player)std::copy_n(palette.joints.begin()+visual::drapeSlot,visual::drapeSlots+2,
                        gpu.joints.begin()+visual::drapeSlot);

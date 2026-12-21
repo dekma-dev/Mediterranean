@@ -40,14 +40,19 @@ bool Simulation::HuntReady(int i) const {
 int Simulation::WildernessGold() const {
   int result=2*Bits(beastLoot_)+(watch_.Paid()?watch_.Reward():0)+(watch_.north.paid?watch_.north.Reward():0)
     +(watch_.convoy.Paid()?watch_.convoy.Reward():0)+(watch_.night.Home()?watch_.night.Reward():0)
-    +(watch_.raid.Paid()?watch_.raid.Reward():0);
+    +(watch_.raid.Paid()?watch_.raid.Reward():0)
+    +(watch_.defence.Secured()?watch_.defence.Reward():0)
+    +(watch_.after.Paid()?AfterBell::gold:0)
+    +(watch_.after.cargo.Done()?watch_.after.cargo.Fare():0);
   for(int i=0;i<6;++i)if(hunts_[i]==2)result+=huntQuests[i].gold;
   return result;
 }
 int Simulation::WildernessExperience() const {
   int result=(watch_.Paid()?GateWatch::xp:0)+(watch_.north.paid?NorthRoad::xp:0)
     +(watch_.convoy.Paid()?ReliefConvoy::xp:0)+(watch_.night.Home()?NightCrossing::xp:0)
-    +(watch_.raid.Paid()?BrokenSeal::xp:0);
+    +(watch_.raid.Paid()?BrokenSeal::xp:0)
+    +(watch_.defence.Secured()?VillageDefence::xp:0)
+    +(watch_.after.Paid()?AfterBell::xp:0);
   for(int i=0;i<36;++i)if(beastKills_&(std::uint64_t(1)<<i))result+=i%6==5?25:10;
   for(int i=0;i<6;++i)if(hunts_[i]==2)result+=huntQuests[i].experience;
   return result;

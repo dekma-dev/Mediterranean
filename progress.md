@@ -1,5 +1,41 @@
 # Mediterranean Progress
 
+## 2026-12-22 — After the bell and the first load
+
+[Play the reconstruction routes](START_AND_DEBUG.md#after-the-bell) after the scout pays for the siege. Below 70 gate health, carry water, put out both posts and tow two salvaged beams to the correct sides. At 70 or above, align three lamps with the hero's position, follow the beam and recover the road pass. Payment of 95 XP and 42 gold opens a two-way sawmill route. The gate remembers the siege score separately from visible repairs.
+
+A first delivery from Boris uses the rolling handcart, terrain tilt, a swept axle and two optional pickups. E parks or re-hitches the cart. Jumping, fighting or a blocked drawbar leave the cargo behind for recovery. The watch pays 24, 36 or 48 gold once. The empty cart and delivered crates stay by the gate. The original hero, props and Blender sources remain intact.
+
+The tracker, F8 sheet, map and proximity prompts follow these states in Russian and English. New contact sounds cover water, steam, the axle, hammer and glass. The audio bank retains the initial transients and trims final tails below −60 dBFS after mixing. An explicit DirectXMath subtraction also fixes a compile error in the heel transform in translation units without vector operator overloads.
+
+The optional REBUILD and TIMBER records follow the siege receipt. Load now validates attached loads and lens alignment using the restored player coordinates. Extra playtest slots nine and ten use two completed simulated sieges, with 28 and 100 gate health. ConvoyPlay creates missing slots only.
+
+Release verification used the Ninja tree under `build-movement/wild-native`. The 21 selected gameplay, rendering and input suites passed, plus AudioTests. AfterBellTests exercised 12 routes and deliveries at 30, 60, 120 and 144 Hz, interruptions, bad records and reloads. CameraControlsTests and AfterBellTests passed again after entry framing and contact checks. Both starter saves passed the native hidden smoke test. AudioTests, roster verification and a carpenter smoke test passed after the final gain changes. Localization reported 3,211 checked occurrences. No manual end-to-end playthrough was performed.
+
+[Capture instructions](docs/blender-assets.md#after-the-bell-review) cover both routes. The local 87-second review contains 2,088 DirectX frames, game sound and scripted input. Its log matches the still run. The review predates the final gain reduction and uses its own camera. The separate audio audition uses the final levels.
+
+## 2026-12-21 — Dawnwatch under siege
+
+After collecting the scout's reward, use [F8 in Dawnwatch](START_AND_DEBUG.md#dawnwatch-under-siege). The seal can remove one specific fighter from the second or third wave. The east winch spends the kegs saved in the yard. Chain bolts remain available for the entire siege. The three rams and their escorts have separate combat identities. The marshal fights alongside the last ram.
+
+The wall, remaining stores, diversion, live enemies, projectile flight, reload, windup and recoil survive a save. An older campaign with no wall record can begin the siege after receiving the investigation reward. Losing restores a per-wave checkpoint at the horn. Infirmary treatment works between waves. Defeated attackers leave no repeatable loot. The scout pays once after the third wave.
+
+The barricade shows accumulating damage. The suspended beam draws back before contact, the wheels turn with distance, and the red boundary follows the gate damage area. Separate game cues cover the horn, winch shot, ratchet and timber impact. The HUD lists gate health, ammunition, targets and time to contact. The seal choice, instructions and receipts are available in Russian and English.
+
+Verification includes sixteen mage runs at 30, 60, 120 and 144 Hz, bad save rejection, death, desertion, gate destruction, healing and chain-only recovery. A bolt arriving 3 ms before contact interrupted the blow. A bolt arriving 3 ms late left the gate at 78. The hidden Release client loaded the sixth rehearsal profile and passed device, shader, resize and rendering checks. [Capture instructions](docs/blender-assets.md#dawnwatch-under-siege-review).
+
+Siege release checks (2026-12-22). All 22 selected checks passed across the final run and an isolated retry. ClassCampaignTests exceeded its 45-second timeout in the parallel run and passed in 5.58 seconds alone. The four new cues brought the initial PCM bank above its limit. Shorter tails brought the measured total to 8,384,426 bytes and the recorded runtime bank to 6,255,218 bytes. The smoke run loaded the no-powder hero. The rehearsal tool verified eight separate profiles.
+
+The 98-second capture has 2,352 frames and an AAC event mix. The capture preceded the final sound envelope adjustment. One second into wave two the unassisted take had 124 ram health and 203 escort health remaining. With the forged order and a powder shot those values were 31 and 123. The full no-powder run returned with 28 gate points and earned 52 gold plus 120 XP. This was scripted play. Manual timing and readability checks remain in [the smoke guide](tests/manual-smoke.md).
+
+## 2026-12-21 — The broken seal
+
+The scout rescued in Night crossing now recalls whether the patrol heard the rescue. [The broken seal](START_AND_DEBUG.md#the-broken-seal) lets the hero investigate two leads in either order. The press in the village and the F8 brass dial share three six-position rings. The engraved rings and the buttons accept clicks. The second lead runs through three sets of footprints to a stolen fuse. Each piece of evidence unlocks one ambush. Taking time to find both changes the selected fight.
+
+The western captain can be drawn into a snare. The stolen fuse provides a second loop. In the eastern yard the restored seal removes the guard, leaving the fire raiser. Each keg has its own deadline and blast zone. The fires can outlive the arsonist. At the village the scout responds to the outcome, pays 85 XP and 35–55 gold once, and keeps the surviving powder beside the standard. The SEAL extension records evidence, route, timers and receipt. Old saves after the rescue start at the briefing. ConvoyPlay provisions a fifth isolated hero.
+
+BrokenSealTests covers 28 journeys at 30, 60, 120 and 144 Hz, with both clue orders, all cargo outcomes, reversed defusal order, interrupted play, death, invalid data, rehearsal isolation and repeated hand-ins. CameraControlsTests exercises E, the centre and rings of the dial, row buttons, route commitment and targeting. All 19 selected Release suites passed. The fifth profile passed the native fullscreen, device, shader, resize and rendering smoke test. The [three scripted captures](docs/blender-assets.md#the-broken-seal-review) paid 45, 55 and 40 gold respectively.
+
 ## 2026-12-21 — Night crossing
 
 After the convoy arrives, [Night crossing](START_AND_DEBUG.md#night-crossing) opens at the infirmary. The hero leads a wounded scout and his companion along the south road. Closing the lantern lets them evade the sweeping lights. The scout slows down and has thirteen seconds of walking in darkness before he must rest. Opening the lantern restores his breath. The world lighting and the two independent awareness meters follow the same search sectors. A guard can still spot the hero at close range.

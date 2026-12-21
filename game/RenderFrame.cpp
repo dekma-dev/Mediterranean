@@ -7,7 +7,7 @@
 #include "game/NorthView.h"
 #include "game/ConvoyView.h"
 #include "game/CrossingView.h"
-#include "game/SealView.h"
+#include "game/AfterBellView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
 #include "game/ClassEffects.h"
@@ -50,6 +50,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   convoyview::Draw(renderer,scene_,time_);
   crossingview::Draw(renderer,scene_,time_);
   sealview::Draw(renderer,scene_,time_);
+  defenceview::Draw(renderer,scene_,time_);
+  bellview::Draw(renderer,scene_,time_);
   expeditionview::Draw(renderer,scene_,time_);
   if(scene_.World().ritualActive) {
     const auto center=rpg::WorldMap::ritualSite;
@@ -81,8 +83,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       renderer.DrawEffectRing({dummy.position.x,ground+.035f,dummy.position.z},.65f,{.85f,.65f,.25f,.65f});
   }
   const auto playerOutfit=scene_.Player().outfit;
-  DrawPreparedCharacter(renderer,player,y,facing_,scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:
-    XMFLOAT4{rpg::DescribeClass(scene_.Player().classId).color[0],rpg::DescribeClass(scene_.Player().classId).color[1],rpg::DescribeClass(scene_.Player().classId).color[2],1},playerOutfit,player_,1);
+  bellview::Hero(renderer,scene_.World().watch.after,player,y,facing_,time_,playerOutfit,player_,scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:
+    XMFLOAT4{rpg::DescribeClass(scene_.Player().classId).color[0],rpg::DescribeClass(scene_.Player().classId).color[1],rpg::DescribeClass(scene_.Player().classId).color[2],1});
   const auto anchor=rpg::WorldMap::astralAnchor;
   const bool stable=scene_.World().anchorStable;
   const XMFLOAT4 crystal=stable?XMFLOAT4{.3f,.95f,.65f,1}:XMFLOAT4{.72f,.4f,.95f,1};
@@ -98,6 +100,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   const auto& enemies=scene_.Combatants();
   for (int i=0;i<static_cast<int>(enemies.size())+int(scene_.Sparring());++i) {
     const auto& enemy=i<int(enemies.size())?enemies[i]:scene_.Trainer();
+    if(rpg::VillageDefence::Ram(enemy.id))continue;
     if(enemy.Beast() && std::hypot(enemy.position.x-player.x,enemy.position.z-player.z)>36)continue;
     const float ground=rpg::WorldMap::Height(enemy.position);
     if (enemy.health<=0) {

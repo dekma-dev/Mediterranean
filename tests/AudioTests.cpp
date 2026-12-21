@@ -349,6 +349,20 @@ int main() {
   }
   Require(sound::Generate(sound::Cue::Bow)!=sound::Generate(sound::Cue::Pistol) &&
     sound::Generate(sound::Cue::Bow)!=sound::Generate(sound::Cue::Cast),"Physical weapons must have distinct release sounds");
+  Require(sound::Generate(sound::Cue::MusterHorn).size()>sound::sampleRate &&
+          sound::CuePriority(sound::Cue::RamBrace)>sound::CuePriority(sound::Cue::Ballista) &&
+          sound::Generate(sound::Cue::Ballista)!=sound::Generate(sound::Cue::GateImpact),"Siege warning and release");
+  {
+    Require(sound::CueLevel(sound::Cue::Axle)<sound::CueLevel(sound::Cue::Step) &&
+            sound::CueLevel(sound::Cue::HammerBrace)>sound::CueLevel(sound::Cue::Axle),"Cart bed should sit behind the hero");
+    std::vector<std::int16_t> workshop;
+    for(auto cue:{sound::Cue::FillPail,sound::Cue::Quench,sound::Cue::Axle,sound::Cue::HammerBrace,sound::Cue::FocusingGlass}) {
+      auto pcm=sound::Generate(cue);
+      Require(pcm.size()>sound::sampleRate/8 && pcm!=sound::Generate(sound::Cue::GateImpact),"Work contact");
+      for(auto sample:pcm)workshop.push_back(std::int16_t(sample*sound::CueLevel(cue)));workshop.resize(workshop.size()+sound::sampleRate/3);
+    }
+    WriteWave("after-bell.wav",workshop);
+  }
   const auto bell=sound::Generate(sound::Cue::WatchBell);
   const auto rope=sound::Generate(sound::Cue::RopeSnap);
   Require(bell.size()>2*sound::sampleRate && rope.size()<sound::sampleRate,"Gate sounds lost their distinct lengths");

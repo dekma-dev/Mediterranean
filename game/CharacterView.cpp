@@ -150,6 +150,13 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     const float bracerEnd=guard?.83f:outfit.classId==rpg::ClassId::Scout?.76f:.52f;
     const auto cut=vestments?atlas::Cut::Priest:oldStyle?atlas::Cut(oldstyle::Index(outfit.classId)):atlas::Cut::Count;
     auto palette=BuildCharacterRig(pose,outfit,color);
+    const bool wearsTassets=playerFace && guard && oldStyle && outfit.armor &&
+                            outfit.belt && outfit.trousers && outfit.tunic;
+    std::array<armor::TassetFrames,2> tassets{};
+    if(wearsTassets)for(unsigned side=0;side<2;++side) {
+      tassets[side]=armor::Tasset(pose,side,petite,dynamics.tassetSwing[side].angle);
+      palette.normals[visual::drapeSlot+side]=armor::TassetContact(tassets[side]);
+    }
     if(playerFace && guard && outfit.armor && outfit.shoulders) {
       // The solid upper shell follows the humerus, not the wrist. The
       // shader seats the padded sleeve under both rolled edges.
@@ -408,7 +415,14 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto plate=[&](M mesh,const XMMATRIX& socket) {
           renderer.DrawMeshTransformed(mesh,socket*actorTransform,{1,1,1,1},S::Count);
         };
-        if(outfit.trousers && outfit.tunic)plate(M::OldWarriorThigh,plates.thigh);
+        if(outfit.trousers && outfit.tunic)
+          plate(M::OldWarriorThigh,wearsTassets?armor::SeatCuisse(plates.thigh,tassets[i]):plates.thigh);
+        if(wearsTassets) {
+          const auto& panels=tassets[i];
+          renderer.DrawMeshTransformed(M::TassetMount,panels.mount*actorTransform,{1,1,1,1},S::WornMetal);
+          renderer.DrawMeshTransformed(M::TassetUpper,panels.upper*actorTransform,{1,1,1,1},S::WornMetal);
+          renderer.DrawMeshTransformed(M::TassetLower,panels.lower*actorTransform,{1,1,1,1},S::WornMetal);
+        }
         if(outfit.boots) {
           plate(M::OldWarriorGreave,plates.greave);
           if(playerFace) {
@@ -463,7 +477,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         if(tailored) {
           const bool scout=outfit.classId==rpg::ClassId::Scout;
           const auto socket=armor::Bracer(arm,XMLoadFloat4x4(&fingers.frame),fittingWidth,bracerEnd);
-          renderer.DrawMeshTransformed(guard?M::OldWarriorBracer:scout?M::OldScoutBracer:M::OldMageCuff,
+          const auto guardBracer=playerFace?M::LinedBracer:M::OldWarriorBracer;
+          renderer.DrawMeshTransformed(guard?guardBracer:scout?M::OldScoutBracer:M::OldMageCuff,
             socket*actorTransform,{1,1,1,1},S::Count);
         } else renderer.DrawSegment(cuff,hand,.205f,.22f,leather,S::Leather);
       }
@@ -479,6 +494,11 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(0,offset,0)*weaponFrame,tint,material);
         };
         if(bow)renderer.DrawBow(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,pose.bowDraw,pose.bowArrow,pose.bowPull,pose.bowNockShift);
+        else if(playerFace && guard && oldStyle && form==rpg::WeaponForm::Blade) {
+          constexpr float unit=visual::swordUnit;
+          renderer.DrawMeshTransformed(outfit.rewardWeapon?M::VigilSword:M::ArmingSword,
+            XMMatrixScaling(unit,unit,unit)*weaponFrame,{1,1,1,1},S::Count);
+        }
         else if(oldStyle)renderer.DrawMeshTransformed(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,{1,1,1,1},S::Count);
         else if(form==rpg::WeaponForm::Blade) {
           weaponPart(M::Blade,.53f,{.12f,.86f,.07f},blade,S::Metal);

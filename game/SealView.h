@@ -197,7 +197,7 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,float t) {
     if(s.west)r.DrawAuthoredAsset(A::Chest,Ground({-8.91f,-26.03f}),{.78f,.87f,.89f},.62f);
   }
   for(unsigned i=0;i<2;++i) {
-    if(!s.west)Powder(r,s,i,t);
+    if(!s.west && (w.defence.Dormant() || (s.spent&(1u<<i))))Powder(r,s,i,t);
     else if(s.Fighting() || s.Marching())Snare(r,s,i,t);
   }
 }

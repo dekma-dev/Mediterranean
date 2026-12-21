@@ -30,6 +30,14 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(courier.observed);f.Add(courier.heard);f.Add(courier.exchange);f.Add(courier.withdraw);f.Add(courier.raising);
   const auto& convoy=watch.convoy;
   f.Add(convoy.work);f.Add(convoy.pace);f.Add(convoy.jolt);f.Add(convoy.guard);f.Add(convoy.catchPoint);
+  const auto& wall=watch.defence;
+  f.Add(wall.phase);f.Add(wall.wave);f.Add(wall.wall);f.Add(wall.stock);f.Add(wall.diverted);
+  f.Add(wall.charge);f.Add(wall.recoil);f.Add(wall.bolt);f.Add(wall.cooldown);
+  const auto& work=watch.after;
+  f.Add(work.phase);f.Add(work.wet);f.Add(work.braced);f.Add(work.water);f.Add(work.tow);f.Add(work.sled);
+  f.Add(work.lit);f.Add(work.aiming);f.Add(work.focus);
+  const auto& cart=work.cargo;
+  f.Add(cart.phase);f.Add(cart.pulling);f.Add(cart.boxes);f.Add(cart.cart);f.Add(cart.yaw);f.Add(cart.odometer);
   const auto& gate=state.Gate();
   f.Add(gate.phase);f.Add(gate.time);f.Add(gate.taken);f.Add(gate.absorbed);f.Add(gate.dealt);
   f.Add(gate.dodges);f.Add(gate.interrupts);f.Add(gate.cover);

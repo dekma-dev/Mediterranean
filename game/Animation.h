@@ -18,6 +18,24 @@ inline float Unit(float value) { return std::isfinite(value)?std::clamp(value,0.
 inline float Signed(float value) { return std::isfinite(value)?std::clamp(value,-1.f,1.f):0; }
 inline float SmoothStep(float value) { const float t=Unit(value); return t*t*(3-2*t); }
 struct Foot { float x=0,y=.17f,z=0,yaw=0,pitch=0; };
+// Persistent presentation state, advanced on the same actor as the
+// cloth and boots. Retain the angular velocity between solved poses.
+struct TassetSwing {
+  float angle=0,rate=0;
+  float Advance(float lift,float dt) {
+    // A knee can push a hanging plate out, but cannot pull it back.
+    // Retain some angular speed when the thigh starts to drop. The
+    // leather and gravity bring the plate back against the leg.
+    const float prior=angle;
+    motion::Spring(angle,rate,0.f,19.f,dt);
+    if(angle<lift) {
+      rate=std::clamp((lift-prior)/dt,0.f,5.5f);
+      angle=lift;
+    }
+    if(angle>1.24f){angle=1.24f;rate=0;}
+    return angle;
+  }
+};
 // Event ages live on the actor so a render pass, a camera change or a
 // second observer cannot advance a block or borrow another enemy's recoil.
 struct ClashMotion {
@@ -53,6 +71,7 @@ struct Sample {
   HairPose hair;
   CloakSample cloak;
   BootSweep bootSweep{};
+  std::array<TassetSwing,2> tassetSwing{};
   CloakYoke yoke{};
   std::array<Foot,2> departureFeet{};
   std::array<float,2> departureReachWeight{1,1};
@@ -94,6 +113,8 @@ struct Sample {
   float focusWeight=0;
   float heroTechnique=0,heroSupport=1,strikeYaw=0;
   float elbowReserve=0;
+  DirectX::XMFLOAT2 cuttingEdge{};
+  float swordDrive=0;
   float extendedFall=0; // Blend to falling only after ordinary jump descent.
 };
 inline int HeroStyle(rpg::ClassId id) {
@@ -105,6 +126,17 @@ inline void ApplyWeapon(Sample& pose,const AuthoredWeaponController& weapon) {
   pose.strikeYaw=weapon.StrikeYaw();
   pose.heroStroke=weapon.heroStroke;pose.heroTechnique=weapon.heroTechnique;
   pose.elbowReserve=weapon.elbowReserve;
+  pose.cuttingEdge=weapon.cuttingEdge;
+  pose.swordDrive=0;
+  if(weapon.style==0 && !weapon.staff && !weapon.bow && weapon.clock>=0) {
+    // Plant, roll onto the rear toe, then let the heel take weight
+    // again. The authored clock is already adjusted for playback rate.
+    const float relative=weapon.clock-combat::Contact(weapon.heavy);
+    const float push=weapon.heavy?.139f:.085f;
+    const float release=weapon.heavy?.235f:.146f;
+    pose.swordDrive=weapon.weight*(1-weapon.heroTechnique)*combat::Smooth((relative+push)/push)*
+      (1-combat::Smooth((relative-release)/(weapon.heavy?.29f:.21f)));
+  }
   pose.authoredStrike=weapon.frame;pose.authoredStrikeWeight=weapon.weight;
   pose.authoredStrikePhase=weapon.phase;pose.authoredStrikeHeavy=weapon.heavy;
   pose.authoredAccent=weapon.accent;pose.authoredReady=weapon.ready;

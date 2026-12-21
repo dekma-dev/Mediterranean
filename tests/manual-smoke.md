@@ -1,3 +1,20 @@
+## After the bell (2026-12-22)
+
+1. Use ConvoyPlay page two, or collect the siege payment in a regular campaign. Load a pre-reconstruction siege receipt. Check the original gate score and payout, the speaker, the F8 order and the map. Scores below 70 lead to Yasen. Higher scores and 70 lead to the scout.
+2. On the repair route, try the wreck before the fires. Douse both posts in either order. Try using water twice on the same post and taking a beam to the opposite post. Confirm steam, no second fire reward, the correct remaining objective, rope movement and the visible brace. Interrupt by jumping, then repeat with F5/F9 mid-tow.
+3. On the light route, orbit with LMB or RMB, step off the mark or release with E before the ring fills. Check that the aim resets and lit lamps remain on. Reload partway through focus. Collect the pass only after the third lock.
+4. Return to the correct speaker, press E twice and check the single 95 XP and 42 gold payment. Visit the infirmary, gate, outpost and mill. Inspect the repaired posts or lit chain after leaving, returning and loading.
+5. Park the handcart, fast travel and return. Check map marks, pickup range, both optional pickups, wheel direction, road contact, motion sounds and silence while parked. Pull around a tree, jump, reload and re-hitch. Check coach rejection while pulling. Deliver with zero, one or two crates in separate runs. Only one payment of 24, 36 or 48 gold is due. Verify the empty cart by the gate and that the mill cannot issue another.
+6. Inspect Russian and English HUD text, order sheet and coach buttons at narrow and wide aspect ratios. Check that a hero can still talk to Boris and that the story objective returns after delivery.
+
+## Dawnwatch under siege (2026-12-21)
+
+1. Follow [the siege guide](../START_AND_DEBUG.md#dawnwatch-under-siege) with all three siege profiles. Compare the village receipt, order options and barrel count. Check both languages at 1280×720 and ultrawide. Leave a partly solved seal in a fourth save and verify that no siege order appears.
+2. Choose a diversion, then inspect the F8 wave roster. Check the horn, standards and two winches from the village and field sides. Hold E at the horn. One press should begin the wave without firing a bolt. Use the tracker and world clicks to switch from an escort to the ram and back.
+3. Fire just before a windup, during it and too late to prevent the blow. Compare sound, bolt arrival, chain restraint, circle and actual damage. Check that leaving the gate circle protects the hero even when the gate takes damage. Verify that the marshal's own telegraphs remain readable.
+4. Reload during flight, damage, restraint, a boss windup and a failed attempt. Leave the battle, die and allow the gate to fall separately. Verify that a retry restores the wave's starting stores, preserves the choice of diversion and grants no extra healing or loot.
+5. Travel to the infirmary between waves and return. Finish the battle, inspect the question mark and collect payment. Save and reload, revisit the standard, and confirm the payout cannot repeat. Confirm that older campaign quests and travel still work.
+
 ## The broken seal (2026-12-21)
 
 - Start ConvoyPlay twice. Select the fifth hero and verify the scout's exclamation mark and the unrelated keeper's prompt. Compare the briefing after quiet and noisy rescues. Check the English and Russian text at 1280 × 720, small-window and ultrawide sizes.

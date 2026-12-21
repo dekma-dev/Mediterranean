@@ -22,7 +22,7 @@ constexpr unsigned musicSeconds=48;
 enum class Cue { Strike,Heavy,Enemy,Hit,HeavyHit,Hurt,Interrupt,Mend,Potion,Step,Jump,Land,Dash,Cast,Bow,Pistol,
   Holy,Fire,Thorn,Soul,Mind,Song,Rend,Ward,SpellHit,StepGrass,StepDirt,StepWood,LandGrass,LandDirt,LandWood,UiClick,ReserveReady,CastCancelled,EnemyPrepare,BossPrepare,
   PawGrass,PawDirt,PawStone,PawWood,HoofGrass,HoofDirt,HoofStone,HoofWood,WolfThreat,BoarThreat,WolfBite,BoarRush,
-  BowDraw,BowHeavy,ArrowImpact,FireGather,FireHeavy,FireImpact,FrostGather,FrostRelease,FrostImpact,ArcaneGather,ArcaneRelease,ArcaneImpact,HolyGather,HolyImpact,HolyMend,WarriorEffort,BowTwin,BowVolley,ArrowPierce,FrostShatter,ArcaneSurge,HolyJudgment,MeteorFall,MeteorImpact,FirestormImpact,HolySanctuary,BowDeadeye,WarriorFinisher,ShieldReady,ShieldBlock,ScoutEvasion,ArrowPin,BowLetDown,Pounce,TuskSweep,Bandage,WatchBell,RopeSnap,Count };
+  BowDraw,BowHeavy,ArrowImpact,FireGather,FireHeavy,FireImpact,FrostGather,FrostRelease,FrostImpact,ArcaneGather,ArcaneRelease,ArcaneImpact,HolyGather,HolyImpact,HolyMend,WarriorEffort,BowTwin,BowVolley,ArrowPierce,FrostShatter,ArcaneSurge,HolyJudgment,MeteorFall,MeteorImpact,FirestormImpact,HolySanctuary,BowDeadeye,WarriorFinisher,ShieldReady,ShieldBlock,ScoutEvasion,ArrowPin,BowLetDown,Pounce,TuskSweep,Bandage,WatchBell,RopeSnap,MusterHorn,Ballista,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,Count };
 bool IsStep(Cue cue);
 bool IsLanding(Cue cue);
 Cue GroundCue(const rpg::WorldMap& map,rpg::Vec2 position,bool landing=false);

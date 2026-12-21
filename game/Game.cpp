@@ -188,7 +188,25 @@ bool Game::RestoreSnapshot(const std::string& snapshot) {
   interface_.inventoryNotice.clear();
   interface_.merchantNotice.clear();
   interface_.noticeTime=0;
-  yaw_=0; pitch_=.45f; distance_=10; time_=0; atmosphereTime_=0; ResetMotion();
+  yaw_=0; pitch_=.45f; distance_=10; time_=0; atmosphereTime_=0;
+  // Frame the new task once on entry. The player retains the normal orbit
+  // immediately afterwards, including when a tree or a roof crosses it.
+  const auto watch=simulation_.Watch();
+  if(watch.defence.Secured()) {
+    const auto& job=watch.after;
+    if(job.Offer() && watch.atVillage) {
+      yaw_=job.wood?-2.84f:0.f;
+      pitch_=job.wood?.46f:.39f;
+      distance_=job.wood?7.4f:6.7f;
+    } else if(job.cargo.pulling || job.Hauling()) {
+      yaw_=std::remainder(simulation_.Facing()+.88f,6.2831853f);
+      pitch_=.61f;distance_=7.1f;
+    } else if(job.aiming) {
+      yaw_=std::remainder(rpg::AfterBell::Heading(job.lit)+.74f,6.2831853f);
+      pitch_=.76f;distance_=6.4f;
+    }
+  }
+  ResetMotion();
   return true;
 }
 
@@ -278,6 +296,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   case ui::Action::WatchTarget:
     if((simulation_.Watch().Posted() && rpg::GateWatch::Member(event.value)) ||
        (simulation_.Watch().north.Active() && rpg::NorthRoad::Member(event.value)) ||
+       (simulation_.Watch().defence.Assault() && rpg::VillageDefence::Member(event.value)) ||
        (simulation_.Watch().raid.Fighting() && rpg::BrokenSeal::Member(event.value)) ||
        (simulation_.Watch().night.Active() && rpg::NightCrossing::Member(event.value)) ||
        (simulation_.Watch().convoy.Defending() && rpg::ReliefConvoy::Member(event.value)))
@@ -541,12 +560,15 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   InvalidateRenderLayout();
   creatureSteps_.Reset();
   const auto origin=simulation_.Player();
-  const auto beforeRaid=command.interact?simulation_.Watch().raid:rpg::BrokenSeal{};
+  const auto beforeWatch=command.interact?simulation_.Watch():rpg::GateWatch{};
+  const auto& beforeRaid=beforeWatch.raid;
   const auto step=execution_.Advance(simulation_,seconds,command);
   if(command.interact && interface_.panel==ui::Panel::None) {
     const auto& caseFile=simulation_.Watch().raid;
     if((caseFile.Searching() && (beforeRaid.Waiting() || caseFile.nearPress || (beforeRaid.nearCache && caseFile.wick))) ||
-       (beforeRaid.Report() && caseFile.Paid())) {
+       (beforeRaid.Report() && caseFile.Paid()) ||
+       (beforeWatch.defence.Report() && simulation_.Watch().defence.Secured()) ||
+       (beforeWatch.after.Report() && simulation_.Watch().after.Paid())) {
       CancelOrbit();CancelUiGesture();
       interface_.SetOnly(ui::Panel::Dispatch);
     }

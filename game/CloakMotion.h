@@ -16,6 +16,9 @@ struct CloakYoke {
   ClothPoint pin{};
   float pitch=0,yaw=0,roll=0;
   bool active=false;
+  // Boot centres in the same rotating collar frame as the render mesh.
+  std::array<ClothPoint,2> heels{};
+  bool heelTrack=false;
 };
 struct CloakSample {
   float midSide=0,midBack=0,hemSide=0,hemBack=0,flutter=0,phase=0,twist=0;
@@ -88,8 +91,59 @@ class CloakMotion {
     const float correction=strength*(1-std::clamp(n,minimum,maximum)/n);
     Shift(a,axis,share*correction);Shift(b,axis,(share-1)*correction);
   }
+  // Form a panel from the *previous* step. Damp only the motion through
+  // the cloth, so air brakes a billowing panel more than a folded one
+  // travelling edge-on. The signed normal cancels out on the opposite side.
+  static Point PanelDrag(Point along,Point across,Point movement) {
+    Point n{along.y*across.z-along.z*across.y,along.z*across.x-along.x*across.z,
+            along.x*across.y-along.y*across.x};
+    const float inv=1/std::max(Norm(n),.0001f);
+    const float v=(n.x*movement.x+n.y*movement.y+n.z*movement.z)*inv/step;
+    const float force=-.87f*std::clamp(v*std::abs(v),-14.f,14.f)*inv;
+    return {n.x*force,n.y*force,n.z*force};
+  }
+  struct HeelContact {
+    std::array<Point,2> centres{},velocity{};
+    bool tracked=false;
+    // Distribute a soft unilateral contact over the neighbouring rails.
+    // Weight by position, never by the foot index. A crossed step can
+    // catch the opposite fold, or pass under a lifted hem entirely.
+    void Push(Point& p,int row,float h) const {
+      if(!tracked || row<links-2)return;
+      const float t=float(row)/links;
+      const float back=.025f+.115f*t*t;
+      float pressure=0;
+      Point load{},wake{};
+      for(int k=0;k<2;++k) {
+        const auto d=Delta(p,centres[k]);
+        const auto v=velocity[k];
+        // A recovering boot usually passes *below* the binding. Carry
+        // some of the air from its upward/backward stroke to the panel
+        // above it. This falls off well before reaching a planted heel.
+        const float reach=1-13.f*d.x*d.x-4.f*d.y*d.y-6.f*(d.z-back)*(d.z-back);
+        if(reach>0) {
+          const float draft=std::max(0.f,.67f*v.y-v.z);
+          const float wind=reach*reach*std::min(5.5f,.29f*draft*draft);
+          wake.x+=wind*.08f*v.x;
+          wake.y+=wind*.25f;
+          wake.z-=wind;
+        }
+        const float gap=d.z-back+.074f;
+        if(gap<=0)continue;
+        const float x=d.x/.181f,y=d.y/.202f;
+        const float w=1-x*x-y*y;
+        if(w<=0)continue;
+        const float push=w*w*std::min(36.f,gap*(380.f-43.f*v.z));
+        if(push<=pressure)continue;
+        pressure=push;
+        load={.058f*v.x*push,.063f*v.y*push,-push};
+      }
+      Shift(p,wake,h*h);
+      Shift(p,load,h*h);
+    }
+  };
   void IntegrateEdges(float h,float drag,float side,float vertical,float stride,float cadence,
-                      BootSweep boots,const Load& inertia){
+                      BootSweep boots,const Load& inertia,const HeelContact& heels){
     const float friction=std::exp(-5.6f*h)*h/step;
     const float edgeLength=std::sqrt(length*length+(.11f/links)*(.11f/links));
     const float foldLength=std::sqrt(length*length+(.055f/links)*(.055f/links));
@@ -97,8 +151,14 @@ class CloakMotion {
     // per step for both halves, including when the turn reverses.
     rotation_[1]=turn_;
     const float propagation=1-std::exp(-54*h);
-    for(int i=2;i<=links;++i)
-      rotation_[i]+=(rotation_[i-1]-rotation_[i])*propagation;
+    std::array<float,links+1> angularLoad{};
+    for(int i=2;i<=links;++i) {
+      const float change=(rotation_[i-1]-rotation_[i])*propagation;
+      rotation_[i]+=change;
+      // Tangential inertia changes sign as the cut checks, even before
+      // angular velocity returns to zero. Bound abrupt facing changes.
+      angularLoad[i]=.63f*std::clamp(change/h,-74.f,74.f);
+    }
     for(int k=0;k<2;++k){
       const float sign=k?1.f:-1.f;
       auto& edge=edges_[k];
@@ -122,28 +182,39 @@ class CloakMotion {
         // over while the collar stays fixed, including on a reversal.
         const float wind=crosswind_[i];
         const float catchAir=std::max(0.f,sign*wind);
-        const float pressure=pressure_[i]*(.48f+.88f*q)-sign*(spin*2.95f+stepWake*3.9f)*q+
+        const float pressure=pressure_[i]*(.48f+.88f*q)-sign*(spin*2.14f+stepWake*2.5f)*q+
           (2.8f*catchAir-.82f*std::abs(wind))*q;
-        Shift(p,Delta(last,pastEdges_[k][i]),friction);
+        const auto edgeStep=Delta(last,pastEdges_[k][i]);
+        const auto edgeDrag=PanelDrag(Delta(last,pastEdges_[k][i-1]),Delta(last,fold[i]),edgeStep);
+        const float alpha=angularLoad[i];
+        Shift(p,edgeStep,friction);
+        Shift(p,edgeDrag,h*h);
         pastEdges_[k][i]=last;
         const float outward=sign*width*spin*spin*.58f;
         p.x+=h*h*(side*(.35f+.72f*q)-wind*(3.f+2.f*catchAir)*q-28*(d.x-sign*width)+(outward+1.7f*stepWake)*q);
         p.y+=h*h*(-12.f-21.f*d.y+q*(std::max(-vertical,0.f)*.36f+drag*.17f));
-        p.z+=h*h*(-pressure-32*d.z-.24f*contact);
+        p.x-=h*h*alpha*d.z;
+        p.z+=h*h*(-pressure-32*d.z-.24f*contact+alpha*d.x);
         Shift(p,recoil,h*h);
+        heels.Push(p,i,h);
         // Interior warp: diffuse the gust over the width, leaving room for
         // local buckling. Delay a leg's pressure pulse as it moves downwards.
         auto& f=fold[i];const auto start=f;
         const auto residual=Delta(f,points_[i]);
         const float wake=cadence*std::sin(stride-2.45f*q+.28f*sign);
         const float billow=cadence*std::cos(2*stride-4.1f*q+.62f*sign);
-        Shift(f,Delta(start,pastFolds_[k][i]),friction);
+        const auto foldStep=Delta(start,pastFolds_[k][i]);
+        const auto foldDrag=PanelDrag(Delta(start,pastFolds_[k][i-1]),Delta(last,previous_[i]),foldStep);
+        Shift(f,foldStep,friction);
+        Shift(f,foldDrag,h*h);
         pastFolds_[k][i]=start;
         f.x+=h*h*(side*(.35f+.7f*q)-wind*3.2f*q-36*(residual.x-.5f*sign*width)+.5f*outward*q);
         f.y+=h*h*(-12.f-24*residual.y+q*(.22f*std::max(-vertical,0.f)+.12f*drag));
-        f.z+=h*h*(-pressure_[i]*(.4f+.76f*q)+sign*q*(spin*1.42f+4.8f*wake)+
-          3.8f*billow*q+43*(.5f*d.z-residual.z)-contact-1.05f*catchAir*q);
+        f.x-=h*h*alpha*residual.z;
+        f.z+=h*h*(-pressure_[i]*(.4f+.76f*q)+sign*q*(spin*1.04f+3.45f*wake)+
+          2.85f*billow*q+43*(.5f*d.z-residual.z)-contact-1.05f*catchAir*q+alpha*residual.x);
         Shift(f,recoil,h*h);
+        heels.Push(f,i,h);
       }
       for(int pass=0;pass<10;++pass){
         for(int i=2;i<=links;++i){
@@ -186,7 +257,8 @@ class CloakMotion {
     }
   }
   void Integrate(float h,float speed,float vertical,float bank,float acceleration,float turnRate,
-                 float stride,float cadence,Air air,bool simulateEdges,BootSweep boots,const Load& speedAtPin){
+                 float stride,float cadence,Air air,bool simulateEdges,BootSweep boots,const Load& speedAtPin,
+                 const HeelContact& heels){
     const auto frameLoad=Inertia(speedAtPin,h);
     turn_+=(turnRate-turn_)*(1-std::exp(-18*h));
     const float twistTarget=std::clamp(-.018f*turn_-.035f*bank,-.055f,.055f);
@@ -226,6 +298,7 @@ class CloakMotion {
         p.y+(p.y-old.y)*damping*(h/step)-12.f*h*h,
         p.z+(p.z-old.z)*inertia*(h/step)-tension*(.3f+.7f*q)*h*h};
       Shift(points_[i],frameLoad.At(i*length),h*h);
+      heels.Push(points_[i],i,h);
     }
     for(int iteration=0;iteration<12;++iteration){
       points_[0]={};points_[1]={0,-length,0};
@@ -240,7 +313,7 @@ class CloakMotion {
         b.z=std::clamp(b.z,-.39f*q*q,0.f);
       }
     }
-    if(simulateEdges)IntegrateEdges(h,drag,side,vertical,stride,cadence,boots,frameLoad);
+    if(simulateEdges)IntegrateEdges(h,drag,side,vertical,stride,cadence,boots,frameLoad,heels);
     const auto& hem=points_[links];const auto& old=previous_[links];
     const float velocity=Norm({hem.x-old.x,hem.y-old.y,hem.z-old.z})/h;
     const float target=.001f+.0035f*speed+.003f*std::abs(vertical)+.015f*std::min(velocity,1.f);
@@ -259,6 +332,20 @@ public:
     bodyYaw=std::isfinite(bodyYaw)?bodyYaw:0;
     yoke.active=yoke.active && simulateEdges && std::isfinite(yoke.pin.x+yoke.pin.y+yoke.pin.z+
       yoke.pitch+yoke.yaw+yoke.roll);
+    yoke.heelTrack=yoke.active && yoke.heelTrack;
+    for(auto heel:yoke.heels)
+      if(!std::isfinite(heel.x+heel.y+heel.z))yoke.heelTrack=false;
+    HeelContact heels;
+    heels.tracked=yoke.heelTrack;
+    const auto start=heels.tracked && lastYoke_.heelTrack?lastYoke_.heels:yoke.heels;
+    if(heels.tracked) {
+      boots={}; // The older per-side envelope would load the same boot twice.
+      const auto speedOf=[dt](float x){return std::clamp(x/dt,-6.f,6.f);};
+      for(int k=0;k<2;++k) {
+        const auto d=Delta(yoke.heels[k],start[k]);
+        heels.velocity[k]={speedOf(d.x),speedOf(d.y),speedOf(d.z)};
+      }
+    }
     Load speedAtPin{};
     const bool tracking=yoke.active && lastYoke_.active;
     if(tracking) {
@@ -289,7 +376,15 @@ public:
     const float sn=std::sin(yaw),cs=std::cos(yaw);
     const Air air{(forward*cs+lateral*sn)*inv,(lateral*cs-forward*sn)*inv*cadence};
     const auto advance=[&](CloakMotion& cloth,float h){
-      cloth.Integrate(h,speed,vertical,bank,acceleration,turnRate,stride,cadence,air,simulateEdges,boots,speedAtPin);
+      // Sample the boot at the end of each substep, including a partial
+      // display step. Do not apply a whole frame's movement at once.
+      if(heels.tracked) {
+        const float progress=std::clamp(1-(pending_-h)/dt,0.f,1.f);
+        heels.centres=start;
+        for(int k=0;k<2;++k)Shift(heels.centres[k],Delta(yoke.heels[k],start[k]),progress);
+      }
+      const float wake=cadence*(heels.tracked?.58f:1.f);
+      cloth.Integrate(h,speed,vertical,bank,acceleration,turnRate,stride,wake,air,simulateEdges,boots,speedAtPin,heels);
     };
     pending_+=dt;
     while(pending_+1e-7f>=step){advance(*this,step);pending_=std::max(0.f,pending_-step);}

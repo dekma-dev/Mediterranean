@@ -1,5 +1,59 @@
 # Blender collection in the native renderer
 
+## Warrior sword and bracer fittings
+
+`assets/authored/guardian-swords.blend` contains the player's arming
+sword and the veteran's sword. The hidden blade and oval grip profiles
+from `oldstyle-classes.blend` are fitting guides. The two display offsets
+of ±19 cm along X stay in Blender. Export in object space with the origin
+at the grip socket. Convert Blender (X, Z, −Y) metres to OBJ decimetres.
+Positive OBJ Y runs towards the tip, X runs between the cutting edges,
+and Z is normal to the blade face. Preserve split normals and the Patina
+vertex colours. The runtime converts each OBJ unit to 0.1 m.
+
+Each sword has blade, hilt and inlay exports in
+`assets/characters/guardian-{arming,vigil}-{blade,hilt,inlay}[-low].obj`.
+Export the identical leather winding once as `guardian-sword-grip[-low].obj`.
+The renderer combines steel, worn metal and leather into one mesh per
+variant at load time. The arming sword uses 27,718 / 4,682 triangles
+and the veteran sword uses 30,022 / 4,938 at the two distances.
+
+`assets/authored/guardian-bracer-liner.blend` fits the inside of both
+retaining straps on the WarriorBracer shell. The hidden shell is a guide.
+Export only `guardian-bracer-liner[-low].obj` in the kit's local coordinates.
+After the axis conversion above, divide position components by
+(0.145, 0.21465, 0.145) metres and transform normals by the inverse
+transpose. The pad and the original plate share the same wrist-to-elbow
+transform in both LODs. The NPC kit retains its original geometry.
+
+## Suspended thigh armour
+
+`assets/authored/guardian-tassets.blend` holds the paired buckle straps,
+upper plate and hanging lower plate for the armoured player warrior.
+The hidden cuisse from `oldstyle-classes.blend` is a fitting guide only.
+Each visible part has a matching distance mesh. Both legs share these
+buffers, with 7,424 triangles per side up close and 1,568 at distance.
+
+Export the six local meshes as
+`assets/characters/guardian-tasset-{mount,upper,lower}[-low].obj`.
+Use the arm harness convention below. The face points along Blender -Y,
+the pivot runs along X and one OBJ unit represents half a metre. Keep the
+lower plate origin at its own hinge. Its -91 mm Blender Z translation is
+for assembly preview only. Baking this translation would double the drop.
+
+`armor::Tasset` fixes the straps to the belt and carries the lower pin
+through the upper plate's rotation. Each solved thigh can push its own
+plate forwards. `FootSolver` advances the damped return once per grounded
+update so multiple camera and shadow passes cannot advance the swing.
+The plates need the warrior's armour, tunic, belt and trousers together.
+The first two normal matrices at `visual::drapeSlot` carry the socket,
+hinge axis and two plate normals in actor space. `DrapeOverLegs` uses the
+same plates as the mesh pass to keep the embroidered hem under the steel.
+Zero socket width disables the stop. When changing the thigh profile,
+check the longitudinal ridge samples in `armor::SeatCuisse` against the
+edited `WarriorThigh` mesh at maximum knee lift.
+Run `AuthoredLocomotionTests --fittings-only` for both builds and sides.
+
 ## Articulated knee defence
 
 `assets/authored/guardian-poleyn.blend` contains the knee cop and one
@@ -16,7 +70,7 @@ the finished face points along Blender -Y. The four OBJ files follow the
 `armor::Poleyn` orients the cop halfway between the thigh and shin. The
 two slides share the rivet axis and each takes half the remaining angle.
 The upper instance rotates half a turn around its outward normal. The
-warrior draws 7,592 triangles per knee up close and 1,584 at distance.
+warrior draws 8,824 triangles per knee up close and 1,776 at distance.
 Both legs and both player builds share the same four buffers.
 
 Run `AuthoredLocomotionTests --fittings-only` for the pivots and
@@ -119,16 +173,24 @@ the clearance radius in W (metres). After twist and extension limits,
 normal. These are local collision approximations. There is no cloth
 self-collision.
 
-After foot placement, each raised heel supplies a separate rearward reach
-in `Sample::bootSweep`. On the next simulation update, only a heel that
-would catch the cloth pushes its inner fold back. The centre responds to
-the difference in loading. This delayed input keeps the solved legs
-independent of cloth forces. The shader still handles immediate clearance.
+After foot placement, `CloakYoke::heels` records both boot centres in
+the same rotating frame used by `FitMantle`. The next update interpolates
+their positions at the cloth substeps. A passing boot moves air under
+the binding. A boot that reaches a rail can lift it and sweep it sideways,
+including on the opposite side of the centre seam. `Sample::bootSweep`
+remains a fallback for samples without these positions. This delayed
+input keeps the solved legs independent of cloth forces. The shader
+still handles immediate clearance.
 When braking into a sword strike, the travelling step places the lead boot
 once and turns the trailing boot outward before contact. The stance holds
 through the follow-through if the catch is within reach.
 
-The travelling sword hangs low beside the hip. The shield has a shorter
+The sword hand travels beside the hip with the point clear of the leading
+knee. The fitted grip rolls with the forearm after the arm layers blend.
+During ordinary short and overhead cuts, `cuttingEdge` transfers the roll
+to the strike plane and follows the outgoing pose on interruption. Check
+edge alignment using the velocity 80% along the blade at contact.
+The shield has a shorter
 arc than the free arm and rolls behind the wrist. The sword controller
 shortens the withdrawal by keeping the point forward through the lift.
 The hand and weapon rotate together. `SwordContactPhase` matches the
@@ -273,6 +335,32 @@ The local Blender study `.blender-local/integration-06/Creator_Hair_Fits.blend`
 contains one collection per cut and detail level plus the reference heads and steel
 wireframes. For a different style enable its collection and hide the previous one.
 The headgear deformation and secondary motion run in the client.
+
+## After the bell review
+
+The repair work uses the original character rig with temporary hand grips. The handcart uses the existing rolling wheel shader, the loaded crates and lockbox use the authored exports, and the light posts and braces use the native renderer. The movie runs the same command path as the game with a scripted camera. No Blender source edit is necessary.
+
+Build the optional SpellMotionReview target and run from its directory.
+
+```powershell
+.\SpellMotionReview.exe .\bell-stills --bell-stills
+.\SpellMotionReview.exe .\bell-film --bell
+```
+
+The first take covers the carpenter, two fires, both beams, the coach and the full two-crate delivery. The second covers three lenses, the pass and the return coach. Both modes write marked PNGs and a frame log in `bell.csv`. The movie mode writes `bell.mp4` at 24 fps with 120 Hz simulation. Columns include the original gate score, post masks, beam attachment, lens progress, cart position, distance, cargo, XP and gold. Run AfterBellTests for the other delivery totals, interruptions and save validation. CameraControlsTests exercises the F8 controls. AudioTests writes a separate `after-bell.wav` audition.
+
+## Dawnwatch under siege review
+
+The cart, suspended beam, wheels, windlasses and split timber barricade use the native renderer. Wheel rotation follows actual distance along the road. Charge, recoil, bolt travel, damage, the chain restraint and the shock boundary follow combat state. The recovered barrels move from the scout to the east winch and disappear as spent. The game uses the same authored barrel and existing standard, lantern and terrain helpers. No Blender source or export changes are required.
+
+Build the optional `SpellMotionReview` target. Run from the directory containing the executable.
+
+```powershell
+.\SpellMotionReview.exe .\defence-frames --defence-stills
+.\SpellMotionReview.exe .\defence-film --defence
+```
+
+The first take plays the full three-wave route without a seal or powder. The second shows the forged order and the first powder shot. Both use campaign saves earned by the test driver. The capture camera follows the action independently of player input. The MP4 uses combat audio events. Compare the named PNGs with `defence.csv` for wall integrity, remaining kegs, bolt time, ram charge and enemy health.
 
 ## The broken seal review
 

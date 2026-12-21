@@ -99,6 +99,32 @@ void DrapeOverLegs(inout float3 p,inout float3 normal,float3 bind,
    float3 support=float3(.54*dx,face);
    normal=normalize(normal+support*(dot(normal,support)*press/max(.001,dot(support,support))));
   }
+  // The thigh pushes from inside. The two leaves of the suspended
+  // defence provide the opposite stop. Project only the fabric under
+  // their curved footprint, letting the loose centre and side vents move.
+  [unroll] for(uint panel=0;panel<2;panel++) {
+   uint row=actor*RPG_SKIN_ROWS+RPG_SKIN_NORMAL_ROW+RPG_SKIN_DRAPE_ROW+panel*4;
+   float4 socket=bodyRows[row];
+   [branch] if(socket.w>0) {
+    float4 pin=bodyRows[row+1];
+    float3 upper=bodyRows[row+2].xyz,lower=bodyRows[row+3].xyz;
+    float3 down=cross(pin.xyz,upper);
+    float3 relative=p-socket.xyz;
+    float along=dot(relative,down);
+    float across=abs(dot(relative,pin.xyz))/socket.w;
+    float bottom=smoothstep(pin.w-.023,pin.w+.015,along);
+    float3 face=normalize(lerp(upper,lower,bottom));
+    float3 offset=relative-down*pin.w;
+    float coverage=(1-smoothstep(.94,1.34,across))*smoothstep(-.018,.012,along)*
+                   (1-smoothstep(.224,.275,along))*smoothstep(0,.06,bind.z);
+    // Soft backing between the braid and metal, including the overlap
+    // under the rolled lip. Preserve the opposite normal on the lining.
+    float depth=clamp(dot(offset,face)+.012+.006*saturate(across*across),0,.104);
+    float contact=coverage*smoothstep(0,.01,depth);
+    p-=face*(depth*contact);
+    normal=normalize(normal+face*(dot(normal,face)*contact*.66));
+   }
+  }
  }
 }
 

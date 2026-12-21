@@ -1,3 +1,43 @@
+## After the bell
+
+Collect the siege payment in [Dawnwatch under siege](#dawnwatch-under-siege). For a shortcut, start [ConvoyPlay](#relief-convoy) and go to the second page of its separate roster. The two new heroes have already survived the siege. Use **F8** to read the work order and **E** near the speaker to accept it.
+
+| Playtest hero | Gate at the end of the siege | Assignment |
+| --- | --- | --- |
+| Балки дозора | 28% | Look south for Yasen at the workbench, on the village side of the west post. |
+| Свет дозора | 100% | Speak to the wounded scout by the village standard. |
+
+**Below 70%** — Fill a bucket at the blue trough between the houses. Carry it to either burning post and use **E**. Refill and put out the other fire. Walk south past the gate, press **E** beside a wrecked ram and tow its beam back to the post on the same side. Get the runners close before securing the brace. Either side can go first. Bring the second beam back and report to Yasen.
+
+**70% or higher** — Start at the lamp immediately outside the gate. Use **E** and walk to the gold mark on the ground. Keep the beam aligned for just over a second. You can turn the camera freely. If you drop the lens, take it again. Follow each lit beam to the next lamp. After three locks, open the chest with **E** and return the pass to the scout.
+
+Both orders pay 95 XP and 42 gold once. **F8** opens the sawmill route from the village. Take the coach back from the mill whenever you are free of combat and cargo. Existing stops remain available.
+
+### The first load
+
+At the sawmill, look west of Boris for the lantern on the handcart. Use **E** nearby to hitch it. Walk west along the timber road and turn north between the two gateposts. The gold circle is inside the village. Approach it until the cart clears the gate, then press **E** to unload. The base fare is 24 gold. Each optional crate adds 12. Look for green marks on the map on either side of the road, get close to the crate and use **E** before unloading. Unloading finishes the job, even with no crates.
+
+Away from crates and the delivery point, **E** parks the cart. Jumping, fighting or leaving the road area can also unhitch it. The cart and its cargo stay at the last safe position. Walk back and press **E** to continue. In the earlier repair job an interrupted bucket or beam must be collected again. **F5** and **F9** preserve the job, including a cart in motion. See the [capture and test commands](docs/blender-assets.md#after-the-bell-review).
+
+## Dawnwatch under siege
+
+Finish [The broken seal](#the-broken-seal) and collect the scout's payment. For an immediate playtest open [ConvoyPlay](#relief-convoy) and select one of the three siege heroes. These are separate saves.
+
+| Hero | Seal | Powder | What to try |
+| --- | --- | --- | --- |
+| Оборона ворот | Yes | 2 | Divert the marksman, save the powder for waves two and three. |
+| Без пороха | No | 0 | Time the free chain shots to stop the ram before impact. |
+| Приказ капитана | Yes | 0 | Divert the raider to face the marshal with only his ram. |
+
+1. Save with **F5** before choosing an order at the village. Open **F8**. With a seal you must choose **II** or **III** to send one escort away. Without a seal, rally the watch. The choice lasts through retries. **F9** restores your last manual save.
+2. Follow the road south to the horn between the blue standards. Press **E** outside combat to begin each wave. The watch repairs up to 20 gate points between waves and restores up to 35 health when you start the next one.
+3. Click the ram or an escort in the tracker to attack with normal abilities. Press **E** next to a winch between attacks. The west winch always fires chain. The east winch uses saved kegs first, then switches to chain. Both share one 6.5-second reload. The bolt takes 0.55 seconds to arrive.
+4. Chain deals 52 damage, cancels the current windup and stops the ram for 2.2 seconds. Powder deals 145 damage and stops it for 0.7 seconds. Leave the red circle to avoid the blow. A hit still costs the gate 22, 29 or 36 points by wave. The marshal has his own attacks, so watch his facing.
+5. If the gate falls or you leave the fight, return to the horn. After death press **Enter** first. The horn restores that wave's starting gate and powder. Earlier victories stand. For treatment between waves, return to the village and use the infirmary coach in **F8**.
+6. After the third wave, find **?** at the village standard. Press **E** to receive 120 XP and 45 gold plus one gold per four surviving gate points, rounded down.
+
+[Capture and review the siege](docs/blender-assets.md#dawnwatch-under-siege-review).
+
 ## The broken seal
 
 Finish [Night crossing](#night-crossing) or use the fifth hero, **Сломанная печать**, in [ConvoyPlay](#relief-convoy). To compare routes, save with **F5** before choosing a battle. Use **F9** to return to that save.

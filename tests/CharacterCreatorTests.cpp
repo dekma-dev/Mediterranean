@@ -517,6 +517,8 @@ void ComboChecks() {
        for(unsigned side=0;side<2;++side) {
          const float d=distance(last.arms[side].end,pose.arms[side].end);
          const float bend=distance(last.arms[side].joint,pose.arms[side].joint);
+         if(id==Id::Warrior && side==1 && beat.ability==12 && i<beat.begin+12)
+           Check(bend<.15f,"Sword elbow flipped during the transition to the return cut");
          if(d>wrist){wrist=d;wristAt=i;}
          if(bend>elbow){elbow=bend;elbowAt=i;}
        }

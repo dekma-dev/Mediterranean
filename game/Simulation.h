@@ -66,7 +66,7 @@ struct Enemy {
   float ContactHeight() const {return kind==EnemyKind::Wolf?.72f:kind==EnemyKind::Boar?.85f:1.25f;}
   bool Boss() const { return kind==EnemyKind::Captain && rank>0; }
   bool Enraged() const { return Boss() && health>0 && health<=MaxHealth()*.4f; }
-  float MaxHealth() const { return Beast()?(kind==EnemyKind::Boar?95.f:80.f)+rank*16.f+(elite?90.f:0):kind==EnemyKind::Dummy?200.f:Boss()?240.f+rank*32.f:(kind==EnemyKind::Trainer?180.f:kind==EnemyKind::Captain?120.f:kind==EnemyKind::Reaver?105.f:80.f)+rank*18.f; }
+  float MaxHealth() const { if(VillageDefence::Ram(id))return VillageDefence::Hull(id); return Beast()?(kind==EnemyKind::Boar?95.f:80.f)+rank*16.f+(elite?90.f:0):kind==EnemyKind::Dummy?200.f:Boss()?240.f+rank*32.f:(kind==EnemyKind::Trainer?180.f:kind==EnemyKind::Captain?120.f:kind==EnemyKind::Reaver?105.f:80.f)+rank*18.f; }
   float WindupDuration() const { return Pouncing()?1.10f:Sweeping()?1.05f:kind==EnemyKind::Boar?1.45f:kind==EnemyKind::Wolf?.8f:Boss()?1.5f:kind==EnemyKind::Trainer?.9f:kind==EnemyKind::Captain?1.f:kind==EnemyKind::Reaver?1.15f:kind==EnemyKind::Wraith?1.1f:.7f; }
   float AttackInterval() const { return kind==EnemyKind::Boar?3.4f:kind==EnemyKind::Wolf?1.8f:kind==EnemyKind::Captain?2.4f:kind==EnemyKind::Reaver?2.7f:kind==EnemyKind::Wraith?1.2f:1.4f; }
   float Damage() const { return (kind==EnemyKind::Boar?16.f:kind==EnemyKind::Wolf?9.f:Boss()?28.f:kind==EnemyKind::Captain?16.f:kind==EnemyKind::Reaver?20.f:kind==EnemyKind::Wraith?15.f:8.f)+rank*2.f+(elite?6.f:0)+(Enraged()?10.f:0.f); }
@@ -81,7 +81,13 @@ struct Enemy {
   }
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
-  const char* Name() const { if(BrokenSeal::Member(id))return id==BrokenSeal::captain?"SEALBREAKER":id==BrokenSeal::torch?"FIRE RAISER":"CUTTHROAT";if(NightCrossing::Member(id))return kind==EnemyKind::Reaver?"NIGHT REAVER":"NIGHT WATCHMAN";if(ReliefConvoy::Member(id))return kind==EnemyKind::Wraith?"FIRE SLINGER":"ROAD CUTTER";if(id==NorthRoad::messenger)return "ROAD COURIER";if(id==NorthRoad::officer)return "SIGNAL CAPTAIN";if(kind==EnemyKind::Wolf) return elite?"PACK LEADER":"GREY WOLF";if(kind==EnemyKind::Boar) return elite?"BRISTLE MATRIARCH":"WILD BOAR";if(kind==EnemyKind::Dummy) return "TRAINING DUMMY"; if(Boss() && rank==16)return "BOSS: IRON REGENT";if(Boss() && rank==15)return "BOSS: MIST WARDEN";if(Boss()) return rank>=8?"BOSS: ASHEN OVERLORD":"BOSS: OATHBREAKER";if(kind==EnemyKind::Reaver) return "ASH REAVER";if(kind==EnemyKind::Wraith) return "VEIL HUNTER";return kind==EnemyKind::Trainer?"SPARRING GUARD":kind==EnemyKind::Captain?"RAIDER CAPTAIN":"RAIDER"; }
+  const char* Name() const {
+    if(VillageDefence::Member(id)) {
+      if(VillageDefence::Ram(id))return "BATTERING RAM";
+      if(VillageDefence::Commander(id))return "SIEGE MARSHAL";
+      return kind==EnemyKind::Wraith?"SIEGE ARCHER":kind==EnemyKind::Reaver?"BREACHER":"VANGUARD";
+    }
+    if(BrokenSeal::Member(id))return id==BrokenSeal::captain?"SEALBREAKER":id==BrokenSeal::torch?"FIRE RAISER":"CUTTHROAT";if(NightCrossing::Member(id))return kind==EnemyKind::Reaver?"NIGHT REAVER":"NIGHT WATCHMAN";if(ReliefConvoy::Member(id))return kind==EnemyKind::Wraith?"FIRE SLINGER":"ROAD CUTTER";if(id==NorthRoad::messenger)return "ROAD COURIER";if(id==NorthRoad::officer)return "SIGNAL CAPTAIN";if(kind==EnemyKind::Wolf) return elite?"PACK LEADER":"GREY WOLF";if(kind==EnemyKind::Boar) return elite?"BRISTLE MATRIARCH":"WILD BOAR";if(kind==EnemyKind::Dummy) return "TRAINING DUMMY"; if(Boss() && rank==16)return "BOSS: IRON REGENT";if(Boss() && rank==15)return "BOSS: MIST WARDEN";if(Boss()) return rank>=8?"BOSS: ASHEN OVERLORD":"BOSS: OATHBREAKER";if(kind==EnemyKind::Reaver) return "ASH REAVER";if(kind==EnemyKind::Wraith) return "VEIL HUNTER";return kind==EnemyKind::Trainer?"SPARRING GUARD":kind==EnemyKind::Captain?"RAIDER CAPTAIN":"RAIDER"; }
   static constexpr float attackReach = 2.4f, attackHalfAngle = 1.f;
 };
 // Non-owning view: campaign slots remain stable and preserve old save semantics.
@@ -154,7 +160,7 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock,MusterHorn,BallistaShot,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass };
 enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost, Damage };
 // Outcome of this specific animal's committed contact. The owning event
 // survives retargets and simultaneous hits without reading the player's HP.
@@ -519,12 +525,31 @@ private:
   std::array<Enemy,3> watchActors_{};
   unsigned WatchCount() const {
     if(!WatchVisible())return 0;
+    if(watch_.defence.Assault())return watch_.defence.Count();
     if(watch_.raid.Fighting())return watch_.raid.Count();
     if(watch_.night.Active())return 2;
     if(watch_.convoy.Defending())return watch_.Ambushers();
     if(watch_.north.Active())return 2;
     return watch_.Posted()?(watch_.Called()?3u:2u):0u;
   }
+  void DescribeDefence(GateWatch& view) const;
+  void OrderDefence(WatchOrder order);
+  void PlaceBesieger(unsigned slot);
+  bool DefenceInteraction();
+  void DescribeAfterBell(GateWatch& view) const;
+  void OrderAfterBell(WatchOrder order);
+  bool AfterBellInteraction();
+  void DescribeTimber(TimberRun& view) const;
+  bool TimberInteraction(const TimberRun& view);
+  void PullTimber();
+  void AdvanceAfterBell(float dt);
+  void SaveAfterBell(std::ostream& out) const;
+  bool LoadAfterBell(std::istream& in);
+  void AdvanceDefence(float dt);
+  void AdvanceRam(Enemy& ram,float dt,float frameTail);
+  void AdvanceBolt(float dt);
+  void SaveDefence(std::ostream& out) const;
+  bool LoadDefence(std::istream& in);
   void DescribeRaid(GateWatch& view) const;
   void OrderRaid(WatchOrder order);
   void PlaceRaider(unsigned slot);
