@@ -1,5 +1,6 @@
 #include "game/Game.h"
 #include "game/CharacterPose.h"
+#include "game/MantleFit.h"
 #include "engine/PlayerClips.h"
 #include <cstdlib>
 #include <iostream>
@@ -11,6 +12,65 @@ void Require(bool value,const char* message) {
   if (!value) { std::cerr<<message<<'\n'; std::exit(1); }
 }
 void CloakInertiaChecks() {
+  // A straight lateral shoulder shift has no yaw. The binding should
+  // initially trail, pass through vertical once and come to rest.
+  float reference=0;
+  for(int hz:{30,60,120,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke pin{{0,1.49f,-.117f},0,0,0,true};
+    float low=0,high=0;
+    animation::CloakSample sample;
+    for(int i=0;i<=hz*2;++i) {
+      const float t=float(i)/hz;
+      pin.pin.x=.12f*animation::SmoothStep(t/.23f);
+      sample=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},pin);
+      low=std::min(low,sample.carry.x);
+      high=std::max(high,sample.carry.x);
+    }
+    if(hz==30)reference=low;
+    Require(low<-.015f && low>-.05f && high>.0005f && std::abs(low-reference)<.003f,
+            "Lateral collar travel lost binding momentum or depends on display rate");
+    Require(std::abs(sample.carry.x)+std::abs(sample.carry.z)<.0001f,
+            "Free binding did not settle after a shoulder shift");
+    pin.pin.x=-.21f;
+    cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},pin);
+    Require(cloth.Update(1.f/hz,0,0,0).carry.x==0,"Reset left a sideways impulse in the cloak");
+  }
+  // Braking out of a quarter turn must not spin the entire garment
+  // around the neck. Measure the actual projected rails on both cuts.
+  for(int hz:{30,60,120,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke pin{{0,1.49f,-.117f},0,0,0,true};
+    CharacterPose pose{};
+    float lag=0,overshoot=0;
+    for(int tick=0;tick<=hz*2;++tick) {
+      const float t=float(tick)/hz;
+      const float turn=animation::SmoothStep(t/.38f);
+      pose.upperYaw=pin.yaw=turn*1.04f;
+      pose.upperRoll=pin.roll=.19f*std::sin(turn*DirectX::XM_PI);
+      pose.mantle=cloth.Update(1.f/hz,t<.38f?5.f:0.f,0,0,0,0,0,t,.48f,true,{},pin);
+      lag=std::min(lag,pose.mantle.yawLag);
+      if(t>.38f)overshoot=std::max(overshoot,pose.mantle.yawLag);
+      if(t>.85f)continue;
+      for(bool guard:{true,false}) {
+        using namespace DirectX;
+        const auto pattern=mantle::Pattern(guard);
+        const std::array<XMFLOAT3,2> hips{{{-.10f,-.55f,.13f},{.10f,-.55f,.13f}}};
+        const std::array<XMFLOAT3,2> knees{{{-.11f,-.90f,.14f},{.11f,-.88f,.05f}}};
+        const auto offset=mantle::Fit(pose,guard,hips,knees);
+        Require(std::abs(offset[0][2].x)+std::abs(offset[0][2].y)+std::abs(offset[0][2].z)<1.e-6f,
+                "Loaded cloak detached from its central pin");
+        for(int j=1;j<mantle::rows;++j)for(int i=0;i<mantle::columns;++i) {
+          const auto rest=XMLoadFloat3(&pattern[j][i])-XMLoadFloat3(&pattern[j-1][i]);
+          const auto bent=rest+XMLoadFloat3(&offset[j][i])-XMLoadFloat3(&offset[j-1][i]);
+          Require(XMVectorGetX(XMVector3Length(bent))<1.035f*XMVectorGetX(XMVector3Length(rest)),
+                  "Projected cloak rail overstretched on a turn");
+        }
+      }
+    }
+    Require(lag<-.13f && overshoot>.008f && std::abs(pose.mantle.yawLag)<.001f,
+            "Cloak binding lost its lag, check or return");
+  }
   // When the turn checks, the top starts the return while the heavy
   // lower binding is still going out. A rigid twist cannot do this.
   for(int hz:{30,60,120,144}) {
@@ -80,6 +140,30 @@ void CloakInertiaChecks() {
     yoke.active=true;yoke.pin.z=-.185f;yoke.yaw=-.8f;
     cape=tick();
     Require(cape.hemBack<.002f && std::abs(cape.hemSide)<.002f,"Rebinding to a different collar caused a false impulse");
+  }
+  // The collar catches the binding on ascent but cannot push it down.
+  float referenceSlack=0;
+  for(int hz:{30,60,120,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke pin{{0,1.49f,-.117f},0,0,0,true};
+    auto tick=[&]{return cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},pin);};
+    auto cape=tick();
+    float peak=0;
+    for(int i=1;i<=hz;++i) {
+      const float t=std::min(1.f,i/(hz*.112f));
+      pin.pin.y=1.49f-.12f*t*t*(3-2*t);
+      cape=tick();
+      peak=std::max(peak,cape.slack);
+    }
+    if(hz==30)referenceSlack=peak;
+    Require(peak>.035f && peak<.066f && std::abs(peak-referenceSlack)<.006f,
+            "Falling collar dragged the binding down or depended on frame rate");
+    Require(cape.slack<.0001f,"Cloak still gathered after the landing");
+    pin.pin.y=1.49f;
+    Require(tick().slack==0,"Rising shoulder left slack in a taut panel");
+    pin.active=false;tick();
+    pin.active=true;pin.pin.y=1.12f;
+    Require(tick().slack==0,"Rebound collar retained the previous actor's speed");
   }
   // Torso cuts and facing changes must excite a stationary cloak; reset must
   // establish a fresh shoulder pose, not differentiate across a teleport.
@@ -201,6 +285,56 @@ void CloakInertiaChecks() {
     for(int tick=0;tick<3*hz;++tick)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
     Require(std::abs(s.folds[1].back().z)<.004f && s.hemBack<.005f,
             "The moving heel left a permanent crease after release");
+  }
+  // Brush a single sleeve past a still panel. Keep the other arm, boots,
+  // collar and air fixed. Only the contacted edge should rise and release.
+  for(int side:{0,1})for(int hz:{30,60,120,144,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.armTrack=true;
+    for(int i=0;i<2;++i) {
+      yoke.shoulders[i]={i?.22f:-.22f,-.06f,.117f};
+      yoke.elbows[i]={i?.24f:-.24f,-.34f,.13f};
+    }
+    animation::CloakSample s;
+    for(int i=1;i<=hz/3;++i) {
+      yoke.elbows[side].z=.13f-.21f*std::min(1.f,5.f*i/hz);
+      s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+    }
+    Require(s.edges[side][2].z<-.035f && s.edges[side][3].z<-.025f &&
+            std::abs(s.edges[1-side][2].z)<.003f,"Sleeve contact did not stay local to the loaded edge");
+    yoke.elbows[side].z=.13f;
+    for(int i=0;i<3*hz;++i)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+    Require(std::abs(s.edges[side][2].z)<.001f && std::abs(s.edges[side][3].z)<.001f,
+            "Cloak stuck to the sleeve after the arm moved forward");
+  }
+  // Isolate thigh contact from wind, heels and the render-only blockers.
+  // After the knee retracts, its impulse should still travel to the hem.
+  float kneeBend=0;
+  for(int hz:{30,60,120,144,240})for(int side:{0,1}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.thighTrack=true;
+    for(int k=0;k<2;++k) {
+      const float x=k?.148f:-.148f;
+      yoke.hips[k]={x,-.55f,.143f};
+      yoke.knees[k]={x,-.92f,.143f};
+    }
+    for(int tick=0;tick<=hz*3;++tick) {
+      const float time=float(tick)/hz;
+      const float t=std::min(1.f,6*time)*std::clamp(2.f-4*time,0.f,1.f);
+      yoke.knees[side].z=.143f-.34f*t;
+      yoke.knees[side].y=-.92f+.164f*t*t;
+      const auto s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+      const float bend=s.folds[1-side][5].z-s.folds[side][5].z;
+      if(tick==hz/6) {
+        Require(bend>.025f && s.hemBack<.01f,"Thigh missed the local fold or pulled the whole hem");
+        if(!kneeBend)kneeBend=bend;
+        Require(std::abs(kneeBend-bend)<.002f,"Thigh contact changed with frame rate or side");
+      }
+      if(tick==hz/2)Require(s.hemBack>.035f,"Thigh impulse did not reach the lower binding");
+      if(tick==hz*3)Require(s.hemBack<.005f && std::abs(bend)<.004f,"Knee left a permanent crease");
+    }
   }
   animation::CloakMotion stride;
   float left=0,right=0,buckle=0,curvature=0;

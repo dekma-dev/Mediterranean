@@ -205,7 +205,7 @@ bool Simulation::EnterGateDrill() {
   if(!campaign_) {
     if(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
-       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy()) {
+       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy()) {
       message_="Leave combat and stand on safe ground to train.";
       return false;
     }
@@ -303,6 +303,85 @@ void Simulation::Respawn() {
 std::string Simulation::Objective() const {
   if(WatchVisible() && watch_.tracking) {
     const auto w=Watch();
+    if(w.light.Active()) {
+      const auto& l=w.light;
+      using S=Lighthouse::Stage;
+      if(!l.nearby)return "THE GLASS LIGHT\nTake the boat";
+      if(l.stage==S::Search)return l.witness?"THE GLASS LIGHT\nFind the keeper":"THE GLASS LIGHT\nOpen the store";
+      if(l.stage==S::Repair)return "THE GLASS LIGHT\nFit the lens";
+      if(l.stage==S::Ready || l.Guiding())return "THE GLASS LIGHT\nGuide the ship";
+      if(l.stage==S::Landing)return "THE GLASS LIGHT\nRing the bell";
+      if(l.Fighting())return l.Shield()?"THE GLASS LIGHT\nBreak the mirrors":"THE GLASS LIGHT\nDefeat Veyr";
+      return "THE GLASS LIGHT\nChoose the signal";
+    }
+    if(w.harbour.Active()) {
+      const auto& a=w.harbour;
+      using S=Anchorage::Stage;
+      if(a.stage==S::Board)return a.inside?"BLACK SAIL\nGive the password":"BLACK SAIL\nRead the inventory";
+      if(a.stage==S::Holds)return "BLACK SAIL\nFind the holds";
+      if(a.Timed())return "BLACK SAIL\nCut both ropes";
+      if(a.stage==S::Rally)return "BLACK SAIL\nRing the bell";
+      if(a.Fighting())return a.Shield()?"BLACK SAIL\nBreak the chains":"BLACK SAIL\nDefeat Runa";
+      return "BLACK SAIL\nLaunch the skiff";
+    }
+    if(w.toll.Active()) {
+      const auto& t=w.toll;
+      using Stage=Tollhouse::Stage;
+      if(t.stage==Stage::Evidence)return t.proof==Tollhouse::Proof::Warrant?"BLACK TOLLHOUSE\nServe the warrant":
+        t.proof==Tollhouse::Proof::Witness?"BLACK TOLLHOUSE\nFind the keeper":"BLACK TOLLHOUSE\nCopy the ledger";
+      if(t.stage==Stage::Ready)return "BLACK TOLLHOUSE\nStart the lift";
+      if(t.Racing())return "BLACK TOLLHOUSE\nStop the carriage";
+      if(t.stage==Stage::Sealed)return "BLACK TOLLHOUSE\nConfront Orsen";
+      if(t.Fighting())return "BLACK TOLLHOUSE\nDefeat the provost";
+      return "BLACK TOLLHOUSE\nQuestion Orsen";
+    }
+    if(w.mill.Active()) {
+      const auto& m=w.mill;
+      using P=SaltMill::Stage;
+      if(m.Search())return m.signals?"SALT MILL\nAnswer the bells":"SALT MILL\nFind the marked cargo";
+      if(m.stage==P::Primed)return "SALT MILL\nOpen the sluice";
+      if(m.Fighting())return m.Shield()?"SALT MILL\nReverse two jets":"SALT MILL\nDefeat Radek";
+      if(m.stage==P::Vault)return "SALT MILL\nRead the receipt";
+      if(m.stage==P::Choice)return "SALT MILL\nChoose the cargo in F8";
+      return "SALT MILL\nReturn to Lea";
+    }
+    if(w.quay.Active()) {
+      const auto& q=w.quay;
+      using P=DrownedQuay::Stage;
+      if(q.stage==P::Survey)return "DROWNED QUAY\nRead the wreck";
+      if(q.stage==P::Chart)return "DROWNED QUAY\nChoose a route in F8";
+      if(q.Crossing())return q.beacon?"DROWNED QUAY\nLight the mirrors":"DROWNED QUAY\nCut the chains";
+      if(q.stage==P::Ready)return "DROWNED QUAY\nTurn the capstan";
+      if(q.Fighting())return "DROWNED QUAY\nDefeat the guards";
+      if(q.stage==P::Rescue)return "DROWNED QUAY\nFree the keeper";
+      return "DROWNED QUAY\nReturn to Lea";
+    }
+    if(w.fever.Active()) {
+      const auto& f=w.fever;
+      using P=FeverWard::Phase;
+      if(f.phase==P::Witness)return "FALSE CALL\nQuestion the driver";
+      if(f.phase==P::Patient)return "FALSE CALL\nReach the field infirmary";
+      if(f.phase==P::Counsel)return "FALSE CALL\nTune the fork in F8";
+      if(f.phase==P::Armed)return "FALSE CALL\nSound the west bell";
+      if(f.Tether())return "FALSE CALL\nBreak the three bells";
+      if(f.Duel())return "FALSE CALL\nDefeat Miron";
+      return "FALSE CALL\nReturn to Lea";
+    }
+    if(w.wagon.Active()) {
+      const auto& d=w.wagon;
+      if(d.Searching())return d.mirrors?"DAWN TRAIL\nAlign the gate mirrors":"DAWN TRAIL\nRead the wheel tracks";
+      if(d.phase==DawnTrail::Phase::Found)return "DAWN TRAIL\nReach the missing wagon";
+      if(d.Fighting())return "DAWN TRAIL\nDefeat the pillagers";
+      if(d.Escort())return d.Armed()?"DAWN TRAIL\nHold the spring down":"DAWN TRAIL\nGuide the driver home";
+      return d.Report()?"DAWN TRAIL\nReport to the scout":"DAWN TRAIL\nFree the driver";
+    }
+    if(w.vigil.Active()) {
+      const auto& v=w.vigil;
+      if(v.Report())return "LAST VIGIL\nReport to the scout";
+      if(v.Ready())return "LAST VIGIL\nLight the gate brazier";
+      if(v.Incoming())return v.Lane()?"LAST VIGIL\nDefend the east lamp":"LAST VIGIL\nDefend the west lamp";
+      return v.Fighting()?"LAST VIGIL\nDefeat the night raiders":"LAST VIGIL\nRegroup at the gate";
+    }
     if(w.after.Active()) {
       const auto& b=w.after;
       if(b.cargo.Road())return b.cargo.pulling?"THE FIRST LOAD\nTow the cart through the gate":"THE FIRST LOAD\nReturn to the cart";
@@ -430,7 +509,105 @@ void Simulation::EndReplay(bool victory) {
 
 std::string Simulation::InteractionPrompt() const {
   if(health_>0 && WatchVisible() && watch_.defence.Secured()) {
-    const auto b=Watch().after;
+    const auto w=Watch();
+    const auto& b=w.after;
+    const auto& v=w.vigil;
+    const auto& d=w.wagon;
+    const auto& f=w.fever;
+    using P=FeverWard::Phase;
+    if(w.light.nearby && w.light.Active()) {
+      using S=Lighthouse::Stage;
+      const auto& l=w.light;
+      if(l.here) {
+        if(l.stage==S::Search)return l.witness?"E   ASK THE KEEPER":"E   USE COURT SEAL";
+        if(l.stage==S::Repair)return "E   FIT THE LENS";
+        if(l.stage==S::Ready)return "E   TURN THE WHEEL";
+        if(l.Guiding() && l.Aligned())return "E   FLASH NOW";
+        if(l.stage==S::Landing)return "E   RING THE BELL";
+        if(l.stage==S::Papers)return "E   READ THE CHARTS";
+      }
+    }
+    if(w.toll.Paid() && !w.harbour.Paid()) {
+      using S=Anchorage::Stage;
+      const auto& a=w.harbour;
+      if(a.Offer() && (w.toll.nearby || w.atVillage || w.convoy.atCart || w.mill.atLea))return "F8   BOARD THE BLACK SAIL";
+      if(a.stage==S::Holds && Anchorage::Dist(player_,Anchorage::doors[a.Closest(player_)])<=Anchorage::reach)return "E   OPEN THE HOLD";
+      if(a.here) {
+        if(a.stage==S::Board)return a.inside?"E   GIVE THE PASSWORD":"E   READ THE INVENTORY";
+        if(a.Timed())return "E   CUT THE ROPE";
+        if(a.stage==S::Rally)return "E   RING THE SHIP BELL";
+        if(a.stage==S::Rescued)return "E   LAUNCH THE SKIFF";
+      }
+      if(a.Busy())return {};
+    }
+    if(w.mill.Paid() && !w.toll.Paid()) {
+      const auto& t=w.toll;
+      using Stage=Tollhouse::Stage;
+      if(t.Offer() && (w.mill.atLea || w.atVillage || w.convoy.atCart))return "F8   PURSUE ORSEN";
+      if(t.here) {
+        if(t.stage==Stage::Evidence)return t.Lit()?"WAIT FOR DARKNESS":t.proof==Tollhouse::Proof::Warrant?"E   SHOW THE WARRANT":
+          t.proof==Tollhouse::Proof::Witness?"E   ASK THE KEEPER":"E   COPY THE LEDGER";
+        if(t.stage==Stage::Ready)return "E   RELEASE THE LIFT";
+        if(t.Racing() && t.catches<2)return "E   PULL THE BRAKE";
+        if(t.stage==Stage::Sealed)return "E   CHALLENGE ORSEN";
+        if(t.stage==Stage::Arrest)return "E   QUESTION ORSEN";
+        if(t.stage==Stage::Terms)return "F8   PASS SENTENCE";
+      }
+      if(t.Busy())return {};
+    }
+    if(w.quay.Paid()) {
+      const auto& m=w.mill;
+      using Stage=SaltMill::Stage;
+      if(m.Offer() && (m.atLea || w.atVillage || w.convoy.atCart))return "F8   FOLLOW THE EVIDENCE";
+      if(m.Search() && m.bay>=0)return m.signals?"E   RING THIS BELL":"E   OPEN THIS CASE";
+      if(m.stage==Stage::Primed && m.atWheel)return "E   OPEN THE SLUICE";
+      if(m.Fighting())return {};
+      if(m.atDesk && m.stage==Stage::Vault)return "E   READ THE RECEIPT";
+      if(m.atDesk && m.stage==Stage::Choice)return "F8   CHOOSE THE CARGO";
+      if(m.Report() && m.atLea)return "E   REPORT TO LEA";
+      if(m.Report() && m.nearby)return "F8   RETURN TO THE INFIRMARY";
+    }
+    if(f.Paid() && !w.quay.Paid()) {
+      const auto& q=w.quay;
+      using Stage=DrownedQuay::Stage;
+      if(q.Offer() && (q.atLea || w.atVillage || w.convoy.atCart))return "F8   OPEN LEA'S CHART";
+      if(q.atWreck && q.stage==Stage::Survey)return "E   READ THE TIDE MARKS";
+      if(q.atWreck && q.stage==Stage::Chart)return "F8   CHOOSE AN APPROACH";
+      if(q.Crossing() && q.beacon && q.atTower)return q.Aligned()?"E   FLASH THE MIRROR":"WAIT FOR THE LIGHT";
+      if(q.Crossing() && !q.beacon && q.stake==int(q.links))return q.Low()?"E   CUT THE CHAIN":"WAIT FOR LOW TIDE";
+      if(q.stage==Stage::Ready && q.atWheel)return "E   TURN THE CAPSTAN";
+      if(q.Fighting())return {};
+      if(q.stage==Stage::Rescue && q.atCage)return "E   FREE THE KEEPER";
+      if(q.Report() && q.atLea)return "E   GIVE LEA THE EVIDENCE";
+      if(q.Report() && q.atShore)return "F8   RETURN TO THE INFIRMARY";
+    }
+    if(d.Paid() && !f.Paid()) {
+      if(f.Offer() && w.atVillage)return "F8   READ THE WAGON MANIFEST";
+      if(f.phase==P::Witness && f.atDriver)return "E   QUESTION THE DRIVER";
+      if(f.phase==P::Patient && f.atCot)return "E   SPEAK TO LEA";
+      if(f.phase==P::Counsel && f.atCot)return "F8   TUNE THE FORK";
+      if(f.phase==P::Armed && f.atGate)return "E   SOUND THE WEST BELL";
+      if(f.Report() && f.atCot)return "E   RETURN THE TUNING FORK";
+      if(f.Fighting())return {};
+    }
+    if(d.atDispensary)return "E   TAKE A HEALING DRAUGHT";
+    if(v.Paid() && !d.Paid()) {
+      if(d.Offer() && w.atVillage)return "F8   FIND THE MISSING WAGON";
+      if(d.lens>=0)return "E   ALIGN THE MIRROR";
+      if(d.Searching() && !d.mirrors && d.atGoal)return "E   EXAMINE THE TRAIL";
+      if(d.atNet)return "E   PULL THE SNARE";
+      if(d.phase==DawnTrail::Phase::Rescue && d.atGoal)return "E   HELP THE DRIVER";
+      if(d.Choosing() && d.pad>=0)return d.NeedBrake(d.leg,d.pad)?"E   CALL AND HOLD THE PLATE":"E   CALL THE DRIVER";
+      if(d.Armed())return d.Holding()?"STAY ON THE PLATE":"RETURN TO THE PLATE";
+      if(d.Report() && d.atScout)return "E   REPORT TO THE SCOUT";
+    }
+    if(b.cargo.Done()) {
+      if(v.Offer() && (w.atVillage || v.atHearth))return "F8   PREPARE THE LAST VIGIL";
+      if(v.Ready() && v.atHearth)return "E   LIGHT THE BRAZIER";
+      if(v.Report() && v.atScout)return "E   REPORT TO THE SCOUT";
+      if(v.CanCounter())return "E   REFLECT THE SHELL";
+      if(v.CanRepair())return "E   REBUILD THE LAMP";
+    }
     if(b.atBoss && b.Offer())return b.wood?"E   SPEAK TO THE CARPENTER":"E   HEAR THE SCOUT";
     if(b.atBoss && b.Report())return b.wood?"E   REPORT TO THE CARPENTER":"E   REPORT TO THE SCOUT";
     if(b.Working() && b.wood) {

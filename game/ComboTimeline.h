@@ -17,7 +17,20 @@ struct ComboTimeline {
     float rate=1;
     int begin=0,release=0,hit=0,end=0;
     bool Heavy()const{return ability==1;}
-    float Time(int tick)const{return float(tick-begin)*rate/frequency;}
+    // Quantising only the two cue frames creates a nearly stationary
+    // wrist followed by a double step. Distribute the subframe remainder
+    // across each interval while landing on both exact source markers.
+    float Time(int frame)const {
+      const float launch=combat::StrokeStart(Heavy()),impact=combat::Contact(Heavy());
+      if(frame==release)return launch;
+      if(frame==hit)return impact;
+      const auto between=[&](int a,int b,float start,float finish) {
+        return start+(finish-start)*float(frame-a)/float(std::max(1,b-a));
+      };
+      if(frame<release)return between(begin,release,0,launch);
+      if(frame<hit)return between(release,hit,launch,impact);
+      return between(hit,end,impact,combat::Duration(Heavy()));
+    }
   };
   std::array<Beat,3> beats{};
   int tick=0,length=0;

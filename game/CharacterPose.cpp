@@ -5,6 +5,7 @@
 #include "game/WeaponGrip.h"
 #include "game/HandPose.h"
 #include "game/GaitTiming.h"
+#include "game/Motion.h"
 #include <algorithm>
 #include <cmath>
 
@@ -137,7 +138,8 @@ DirectX::XMFLOAT3 CharacterPose::HeadPoint(DirectX::XMFLOAT3 point) const {
   DirectX::XMStoreFloat3(&result,DirectX::XMVector3TransformCoord(DirectX::XMLoadFloat3(&point),HeadTransform()));
   return result;
 }
-CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics,rpg::WeaponForm form,visual::BodyModel model) {
+static CharacterPose SolveCharacterPose(float swing,float gait,bool shield,animation::Sample& dynamics,
+    rpg::WeaponForm form,visual::BodyModel model,animation::PelvisSpring* spring,float dt) {
   using namespace DirectX;
   // FootSolver already publishes the contacts, takeoff snapshot and
   // pelvis limit in model metres. Applying stature here a second time
@@ -214,7 +216,7 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // then let the hand relax as the shoulder follows through.
     const float phase=dynamics.authoredPhase*motion::tau;
     const float cycle=animation::Unit(dynamics.runBlend)*travel*(1-air);
-    pose.freeHandCurl+=cycle*(.042f+.077f*std::cos(phase-4.22f));
+    pose.freeHandCurl+=cycle*(.106f+.071f*std::cos(phase-3.75f));
     if(newStrike) {
       const auto clip=heavy?playerclips::Clip::Overhead:playerclips::Clip::Slash;
       const float contact=playerclips::Collection()[unsigned(clip)].contact;
@@ -501,7 +503,10 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     // push pulse compressed the runner a second time before toe-off.
     // Broaden the bottom of the arc so the rear knee still has room
     // to unfold before the shorter, airborne part of the stride.
-    const float supportArc=-.055f-.045f*std::cos(2*phase-1.20f)+.011f*std::cos(4*phase-1.81f);
+    // Let the pelvis keep rising after the toe rolls off. Concentrate
+    // the extra extension in flight so it does not lift a planted sole.
+    const float airborneArc=.5f-.5f*std::cos(2*phase-1.20f);
+    const float supportArc=-.097f+airborneArc*(.090f+.014f*airborneArc)+.011f*std::cos(4*phase-1.81f);
     pose.bodyLift+=.95f*forwardRun*(supportArc-pose.bodyLift);
     pose.bodyShift-=.012f*side*forwardRun;
     pose.pelvisRotation.z+=.027f*side*forwardRun;
@@ -519,6 +524,28 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   const float brace=std::max(0.f,-grade)*strideLoad;
   const float lean=grade*strideLoad*(grade>0?.34f:.20f)*(1-.66f*stroke.weight);
   pose.upperPitch+=lean;pose.headPitch-=lean*.68f;
+  // Carry the sternum ahead of the hips while sprinting. The scapula on
+  // the reaching side glides over the ribs before the wrist comes through.
+  // Follow the arm layer through a take-off or cut, not the binary ground
+  // contact: the entire shoulder girdle should travel with the weapon.
+  const float sprint=dynamics.authoredGait?
+    animation::Unit(dynamics.gaitWeights[0])*animation::Unit(dynamics.runBlend)*travel*
+    performance.arms*(1-performance.action)*(1-performance.flight)*(1-hit)*(1-burst)*(1-cast):0.f;
+  if(sprint>0) {
+    const float phase=motion::tau*dynamics.authoredPhase;
+    const float reach=std::cos(phase+.43f)*sprint;
+    const float pitch=(.113f+.016f*std::cos(2*phase-1.92f))*sprint;
+    pose.upperPitch+=pitch;
+    pose.headPitch-=.71f*pitch;
+    pose.upperYaw-=.061f*reach;
+    pose.headYaw+=.041f*reach;
+    for(unsigned i=0;i<2;++i) {
+      const float drive=i?reach:-reach;
+      auto& joint=pose.shoulderOffset[i];
+      joint.z+=drive*(i?.016f:.022f);
+      joint.y+=.007f*drive-.005f*sprint*std::cos(2*phase-.64f);
+    }
+  }
   pose.upperRoll-=cross*groundedWeight*.11f;
   pose.pelvisRotation.z+=cross*groundedWeight*.31f;
   pose.bodyShift+=cross*groundedWeight*.034f;
@@ -651,6 +678,22 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     const float limit=target.y+std::sqrt(std::max(0.f,reach*reach-x*x-z*z))-(hip.y-pose.bodyLift);
     pose.bodyLift+=std::min(0.f,limit-pose.bodyLift)*fit;
   }
+  if(spring) {
+    // Smooth the release of the reach correction only. Fit the knees to
+    // this height now, before the cloak, tassets and boots take samples.
+    const float limit=pose.bodyLift-pose.unconstrainedLift;
+    if(!spring->ready) {
+      spring->offset=limit;spring->velocity=0;spring->ready=true;
+    } else {
+      motion::Spring(spring->offset,spring->velocity,limit,35,dt);
+      if(spring->offset>limit) {
+        spring->offset=limit;
+        spring->velocity=std::min(0.f,spring->velocity);
+      }
+    }
+    dynamics.pelvisLimit=pose.unconstrainedLift+spring->offset;
+    dynamics.pelvisStabilized=true;
+  }
   if(dynamics.pelvisStabilized&&std::isfinite(dynamics.pelvisLimit))
     pose.bodyLift=std::min(pose.bodyLift,std::clamp(dynamics.pelvisLimit,-.45f,.30f));
   // Release the planted pelvis constraint with the departing foot arrangement.
@@ -691,7 +734,11 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       // move. Never shorten a supporting leg or change its ground anchor.
       const float phase=dynamics.authoredPhase+.5f*i;
       const float sincePlant=phase-std::floor(phase);
-      const float free=forwardRun*(1-animation::Unit(reachWeight))*
+      // The pelvis is already moving towards the prospective support
+      // height. Retain the knee's flexion reserve until the shin has
+      // passed under it, then yield completely to the foot lock.
+      const float weight=animation::Unit(reachWeight);
+      const float free=forwardRun*(1-weight*weight*weight)*
         animation::SmoothStep((sincePlant-.172f)/.053f);
       const auto axis=XMLoadFloat3(&targets[i])-XMLoadFloat3(&root);
       const float distance=XMVectorGetX(XMVector3Length(axis));
@@ -803,11 +850,23 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       const float sweep=std::cos(beat-3.98f);
       const float back=.5f-.5f*sweep;
       const float returnStroke=std::sin(beat-3.98f)*animation::Unit(dynamics.runBlend);
-      const auto arc=XMLoadFloat3(&shoulder)+XMVectorSet(-.037f+.065f*sweep+.016f*returnStroke,
+      const auto walk=XMVectorSet(-.037f+.065f*sweep+.016f*returnStroke,
         -.434f+.104f*sweep+.082f*sweep*sweep+.041f*returnStroke,.102f+.325f*sweep,0);
-      XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),arc,.84f*armWeight));
-      const auto pole=XMVectorSet(-.51f-.25f*back,-.58f-.21f*sweep,-.90f-.15f*returnStroke,0);
-      XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),XMVector3Normalize(pole),.62f*armWeight));
+      const auto walkPole=XMVectorSet(-.51f-.25f*back,-.58f-.21f*sweep,-.90f-.15f*returnStroke,0);
+      // Resolve the sprint as two swinging links. The upper arm reverses
+      // first, the forearm folds toward the chest on the way through and
+      // the hand clears the belt on the way back. Derive the pole from
+      // those same links to keep the elbow in the plane of the swing.
+      const float run=animation::Unit(dynamics.runBlend);
+      const float upper=-.245f+.70f*std::cos(cycle-2.37f);
+      const float lower=1.028f+.978f*std::cos(cycle-2.73f);
+      const auto humerus=XMVector3Normalize(XMVectorSet(-.208f-.086f*back,-std::cos(upper),std::sin(upper),0));
+      const auto radius=XMVector3Normalize(XMVectorSet(.152f+.214f*sweep,-std::cos(lower),std::sin(lower),0));
+      const auto target=humerus*CharacterPose::upperArm+radius*CharacterPose::forearm;
+      const auto reach=XMLoadFloat3(&shoulder)+XMVectorLerp(walk,target,run);
+      const auto pole=XMVectorLerp(XMVector3Normalize(walkPole),XMVector3Normalize(humerus-radius),run);
+      XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),reach,(.84f+.084f*run)*armWeight));
+      XMStoreFloat3(&elbowPoles[i],XMVectorLerp(XMLoadFloat3(&elbowPoles[i]),pole,(.62f+.27f*run)*armWeight));
     }
     if(i==0 && !shield && dynamics.heroStyle==0 && performance.cover>0) {
       // The paired block assumes a broad plate in front of the forearm.
@@ -832,12 +891,12 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
         (1-.75f*ready)*(1-hit)*(1-burst);
       if(carry>0) {
         const float phase=dynamics.authoredPhase*motion::tau+1.28f*animation::Unit(dynamics.runBlend);
-        const float sweep=std::cos(phase-4.04f);
-        const auto close=XMLoadFloat3(&shoulder)+XMVectorSet(-.072f+.014f*sweep,
-          -.365f+.039f*sweep-.009f*std::cos(2*phase-.81f),.194f+.069f*sweep,0);
+        const float sweep=std::cos(phase-4.32f);
+        const auto close=XMLoadFloat3(&shoulder)+XMVectorSet(-.085f+.012f*sweep,
+          -.382f+.032f*sweep-.009f*std::cos(2*phase-1.16f),.145f+.053f*sweep,0);
         XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),close,.84f*carry));
-        const auto banked=XMQuaternionRotationRollPitchYaw(.096f+.055f*std::sin(phase-3.9f),
-          -.78f+.089f*sweep,-.12f+.083f*std::cos(phase-4.61f));
+        const auto banked=XMQuaternionRotationRollPitchYaw(.096f+.055f*std::sin(phase-4.21f),
+          -.93f+.076f*sweep,-.12f+.074f*std::cos(phase-4.86f));
         XMStoreFloat4(&pose.guardOrientation,XMQuaternionSlerp(XMLoadFloat4(&take.guard),banked,.85f*carry));
       }
       pose.shieldOpen=animation::Unit(dynamics.authoredBlend)*stroke.weight*
@@ -850,6 +909,13 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       const auto open=pose.UpperPoint({-.505f,1.08f,.155f-draw});
       auto target=XMVectorLerp(XMLoadFloat3(&wrist),XMLoadFloat3(&cover),pose.shieldCover);
       XMStoreFloat3(&wrist,XMVectorLerp(target,XMLoadFloat3(&open),pose.shieldOpen));
+      if(dynamics.authoredGait && form==rpg::WeaponForm::Blade) {
+        // The handle now sits beyond the wrist along the forearm. Leave
+        // room for the fist beside the belt as the arm drops out of guard.
+        const float spacing=performance.arms*(1-.22f*pose.shieldCover);
+        wrist.x-=.074f*spacing;
+        wrist.z-=.014f*spacing;
+      }
     }
     // Legacy procedural gestures have no authored elbow channel. Retain their
     // established bend plane; the transported solver belongs to authored clips.
@@ -920,7 +986,39 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
   auto gripFrame=playerclips::Blend(idleClip,gaitClip,gaitAmount);
   if(equippedFlight&&armAir>0&&!armLanding)gripFrame=playerclips::Blend(gripFrame,flightArms,armAir*(1-burst)*(1-hit));
   if(equippedFlight&&armLanding)gripFrame=playerclips::Blend(gripFrame,landingArms,armLandingWeight*(1-burst)*(1-hit));
-  if(timed&&authoredAttack)gripFrame=playerclips::Blend(gripFrame,attackClip,stroke.weight*(1-burst));
+  if(timed&&authoredAttack) {
+    const float mix=stroke.weight*(1-burst);
+    const auto from=gripFrame;
+    gripFrame=playerclips::Blend(from,attackClip,mix);
+    if(form==rpg::WeaponForm::Blade && mix>0 && mix<1 && playerclips::HasWeaponFrame(from) &&
+       playerclips::HasWeaponFrame(attackClip) && playerclips::HasWeaponFrame(guardClip)) {
+      // A broad sweep passes 180 degrees from the lowered carry. Picking
+      // the shortest quaternion arc each frame changes sides mid-lift.
+      // Unwrap the incoming frame about the guard and guide opposed
+      // poses through it. For ordinary cuts the midpoint is unchanged.
+      const auto rotation=[](const playerclips::Frame& f) {
+        const auto up=XMVector3Normalize(XMLoadFloat3(&f.weapon));
+        const auto front=XMVector3Normalize(XMVector3Cross(XMLoadFloat3(&f.weaponRight),up));
+        return XMQuaternionRotationMatrix(XMMATRIX(XMVector3Cross(up,front),up,front,XMVectorSet(0,0,0,1)));
+      };
+      const auto guard=rotation(guardClip);
+      const auto align=[](XMVECTOR q,XMVECTOR reference) {
+        return XMVectorGetX(XMQuaternionDot(q,reference))<0?-q:q;
+      };
+      const auto reference=playerclips::HasWeaponFrame(carryClip)?
+        XMQuaternionSlerp(guard,rotation(carryClip),.5f):guard;
+      const auto a=align(rotation(from),reference);
+      const auto b=align(rotation(attackClip),guard);
+      const float guide=animation::SmoothStep((.24f-XMVectorGetX(XMQuaternionDot(a,b)))/.75f);
+      if(guide>0) {
+        const auto mid=XMQuaternionNormalize(a+b+guard*(1.55f*guide));
+        const auto q=XMQuaternionSlerp(XMQuaternionSlerp(a,mid,mix),XMQuaternionSlerp(mid,b,mix),mix);
+        const auto m=XMMatrixRotationQuaternion(q);
+        XMStoreFloat3(&gripFrame.weaponRight,m.r[0]);
+        XMStoreFloat3(&gripFrame.weapon,m.r[1]);
+      }
+    }
+  }
   const bool authoredGripFrame=dynamics.authoredGait&&playerclips::HasWeaponFrame(gripFrame)&&
     ((form==rpg::WeaponForm::Blade&&dynamics.authoredEquipment==playerclips::Equipment::Sword)||
      (rpg::StaffWeapon(form)&&dynamics.authoredEquipment==playerclips::Equipment::Staff)||bow);
@@ -1039,6 +1137,25 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
       // without locking. Hand over to the action before contact.
       const float carry=forwardRun*performance.arms*(1-performance.action)*(1-performance.flight)*
         (1-animation::Unit(dynamics.authoredReady));
+      if(sprint>0) {
+        // The original carry was captured with a light prop. Its rear
+        // elbow rises almost level with the shoulder. Swing the loaded
+        // arm about the shoulder, letting the forearm trail through the
+        // reversal. Fit the wrist first and keep the sword on its socket.
+        const float cycle=motion::tau*dynamics.authoredPhase;
+        const float upper=-.214f+.546f*std::cos(cycle+.67f);
+        const float lower=1.351f+.445f*std::cos(cycle+.12f);
+        const float back=.5f-.5f*std::cos(cycle+.52f);
+        const auto humerus=XMVector3Normalize(XMVectorSet(.304f+.143f*back,-std::cos(upper),std::sin(upper),0));
+        const auto radius=XMVector3Normalize(XMVectorSet(.093f-.108f*std::cos(cycle+.064f),
+          -std::cos(lower),std::sin(lower),0));
+        const auto swingTarget=XMLoadFloat3(&pose.arms[1].root)+
+          humerus*CharacterPose::upperArm+radius*CharacterPose::forearm;
+        const float amount=sprint*(.73f-.32f*animation::Unit(dynamics.authoredReady));
+        XMStoreFloat3(&wrist,XMVectorLerp(XMLoadFloat3(&wrist),swingTarget,amount));
+        const auto lead=XMVector3Normalize(humerus-radius);
+        XMStoreFloat3(&elbowPoles[1],XMVectorLerp(XMVector3Normalize(XMLoadFloat3(&elbowPoles[1])),lead,amount));
+      }
       const float reserve=std::clamp(dynamics.elbowReserve*load+.030f*carry,0.f,.10f);
       const auto axis=XMLoadFloat3(&wrist)-XMLoadFloat3(&pose.arms[1].root);
       const float distance=XMVectorGetX(XMVector3Length(axis));
@@ -1272,4 +1389,14 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
     } else pose.arms[0]=contactArm;
   }
   return pose;
+}
+
+CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics,
+                                 rpg::WeaponForm form,visual::BodyModel model) {
+  return SolveCharacterPose(swing,gait,shield,dynamics,form,model,nullptr,0);
+}
+
+CharacterPose animation::PelvisSpring::Advance(Sample& sample,bool shield,rpg::WeaponForm form,
+                                               visual::BodyModel model,float dt) {
+  return SolveCharacterPose(0,0,shield,sample,form,model,this,dt);
 }

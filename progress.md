@@ -1,5 +1,83 @@
 # Mediterranean Progress
 
+## 2026-12-22 — Black Sail
+
+[Black Sail](START_AND_DEBUG.md#black-sail) follows the Black Tollhouse verdict to a customs ship east of the salt works. The trial route uses the earlier evidence to pick one of three sequences of numbered holds. On the password route the sentry leaves for 8.5 seconds. Either outer rope can go first. A failed transfer can be retried without losing the verdict.
+
+The gunners run to the deck guns. Runa's mortar tracks the player for 3.55 seconds, locks a world position and lands 1.55 seconds later. Both boundaries run inside the combat step. One chain breaks per successful bait. The matching gunner fires for 84 damage and staggers the captain. Breaking both removes the shield and starts paired salvos with a shorter tracking phase. Reflected circles can interrupt Runa. Overlap damages the hero only once.
+
+The ship includes a boarding ramp, brass hatch marks, rigging, cannon stations, a working lighthouse and a departing rescue boat. The right-hand target row, mortar timer, deck diagram, atlas and F8 panel follow the simulation. The receipt grants 285 XP and up to 195 gold once. The crew survives a defeat. A new optional `ANCHOR` record preserves active transfers, aim locks, broken chains and penalties. Loading a checkpoint places the crew at their assigned posts without replaying a cannon hit.
+
+The simulation checks eight mage runs at 30, 60, 120 and 144 Hz and six additional runs across both routes as warrior, scout and priest. Failure cases cover a wrong hold, a timed escape after cutting one rope, retreat, death, stale payments and invalid checkpoints. The native input test boards from the arrest window, selects Runa, turns the camera and launches the skiff. The population and quest tracking fixtures now allocate Game on the heap like the engine. The independent navigation reference includes the pier and checks the same surface weights across the survey.
+
+All 23 selected Release suites passed, including NavigationTests, QuestTrackingTests and PopulationTests. CameraControlsTests passed separately. ConvoyPlay verified 25 isolated profiles. Both mage routes passed 14 native checkpoints each in DirectX 11. Review uncovered and corrected detached lanterns, separated lighthouse courses and a gunner tracer ending at the chain. The final 1280 × 720 captures decode at 24 fps with 48 kHz stereo event audio. The court run lasts 42.30 seconds and the password run lasts 40.73 seconds. These scripted runs cover mechanics. Class balance still needs live playtesting.
+
+## 2026-12-22 — Black Tollhouse
+
+[Black Tollhouse](START_AND_DEBUG.md#black-tollhouse) follows Orsen north from the Salt Mill. A sealed case earns protection from the first volley. Taking the medicine leaves two ways past the patrol according to the earlier quay decision. The keeper can testify, or the customs ledger can identify the shipment. The searchlight passes over both stations. Spending both doses does not erase the evidence.
+
+The carriage runs for 7.8 seconds. Missing a brake resets the lift. Locking both keeps the gate available after death or retreat. The carriage descends and the barrier splits as Orsen enters the fight. Each tower raises a shield and fires into the yard. The ground projection and the north-up tactical plan use the combat coordinates. Sheltering while Orsen is exposed interrupts his windup and opens a short damage window. The camera retains the player's orbit through combat at both the mill and the tollhouse.
+
+The verdict pays 240 XP and either 165 gold for trial or 135 gold for recruitment, less up to 15 gold for escapes and hits. The optional `TOLL` save record preserves the chase, volley clock, penalties and decision. Existing mill receipts remain valid. The court inventory and the informant's password lead into the planned anchorage chapter.
+
+Release validation passed 22 selected CTest suites. Eight journeys at 30, 60, 120 and 144 Hz cover both verdicts, checkpoint reloads and payment protection. Additional checks cover malformed records, spent medicine, early interaction under the light, reversed brakes, escape, retreat, death and a second attempt. ConvoyPlay verified all 23 isolated profiles. The native input test selected Orsen, rotated the camera during combat and recruited the prisoner through the dispatch panel.
+
+All three scripted mage routes rendered 13 checkpoints each in DirectX 11. Inspection caught a beam blocking the duel, so the barrier now retracts and the carriage lowers out of view. The witness route recorded 941 frames at 1280 × 720 and 24 fps. Decoding verified a 39.21-second MP4 with active 48 kHz stereo event audio. Other classes still need hands-on balance checks.
+
+## 2026-12-22 — Salt Mill
+
+[Salt Mill](START_AND_DEBUG.md#salt-mill) takes the quay evidence to a working waterwheel north of the wreck. The old shipping log identifies a marked case. The rescued keeper gives the player a three-note reply. The earlier fork choice changes either clue. Each bell has its own pitch and decaying swing. An incorrect strike flashes red and resets the reply. The wheel starts the sluice, and two successful reversals shear the clamps on Radek's armour. Crossing jets then threaten the floor until the fight ends.
+
+The valve measures time spent grounded inside its rim, including partial movement across a simulation step. A latched valve stays locked until discharge. Leaving early, jumping or dashing cancels a partial hold. The warning strips use the same axes and widths as the hit test. The atlas, F8 contract, target row and world prompts follow the current stage. Objective text is translated before the atlas wraps it. The quay and mill share Lea's interaction radius.
+
+Orsen's receipt leads to a choice between evidence and medicine. Lea pays once, including any deductions, and can prepare two field doses. Quick use consumes these first. Drinking from a selected bag stack still uses the selected bottle. Profiles without a mill record can continue from their existing quay outcome. The optional record stores the puzzle, fight clock, pressure, decision and remaining medicine. Bell motion and spray fade locally.
+
+The Release build passed 21 campaign, navigation and localization tests, plus separate AudioTests and CameraControlsTests runs. SaltMillTests covers eight journeys at 30, 60, 120 and 144 Hz across the route matrix, incorrect inputs, interrupted holds, death, retreat, invalid records, repeated reloads and medicine use. ConvoyPlay verified 20 profiles. Both scripted DirectX reviews returned to Lea, earning 220 XP and either 150 gold with the seal or 110 gold and two doses after one intentional hit. The 47-second bell run was decoded at 1280 × 720 with a 48 kHz audio track. Manual class balance and listening checks remain in [manual smoke](tests/manual-smoke.md).
+
+## 2026-12-22 — Drowned Quay
+
+After [False Call](START_AND_DEBUG.md#false-call), Lea's chart opens a northern shore with a broken skiff, three numbered moorings, a working signal tower, a capstan and a prison pier. The tide changes wading speed and punishes exposed crossings. Cutting the chains sends the Reef Singer away. Aligning the mirrors leaves two guards and turns the signal tower into support. The rescued keeper brings a sealed log or an eyewitness account back to Lea.
+
+The breaker moves across a shared combat lane. The simulation checks crossings against moving bodies, remembers contacts for the rest of the wave and saves the warning clock, tide, route, crew and accumulated penalties. A clean crossing uses the resonance chosen at the infirmary. The watch panel, atlas, in-world light, wave and warning timer use the same state. The water shader, offshore reefs, gravel, driftwood and broken rigging use the existing DirectX 11 renderer. The character and creature source assets are unchanged by this chapter.
+
+[Play instructions](START_AND_DEBUG.md#drowned-quay) cover the two independent page-three starts. DrownedQuayTests exercises both routes, both resonances, death, retreat, bad records, reloads during wave contacts and one-time payment at 30, 60, 120 and 144 Hz across the route matrix. CameraControlsTests opens the chart, selects the tower and targets the second guard. Both scripted DirectX runs reached Lea, with 115 gold for a clean crossing and 105 for one intentional hit. Both awarded 190 XP.
+
+## 2026-12-22 — False Call
+
+The [wagon manifest](START_AND_DEBUG.md#false-call) opens an investigation after Dawn Trail. The driver identifies the forged order at the south gate. A coach carries the player to the field infirmary. Lea gives the player a choice of two resonances. The interview and the tuning fork cost no potions, gold or inventory space. Both the intact and empty wagon have separate ConvoyPlay starts.
+
+The fight uses the circular staging, moving beams and marked ground threats visible in the supplied pve_raid recording. A stone compass follows the slope east of the infirmary. Three suspended bronze bells feed Miron's shield. Stand behind one to align the beam, then sidestep once the ground lane locks. The combat clock splits the frame at lock and impact. Saving after the lock preserves the exact endpoint. Each shattered bell heals up to 28 health with Refuge or deals 42 damage with Thunder.
+
+Once the shield falls, Miron fights in melee. His delayed echo can hurt the player and expose him on the same strike. The warning strip yields to regular attack and counter notices. The right panel retains the targeting button, remaining bells and timing. A fifth, a beating pair and a descending response distinguish alignment, a miss and a locked echo. The bell rim has a separate fracture sound. English and Russian use the same events.
+
+Retreat or death resets the attempt. Lea and the fork remain available. Returning the fork after victory grants 170 XP and 66–90 gold once. The optional FEVER record after WAGON stores the phase, tuning, shattered bells, missed beams and lock. Loading checks these against the combatant and the campaign ledger. Older paid wagons open at the manifest.
+
+Release validation used the local MSVC and Ninja build. All 27 simulation-linked suites plus quest text, moving combat, audio, camera controls and combat HUD passed. FeverWardTests covers 30, 60, 120 and 144 Hz, the empty and fully dispensed wagon, retuning, stationary damage, healing, missed shots, a locked reload, death, retreat, counter damage windows and one-time payment. The localization audit found no untranslated player prose. ConvoyPlay verified slots 15 and 16. RPGNative loaded both in hidden smoke runs. The scripted DirectX runs finished with 90 gold for Thunder and 82 for Refuge after one miss. The [manual checklist](tests/manual-smoke.md) also covers timing by ear and readability at different display sizes.
+
+## 2026-12-22 — Dawn Trail
+
+The [missing wagon](START_AND_DEBUG.md#dawn-trail) is a playable follow-up to Last Vigil. A paid watch opens the scout's two orders. Either mirror can go first. The crossed beams stun the two pillagers for 2.2 seconds and expose them for six. Reading three pieces of evidence instead unlocks a single ambush rope. It interrupts, stuns and exposes only live pillagers inside the ring. An empty pull leaves the rope intact. Retreat preserves the clues and the original payment.
+
+The player calls the wounded driver across three forks. He waits for a signal at each one. The clear side switches between the first two forks and depends on how the camp was found. Both final plates need a brake. Losing the brake at the crossing costs one case. The driver still gets home even if nothing survives. The scout pays once and each intact case supplies one real inventory potion at the gate. Selling and buying those draughts back preserves the issued count.
+
+The optional WAGON save record follows VIGIL. It stores the route, clues, snare, committed crossings, elapsed walk, brake hold, broken cases and issued stock. Loading derives the driver's position and rejects impossible masks, broken cases on safe lanes, excess medicine, invalid clocks and inconsistent camp actors. Earlier saves with no wagon record still open the offer. Two separate ConvoyPlay starts cover a perfect vigil and a lost west lamp.
+
+The camp composition follows the open fighting lane, tent edges, palisade and fire in the supplied pve_loc recording around 00:42. The new scene uses the existing cart, props and walking rig, with terrain-following wheel ruts, signal beams, a sprung net and a medicine carrier attached to the solved upper body. The Russian and English tracker shows the current clue, selectable hostiles, the driver's approach and the brake separately.
+
+Release validation used MSVC and the existing local Ninja build with direct compiler and linker invocation. Thirteen simulation, trade and campaign tests passed. CameraControlsTests and CombatHudTests passed in DirectX, including the unavailable mirror order, both route selections, a pillager click and a driver call. ConvoyPlay verified the two profile slots. RPGNative passed the hidden device, resize and world/UI smoke check using slot 13. The localization audit found no untranslated prose. Additional [manual checks](tests/manual-smoke.md) cover composition, gesture readability and display sizes.
+
+## 2026-12-22 — Last Vigil
+
+[Play the night watch](START_AND_DEBUG.md#last-vigil) after delivering the first load. The watch issues the recovered crates as oil, repair kits or a mix. The campaign receipt retains the original cargo, wages and siege score. A retreat, death or loss of both flames resets this attempt. The watch also works with an empty cart.
+
+Two patrols and seven mortar shots share the combat clock. A shell keeps its chosen lane even when the other lamp is repaired. Inside the gold ring, E locks the mirror for that shot. The returning light exposes enemies in sight. The captain can continue an uninterruptible tempest during a reflection. The scout pays once for surviving segments and manual reflections. The optional VIGIL record restores stores, damage, the current shot, mirror lock and sentries. Loading checks whether the delivered crates and the actual order of shots could produce that result.
+
+The native scene adds hinged mirrors, fire baskets, supply props, local lighting and a transition back to daylight. The old signal route shutters during the watch. The Russian and English HUD tracks both lamps, the intercept window and surviving enemies. The roster in ConvoyPlay adds two independent starts on page two.
+
+Reference review used local samples of `pve_raid.mp4` and `pve_loc2.mp4`. At 0.25 seconds in the raid clip the ground warnings remain visible beneath several overlapping casts. Here the marks follow the terrain and the reflected light travels above them. The design also draws on [field objectives in Allods](https://allods.ru/about.php?show=battlegrounds) and [war contributions in WoW](https://worldofwarcraft.blizzard.com/en-us/news/22461364). The campaign, encounter and effects are original.
+
+Release verification in `build-movement/wild-native` covered 11 campaign and combat suites plus CameraControlsTests and CombatHudTests. LastVigilTests exercised an unaided clear at 30, 60, 120 and 144 Hz, both supplies, retreat, defeat, retry, reload and invalid saves. ConvoyPlay verified all 12 playtest slots. The Russian catalog audit passed. The capture uses simulated player input and a review camera. A manual balance pass across classes remains open.
+
 ## 2026-12-22 — After the bell and the first load
 
 [Play the reconstruction routes](START_AND_DEBUG.md#after-the-bell) after the scout pays for the siege. Below 70 gate health, carry water, put out both posts and tow two salvaged beams to the correct sides. At 70 or above, align three lamps with the hero's position, follow the beam and recover the road pass. Payment of 95 XP and 42 gold opens a two-way sawmill route. The gate remembers the siege score separately from visible repairs.

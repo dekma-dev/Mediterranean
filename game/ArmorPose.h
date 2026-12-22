@@ -1,5 +1,6 @@
 #pragma once
 #include "game/CharacterPose.h"
+#include <array>
 #include <algorithm>
 #include <cmath>
 
@@ -144,7 +145,25 @@ inline XMMATRIX Sabaton(const CharacterPose& pose,unsigned side,unsigned plate,b
     XMMatrixRotationX(-angle)*XMMatrixTranslation(0,fastener.y,fastener.z)*
     sole.Frame(pose.footPitch[side],pose.footYaw[side])*XMMatrixTranslation(ankle.x,ankle.y,ankle.z);
 }
-struct ArmHarness { XMMATRIX upper,elbow; };
+struct HeelHarness { XMMATRIX counter,cuff; };
+inline HeelHarness Heel(const CharacterPose& pose,unsigned side,bool petite) {
+  // The instep and heel share the last, including the rolled ankle on
+  // uneven ground. Only the padded upper follows the shin. Swing about
+  // the ankle without importing the knee's twist into the boot.
+  const auto& leg=pose.legs[side];
+  const auto foot=pose.soles[side].Frame(pose.footPitch[side],pose.footYaw[side]);
+  const auto ankle=XMLoadFloat3(&leg.end);
+  const auto shin=XMVector3Normalize(XMLoadFloat3(&leg.joint)-ankle);
+  const auto up=foot.r[1];
+  const auto arc=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(up,shin),
+    std::max(.12f,1+XMVectorGetX(XMVector3Dot(up,shin)))));
+  const auto swing=XMMatrixRotationQuaternion(XMQuaternionSlerp(XMQuaternionIdentity(),arc,.57f));
+  const auto last=XMMatrixScaling(petite?.084f:.1f,.1f,petite?.093f:.1f)*
+                  XMMatrixTranslation(0,-visual::Sole::ankle,0)*foot;
+  const auto pivot=XMMatrixTranslationFromVector(ankle);
+  return {last*pivot,last*swing*pivot};
+}
+struct ArmHarness { XMMATRIX upper,elbow,slide; };
 inline ArmHarness Harness(const LimbPose& chain,float fit) {
   // The OBJ pivot is the elbow. The open side of the cop faces the
   // crease. Both hinges stay independent of the roll of the sword hand.
@@ -154,9 +173,26 @@ inline ArmHarness Harness(const LimbPose& chain,float fit) {
   const auto hinge=Hinge(chain,true);
   const auto middle=upper+lower;
   const auto bisector=XMVectorGetX(XMVector3LengthSq(middle))>1e-8f?XMVector3Normalize(middle):upper;
-  const float span=.50f*fit;
-  return {Shell(hinge,upper,pivot,span,.50f,span,0),
-          Shell(hinge,bisector,pivot,span,.50f,span,0)};
+  // The lower lame turns through half the remaining bend. Both lips
+  // thus overlap the elbow and vambrace even at full flexion. Only
+  // the rerebrace still uses the half-metre kit scale.
+  const auto slide=XMVector3Normalize(bisector+lower);
+  return {Shell(hinge,upper,pivot,.50f*fit,.50f,.50f*fit,0),
+          Shell(hinge,bisector,pivot,.10f*fit,.10f,.10f*fit,0),
+          Shell(hinge,slide,pivot,.10f*fit,.10f,.10f*fit,0)};
+}
+// The narrow wrist lame rides between the vambrace and the hand defence.
+// Split the bend without losing palm roll or changing the scale of the cuff.
+inline XMMATRIX WristLame(const LimbPose& chain,const XMMATRIX& palm) {
+  const auto pivot=XMLoadFloat3(&chain.end);
+  const auto radius=XMVector3Normalize(pivot-XMLoadFloat3(&chain.joint));
+  const auto axis=palm.r[1];
+  const float dot=XMVectorGetX(XMVector3Dot(axis,radius));
+  const auto arc=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(axis,radius),std::max(.025f,1+dot)));
+  const auto swing=XMQuaternionSlerp(XMQuaternionIdentity(),arc,.54f);
+  auto mount=palm*XMMatrixRotationQuaternion(swing);
+  mount.r[3]=XMVectorSetW(pivot,1);
+  return XMMatrixScaling(.1f,.1f,.1f)*mount;
 }
 inline XMMATRIX Bracer(const LimbPose& chain,const XMMATRIX& palm,float fit,float end) {
   const auto wrist=XMLoadFloat3(&chain.end),elbow=XMLoadFloat3(&chain.joint);
@@ -202,6 +238,39 @@ inline DirectX::XMMATRIX MantleSocket(const CharacterPose& pose,unsigned arm,boo
   return XMMatrixRotationX(pitch)*XMMatrixRotationZ(roll)*
     XMMatrixTranslation(side*(CharacterPose::shoulderHalfWidth+.013f+clearance+follow)+shift.x,
                         1.465f+shift.y+rim,shift.z+travel*unit.z)*chest;
+}
+
+// Each row is rigid. Its centre slides down the humerus while its angle
+// opens progressively away from the fixed collar clasp. Work in the socket
+// frame to avoid inheriting wrist pronation or flipping on an overhead cut.
+inline std::array<DirectX::XMMATRIX,4> PauldronFrames(const CharacterPose& pose,unsigned arm,float fit) {
+  using namespace DirectX;
+  const auto socket=MantleSocket(pose,arm,true);
+  const auto& chain=pose.arms[arm];
+  const auto root=XMLoadFloat3(&chain.root);
+  const auto axis=XMLoadFloat3(&chain.joint)-root;
+  const auto along=XMVectorGetX(XMVector3LengthSq(axis))>.000001f?XMVector3Normalize(axis):-socket.r[1];
+  const auto down=XMVectorSet(0,-1,0,0);
+  const auto d=XMVector3TransformNormal(along,XMMatrixTranspose(socket));
+  const float cosine=XMVectorGetX(XMVector3Dot(down,d));
+  const auto delta=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(down,d),std::max(.14f,1+cosine)));
+  const auto lateral=pose.UpperTransform().r[0]*(arm?.010f:-.010f);
+  const float lift=std::clamp(1-cosine,0.f,1.f);
+  struct Row {float depth,rotation,slide;};
+  constexpr Row rows[]={{0,.16f,0},{.072f,.49f,.59f},{.113f,.73f,.83f},{.144f,.89f,.95f}};
+  std::array<XMMATRIX,4> plates;
+  for(unsigned i=0;i<plates.size();++i) {
+    const auto row=rows[i];
+    const float drop=row.depth*fit;
+    const auto hinge=socket.r[3]-socket.r[1]*drop;
+    const auto track=root+along*(drop-.035f-.013f*lift)+lateral;
+    const auto centre=XMVectorLerp(hinge,track,row.slide);
+    const auto q=XMQuaternionSlerp(XMQuaternionIdentity(),delta,row.rotation);
+    auto basis=XMMatrixRotationQuaternion(q)*socket;
+    basis.r[3]=XMVectorSetW(centre+basis.r[1]*drop,1);
+    plates[i]=XMMatrixScaling(fit,fit,fit)*basis;
+  }
+  return plates;
 }
 
 // Rigid plate articulation over the final IK pose. The shoulder hinge follows

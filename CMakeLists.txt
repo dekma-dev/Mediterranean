@@ -28,7 +28,7 @@ endif()
 include(cmake/QuestText.cmake)
 generate_quest_text("${CMAKE_CURRENT_BINARY_DIR}/generated/QuestText.generated.h")
 
-add_library(MediterraneanSimulation STATIC game/Simulation.cpp game/GateWatch.cpp game/NorthRoad.cpp game/ReliefConvoy.cpp game/NightCrossing.cpp game/BrokenSeal.cpp game/VillageDefence.cpp game/AfterBell.cpp game/CommandExecution.cpp game/Population.cpp game/Progression.cpp game/WorldMap.cpp game/Location.cpp game/Inventory.cpp game/Trade.cpp game/Quests.cpp)
+add_library(MediterraneanSimulation STATIC game/Simulation.cpp game/GateWatch.cpp game/NorthRoad.cpp game/ReliefConvoy.cpp game/NightCrossing.cpp game/BrokenSeal.cpp game/VillageDefence.cpp game/AfterBell.cpp game/LastVigil.cpp game/DawnTrail.cpp game/FeverWard.cpp game/DrownedQuay.cpp game/SaltMill.cpp game/Tollhouse.cpp game/Anchorage.cpp game/Lighthouse.cpp game/CommandExecution.cpp game/Population.cpp game/Progression.cpp game/WorldMap.cpp game/Location.cpp game/Inventory.cpp game/Trade.cpp game/Quests.cpp)
 target_include_directories(MediterraneanSimulation PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_include_directories(MediterraneanSimulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -82,13 +82,19 @@ add_custom_command(OUTPUT "${blade_header}"
 # One producer shared by the client and standalone geometry checks.
 set(armor_headers "")
 foreach(detail IN ITEMS Cuirass CuirassLow ShoulderLeft ShoulderLeftLow ShoulderRight ShoulderRightLow Fauld FauldLow
-                        Rerebrace RerebraceLow Couter CouterLow
+                        Rerebrace RerebraceLow WingedCouter WingedCouterLow ElbowLame ElbowLameLow
                         Instep InstepLow SabatonLame SabatonLameLow ToeCap ToeCapLow
+                        HeelCounter HeelCounterLow AnkleCuff AnkleCuffLow GreaveBack GreaveBackLow
+                        Gauntlet GauntletLow WristLame WristLameLow
+                        MantleClasp MantleClaspLow MantleClaspSlim MantleClaspSlimLow
+                        WatchMantle TravellerMantle
                         Poleyn PoleynLow KneeLame KneeLameLow
                         TassetMount TassetMountLow TassetUpper TassetUpperLow TassetLower TassetLowerLow
                         ArmingBlade ArmingBladeLow ArmingHilt ArmingHiltLow ArmingInlay ArmingInlayLow
                         VigilBlade VigilBladeLow VigilHilt VigilHiltLow VigilInlay VigilInlayLow
-                        SwordGrip SwordGripLow BracerLiner BracerLinerLow)
+                        SwordGrip SwordGripLow BracerLiner BracerLinerLow
+                        PauldronCap PauldronCapLow PauldronCrown PauldronCrownLow PauldronSpaulder PauldronSpaulderLow
+                        PauldronLame PauldronLameLow PauldronSkirt PauldronSkirtLow)
   string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" armor_name "${detail}")
   string(TOLOWER "${armor_name}" armor_name)
   set(armor_name "guardian-${armor_name}")
@@ -506,6 +512,8 @@ if (BUILD_TESTING)
   target_link_libraries(ConvoyPlay PRIVATE MediterraneanClient LaunchSupport)
   add_executable(SpellMotionReview tools/SpellMotionReview.cpp)
   add_executable(TrailerCapture tools/TrailerCapture.cpp)
+  add_executable(BellsTrailer EXCLUDE_FROM_ALL tools/BellsTrailer.cpp)
+  target_link_libraries(BellsTrailer PRIVATE MediterraneanClient mfplat mfreadwrite mfuuid d3dcompiler)
   target_link_libraries(TrailerCapture PRIVATE MediterraneanClient mfplat mfreadwrite mfuuid)
   target_link_libraries(SpellMotionReview PRIVATE MediterraneanClient mfplat mfreadwrite mfuuid)
   add_executable(MovingCombatTests tests/MovingCombatTests.cpp)
@@ -606,6 +614,31 @@ if (BUILD_TESTING)
   add_executable(AfterBellTests tests/AfterBellTests.cpp)
   target_link_libraries(AfterBellTests PRIVATE MediterraneanSimulation)
   add_test(NAME AfterBellTests COMMAND AfterBellTests)
+  add_executable(LighthouseTests tests/LighthouseTests.cpp)
+  target_link_libraries(LighthouseTests PRIVATE MediterraneanSimulation)
+  add_test(NAME LighthouseTests COMMAND LighthouseTests)
+
+  add_executable(AnchorageTests tests/AnchorageTests.cpp)
+  target_link_libraries(AnchorageTests PRIVATE MediterraneanSimulation)
+  add_test(NAME AnchorageTests COMMAND AnchorageTests)
+  add_executable(TollhouseTests tests/TollhouseTests.cpp)
+  target_link_libraries(TollhouseTests PRIVATE MediterraneanSimulation)
+  add_test(NAME TollhouseTests COMMAND TollhouseTests)
+  add_executable(SaltMillTests tests/SaltMillTests.cpp)
+  target_link_libraries(SaltMillTests PRIVATE MediterraneanSimulation)
+  add_test(NAME SaltMillTests COMMAND SaltMillTests)
+  add_executable(DrownedQuayTests tests/DrownedQuayTests.cpp)
+  target_link_libraries(DrownedQuayTests PRIVATE MediterraneanSimulation)
+  add_test(NAME DrownedQuayTests COMMAND DrownedQuayTests)
+  add_executable(FeverWardTests tests/FeverWardTests.cpp)
+  target_link_libraries(FeverWardTests PRIVATE MediterraneanSimulation)
+  add_test(NAME FeverWardTests COMMAND FeverWardTests)
+  add_executable(DawnTrailTests tests/DawnTrailTests.cpp)
+  target_link_libraries(DawnTrailTests PRIVATE MediterraneanSimulation)
+  add_test(NAME DawnTrailTests COMMAND DawnTrailTests)
+  add_executable(LastVigilTests tests/LastVigilTests.cpp)
+  target_link_libraries(LastVigilTests PRIVATE MediterraneanSimulation)
+  add_test(NAME LastVigilTests COMMAND LastVigilTests)
   add_executable(VillageDefenceTests tests/VillageDefenceTests.cpp)
   target_link_libraries(VillageDefenceTests PRIVATE MediterraneanSimulation)
   add_test(NAME VillageDefenceTests COMMAND VillageDefenceTests)

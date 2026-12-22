@@ -45,8 +45,28 @@ XMMATRIX ShieldFrame(const CharacterPose& pose) {
       XMLoadFloat4(&pose.guardOrientation),pose.guardBlend*(1-pose.shieldOpen));
     result=XMMatrixRotationQuaternion(orientation);
   }
+  if(pose.fittedBladeGrip) {
+    // Let the tall grip bank with the loaded forearm. Retain some wrist
+    // deviation so the upper rim still protects the shoulder on a block.
+    const auto axis=XMVector3Normalize(XMLoadFloat3(&pose.arms[0].end)-XMLoadFloat3(&pose.arms[0].joint));
+    const auto bar=result.r[1];
+    const auto transverse=bar-axis*XMVector3Dot(axis,bar)*.68f;
+    const auto target=XMVector3Normalize(transverse);
+    const auto turn=XMQuaternionNormalize(XMVectorSetW(XMVector3Cross(bar,target),
+      1+XMVectorGetX(XMVector3Dot(bar,target))));
+    result=result*XMMatrixRotationQuaternion(turn);
+  }
   result.r[3]=XMVectorSetW(XMLoadFloat3(&pose.arms[0].end),1);
   return result;
+}
+XMMATRIX ShieldMount(const CharacterPose& pose,const HandPose& hand) {
+  auto plate=ShieldFrame(pose);
+  // The oval bar in the old-style mesh runs 11 mm behind its socket.
+  // The hand may turn around the bar independently of the shield face.
+  const float inset=pose.fittedBladeGrip?weapongrip::swordPalmInset:0;
+  const auto grip=hand.Point({0,0,-inset});
+  plate.r[3]=XMVectorSetW(XMLoadFloat3(&grip)+plate.r[2]*inset,1);
+  return plate;
 }
 HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool shield,float cast) {
   side=std::min(side,1u);
@@ -73,6 +93,16 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
   } else if(!side && shield) {
     const auto plate=ShieldFrame(pose);
     frame={plate.r[1],-plate.r[0],plate.r[2],plate.r[3]};
+    if(fitted) {
+      // A centre grip turns in the fist. Point the wrist-to-bar line
+      // along the forearm projected normal to the bar, with a slight
+      // extension of the wrist. Dampen axial approaches continuously.
+      const float x=XMVectorGetX(XMVector3Dot(forearm,plate.r[0]));
+      const float z=XMVectorGetX(XMVector3Dot(forearm,plate.r[2]));
+      const float roll=1.15f+std::atan2(x,.5f*(z+std::hypot(z,.16f))+.08f);
+      frame.r[1]=-plate.r[0]*std::cos(roll)+plate.r[2]*std::sin(roll);
+      frame.r[2]=XMVector3Cross(frame.r[0],frame.r[1]);
+    }
   } else {
     const auto rightLocal=pose.UpperDirection({1,0,0}),upLocal=pose.UpperDirection({0,1,0}),forwardLocal=pose.UpperDirection({0,0,1});
     const auto right=XMLoadFloat3(&rightLocal),up=XMLoadFloat3(&upLocal),forward=XMLoadFloat3(&forwardLocal);
@@ -172,9 +202,10 @@ HandPose BuildHandPose(const CharacterPose& pose,unsigned side,bool weapon,bool 
 }
 XMFLOAT3 SpellReleasePoint(const CharacterPose& pose,bool shield) {
   if(!shield) return BuildHandPose(pose,0,false,false,pose.handCast).Point({0,.07f,.035f});
-  XMFLOAT3 offset;XMStoreFloat3(&offset,XMVector3TransformNormal(XMVectorSet(-.035f,0,.27f,0),ShieldFrame(pose)));
-  const auto wrist=BuildHandPose(pose,0,false,true,pose.handCast).Point({0,0,0});
-  return {wrist.x+offset.x,wrist.y+offset.y,wrist.z+offset.z};
+  const auto plate=ShieldMount(pose,BuildHandPose(pose,0,false,true,pose.handCast));
+  XMFLOAT3 release;
+  XMStoreFloat3(&release,XMVector3TransformCoord(XMVectorSet(-.035f,0,.27f,1),plate));
+  return release;
 }
 visual::HandPalette BuildHandRig(const HandPose& pose) {
   static const auto inverseBind=[] {

@@ -209,17 +209,17 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float2 p=float2(abs(i.tp.x),-i.tp.y);
  float t=saturate(p.y/(guard?.88:.82));
  float side=(guard?.11:.14)*t+.22-p.x;
- float u=i.tp.x/(guard?.33:.36);
- float notch=max(0,1-abs(u+.526)*25)+.62*max(0,1-abs(u-.802)*36);
- float hem=(guard?.875-.026*(1+cos(9.42478*u)):.815-.012*u*u)-
-           .007*(1+sin(7*u+.5))-.003*sin(22*u)-.002*cos(46*u)-.021*notch;
- float border=min(side,hem-p.y);
+ // Distance to the actual cut, including darts and the turned return.
+ // Interpolate it on the deformed triangle so the stitches cannot swim.
+ float border=i.hair.x;
+ float acrossHem=smoothstep(.032,.072,side);
+ float outside=1-smoothstep(-.18,.20,i.tn.z);
  float wear=Noise(i.tp.xy*13+Noise(i.tp.xy*37)*.36);
  float fibre=Noise(i.tp.xy*138);
  float coarse=1-smoothstep(.001,.008,pixel);
  float seam=ThreadLine(border-.019,.0031,pixel)+.7*ThreadLine(border-.027,.0016,pixel);
  float stitch=ThreadLine(border-.009,.0012,pixel)*coarse*
-              smoothstep(-.8,.15,sin((side<hem-p.y?p.y:p.x)*864));
+              smoothstep(-.8,.15,lerp(sin(p.y*864),sin(i.tp.x*864),acrossHem));
  float motif=0,underlay=0,applique=0;
  if(guard) {
    // An ogival frame surrounding a pointed cross and a split lower ray.
@@ -280,14 +280,21 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float gore=p.x-(.113+.113*t+.011*sin(5*t+sign(i.tp.x)));
  float join=ThreadLine(gore,.0022,pixel);
  float beside=ThreadLine(abs(gore)-.004,.0012,pixel)*coarse;
- float run=side<hem-p.y?p.y:i.tp.x;
- float chevron=ThreadLine(border-.040-.005*abs(frac(run*29)-.5)*2,.0019,pixel)*
-               (1-smoothstep(.003,.009,pixel));
+ // A double row of couched thread on the leather facing. Leave a little
+ // variation in the spacing, with a dark recess inside each lancet.
+ float2 rib=abs(frac(float2(p.y,i.tp.x)*14+.13*wear)-.5)*2;
+ float cusp=lerp(rib.x,rib.y,acrossHem);
+ float archDist=border-.038-.014*cusp*cusp;
+ float chevron=ThreadLine(archDist,.0018,pixel)*(.39+.61*coarse);
+ float pip=ThreadLine(abs(border-.045)+.032*cusp-.0047,.0021,pixel);
+ float facing=(1-smoothstep(.002,.010,archDist));
  float lining=1-smoothstep(.019,.032,border);
- float3 wool=guard?float3(.316,.076,.060):scout?float3(.104,.172,.116):
-             mage?float3(.094,.107,.209):float3(.256,.073,.061);
+ float3 wool=guard?float3(.294,.074,.061):scout?float3(.096,.151,.109):
+             mage?float3(.083,.097,.185):float3(.232,.071,.061);
  wool*=1-.21*lining-.15*t+.12*underlay-.22*join+.19*beside;
- wool=lerp(wool,float3(.126,.072,.060)*(.66+.51*wear),saturate(applique));
+ wool=lerp(wool,float3(.107,.064,.049)*(.66+.51*wear),saturate(applique));
+ wool=lerp(float3(.139,.10,.081)*(.90+.21*wear-.16*join),wool,outside);
+ wool=lerp(wool,float3(.133,.087,.068)*(.79+.33*wear),.84*facing);
  // Polished ridges and darker valleys follow the grain even when the
  // cloak twists. A long, irregular tide mark runs into the lower binding.
  float ridges=.5+.5*sin(57*i.tp.x+4*t+sin(13*i.tp.x-3*t)+.44*wear);
@@ -298,17 +305,31 @@ void MantleEmbroidery(VOut i,float detail,float pixel,inout float3 albedo,
  float scuff=(1-smoothstep(.002,.013,border))*smoothstep(.38,.84,wear+.20*fibre);
  wool*=1-.30*stain;
  wool=lerp(wool,float3(.30,.212,.143),.55*scuff);
- float thread=saturate(max(motif,seam)+stitch+.65*chevron);
+ // A longer mended rent on the left gore. Stagger the cross stitches
+ // and fade them together once a pixel covers more than a thread.
+ float slit=i.tp.x+.162+.23*(p.y-.62)+.004*sin(61*p.y);
+ float repair=smoothstep(.57,.59,p.y)*(1-smoothstep(.689,.706,p.y));
+ float rent=ThreadLine(slit,.0025,pixel)*repair;
+ float tack=ThreadLine((frac((p.y+.002*sin(87*p.y)+.27*slit)*97)-.5)/97,.00135,pixel)*
+            (1-smoothstep(.007,.012,abs(slit)))*repair*coarse;
+ wool*=1-.51*rent;
+ float thread=saturate(max(motif*outside,seam)+stitch+.76*chevron+.62*pip*outside);
  float patina=saturate(.57+.42*wear+.36*(fibre-.5)*coarse);
- float3 braid=lerp(float3(.32,.188,.096),float3(.72,.541,.302),patina);
+ float3 braid=lerp(float3(.291,.163,.094),float3(.655,.497,.299),patina);
  if(mage)braid=lerp(float3(.205,.23,.265),float3(.56,.65,.72),patina);
  if(scout)braid*=float3(.76,.84,.77);
  thread*=(.58+.42*smoothstep(.16,.61,fibre*.4+wear*.6))*(1-.48*stain-.32*scuff);
  float nap=coarse*sin((i.tp.y+.38*abs(i.tp.x))*1460+4*wear);
- albedo=lerp(wool*(.79+.33*wear+.10*fibre+.054*nap),braid,thread)*(.58+.53*detail);
- float rise=.00087*thread+.00024*lining+.00012*fibre*coarse-.00064*join+.00026*beside+.00007*nap+.00057*applique;
+ float pile=Noise(i.tp.xy*float2(44,21)+.16*fibre);
+ float worn=smoothstep(.51,.87,wear+.36*(pile-.5)+.24*(fibre-.5)+.11*dirt);
+ thread*=1-.67*worn;
+ float3 felt=wool*(.65+.33*wear+.10*fibre+.30*pile+.054*nap);
+ felt=lerp(felt,float3(.32,.23,.164),.10*worn+.55*tack);
+ albedo=lerp(felt,braid,thread)*(.58+.53*detail);
+ float rise=.00103*thread+.00024*lining+.00012*fibre*coarse-.00064*join+.00026*beside+.00007*nap+
+            .00057*applique*outside+.0004*facing+.00073*tack-.00084*rent;
  slope+=float2(ddx(rise),ddy(rise));
- roughness=lerp(.89,.53+.17*wear,thread);
+ roughness=lerp(.86+.09*pile-.11*facing,.53+.17*wear,thread);
 }
 
 void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 slope) {

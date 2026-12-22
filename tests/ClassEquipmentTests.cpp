@@ -283,6 +283,16 @@ void MantleChecks() {
       }
       if(i>-120)Check(Distance(socket,previous)<.006f,"Mantle snapped across a reach pole");
       previous=socket;
+      if(plate)for(float fit:{.89f,1.03f}) {
+        const auto frames=PauldronFrames(pose,arm,fit);
+        const auto axis=XMVector3Normalize(XMLoadFloat3(&chain.joint)-XMLoadFloat3(&chain.root));
+        const auto centre=XMVector3TransformCoord(XMVectorSet(0,-.144f,0,1),frames.back());
+        const auto gap=XMVector3Cross(centre-XMLoadFloat3(&chain.root),axis);
+        Check(XMVectorGetX(XMVector3Length(gap))<.024f,"Bottom plate separated from the sleeve");
+        for(const auto& m:frames)
+          Check(std::abs(XMVectorGetX(XMMatrixDeterminant(m))-fit*fit*fit)<.0001f,
+                "Shoulder plate stretched or inverted during the swing");
+      }
       pose.upperPitch=.19f;pose.upperYaw=-.72f;pose.upperRoll=.28f;pose.bodyLift=.13f;
       chain.root=pose.UpperPoint(chain.root);chain.joint=pose.UpperPoint(chain.joint);
       XMStoreFloat3(&rotated,XMVector3TransformCoord(tip,MantleSocket(pose,arm,plate)));

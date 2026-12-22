@@ -37,6 +37,52 @@ int wmain(int argc,wchar_t** argv) {
     std::wstring_view part=name;
     if(part.size()>3 && part.substr(part.size()-3)==L"Low")part.remove_suffix(3);
     const bool swordBlade=part==L"ArmingBlade" || part==L"VigilBlade";
+    if(name==L"WatchMantle" || name==L"TravellerMantle") {
+      // Closed, two-sided panels in metres. Binding normals are split
+      // independently of the outer wool and the lining.
+      const bool watch=name==L"WatchMantle";
+      limits.coordinate=watch?.881f:.821f;
+      limits.triangles=watch?17024:12832;
+      limits.vertices=watch?9035:6875;
+      limits.records=watch?27000:20000;
+      limits.bytes=1024*1024;
+    }
+    if(part==L"WingedCouter" || part==L"ElbowLame") {
+      const bool close=part.size()==name.size();
+      limits.coordinate=1.18f;
+      limits.triangles=part==L"WingedCouter"?(close?12000:1250):(close?3000:250);
+      limits.records=close?27000:3100;
+      limits.bytes=close?1320*1024:144*1024;
+    }
+    if(part==L"HeelCounter" || part==L"AnkleCuff") {
+      limits.coordinate=2.71f; // heel hardware is authored in decimetres
+      limits.triangles=part.size()==name.size()?6600:1600;
+    }
+    if(part==L"GreaveBack") {
+      limits.coordinate=1.41f;
+      limits.triangles=part.size()==name.size()?7200:1200;
+    }
+    if(part==L"Gauntlet" || part==L"WristLame") {
+      limits.coordinate=.92f;
+      limits.triangles=part.size()==name.size()?6700:1100;
+    }
+    if(part==L"MantleClasp" || part==L"MantleClaspSlim") {
+      const bool close=part.size()==name.size();
+      limits.coordinate=2.3f;
+      limits.triangles=close?10000:1250;
+      limits.records=close?22500:3100;
+    }
+    // Chased metalwork shares the decimetre scale of the blade inlays.
+    if(part==L"PauldronCrown" || part==L"PauldronSpaulder" ||
+       part==L"PauldronLame" || part==L"PauldronSkirt")limits.coordinate=1.8f;
+    if(part==L"PauldronCap") {
+      const bool nearMesh=part.size()==name.size();
+      limits.coordinate=1.15f;
+      limits.vertices=nearMesh?14000:3200;
+      limits.triangles=nearMesh?27000:6400;
+      limits.records=nearMesh?56000:13200;
+      limits.bytes=nearMesh?3*1024*1024:640*1024;
+    }
     if(swordBlade || part==L"ArmingHilt" || part==L"ArmingInlay" ||
        part==L"VigilHilt" || part==L"VigilInlay" || part==L"SwordGrip") {
       limits.coordinate=swordBlade?9.61f:1.75f;

@@ -2,6 +2,7 @@
 .vs/
 build/
 build-*/
+/trailers/False-Call/
 build_vs/
 out/
 saves/

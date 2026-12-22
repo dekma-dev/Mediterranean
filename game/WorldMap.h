@@ -38,6 +38,12 @@ public:
   WorldMap();
   static constexpr float halfWidth = terrain::halfWidth, halfDepth = terrain::halfDepth;
   static constexpr float surveyWidth=2*(halfWidth+4),surveyDepth=2*(halfDepth+4);
+  // The lamp station is a second walkable component, reached only by boat.
+  // Keep the terrain raster and its shader UVs in the mainland coordinate system.
+  static constexpr Vec2 station{51,158},extent{17,16};
+  static constexpr float northLimit=station.z+extent.z,atlasDepth=2*(northLimit+4);
+  static constexpr float quayFloor=1.72f;
+  static constexpr bool Offshore(Vec2 p){return p.z>halfDepth;}
   static constexpr unsigned maxCover=1700,maxShrubs=360;
   static constexpr int sceneryVersion=24;
   static constexpr Vec2 spawn{0,-10}, questGiver{-3,-10};
@@ -73,7 +79,7 @@ public:
   const std::vector<LandscapeDetail>& Details() const {return details_;}
   GroundSurface SurfaceAt(Vec2 position) const;
   float GroundTraction(Vec2 position) const;
-  static float Height(Vec2 p) {return platform::Floor(p.x,p.z,terrain::Height(p.x,p.z));}
+  static float Height(Vec2 p) {return Offshore(p)?quayFloor:platform::Floor(p.x,p.z,terrain::Height(p.x,p.z));}
   bool CanStand(Vec2 position, float radius) const;
   bool CanTravel(Vec2 from, Vec2 to, float radius) const;
   Vec2 MoveAndSlide(Vec2 from,Vec2 displacement,float radius) const;

@@ -22,7 +22,8 @@ constexpr unsigned musicSeconds=48;
 enum class Cue { Strike,Heavy,Enemy,Hit,HeavyHit,Hurt,Interrupt,Mend,Potion,Step,Jump,Land,Dash,Cast,Bow,Pistol,
   Holy,Fire,Thorn,Soul,Mind,Song,Rend,Ward,SpellHit,StepGrass,StepDirt,StepWood,LandGrass,LandDirt,LandWood,UiClick,ReserveReady,CastCancelled,EnemyPrepare,BossPrepare,
   PawGrass,PawDirt,PawStone,PawWood,HoofGrass,HoofDirt,HoofStone,HoofWood,WolfThreat,BoarThreat,WolfBite,BoarRush,
-  BowDraw,BowHeavy,ArrowImpact,FireGather,FireHeavy,FireImpact,FrostGather,FrostRelease,FrostImpact,ArcaneGather,ArcaneRelease,ArcaneImpact,HolyGather,HolyImpact,HolyMend,WarriorEffort,BowTwin,BowVolley,ArrowPierce,FrostShatter,ArcaneSurge,HolyJudgment,MeteorFall,MeteorImpact,FirestormImpact,HolySanctuary,BowDeadeye,WarriorFinisher,ShieldReady,ShieldBlock,ScoutEvasion,ArrowPin,BowLetDown,Pounce,TuskSweep,Bandage,WatchBell,RopeSnap,MusterHorn,Ballista,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,Count };
+  BowDraw,BowHeavy,ArrowImpact,FireGather,FireHeavy,FireImpact,FrostGather,FrostRelease,FrostImpact,ArcaneGather,ArcaneRelease,ArcaneImpact,HolyGather,HolyImpact,HolyMend,WarriorEffort,BowTwin,BowVolley,ArrowPierce,FrostShatter,ArcaneSurge,HolyJudgment,MeteorFall,MeteorImpact,FirestormImpact,HolySanctuary,BowDeadeye,WarriorFinisher,ShieldReady,ShieldBlock,ScoutEvasion,ArrowPin,BowLetDown,Pounce,TuskSweep,Bandage,WatchBell,RopeSnap,MusterHorn,Ballista,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,
+  ForkAccord,ForkClash,EchoWarning,BellFracture,Count };
 bool IsStep(Cue cue);
 bool IsLanding(Cue cue);
 Cue GroundCue(const rpg::WorldMap& map,rpg::Vec2 position,bool landing=false);
@@ -59,6 +60,7 @@ float CueLevel(Cue cue);
 unsigned CuePriority(Cue cue);
 int SelectVoice(const std::array<unsigned,12>& priorities,unsigned incoming);
 float CuePitch(Cue cue,unsigned sequence);
+float EmitterPitch(Cue cue,unsigned sequence,rpg::Vec2 source);
 float MixGain(float previous,float peakLoad,float seconds);
 float MusicGain(float previous,float target,float seconds);
 struct Placement { float gain=1,left=.70710678f,right=.70710678f; };

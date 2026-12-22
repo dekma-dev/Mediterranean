@@ -3,6 +3,7 @@
 #include "game/Hunts.h"
 #include "game/EncounterView.h"
 #include "engine/Renderer.h"
+#include <memory>
 #include "platform/Win32Window.h"
 #include <filesystem>
 #include <fstream>
@@ -178,7 +179,9 @@ void Views() {
   std::filesystem::create_directories("population-check");
   for(int d=0;d<6;++d) {
     Simulation s;Talk(s,d,QuestAction::AcceptHunt);s.CloseQuestDialogue();
-    Game game;game.Initialize();Check(game.RestoreSnapshot(s.Save()),"Population game fixture");game.OpenPanel(ui::Panel::None);
+    auto client=std::make_unique<Game>();
+    auto& game=*client;
+    game.Initialize();Check(game.RestoreSnapshot(s.Save()),"Population game fixture");game.OpenPanel(ui::Panel::None);
     game.SetCameraOrbit(-.25f,.55f,17);
     r.BeginFrame();game.Render(r);
     const auto path=std::filesystem::path("population-check")/("district-"+std::to_string(d)+".png");
@@ -195,7 +198,9 @@ void Views() {
   for(int index:{0,6}) {
     Simulation s;const auto home=s.Beasts()[index].home;Warp(s,{home.x,home.z+(index?2.f:3.4f)});
     auto& e=const_cast<Enemy&>(s.Beasts()[index]);e.state=EnemyState::Pursuing;e.facing=0;e.windup=e.WindupDuration();
-    Game game;game.Initialize();Check(game.RestoreSnapshot(s.Save()),"Beast view setup");game.SetCameraOrbit(2.7f,.55f,9);
+    auto client=std::make_unique<Game>();
+    auto& game=*client;
+    game.Initialize();Check(game.RestoreSnapshot(s.Save()),"Beast view setup");game.SetCameraOrbit(2.7f,.55f,9);
     Command c;c.selectActor=e.id;game.ExecuteCommand(c,.01f);
     ui::Interface hud;
     const auto view=[&] {
@@ -220,7 +225,9 @@ void Views() {
     observation={h.x+std::sin(a)*18,h.z+std::cos(a)*18};clear=workload.CanStand(observation);
   }
   Check(clear,"No populated workload observation point");Warp(workload,observation);
-  Game game;game.Initialize();Check(game.RestoreSnapshot(workload.Save()),"Population workload setup");
+  auto client=std::make_unique<Game>();
+  auto& game=*client;
+  game.Initialize();Check(game.RestoreSnapshot(workload.Save()),"Population workload setup");
   std::vector<double> timings;unsigned calls=0,triangles=0;
   for(int frame=0;frame<240;++frame) {
     const auto start=std::chrono::steady_clock::now();

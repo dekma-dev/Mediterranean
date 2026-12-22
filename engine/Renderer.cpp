@@ -723,6 +723,14 @@ void Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,
   XMStoreFloat4x4(&gpu.normals[bone],XMMatrixTranspose(XMLoadFloat4x4(&palette.normals[bone])));
  }
 }
+void Renderer::DrawTidalBasin(const XMFLOAT3& p,float rx,float rz) {
+ if(!(rx>0 && rz>0))return;
+ // World-space centre and reciprocal radii let the pixel shader share
+ // the shoreline equation used by movement and the tide hazard.
+ // Continue beyond the northern map boundary to the offshore reefs.
+ DrawMarkerBox({p.x,p.y-.012f,p.z+38},{rx*2+126,.024f,rz*2+76},{p.x,p.z,1/rx,1/rz},0);
+ world_[static_cast<unsigned>(visual::Mesh::Box)].back().instance.surface.z=-31;
+}
 void Renderer::DrawMarkerBox(const XMFLOAT3& p,const XMFLOAT3& s,const XMFLOAT4& color,float yaw) {
  DrawMesh(visual::Mesh::Box,p,s,color,visual::Material::Plain,yaw,0,visual::ShadowMode::None);
 }
@@ -1690,7 +1698,7 @@ bool Renderer::EndFrame(bool vsync) {
  return Check(swapChain_->Present(vsync?1:0,0),L"Present frame");
 }
 
-bool Renderer::Capture(const std::wstring& path) {
+bool Renderer::CapturePixels(std::vector<std::uint8_t>& pixels) {
  if(!ready_ || frameFailed_)return Check(E_UNEXPECTED,L"Capture unavailable renderer");
  if (frameActive_ && !FlushHud()) return false;
  ComPtr<ID3D11Texture2D> back,staging;
@@ -1701,12 +1709,17 @@ bool Renderer::Capture(const std::wstring& path) {
  context_->CopyResource(staging.Get(),back.Get());
  D3D11_MAPPED_SUBRESOURCE mapped{};
  if (!Check(context_->Map(staging.Get(),0,D3D11_MAP_READ,0,&mapped),L"Read capture buffer")) return false;
- std::vector<BYTE> pixels(static_cast<std::size_t>(width_)*height_*4);
+ pixels.resize(static_cast<std::size_t>(width_)*height_*4);
  for (int row=0;row<height_;++row)
   std::memcpy(pixels.data()+static_cast<std::size_t>(row)*width_*4,
    static_cast<const BYTE*>(mapped.pData)+static_cast<std::size_t>(row)*mapped.RowPitch,width_*4);
  context_->Unmap(staging.Get(),0);
  for (std::size_t i=0;i<pixels.size();i+=4) std::swap(pixels[i],pixels[i+2]);
+ return true;
+}
+bool Renderer::Capture(const std::wstring& path) {
+ std::vector<BYTE> pixels;
+ if(!CapturePixels(pixels))return false;
  const HRESULT initialized=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  if (FAILED(initialized) && initialized!=RPC_E_CHANGED_MODE) return Check(initialized,L"Initialize image encoder");
  const auto encode=[&]() {
@@ -1804,7 +1817,7 @@ void Renderer::DrawRoundMapArtwork(float x,float y,float width,float height) {
  const auto vertex=[&](float dx,float dy) -> Vertex {
   // The circular survey keeps the same world scale on both axes.
   return {{(x+width*(.5f+dx*.5f))*2-1,1-(y+height*(.5f+dy*.5f))*2,.5f},
-    {.5f+dx*.5f*rpg::WorldMap::surveyDepth/rpg::WorldMap::surveyWidth,.5f+dy*.5f,2},tint};
+    {.5f+dx*.5f*rpg::WorldMap::atlasDepth/rpg::WorldMap::surveyWidth,.5f+dy*.5f,2},tint};
  };
  const auto center=vertex(0,0);
  for (int i=0;i<64;++i) {

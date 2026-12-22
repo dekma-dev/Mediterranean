@@ -69,6 +69,14 @@ rpg::GroundSurface ReferenceSurface(const rpg::WorldMap& map,rpg::Vec2 p) {
     const float weight=edge(std::hypot(p.x-trail.from.x-t*dx,p.z-trail.from.z-t*dz)-trail.halfWidth);
     if(trail.paved) paving=std::max(paving,weight);else dirt=std::max(dirt,weight);
   }
+  // The boarding apron covers x = 42.4..65.6 from the quay northwards.
+  // Use signed edge distances independently of the production broad phase.
+  const float apron=std::max({42.4f-p.x,p.x-65.6f,91.5f-p.z});
+  paving=std::max(paving,edge(apron));
+  // The circular yard is laid in worn concentric courses. Evaluate it
+  // without the production bounding box, including at the blend edge.
+  const float radial=std::hypot(p.x-22.f,p.z-114.f);
+  paving=std::max(paving,edge(radial-10.45f)*(.86f+.12f*std::cos(radial*2.7f)));
   dirt=std::max(dirt,edge(std::hypot(p.x-rpg::WorldMap::trainingPost.x,p.z-rpg::WorldMap::trainingPost.z)-2.8f));
   dirt=std::max(dirt,edge(std::hypot(p.x-rpg::WorldMap::astralAnchor.x,p.z-rpg::WorldMap::astralAnchor.z)-2.2f));
   for(unsigned i=6;i<rpg::WorldMap::residents.size();++i) {
@@ -101,6 +109,40 @@ int main(int argc,char** argv) {
   rpg::WorldMap map;
   if(argc==2 && std::string(argv[1])=="--surface-benchmark") {SurfaceChecks(map,true);return 0;}
   SurfaceChecks(map,false);
+  using Ship=rpg::Anchorage;
+  CheckRoute(map,{22,95},Ship::pier);
+  for(auto post:{Ship::registerDesk,Ship::sentry})for(auto hold:Ship::doors){
+    CheckRoute(map,Ship::pier,post);
+    CheckRoute(map,post,hold);
+    CheckRoute(map,hold,Ship::wheel);
+  }
+  for(auto p:Ship::anchors){
+    CheckRoute(map,Ship::wheel,p);
+    CheckRoute(map,p,Ship::skiff);
+    Require(std::abs(map.Height(p)-map.Height(Ship::centre))<.001f,"Uneven deck");
+  }
+  using Toll=rpg::Tollhouse;
+  CheckRoute(map,{-21,99},Toll::steps);
+  for(auto p:{Toll::office,Toll::keeper,Toll::archive}) {
+    CheckRoute(map,Toll::steps,p);
+    CheckRoute(map,p,Toll::lever);
+  }
+  CheckRoute(map,Toll::lever,Toll::brakes[0]);
+  CheckRoute(map,Toll::brakes[0],Toll::brakes[1]);
+  CheckRoute(map,Toll::brakes[1],Toll::gate);
+  for(unsigned n=0;n<4;++n) {
+    auto p=Toll::Local(n,1.3f,Toll::offset);
+    CheckRoute(map,Toll::gate,p);
+    Require(map.SurfaceAt(p).paving>.95f,"Broken stone under tollhouse cover");
+  }
+  CheckRoute(map,rpg::SaltMill::landing,rpg::SaltMill::desk);
+  CheckRoute(map,{-21,99},rpg::SaltMill::landing);
+  for(auto p:rpg::SaltMill::valves) {
+    CheckRoute(map,rpg::SaltMill::capstan,p);
+    Require(map.SurfaceAt(p).paving>.73f,"A pressure plate lost its stone footing");
+  }
+  Require(map.SurfaceAt({33,114}).paving==0 && map.SurfaceAt({31,114}).paving>.73f,
+          "The worn courtyard must reach the arena edge and end outside it");
   if(argc==2 && std::string(argv[1])=="--benchmark") {TravelChecks(map,true);return 0;}
   TravelChecks(map,false);
   Require(std::string(map.AreaName({-21,23}))=="WESTWARD REACH" &&

@@ -146,12 +146,12 @@ inline void Workshop(Renderer& r,const B& b,float t) {
   }
 }
 
-inline void Signals(Renderer& r,const B& b,float t) {
+inline void Signals(Renderer& r,const B& b,float t,bool shuttered) {
   const auto eye=[&](unsigned i){return Offset(Ground(B::lamps[i]),0,i==3?.94f:1.75f,0);};
   for(unsigned i=0;i<3;++i) {
     const auto p=B::lamps[i];
     const auto foot=Ground(p),lens=eye(i);
-    const bool lit=i<b.lit,current=i==b.lit;
+    const bool lit=i<b.lit && !shuttered,current=i==b.lit;
     const float angle=lit?B::Heading(i):current?b.yaw:B::Heading(i)+1.2f;
     const C tint=lit?beam:current?brass:iron;
     r.DrawSegment(foot,lens,.15f,.15f,oak,S::Wood);
@@ -211,7 +211,7 @@ inline void Signals(Renderer& r,const B& b,float t) {
   }
 }
 
-inline void Freight(Renderer& r,const rpg::TimberRun& c,float t,rpg::Vec2 hero) {
+inline void Freight(Renderer& r,const rpg::TimberRun& c,float t,rpg::Vec2 hero,bool issued) {
   using T=rpg::TimberRun;
   if(!c.Done() && c.Road()) {
     Circle(r,T::dock,1.76f,brass,.075f);
@@ -243,7 +243,7 @@ inline void Freight(Renderer& r,const rpg::TimberRun& c,float t,rpg::Vec2 hero) 
     for(int i=0;i<2;++i)if(c.Loaded(i))
       r.DrawAuthoredAsset(A::Crate,on(0,.866f,-.49f+.75f*i),{.64f,.64f,.64f},a,3,pitch,roll);
     if(!c.pulling)Circle(r,p,1.43f,brass,.058f);
-  } else {
+  } else if(!issued) {
     for(int i=0;i<2;++i)if(c.Loaded(i))
       r.DrawAuthoredAsset(A::Crate,Ground({3.89f,-16.16f-i*.89f}),{.72f,.72f,.72f},.3f+i);
   }
@@ -258,7 +258,7 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,float t) {
   if(!w.defence.Secured())return;
   const auto& b=w.after;
   const auto hero=scene.Player().position;
-  if(b.Paid())Freight(r,b.cargo,t,hero);
+  if(b.Paid())Freight(r,b.cargo,t,hero,!w.vigil.Offer());
   if(b.Paid() && std::hypot(hero.x-B::mill.x,hero.z-B::mill.z)<32) {
     const auto post=Ground({27.36f,-27.65f});
     Standard(r,post,t,{.11f,.41f,.36f,1},true);
@@ -267,7 +267,7 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,float t) {
   }
   if(std::hypot(hero.x,hero.z+23.f)>41)return;
   if(b.wood)Workshop(r,b,t);
-  else Signals(r,b,t);
+  else Signals(r,b,t,w.vigil.InField() || w.vigil.Ready() || w.wagon.Active());
   if(b.Paid()) {
     // The new route has a visible laden timber rack at the village end.
     const V stand=Ground({-3.68f,-17.29f});

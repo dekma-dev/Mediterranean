@@ -137,8 +137,6 @@ private:
       heavy=beat.Heavy();ability=beat.ability;playbackRate=beat.rate;
       if(armed && sequence.tick>=beat.begin && sequence.tick<beat.end) {
         strike=beat.Time(sequence.tick);
-        if(sequence.tick==beat.release)strike=combat::StrokeStart(heavy);
-        if(sequence.tick==beat.hit)strike=combat::Contact(heavy);
       }
       break;
     }
@@ -228,7 +226,7 @@ private:
                  speed,acceleration,vertical,body.landing,body.bank);
     body.hair=hair_.Pose();
     distance_+=forward*step;
-    feet_.Update(step,{view_.side,distance_},0,grounded,true,body,model_,boots_);
+    feet_.Update(step,{view_.side,distance_},0,grounded,true,body,model_,boots_,shield_);
     if(view_.mode==Mode::Chain && armed) {
       // Keep model-space sockets. A camera orbit must rotate the whole
       // trace, even while scrubbing backward with the take on hold.

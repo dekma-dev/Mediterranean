@@ -128,6 +128,16 @@ inline void ApplyWeapon(Sample& pose,const AuthoredWeaponController& weapon) {
   pose.elbowReserve=weapon.elbowReserve;
   pose.cuttingEdge=weapon.cuttingEdge;
   pose.swordDrive=0;
+  if(weapon.style==0 && weapon.weight>0 && weapon.runningEntry.x>0) {
+    using namespace DirectX;
+    // Evaluate from the live stride so a planted attack keeps its low
+    // guard. Turn the entire grip before solving fingers and the elbow.
+    const float run=Unit(pose.gaitWeights[0])*SmoothStep(pose.runBlend/.52f);
+    const auto q=XMLoadFloat4(&pose.heroStroke.weapon);
+    const auto advance=XMQuaternionRotationRollPitchYaw(-run*weapon.runningEntry.x,0,0);
+    XMStoreFloat4(&pose.heroStroke.weapon,XMQuaternionNormalize(XMQuaternionMultiply(q,advance)));
+    pose.heroStroke.side[1].reach.y+=run*weapon.runningEntry.y;
+  }
   if(weapon.style==0 && !weapon.staff && !weapon.bow && weapon.clock>=0) {
     // Plant, roll onto the rear toe, then let the heel take weight
     // again. The authored clock is already adjusted for playback rate.

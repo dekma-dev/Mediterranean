@@ -469,7 +469,7 @@ void TalentIcon(Canvas& c,Rect rect,int index,float alpha=1,rpg::ClassId id=rpg:
  PaintedIcon(c,rect,23,alpha);
  if(index>=3) c.Line(rect.x+4,rect.y+rect.h-3,rect.x+rect.w-4,rect.y+rect.h-3,2,{.88f,.76f,.45f,alpha});
 }
-Point MapPoint(Rect a,rpg::Vec2 p) { const float depth=rpg::WorldMap::surveyDepth,span=depth*a.w/a.h;
+Point MapPoint(Rect a,rpg::Vec2 p) { const float depth=rpg::WorldMap::atlasDepth,span=depth*a.w/a.h;
  return {a.x+(p.x+span*.5f)/span*a.w,a.y+(.5f-p.z/depth)*a.h}; }
 void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rpg::Vec2 pin,const NavigationRoute& route) {
  if (compact) {
@@ -477,7 +477,7 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
   c.r.DrawRoundMapArtwork(p.x,p.y,a.w*c.layout.scale/c.r.Width(),a.h*c.layout.scale/c.r.Height());
  } else {
  c.RectFill(a,{.88f,.80f,.63f,1});
- const float width=a.h*rpg::WorldMap::surveyWidth/rpg::WorldMap::surveyDepth;
+ const float width=a.h*rpg::WorldMap::surveyWidth/rpg::WorldMap::atlasDepth;
  const auto top=c.P(a.x+(a.w-width)*.5f,a.y);
  c.r.DrawMapArtwork(top.x,top.y,width*c.layout.scale/c.r.Width(),a.h*c.layout.scale/c.r.Height());
  }
@@ -513,7 +513,7 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
    lettering(x,y,label.first,11);
    c.Line(x,y+14,x+width,y+14,.65f,{.40f,.32f,.20f,.45f});
   }
-  const float x=a.x+20,y=a.y+a.h-34,span=5*a.h/rpg::WorldMap::surveyDepth;
+  const float x=a.x+20,y=a.y+a.h-34,span=5*a.h/rpg::WorldMap::atlasDepth;
   c.Line(x,y,x+span,y,1,mapInk);
   for (float t : {0.f,.5f,1.f}) c.Line(x+span*t,y-3,x+span*t,y+3,.8f,mapInk);
   lettering(x,y+5,"0",10); lettering(x+span-14,y+5,"5 m",10);
@@ -567,6 +567,64 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
    const Color aqua{.35f,.86f,1,1};
    if(job.Paid()) {
      marker(B::mill,aqua,size);
+     if(job.cargo.Done()) {
+       const auto& v=sim.Watch().vigil;
+       const auto& d=sim.Watch().wagon;
+       if(d.Supplies())marker(rpg::DawnTrail::shelter,aqua,size+1);
+       const auto& chime=sim.Watch().fever;
+       const auto& quay=sim.Watch().quay;
+       const auto& sluice=sim.Watch().mill;
+       const auto& customs=sim.Watch().toll;
+       const auto& ship=sim.Watch().harbour;
+       const auto& light=sim.Watch().light;
+       if(light.Active())marker(light.goal,gold,size+1);
+       if(ship.Active()) {
+         using H=rpg::Anchorage;
+         if(ship.Fighting()) {
+           for(int i=0;i<2;++i)if(!(ship.broken&(1<<i)))marker(H::anchors[i],gold,size);
+         } else if(ship.stage==H::Stage::Holds || ship.Timed())for(auto p:H::doors)marker(p,aqua,size);
+         marker(ship.goal,gold,size+1);
+       }
+       if(customs.Active()) {
+         if(customs.Racing())for(unsigned b=0;b<2;++b)marker(rpg::Tollhouse::brakes[b],b<customs.catches?aqua:gold,size);
+         marker(customs.goal,customs.Fighting()?aqua:gold,size+1);
+       }
+       if(sluice.Active()) {
+         if(sluice.Search())for(auto p:rpg::SaltMill::bays)marker(p,gold,size);
+         else if(sluice.Fighting())for(unsigned i=0;i<3;++i)
+           marker(rpg::SaltMill::valves[i],i==sluice.Pad()?gold:aqua,size+(i==sluice.Pad()?2:0));
+         else marker(sluice.goal,aqua,size+1);
+       }
+       if(quay.Active()) {
+         if(quay.Crossing())for(unsigned i=0;i<3;++i)
+           marker(rpg::DrownedQuay::stakes[i],i<quay.links?aqua:gold,size);
+         if(quay.Fighting())marker({quay.Gap(),quay.Front()},aqua,size+1);
+         marker(quay.goal,quay.Fighting()?gold:aqua,size+1);
+       }
+       if(chime.Active()) {
+         if(chime.Tether())for(int i=0;i<3;++i) {
+           if(!chime.Broken(i))marker(rpg::FeverWard::bell[i],i==chime.aligned?aqua:gold,size);
+         }
+         if(chime.locked)marker(chime.aim,{1,.21f,.1f,1},size+1);
+         else marker(chime.goal,aqua,size+1);
+       }
+       if(d.Active()) {
+         if(d.Escort()) {
+           marker(d.Driver(),{1,.92f,.55f,1},size+1);
+           if(d.Choosing())for(int i=0;i<2;++i)
+             marker(rpg::DawnTrail::Pad(d.leg,i),d.NeedBrake(d.leg,i)?Color{1,.32f,.12f,1}:aqua,size);
+           else marker(d.goal,aqua,size);
+         } else if(d.Searching() && d.mirrors) {
+           for(int i=0;i<2;++i)if(!(d.reads&(1u<<i)))marker(rpg::LastVigil::post[i],aqua,size+1);
+         } else marker(d.goal,{1,.81f,.25f,1},size+1);
+       } else if(v.Report())marker(v.goal,{1,.81f,.25f,1},size+1);
+       else if(!v.Paid()) {
+         if(!v.InField())marker(rpg::LastVigil::hearth,{1,.81f,.25f,1},size);
+         for(int i=0;i<2;++i)
+           marker(rpg::LastVigil::post[i],v.Lane()==i?(v.armed?aqua:Color{1,.24f,.08f,1}):
+             v.light[i]?Color{1,.78f,.36f,1}:muted,size+(v.Lane()==i?2.f:0.f));
+       }
+     }
      if(!job.cargo.Done()) {
        marker(job.cargo.cart,{1,.8f,.2f,1},size+1);
        if(job.cargo.Road()) {
@@ -1434,7 +1492,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  }
  const auto interactionPrompt=s.InteractionPrompt();
  const bool showInteractionPrompt=panel==Panel::None && !s.Watch().night.Active() && s.Health()>0 && !interactionPrompt.empty() &&
-   (!nearbyCombat || s.Watch().defence.CanFire()) && !s.Attacking() && !s.CastingRecovery();
+   (!nearbyCombat || s.Watch().wagon.atNet || s.Watch().defence.CanFire() || s.Watch().vigil.CanCounter() || s.Watch().vigil.CanRepair()) &&
+   !s.Attacking() && !s.CastingRecovery();
  const auto quests=ReadQuestTracking(s);
  const bool showTracker=!inventoryOpen || panel!=Panel::None;
  const float questTextHeight=std::min(120.f,float(c.Lines(231,s.Objective(),13).size())*17);
@@ -1445,6 +1504,30 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& raid=s.Watch().raid;
  const auto& defence=s.Watch().defence;
  const auto& after=s.Watch().after;
+ const auto& vigil=s.Watch().vigil;
+ const auto& wagon=s.Watch().wagon;
+ const auto& fever=s.Watch().fever;
+ const auto& quay=s.Watch().quay;
+ const auto& mill=s.Watch().mill;
+ const auto& toll=s.Watch().toll;
+ const auto& harbour=s.Watch().harbour;
+ const auto& lamp=s.Watch().light;
+ const bool showLight=harbour.Paid() && !lamp.Paid() && combatLayout && s.Health()>0 &&
+   (lamp.Busy() || s.Watch().tracking || (lamp.Offer() && (harbour.nearby || toll.nearby || mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
+ const bool showShip=toll.Paid() && !harbour.Paid() && combatLayout && s.Health()>0 &&
+   (harbour.Busy() || s.Watch().tracking || (harbour.Offer() && (toll.nearby || mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
+ const bool showToll=mill.Paid() && !toll.Paid() && combatLayout && s.Health()>0 &&
+   (toll.Busy() || s.Watch().tracking || (toll.Offer() && (mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
+ const bool showMill=quay.Paid() && !mill.Paid() && combatLayout && s.Health()>0 &&
+   (mill.Fighting() || s.Watch().tracking || (mill.Offer() && (mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
+ const bool showQuay=fever.Paid() && !quay.Paid() && combatLayout && s.Health()>0 &&
+   (quay.Fighting() || s.Watch().tracking || (quay.Offer() && (quay.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
+ const bool showFever=wagon.Paid() && !fever.Paid() && combatLayout && s.Health()>0 &&
+   (fever.Fighting() || s.Watch().tracking || (fever.Offer() && s.Watch().atVillage) || fever.atCot || fever.atDriver);
+ const bool showWagon=vigil.Paid() && !wagon.Paid() && combatLayout && s.Health()>0 &&
+   (wagon.Busy() || s.Watch().tracking || (wagon.Offer() && s.Watch().atVillage) || wagon.atGoal);
+ const bool showVigil=after.cargo.Done() && !vigil.Paid() && combatLayout && s.Health()>0 &&
+   (vigil.InField() || s.Watch().tracking || vigil.atHearth || s.Watch().atVillage);
  const bool showAfter=defence.Secured() && combatLayout && s.Health()>0 &&
    (after.Paid()?(!after.cargo.Done() && (after.atMill || after.cargo.nearCart || after.cargo.pulling || s.Watch().tracking)):
     (s.Watch().tracking || after.atBoss || after.Busy() || (after.Offer() && after.range<16)));
@@ -1456,7 +1539,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const bool showConvoy=!night.Active() && combatLayout && s.Health()>0 && ((convoy.Active() && (s.Watch().tracking || convoy.distance<=14)) || (convoy.Paid() && convoy.atCart));
  const bool showNorth=!night.Active() && !showConvoy && combatLayout && northern.Started() && (northern.atRoad || s.Watch().tracking) && s.Health()>0;
  const bool showWatchReceipt=!showNorth && !northern.paid && combatLayout && s.Watch().Paid() && s.Watch().atPass && s.Health()>0;
- const Rect tracker{1016,194,250,(showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
+ const Rect tracker{1016,194,250,(showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
  const bool showQuestNotices=combatLayout && !s.Gate().Active() && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
  unsigned noticeCount=0;
  if(showQuestNotices)for(const auto& n:questActivity_.Notices())if(n.remaining>0)++noticeCount;
@@ -1498,11 +1581,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   plates.Reserve(board.x,board.y,board.w,board.h);
  }
  const auto& care=s.Care();
- const bool showHunt=combatLayout && s.Health()>0 && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+ const bool showSignal=showFever && fever.Fighting() && !incoming.count && !noticeCount && counterAlpha<=0;
+ const bool showBreaker=showQuay && quay.Fighting() && !(quay.contacts&1) && !incoming.count && !noticeCount && counterAlpha<=0;
+ const bool showHunt=!lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
    counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
    (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
  const Rect pursuitBoard{463,boardTop,290,45};
- if(showHunt){
+ if(showHunt || showSignal || showBreaker){
   const auto box=warningTransform.Map(pursuitBoard);
   plates.Reserve(box.x,box.y,box.w,box.h);
  }
@@ -1665,6 +1750,40 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.Line(x,y,640+std::sin(angle-.055f)*174,340-std::cos(angle-.055f)*112,2,{1,.65f,.35f,alpha});
    c.Line(x,y,640+std::sin(angle+.055f)*174,340-std::cos(angle+.055f)*112,2,{1,.65f,.35f,alpha});
   }
+ if(showBreaker) {
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
+   using Q=rpg::DrownedQuay;
+   const float x=pursuitBoard.x,y=pursuitBoard.y;
+   const float until=Q::warning+Q::travel*(Q::centre.z+10-s.Player().z)/20.f-quay.clock;
+   const Color tone=quay.safe?Color{.41f,.96f,.96f,1}:Color{1,.47f,.22f,1};
+   c.Gradient(pursuitBoard,{.045f,.127f,.165f,.97f},{.024f,.044f,.065f,.89f});
+   c.Line(x,y,x+290,y,1,tone);
+   c.FitText(x+10,y+4,218,quay.safe?"HOLD THE GAP":"ENTER THE BLUE LANE",16,tone);
+   c.Center(x+224,y+4,60,Tenths(std::max(0.f,until)),16,ink);
+   c.RectFill({x+9,y+30,272,6},{.24f,.19f,.16f,1});
+   c.RectFill({x+9,y+30,272*std::clamp(until/(Q::warning+Q::travel),0.f,1.f),6},tone);
+ }
+ if(showSignal) {
+   HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
+   const float x=pursuitBoard.x,y=pursuitBoard.y;
+   const bool locked=fever.locked;
+   const bool avoid=locked && fever.inside;
+   const bool aligned=fever.aligned>=0;
+   const Color tone=avoid?Color{1,.34f,.16f,1}:
+     locked || aligned?Color{.47f,.91f,1.f,1}:gold;
+   const float timeLeft=locked?fever.timer:fever.timer-fever.LockTime();
+   const float duration=locked?fever.LockTime():fever.Period()-fever.LockTime();
+   const char* label=avoid?(fever.Duel()?"LEAVE THE ECHO":"SIDESTEP NOW"):locked?"CLEAR OF THE STRIKE":
+     fever.Duel()?"Echo gathering":aligned?"Bell aligned":"Aim through a bell";
+   c.Gradient(pursuitBoard,{.113f,.083f,.104f,.96f},{.025f,.019f,.036f,.84f});
+   c.Line(x,y,x+290,y,1,gold);
+   c.FitText(x+9,y+5,211,label,16,tone);
+   c.Center(x+224,y+5,60,Tenths(timeLeft),16,ink);
+   c.RectFill({x+8,y+30,274,6},{.27f,.23f,.19f,1});
+   const float width=274*std::clamp(timeLeft/duration,0.f,1.f);
+   c.Gradient({x+8,y+30,width,6},tone,{tone.x*.58f,tone.y*.58f,tone.z*.58f,1});
+   c.Line(x+8+width,y+27,x+8+width,y+39,2,ink);
+ }
  if(showHunt){
    HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,warningTransform);
    const float x=pursuitBoard.x,y=pursuitBoard.y;
@@ -1858,7 +1977,9 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Center(tx+7,ty+28,193,std::to_string(int(std::ceil(target.health)))+" / "+std::to_string(int(target.MaxHealth()))+
     "  ("+std::to_string(int(std::ceil(100*std::clamp(target.health/target.MaxHealth(),0.f,1.f))))+"%)",11);
   const auto distance=std::to_string(int(std::ceil(std::hypot(s.Player().x-target.position.x,s.Player().z-target.position.z))));
-  const std::string condition=s.CourtProtected(target)?"Court ward / break seals":target.stunned>0?"Stunned  "+Seconds(target.stunned)+"s":
+  const std::string condition=target.id==rpg::SaltMill::radek && mill.Shield()?"Pressure armour":
+    target.id==rpg::FeverWard::miron && fever.Tether()?"Bound by the bells":
+    s.CourtProtected(target)?"Court ward / break seals":target.stunned>0?"Stunned  "+Seconds(target.stunned)+"s":
     target.rooted>0?"Rooted  "+Seconds(target.rooted)+"s":target.snared>0?"Snared  "+Seconds(target.snared)+"s":
     target.exposed>0?"Exposed +25%  "+Seconds(target.exposed)+"s":"";
   if(target.state==rpg::EnemyState::Returning)c.FitText(tx+8,ty+51,191,"Returning",11,muted);
@@ -1970,6 +2091,529 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Center(444,156,392,finished?std::string(title):Tenths(std::max(0.f,rpg::GateDrill::ready-round.time)),22,gold);
     c.FitText(462,191,360,finished?"F7   Retry     /     F6   Return":"Use the arch for cover or interrupt the lance.",14,ink);
     layoutResult.regions.push_back({badge,{},false});
+  }
+ } else if(showTracker && showLight) {
+  using L=rpg::Lighthouse;
+  using P=L::Stage;
+  const auto& a=lamp;
+  constexpr Color cold{.35f,.94f,.93f,1},danger{1,.35f,.19f,1},back{.15f,.19f,.24f,1};
+  c.Gradient(tracker,{.108f,.145f,.184f,.97f},{.026f,.036f,.052f,.94f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,174,"THE GLASS LIGHT",15,gold);
+  c.Center(1201,202,56,!a.nearby?"F8":std::to_string(int(std::ceil(a.distance)))+" m",13,cold);
+  if(a.Fighting()) {
+    const bool inside=a.distance<=L::rune;
+    const Color cue=inside?cold:danger;
+    for(const auto& e:s.Combatants())if(e.id==L::clerk && e.health>0) {
+      const Rect row{1022,224,238,32};
+      if(row.Contains(drawMouseX,drawMouseY) || (s.TargetActor() && s.TargetActor()->id==e.id))c.RectFill(row,{.38f,.2f,.1f,.8f});
+      c.FitText(1027,226,165,e.Name(),14,ink);
+      c.FitText(1194,226,61,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,248,225,4},back);
+      c.RectFill({1027,248,225*e.health/e.MaxHealth(),4},a.Shield()?cold:danger);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    c.FitText(1027,265,171,inside?"Hold the light":"Reach the gold circle",15,cue);
+    c.Center(1200,265,55,Tenths(a.Remaining())+"s",15,ink);
+    c.RectFill({1027,288,224,6},back);
+    c.RectFill({1027,288,224*a.clock/a.Period(),6},cue);
+    c.Frame({1027,305,99,99},{.04f,.076f,.089f,.96f},border);
+    auto mark=[](rpg::Vec2 p){return rpg::Vec2{1076+(p.x-L::centre.x)*4.26f,354-(p.z-L::centre.z)*4.26f};};
+    for(int j=0;j<4;++j){
+      auto p=mark(L::Focus(j*L::pi*.5f));
+      c.RectFill({p.x-3,p.z-3,6,6},muted);
+    }
+    auto p=mark(a.Safe()),hero=mark(s.Player()),beam=mark(L::Focus(a.Angle()));
+    for(int j=0;j<24;++j) {
+      float t=j*L::pi/12,u=(j+1)*L::pi/12;
+      c.Line(p.x+9.84f*std::sin(t),p.z+9.84f*std::cos(t),p.x+9.84f*std::sin(u),p.z+9.84f*std::cos(u),2,gold);
+    }
+    c.Line(1076,354,beam.x,beam.z,2,cold);
+    c.RectFill({hero.x-3,hero.z-3,6,6},ink);
+    c.FitText(1136,307,115,a.Shield()?"Mirrors":"Exposed",14,cold);
+    if(a.Shield())c.Center(1204,308,51,std::to_string(a.shards)+" / 2",13,ink);
+    c.Wrap(1136,335,115,a.Shield()?"Catch two pulses in the light.":"Strike between pulses.",13,ink,4);
+  } else if(a.Guiding()) {
+    const bool moving=a.voyage>0;
+    const auto hue=moving || a.Aligned()?cold:a.latch>0?danger:gold;
+    c.FitText(1027,236,223,moving?"Pilot turning":a.latch>0?"Missed signal":a.Aligned()?"E   FLASH NOW":"Follow the beam",16,hue);
+    for(unsigned i=0;i<3;++i) {
+      const float x=1031+75.f*i;
+      c.Frame({x,267,65,29},i<a.moored?Color{.16f,.33f,.31f,1}:back,i==a.moored?gold:border);
+      c.Center(x,272,65,std::to_string(i+1),15,i<a.moored?cold:i==a.moored?gold:muted);
+    }
+    c.Wrap(1027,314,222,"Press E when the beam crosses the marked buoy. Guide the ship through three turns.",14,ink,5);
+    if(panel==Panel::None) {
+      c.Frame({445,110,390,52},{.028f,.05f,.07f,.91f},border);
+      c.Center(451,113,378,moving?"Pilot turning":a.Aligned()?"E   FLASH NOW":"Follow the beam",14,hue);
+      c.RectFill({461,139,358,12},back);
+      if(moving)c.RectFill({461,139,358*a.voyage/L::transit,12},cold);
+      else {
+        const float scale=179/L::arc;
+        for(int j=-8;j<=8;++j)c.Line(640+22.f*j,139,640+22.f*j,144,1,muted);
+        c.RectFill({640+scale*(a.Bearing()-L::aperture),139,2*scale*L::aperture,12},a.Aligned()?cold:gold);
+        c.RectFill({638+scale*a.Beam(),134,4,22},a.latch>0?danger:Color{1,1,1,1});
+      }
+    }
+  } else {
+    const auto hint=!a.nearby?"F8   BOAT TO THE LIGHTHOUSE":a.stage==P::Search?
+      (a.witness?"Orsen named a relief crew. Count the lamps above each post.":"The keeper was taken. Use the court seal on his store west of the tower."):
+      a.stage==P::Repair?(a.witness?"The relief keeper hands you the lens. Fit it on the east side.":"The seal opens the store. Fit the lens on the west side."):
+      a.stage==P::Ready?"Light restored. Turn the wheel on the north parapet.":a.stage==P::Landing?
+      "The ship made port. Sound the bell to confront the chart forger.":"Veyr fell. Read the true and forged charts on the eastern table.";
+    c.FitText(1027,235,224,a.stage>=P::Ready?"Relief ship":a.witness?"Orsen's testimony":"Court cargo seal",15,cold);
+    c.Wrap(1027,265,223,hint,14,ink,5);
+    if(a.witness && a.stage==P::Search) {
+      c.FitText(1027,365,160,"Lamp count",14,gold);
+      c.Center(1200,359,50,std::to_string(a.signal+1),20,gold);
+    } else c.FitText(1027,376,218,"F8   Sailing orders",13,gold);
+  }
+ } else if(showTracker && showShip) {
+  using H=rpg::Anchorage;
+  using P=H::Stage;
+  const auto& a=harbour;
+  constexpr Color cold{.31f,.94f,.95f,1},danger{1,.35f,.19f,1},back{.18f,.23f,.27f,1};
+  c.Gradient(tracker,{.09f,.15f,.18f,.98f},{.035f,.036f,.052f,.94f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,176,"BLACK SAIL",15,gold);
+  c.Center(1200,202,56,a.Offer()?"F8":std::to_string(int(std::ceil(a.distance)))+" m",13,cold);
+  if(a.Fighting()) {
+    for(const auto& e:s.Combatants())if(e.id==H::captain && e.health>0) {
+      const Rect row{1022,224,238,32};
+      if(row.Contains(drawMouseX,drawMouseY) || (s.TargetActor() && s.TargetActor()->id==e.id))c.RectFill(row,{.38f,.2f,.1f,.8f});
+      c.FitText(1027,226,165,e.Name(),14,ink);
+      c.FitText(1194,226,61,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,248,225,4},back);
+      c.RectFill({1027,248,225*e.health/e.MaxHealth(),4},a.Shield()?cold:danger);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    const auto mark=a.Mark(s.Player());
+    const bool aligned=a.OnChain(mark);
+    const auto colour=a.locked?danger:aligned?cold:gold;
+    c.FitText(1027,261,165,a.locked?"LOCKED. MOVE!":aligned?"Hold for lock":a.Shield()?"Aim at a chain":"Twin shells",14,colour);
+    c.FitText(1200,261,55,Tenths(a.Boundary())+"s",14,ink);
+    c.RectFill({1027,284,225,6},back);
+    c.RectFill({1027,284,225*std::clamp(a.Boundary()/(a.locked?a.Interval()-a.Track():a.Track()),0.f,1.f),6},colour);
+    c.Frame({1027,302,99,99},{.07f,.07f,.078f,.92f},border);
+    const auto chart=[](rpg::Vec2 p){return rpg::Vec2{1076+(p.x-H::centre.x)*3.56f,351-(p.z-H::centre.z)*3.56f};};
+    const auto ring=[&](rpg::Vec2 p){
+      const auto centre=chart(p);
+      const float radius=H::blast*3.56f;
+      float x=centre.x+radius,y=centre.z;
+      for(int i=1;i<=20;++i) {
+        const float u=centre.x+radius*std::cos(i*.3141593f),v=centre.z+radius*std::sin(i*.3141593f);
+        c.Line(x,y,u,v,1.65f,colour);x=u;y=v;
+      }
+    };
+    for(int i=0;i<2;++i){
+      const auto p=chart(H::anchors[i]);
+      c.Frame({p.x-4,p.z-4,8,8},a.broken&(1<<i)?back:gold,back);
+    }
+    ring(mark);if(!a.Shield())ring(H::Mirror(mark));
+    const auto hero=chart(s.Player());
+    c.RectFill({hero.x-2.5f,hero.z-2.5f,5,5},ink);
+    c.FitText(1135,304,112,a.Shield()?"Chains":"Guns ready",14,cold);
+    if(a.Shield())c.Center(1210,305,42,std::to_string(H::Count(a.broken))+" / 2",13,ink);
+    c.Wrap(1135,330,119,a.locked?"Get out of the red circle.":!a.Shield()?"Bait Runa into the blast.":aligned?
+      "Stay until the circle turns red.":"Stand on a gold ring.",13,ink,5);
+  } else if(a.Timed() || a.stage==P::Holds) {
+    c.FitText(1027,231,221,a.Timed()?"Transfer in progress":"Court inventory",15,ink);
+    if(a.Timed()){
+      c.RectFill({1027,262,224,6},back);
+      c.RectFill({1027,262,224*(1-a.clock/H::transfer),6},a.clock>H::transfer*.65f?danger:cold);
+      c.Center(1027,280,224,Tenths(H::transfer-a.clock)+"s",21,ink);
+    }
+    for(unsigned i=0;i<3;++i) {
+      const float x=1031+i*75.f,y=a.Timed()?318.f:271.f;
+      const bool done=a.Timed()?i==1 || (a.freed&(i?2:1)):a.freed && i==a.manifest;
+      const bool next=a.Timed()?!done:a.Hold()==i;
+      c.Frame({x,y,65,33},next?Color{.24f,.16f,.07f,1}:back,next?gold:border);
+      c.Center(x,y+6,65,done?"-":std::to_string(i+1),17,next?gold:muted);
+    }
+    c.Wrap(1027,a.Timed()?359.f:322.f,222,a.Timed()?"Cut the two outer ropes with E.":"Match the brass marks from west to east. Open the lit hold with E.",14,ink,a.Timed()?3:5);
+  } else {
+    c.FitText(1027,234,221,a.inside?"Orsen's password":"Court inventory",15,cold);
+    c.Wrap(1027,268,221,a.Offer()?"F8   BOARD THE BLACK SAIL":a.stage==P::Board?
+      (a.inside?"Give Orsen's password to the sentry on the right.":"Read the court inventory at the desk on the left."):
+      a.stage==P::Rally?"Both gunners are free. Ring the ship's bell at the wheel.":"The deck is clear. Launch the rescue skiff at the bow.",14,ink,5);
+    c.FitText(1027,381,222,"F8   Boarding orders",13,gold);
+  }
+ } else if(showTracker && showToll) {
+  using H=rpg::Tollhouse;
+  using P=H::Stage;
+  const auto& t=toll;
+  constexpr Color safe{.28f,.94f,1,1},danger{1,.34f,.19f,1},back{.2f,.23f,.27f,1};
+  c.Gradient(tracker,{.18f,.122f,.103f,.97f},{.037f,.037f,.054f,.94f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,176,"BLACK TOLLHOUSE",15,gold);
+  c.Center(1200,202,56,t.Offer()?"F8":std::to_string(int(std::ceil(t.range)))+" m",13,safe);
+  if(t.Fighting()) {
+    for(const auto& e:s.Combatants())if(e.id==H::orsen && e.health>0) {
+      const Rect row{1022,224,238,32};
+      if(row.Contains(drawMouseX,drawMouseY) || (s.TargetActor() && s.TargetActor()->id==e.id))c.RectFill(row,{.38f,.2f,.1f,.8f});
+      c.FitText(1027,226,165,e.Name(),14,ink);
+      c.FitText(1194,226,61,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,248,225,4},back);
+      c.RectFill({1027,248,225*e.health/e.MaxHealth(),4},danger);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    const bool guard=!t.round && t.proof==H::Proof::Warrant;
+    const auto hue=guard || t.covered?safe:danger;
+    c.FitText(1027,261,161,t.covered?"In cover":guard?"Guard protection":"Exposed to fire",15,hue);
+    c.FitText(1200,261,56,Tenths(t.Remaining())+"s",14,ink);
+    c.RectFill({1027,284,225,7},back);
+    c.RectFill({1027,284,225*t.Remaining()/t.Interval(),7},hue);
+    // North-up plan of the actual tower, its occlusion cone and both actors.
+    constexpr float k=3.26f;
+    const auto px=[](rpg::Vec2 p){return 1076+3.26f*(p.x-H::centre.x);};
+    const auto py=[](rpg::Vec2 p){return 352-3.26f*(p.z-H::centre.z);};
+    c.Frame({1026,302,100,100},{.044f,.042f,.04f,1});
+    for(int j=0;j<4;++j) {
+      auto p=H::Local(j,H::tower-1,H::offset);
+      c.RectFill({px(p)-3,py(p)-3,6,6},unsigned(j)==t.round%4?danger:back);
+    }
+    for(int j=-9;j<=6;++j) {
+      auto a=H::Local(t.round,float(j),H::offset-H::Width(float(j)));
+      auto b=H::Local(t.round,float(j),H::offset+H::Width(float(j)));
+      c.Line(px(a),py(a),px(b),py(b),k,j==6?gold:Color{.089f,.46f,.52f,.81f});
+    }
+    for(const auto& e:s.Combatants())if(e.id==H::orsen)c.RectFill({px(e.position)-3,py(e.position)-3,6,6},danger);
+    c.RectFill({px(s.Player())-3,py(s.Player())-3,6,6},ink);
+    c.Wrap(1133,307,119,t.covered?"Keep Orsen outside the blue wedge.":"White is you. Reach blue before the shot.",13,ink,5);
+  } else if(t.Racing()) {
+    c.FitText(1028,233,166,"Brake levers",15,ink);
+    c.Center(1190,233,65,std::to_string(t.catches)+" / 2",15,safe);
+    c.RectFill({1028,269,222,8},back);
+    c.RectFill({1028,269,222*t.Escape(),8},t.catches==2?safe:danger);
+    for(float u:{7.f/18,13.f/18})c.RectFill({1026+222*u,264,4,18},gold);
+    c.Center(1028,289,220,Tenths(H::limit-t.clock)+"s",21,t.catches==2?safe:ink);
+    c.Wrap(1028,335,219,t.catches==0?"Sprint to the west brake and pull it with E.":t.catches==1?
+      "Cross the rails. Pull the east brake with E.":"Both brakes set. Wait for the lift to stop.",14,gold,4);
+  } else {
+    c.FitText(1027,234,222,t.proof==H::Proof::Warrant?"Warrant":t.proof==H::Proof::Witness?"Keeper's testimony":"Freight ledger",15,safe);
+    if(t.stage==P::Evidence && t.proof!=H::Proof::Warrant) {
+      c.RectFill({1027,276,224,6},back);
+      c.RectFill({1139+(t.Beam()-H::centre.x)*12-26,272,52,14},danger);
+      c.RectFill({1136+(t.Source().x-H::centre.x)*12,266,6,26},ink);
+    }
+    c.Wrap(1027,t.stage==P::Evidence?308.f:271.f,221,t.Offer()?"F8   PURSUE ORSEN":
+      t.stage==P::Evidence?(t.Lit()?"WAIT FOR DARKNESS":t.proof==H::Proof::Warrant?"E   SHOW THE WARRANT":
+        t.proof==H::Proof::Witness?"E   ASK THE KEEPER":"E   COPY THE LEDGER"):
+      t.stage==P::Ready?"Start the lift with E. Get ready to sprint.":t.stage==P::Sealed?"E   CHALLENGE ORSEN":
+      t.stage==P::Arrest?"E   QUESTION ORSEN":"F8   PASS SENTENCE",14,t.Lit() && t.stage==P::Evidence?danger:ink,4);
+    c.FitText(1027,386,222,"F8   /   Arrest order",13,gold);
+  }
+ } else if(showTracker && showMill) {
+  using P=rpg::SaltMill::Stage;
+  const auto& m=mill;
+  constexpr Color sea{.36f,.91f,.97f,1},red{1,.45f,.22f,1},dim{.25f,.32f,.33f,1};
+  c.Gradient(tracker,{.086f,.149f,.163f,.98f},{.033f,.043f,.052f,.98f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,163,"SALT MILL",15,gold);
+  c.Center(1190,202,66,m.Offer()?"F8":std::to_string(int(std::ceil(m.range)))+" m",13,sea);
+  if(m.Fighting()) {
+    for(const auto& e:s.Combatants())if(e.id==rpg::SaltMill::radek) {
+      const Rect row{1022,224,238,32};
+      if(row.Contains(drawMouseX,drawMouseY) || (s.TargetActor() && s.TargetActor()->id==e.id))c.RectFill(row,{.27f,.18f,.105f,.86f});
+      c.FitText(1028,226,166,e.Name(),13,m.Shield()?gold:ink);
+      c.FitText(1197,226,58,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,247,225,4},dim);
+      c.RectFill({1027,247,225*e.health/e.MaxHealth(),4},m.Shield()?gold:red);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    const auto color=m.Latched()?sea:m.inBlast?red:gold;
+    c.FitText(1027,260,167,m.Shield()?"Pressure armour":"Crossing jets",14,ink);
+    c.Center(1190,260,62,std::to_string(m.broken)+" / 2",13,sea);
+    c.RectFill({1027,283,225,7},dim);
+    c.RectFill({1027,283,225*m.Remaining()/m.Period(),7},color);
+    c.FitText(1027,298,162,m.Latched()?"Valve locked":m.onPad?"Stand still":m.Pad()==0?"Southwest valve":m.Pad()==1?"North valve":"Southeast valve",14,color);
+    c.FitText(1200,298,56,Seconds(m.Remaining())+"s",14,ink);
+    c.RectFill({1027,320,225,6},dim);
+    if(m.hold>0)c.RectFill({1027,320,225*m.hold/rpg::SaltMill::holdTime,6},sea);
+    c.Wrap(1027,338,222,m.Latched()?"Pressure reversed. You may leave the ring.":
+      m.Remaining()<rpg::SaltMill::holdTime-m.hold?"Clear the red lines now!":"Hold the gold valve until the lower bar fills.",13,ink,3);
+  } else {
+    c.FitText(1027,234,221,m.Offer()?"F8   FOLLOW THE EVIDENCE":m.Search()?(m.signals?"Bell order":"Notches on the seal"):
+      m.stage==P::Primed?"E   OPEN THE SLUICE":m.stage==P::Vault?"E   READ THE RECEIPT":
+      m.stage==P::Choice?"F8   CHOOSE THE CARGO":m.nearby?"F8   RETURN TO THE INFIRMARY":"E   REPORT TO LEA",15,sea);
+    if(m.Search()) {
+      for(unsigned i=0;i<3;++i) {
+        const bool lit=m.signals?i==m.sequence:i+1==m.Mark();
+        c.Frame({1027+i*77.f,268,69,32},lit?Color{.36f,.22f,.08f,1}:Color{.056f,.08f,.09f,1});
+        const float x=1027+i*77.f;
+        if(lit)c.RectFill({x+6,296,57,3},gold);
+        const Color tone=lit?gold:m.signals && i<m.sequence?sea:muted;
+        if(m.signals)c.Center(x,273,69,std::to_string(m.Reply(i)+1),16,tone);
+        else for(unsigned k=0;k<=i;++k)
+          c.RectFill({x+33+10*(float(k)-i*.5f),275,3,15},lit?gold:dim);
+      }
+      c.Wrap(1027,316,222,m.signals?"Ring the bells in order with E. Count from the west.":"Count the brass marks on the cases. Press E to open one.",13,ink,4);
+    } else {
+      c.Wrap(1027,269,222,m.Offer()?(m.signals?"Keeper's testimony":"Sealed log"):m.stage==P::Primed?"Reverse two jets. Stand on a lit valve until it turns blue.":
+        m.stage==P::Vault?"Look under the wheel on the north bank.":m.stage==P::Choice?"One case. Two lives or one warrant.":m.HasMedicine()?"Two doses   /   80 HP each":"The seal is intact.",14,ink,4);
+    }
+    c.FitText(1027,387,221,"F8   /   Mill contract",13,gold);
+  }
+ } else if(showTracker && showQuay) {
+  using Q=rpg::DrownedQuay;
+  using P=Q::Stage;
+  const auto& q=quay;
+  constexpr Color sea{.36f,.91f,.97f,1},rust{1,.45f,.22f,1},dim{.25f,.32f,.33f,1};
+  c.Gradient(tracker,{.083f,.158f,.188f,.98f},{.024f,.042f,.066f,.97f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,160,"DROWNED QUAY",15,gold);
+  c.Center(1190,202,66,q.Offer()?"F8":q.Fighting()?std::to_string(q.alive)+" / "+std::to_string(q.Crew()):Tenths(q.range)+"m",13,ink);
+  if(q.Fighting()) {
+    for(const auto& e:s.Combatants())if(Q::Member(e.id) && e.health>0) {
+      const Rect row{1022,222+32.f*(e.id-Q::first),238,31};
+      if((s.TargetActor() && s.TargetActor()->id==e.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.25f,.18f,.109f,.92f});
+      c.FitText(1028,row.y+3,166,e.Name(),13,e.exposed>0?sea:ink);
+      c.FitText(1197,row.y+3,58,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,row.y+23,225,4},dim);
+      c.RectFill({1027,row.y+23,225*e.health/e.MaxHealth(),4},e.exposed>0?sea:rust);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    // Read from west to east regardless of camera orbit. The marker
+    // tracks the player's actual position up to the wave contact.
+    const auto pos=[](float x){return 1139+11*(x-Q::centre.x);};
+    c.RectFill({1029,297,220,12},dim);
+    c.RectFill({pos(q.Gap()-Q::halfGap),297,22*Q::halfGap,12},sea);
+    const float x=pos(s.Player().x);
+    c.Line(x,291,x,315,3,ink);
+    c.FitText(1027,319,224,(q.contacts&1)?"Breaker passed":q.safe?"Hold the blue lane":"Find the gap in the surf",15,q.safe?sea:gold);
+    c.Wrap(1027,344,224,q.beacon?"The tower hits guards caught in the wave.":"Lead Veles into the crest to break his guard.",13,ink,2);
+    c.FitText(1027,386,223,fever.thunder?"Thunder   /   Expose guards":"Refuge   /   Heal in the gap",13,sea);
+  } else if(q.Crossing()) {
+    c.FitText(1027,232,222,q.beacon?"Signal tower":"Tidal flats",16,sea);
+    for(unsigned j=0;j<3;++j) {
+      c.RectFill({1028+j*77.f,260,69,5},j<q.links?sea:j==q.links?gold:dim);
+      c.Center(1028+j*77.f,269,69,std::to_string(j+1),13,j==q.links?gold:ink);
+    }
+    c.RectFill({1028,298,222,9},dim);
+    if(q.beacon) {
+      const auto gauge=[](float angle){return 1139+(angle+1.31f)*166;};
+      c.RectFill({gauge(Q::Bearing(Q::stakes[q.links])-.139f),298,46,9},gold);
+      const float beam=gauge(q.Sweep());
+      c.Line(beam,292,beam,313,3,sea);
+    } else {
+      c.RectFill({1028,298,222*Q::ebb/Q::period,9},sea);
+      const float tide=1028+222*q.tide/Q::period;
+      c.Line(tide,292,tide,313,3,ink);
+      c.Line(1028+222*Q::crest/Q::period,296,1028+222*Q::crest/Q::period,309,2,rust);
+    }
+    c.FitText(1027,320,222,q.beacon?(q.atTower?(q.Aligned()?"E   FLASH THE MIRROR":"WAIT FOR THE LIGHT"):"Reach the tower to the east"):
+      q.Low()?"Low tide   /   Cut the chain":q.safe?"High tide   /   Sheltered":"High tide   /   Find a ring",14,q.safe || q.Aligned()?sea:gold);
+    c.Wrap(1027,347,222,q.beacon?"Press E at the tower when the moving line enters the gold band.":
+      "Follow the gold ring. Wait inside a ring before the white line reaches red.",13,ink,3);
+  } else {
+    c.FitText(1027,233,223,q.Offer()?"Lea's chart":q.stage==P::Survey?"The wreck":q.stage==P::Chart?"Two approaches":
+      q.stage==P::Ready?"The capstan":q.stage==P::Rescue?"The cage":q.beacon?"Keeper's testimony":"Sealed log",15,sea);
+    c.Wrap(1027,261,222,q.Offer()?"Open F8 at the infirmary or in Dawnwatch to take the northern road.":
+      q.stage==P::Survey?"Look for the broken mast. Read the marks on the wreck with E.":
+      q.stage==P::Chart?"Open F8 beside the wreck. Choose the chains or the tower.":
+      q.stage==P::Ready?"Press E at the brass wheel. Stay within the outer ring and dodge each wave.":
+      q.stage==P::Rescue?"Free the keeper with E at the cage on the north pier.":
+      "Take the coach back in F8 and give Lea the evidence at the cot.",14,ink,5);
+    c.FitText(1027,358,223,q.Report()?std::to_string(q.Reward())+" gold":"190 XP",14,gold);
+    button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+  }
+ } else if(showTracker && showFever) {
+  const auto& f=fever;
+  using F=rpg::FeverWard;
+  using Phase=F::Phase;
+  constexpr Color blue{.47f,.91f,1,1},coral{1,.39f,.24f,1},quiet{.59f,.53f,.46f,1};
+  c.Gradient(tracker,{.122f,.11f,.174f,.98f},{.028f,.031f,.063f,.96f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,152,"FALSE CALL",15,gold);
+  c.Center(1182,202,74,f.Fighting()?std::to_string(f.Count())+" / 3":f.Offer()?"F8":Tenths(f.range)+"m",13,ink);
+  if(f.Fighting()) {
+    float exposed=0;
+    for(const auto& e:s.Combatants())if(e.id==F::miron) {
+      exposed=e.exposed;
+      const Rect row{1022,222,238,34};
+      if((s.TargetActor() && s.TargetActor()->id==e.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.25f,.18f,.109f,.92f});
+      c.FitText(1028,227,166,e.Name(),13,ink);
+      c.FitText(1197,227,58,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,247,225,5},quiet);
+      c.RectFill({1027,247,225*e.health/e.MaxHealth(),5},f.Tether()?blue:coral);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    if(f.Duel()) {
+      const Color accent=exposed>0?blue:gold;
+      c.FitText(1027,261,183,exposed>0?"Miron exposed  +25%":"Draw him into the echo",13,accent);
+      if(exposed>0)c.FitText(1217,261,38,Tenths(exposed),13,ink);
+      c.RectFill({1027,281,225,4},quiet);
+      if(exposed>0)c.RectFill({1027,281,225*std::min(1.f,exposed/4.5f),4},accent);
+    } else for(int i=0;i<3;++i) {
+      const float x=1027+76.f*i;
+      const Color shade=f.Broken(i)?quiet:i==f.aligned?blue:gold;
+      c.Center(x,263,72,i==0?"West":i==1?"North":"South",12,shade);
+      c.RectFill({x,281,72,4},shade);
+    }
+    const Color signal=f.locked?(f.inside?coral:blue):f.aligned>=0?blue:gold;
+    const char* hint=f.locked?(f.inside?(f.Duel()?"LEAVE THE ECHO":"SIDESTEP NOW"):"CLEAR OF THE STRIKE"):
+      f.Duel()?"Echo gathering":f.aligned>=0?"Bell aligned":"Aim through a bell";
+    if(showSignal) {
+      c.FitText(1027,297,156,"Current bounty",14,gold);
+      c.FitText(1188,297,66,std::to_string(f.Reward())+" gold",13,ink);
+    } else {
+      c.FitText(1027,297,186,hint,14,signal);
+      c.FitText(1217,297,38,Tenths(f.timer),14,ink);
+    }
+    c.RectFill({1027,318,225,6},quiet);
+    c.RectFill({1027,318,225*f.timer/f.Period(),6},signal);
+    c.RectFill({1027+225*f.LockTime()/f.Period(),315,2,12},ink);
+    c.Wrap(1027,335,222,f.locked && !f.inside?"Stay clear until impact.":
+      f.Duel()?"Draw Miron into the echo. Leave the circle after it turns red.":
+      f.locked?"The beam is fixed. Step out of its path before impact.":f.aligned>=0?
+      "Keep still until the beam turns red. Then step aside.":"Stand in a gold ring beyond a bell. Attacks cannot pierce the ward.",13,ink,4);
+    c.FitText(1027,393,224,f.thunder?"Thunder   /   42 damage":"Refuge   /   28 health",12,gold);
+  } else {
+    const char* heading=f.Offer()?"The missing signature":f.phase==Phase::Witness?"The driver's testimony":
+      f.phase==Phase::Patient?"The fever ward":f.phase==Phase::Counsel?"The tuning fork":f.Report()?"Silence at last":"The western bell";
+    c.FitText(1027,235,226,heading,15,blue);
+    const char* tip=f.Offer()?"Read the manifest in F8. The driver remembers the false signal.":
+      f.phase==Phase::Witness?"Find the rescued driver at the south barricade. Ask about the order with E.":
+      f.phase==Phase::Patient?"Take the infirmary coach in F8. Talk to Lea at the cot east of the wagon.":
+      f.phase==Phase::Counsel?"Choose Refuge or Thunder in F8 near the cot. You can retune before the fight.":
+      f.Report()?"Return the tuning fork to Lea. Look for her at the cot.":"Walk east and press E inside the ring beyond the western bell.";
+    c.Wrap(1027,266,222,tip,14,ink,5);
+    c.FitText(1027,357,223,f.Report()?std::to_string(f.Reward())+" gold":"170 XP",14,gold);
+    button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+  }
+ } else if(showTracker && showWagon) {
+  using D=rpg::DawnTrail;
+  const auto& d=wagon;
+  constexpr Color clear{.45f,.91f,.88f,1},warn{1,.48f,.26f,1};
+  c.Gradient(tracker,{.127f,.154f,.164f,.97f},{.041f,.035f,.031f,.97f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1027,202,156,"DAWN TRAIL",15,gold);
+  c.Center(1187,202,69,d.Offer()?"F8":Tenths(d.range)+"m",13,ink);
+  if(d.Escort() || d.Report()) {
+    c.FitText(1027,227,151,"Medicine cases",14,ink);
+    c.FitText(1204,227,52,std::to_string(d.Stock())+" / 3",14,gold);
+    for(unsigned i=0;i<D::forks;++i)
+      c.RectFill({1027.f+float(i)*76.f,250,72,6},(d.broken&(1u<<i))?warn:i<d.leg?clear:Color{.41f,.34f,.23f,1});
+    if(d.Report()) {
+      c.Wrap(1027,271,222,"The driver is resting by the gate. Report to the scout for your pay.",14,ink,4);
+      c.FitText(1027,357,225,std::to_string(d.Reward())+" gold",14,gold);
+    } else if(d.Choosing()) {
+      for(int i=0;i<2;++i) {
+        const float x=1025+i*116.f;
+        const Color tone=d.NeedBrake(d.leg,i)?warn:clear;
+        if(d.pad==i)c.RectFill({x,264,111,45},{.27f,.23f,.16f,1});
+        c.Center(x,265,111,i?"East plate":"West plate",13,ink);
+        c.Center(x,287,111,d.NeedBrake(d.leg,i)?"Spring":"Clear lane",13,tone);
+      }
+      c.Wrap(1027,315,225,"Press E on either plate. On red, stay until the driver arrives.",13,ink,4);
+    } else {
+      const auto tone=d.Armed() && !d.Holding()?warn:clear;
+      c.FitText(1027,268,168,d.leg==D::forks?"To the gate":"Driver approaching",14,ink);
+      c.FitText(1209,268,49,Tenths(d.Duration()-d.elapsed),14,gold);
+      c.RectFill({1027,290,224,6},{.26f,.2f,.14f,1});
+      c.RectFill({1027,290,224*d.elapsed/d.Duration(),6},gold);
+      if(d.Armed()) {
+        c.FitText(1027,307,222,d.Holding()?"STAY ON THE PLATE":"RETURN TO THE PLATE",14,tone);
+        c.RectFill({1027,331,224,6},{.26f,.14f,.12f,1});
+        c.RectFill({1027,331,224*d.pressure/D::brakeTime,6},tone);
+        c.FitText(1027,348,225,"The brake takes 0.85 s to lock",13,ink);
+      } else c.Wrap(1027,311,222,"Clear path. Keep close to the driver.",14,clear,3);
+    }
+  } else if(d.Fighting()) {
+    c.FitText(1027,227,223,"Pillagers at the wreck",14,warn);
+    int index=0;
+    for(const auto& a:s.Combatants())if(D::Member(a.id) && a.health>0) {
+      const float y=256+index++*33.f;
+      const Rect row{1022,y-4,238,31};
+      if((s.TargetActor() && s.TargetActor()->id==a.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.24f,.19f,.11f,.91f});
+      c.FitText(1027,y,162,a.Name(),13,ink);
+      c.FitText(1194,y,60,std::to_string(int(std::ceil(a.health)))+" HP",12,ink);
+      c.RectFill({1027,y+19,225*a.health/a.MaxHealth(),4},a.exposed>0?clear:warn);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(a.id)},true});
+    }
+    c.Wrap(1027,328,222,d.CanSpring()?"Pull the rope with E when a pillager enters the amber ring.":
+      "Blue bars mark exposed enemies. Click a name to target.",13,clear,4);
+  } else {
+    const char* title=d.Offer()?"Missing at first light":d.Searching()?(d.mirrors?"Gate mirrors":"Wheel tracks"):
+      d.phase==D::Phase::Found?"The hidden camp":"The wounded driver";
+    c.FitText(1027,230,222,title,15,clear);
+    const unsigned count=d.mirrors?2:3;
+    if(d.Searching())for(unsigned i=0;i<count;++i) {
+      const bool read=d.mirrors?(d.reads&(1u<<i))!=0:d.reads>i;
+      c.RectFill({1027+i*(228.f/count),257,228.f/count-4,6},read?clear:Color{.37f,.27f,.17f,1});
+    }
+    c.Wrap(1027,277,224,d.Offer()?"The medicine wagon never arrived. Choose how to find it at the scout's table.":
+      d.Searching()?(d.mirrors?"Use E at both mirrors. The beams will reveal the camp and blind the guards.":
+        d.reads==0?"Check the ruts beyond the lamps. Press E at the red cloth.":
+        d.reads==1?"Follow the ruts west. Examine the broken wheel with E.":"Find the leather satchel. Read the snare diagram with E."):
+      d.phase==D::Phase::Found?"Approach the wreck. Watch for two pillagers.":"Stand beside the wounded driver and press E to lift him up.",14,ink,5);
+  }
+  button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
+ } else if(showTracker && showVigil) {
+  using V=rpg::LastVigil;
+  const auto& v=vigil;
+  constexpr Color cold{.39f,.9f,1,1},hot{1,.38f,.17f,1};
+  const Color signal=v.armed?cold:v.Open()?gold:hot;
+  c.Gradient(tracker,{.094f,.127f,.17f,.97f},{.027f,.032f,.052f,.95f});
+  layoutResult.regions.push_back({tracker,{},false});
+  c.Line(1016,194,1266,194,1,gold);
+  c.FitText(1027,202,156,"LAST VIGIL",15,gold);
+  c.Center(1187,202,69,v.InField()?std::to_string(v.shots)+" / 7":v.Offer()?"F8":Tenths(v.range)+"m",13,ink);
+  for(int i=0;i<2;++i) {
+    const float x=1026+120.f*i;
+    const auto col=v.Lane()==i?signal:v.light[i]?ink:muted;
+    c.FitText(x,226,106,i?"East lamp":"West lamp",13,col);
+    for(int k=0;k<V::full;++k)c.RectFill({x+36*k,245,33,6},k<v.light[i]?col:Color{.28f,.19f,.14f,1});
+  }
+  if(v.InField()) {
+    const bool lull=v.phase==V::Phase::Lull;
+    const char* hint=lull?"Regroup":!v.Incoming()?"Finish the raiders":v.armed?"Mirror locked":
+      v.CanCounter()?"E   REFLECT THE SHELL":v.Lane()?"East under fire":"West under fire";
+    c.FitText(1027,260,183,hint,14,v.Incoming()?signal:gold);
+    if(v.remaining>0) {
+      c.FitText(1215,260,40,Tenths(v.remaining),14,ink);
+      const float len=225.f/(lull?V::rest:v.Interval());
+      c.RectFill({1027,281,225,5},{.23f,.15f,.11f,1});
+      c.RectFill({1027,281,len*v.remaining,5},lull?cold:signal);
+      if(!lull)c.RectFill({1027+len*V::window,278,2,11},gold);
+    }
+    c.FitText(1027,292,88,"Oil charges",12,cold);
+    c.FitText(1116,292,16,std::to_string(v.oil),13,cold);
+    c.FitText(1142,292,90,"Repair kits",12,gold);
+    c.FitText(1237,292,16,std::to_string(v.repairs),13,gold);
+    unsigned rowIndex=0;
+    for(const auto& a:s.Combatants())if(V::Member(a.id) && a.health>0) {
+      const float y=316+30.f*rowIndex++;
+      const Rect row{1022,y-3,238,28};
+      if((s.TargetActor() && s.TargetActor()->id==a.id) || row.Contains(drawMouseX,drawMouseY))
+        c.RectFill(row,{.24f,.19f,.11f,.91f});
+      c.FitText(1027,y,154,a.Name(),12,ink);
+      c.FitText(1185,y,70,std::to_string(int(std::ceil(a.health)))+" HP",12,ink);
+      c.RectFill({1027,y+18,225*a.health/a.MaxHealth(),3},a.exposed>0?cold:hot);
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(a.id)},true});
+    }
+    if(!rowIndex)c.Wrap(1027,317,222,lull?"Repair a damaged lamp with E before the captain arrives.":
+      "The road is clear. Guard the lamps until the volley ends.",13,ink,3);
+    c.FitText(1027,385,226,v.CanRepair()?"E   REBUILD THE LAMP":v.armed?"Mirror locked. Keep fighting.":
+      v.Incoming()?"Gold ring   /   E to reflect":"Keep one flame alive",13,gold);
+  } else {
+    c.Wrap(1027,267,222,v.Offer()?"The last convoy rides at night. Choose provisions in F8. No crates are required.":
+      v.Report()?"Both volleys are over. Report to the scout by the standard.":v.phase==V::Phase::Failed?
+      "Fresh stores are ready. Light the brazier to retry or change supplies with F8.":
+      "Light the brazier between the gateposts. Step into a marked ring and press E when it turns gold.",14,ink,5);
+    c.FitText(1027,359,224,v.Report()?(v.atScout?"E   REPORT TO THE SCOUT":"Follow the gold mark"):
+      v.Ready() && v.atHearth?"E   LIGHT THE BRAZIER":"Keep one flame alive",13,gold);
+    button({1023,383,237,24},"F8   Orders and travel",Action::Dispatch);
   }
  } else if(showTracker && showAfter) {
   using B=rpg::AfterBell;
@@ -2475,7 +3119,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
       c.Gradient({x+4,y+4,46,43},{1,.82f,.42f,pulse*.17f},{1,.86f,.61f,0});
     }
   }
-  if(i==4) c.Center(x+32,y+32,18,std::to_string(s.Potions()),12,ink);
+  if(i==4) c.Center(x+32,y+32,18,std::to_string(s.Potions()+mill.doses),12,mill.doses?gold:ink);
   // A dark key plate keeps the binding legible over bright spell artwork.
   const float keyWidth=slotIndex<10?14.f:42.f;
   c.Gradient({x+3,y+2,keyWidth,13},{.015f,.014f,.012f,.94f},{.04f,.03f,.02f,.65f});
@@ -2767,7 +3411,9 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if (!characterOpen && panel!=Panel::Quest) c.Wrap(22,614,std::min(385.f,actionTransform.X(328)-34),s.Message(),14,ink,3);
  if (panel==Panel::None && s.Health()>0) {
   if (showInteractionPrompt) {
-   const float w=std::min(510.f,c.Width(interactionPrompt,14)+30);c.Frame({640-w/2,360,w,27});c.Center(640-w/2,365,w,interactionPrompt,14,gold);
+   const float w=std::min(510.f,c.Width(interactionPrompt,14)+30);
+   const float promptY=wagon.Active() || wagon.atDispensary || fever.Active() || quay.Active() || mill.Active() || toll.Active() || harbour.Active() || lamp.Active()?251.f:360.f;
+   c.Frame({640-w/2,promptY,w,27});c.Center(640-w/2,promptY+5,w,interactionPrompt,14,gold);
   }
   if (s.Channeling()) {
     HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
@@ -2990,7 +3636,349 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const auto& caseFile=w.raid;
   const auto& wall=w.defence;
   const auto& job=w.after;
-  if(wall.Secured() && (job.Active() || w.atVillage || (job.Offer() && job.range<15) || (job.Paid() && job.atMill)) &&
+  if(harbour.Paid() && !lamp.Offer() && (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
+    using L=rpg::Lighthouse;
+    using P=L::Stage;
+    const auto& a=lamp;
+    const bool ready=s.CanTakeCoach();
+    const bool choose=a.stage==P::Papers && a.here;
+    constexpr Color quill{.18f,.09f,.037f,1};
+    c.Banner({44,103,378,42},"THE GLASS LIGHT",20);
+    c.Center(29,153,423,a.Paid()?"Orders sent":a.stage==P::Papers?"Two charts, one channel":a.stage>=P::Landing?
+      "The chart forger":a.stage>=P::Ready?"Relief ship":a.witness?"Orsen's testimony":"Court cargo seal",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* body=a.Paid()?(a.orders==L::Orders::Decoy?
+      "The fleet sails in secret. The false signal lures the salt cutters to the reef.":"The fleet has the true chart. The salt cutters will flee at dawn."):
+      a.stage==P::Papers?"Veyr moved the channel on paper. Publish the true chart and warn every ship, or send it privately and lure the smugglers out with the false signal.":
+      a.stage>=P::Landing?"Veyr falsified the charts! Catch the light inside the gold circle twice to break his mirrors.":
+      a.stage>=P::Ready?"Press E when the beam crosses the marked buoy. Guide the ship through three turns.":
+      a.witness?"Orsen entrusted a spare lens to one relief keeper. Match the lamp count at the eastern posts and fit the lens on the east face of the tower.":
+      "The court seal opens the western store. Take the missing lens, fit it on the west face and take the wheel above the shoals.";
+    c.Wrap(47,190,386,body,14,quill,5);
+    c.Line(46,289,432,289,1,quill);
+    c.FitText(47,296,202,a.Paid()?"Reward received":"Save the ship",14,quill);
+    c.FitText(251,296,179,"310 XP   /   "+std::to_string(a.Reward())+" gold",14,quill);
+    const bool count=a.stage==P::Search && a.witness;
+    c.FitText(43,343,252,count?"Lamp count":"Buoys passed",15,gold);
+    c.Center(324,343,96,count?std::to_string(a.signal+1):std::to_string(a.moored)+" / 3",15,ink);
+    c.FitText(43,376,390,a.stage==P::Papers && !choose?"Open F8 at the chart table. Choose the fleet signal.":
+      a.Paid()?"Passage secured":"Missed signals and pulses cost twelve gold each, up to thirty-six.",13,muted);
+    if(choose) {
+      button({37,411,402,31},"Publish the chart",Action::WatchOrder,int(O::Publish),ready);
+      button({37,450,402,31},"Send the decoy signal",Action::WatchOrder,int(O::Decoy),ready);
+    } else {
+      if(a.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the light",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+      if(!a.nearby)button({37,450,402,31},"Boat to the lighthouse",Action::WatchOrder,int(O::Lightship),ready);
+      else button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    }
+    if(!w.atVillage)button({37,488,402,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    else {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,488,132,32},"Sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+    }
+  } else if(toll.Paid() && !harbour.Offer() && (harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
+    const auto& a=harbour;
+    using P=rpg::Anchorage::Stage;
+    const bool ready=s.CanTakeCoach();
+    constexpr Color quill{.18f,.09f,.037f,1};
+    c.Banner({44,103,378,42},"BLACK SAIL",20);
+    c.Center(29,153,423,a.Paid()?"The lighthouse seal":a.stage>=P::Rally?"The captain's chains":
+      a.inside?"Orsen's password":"Court inventory",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* body=a.Paid()?(a.inside?"The gunners sail free. Orsen names the lighthouse keeper.":"The gunners sail free. The manifest bears the lighthouse seal."):
+      a.stage==P::Rescued?"The deck is clear. Launch the rescue skiff at the bow.":
+      a.stage>=P::Rally?"The mortar follows you. Stand by a chain and dodge when the circle turns red. Each freed gunner fires once. After both shots, Runa takes damage and the mortar fires in pairs.":
+      a.inside?"The password buys 8.5 seconds. Cut the ropes at the two outer hatches in either order. If the sentry returns, speak to him again.":
+      "Two gunners are locked below deck. Read the court inventory, then open the two holds in sequence. Count the brass marks on the hatches.";
+    c.Wrap(47,190,386,body,14,quill,5);
+    c.Line(46,289,432,289,1,quill);
+    c.FitText(47,296,202,a.Paid()?"Reward received":"Rescue the gunners",14,quill);
+    c.FitText(251,296,179,"285 XP   /   "+std::to_string(a.Reward())+" gold",14,quill);
+    c.FitText(43,343,252,"Gunners freed",15,gold);
+    c.Center(324,343,96,std::to_string(rpg::Anchorage::Count(a.freed))+" / 2",15,ink);
+    c.FitText(43,376,390,a.Paid()?"Passage secured":"A failed diversion or mortar hit costs ten gold, up to thirty.",13,muted);
+    if(a.Paid() && lamp.Offer())button({37,411,402,31},"Boat to the lighthouse",Action::WatchOrder,int(O::Lightship),ready);
+    if(a.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the ship",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    if(!a.nearby && a.Active())button({37,450,402,31},"Board the Black Sail",Action::WatchOrder,int(O::BlackSail),ready);
+    else if(a.nearby || w.atVillage)button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    if(!w.atVillage)button({37,488,402,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    else {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,488,132,32},"Sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+    }
+  } else if(mill.Paid() && !toll.Offer() && (toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
+    using H=rpg::Tollhouse;
+    using P=H::Stage;
+    const auto& t=toll;
+    constexpr Color quill{.18f,.09f,.037f,1},sea{.42f,.88f,.99f,1};
+    const bool ready=s.CanTakeCoach();
+    c.Banner({44,103,378,42},"BLACK TOLLHOUSE",20);
+    c.Center(29,153,423,t.Paid()?"The black sail":t.stage>=P::Arrest?"Orsen's bargain":t.Fighting()?"The four towers":
+      t.stage==P::Evidence?"The customs barrier":"The last carriage",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* body=t.Paid()?(t.Deal()?"Orsen gave up the smugglers' password. The watch will shadow him.":
+      "The watch has Orsen and his ledger. A black sail is stamped on every page."):
+      t.stage>=P::Arrest?"Orsen offers the password to the black ship in exchange for his freedom. Hand him over for trial or send him back as a marked informant.":
+      t.stage>=P::Sealed?"The towers fire in turn. Hide in the blue shadow of the raised shield. If Orsen stands outside, the volley staggers him.":
+      t.stage==P::Evidence?(t.proof==H::Proof::Warrant?"Show the warrant at the barrier. The garrison will stop one volley for you.":
+        t.proof==H::Proof::Witness?"The keeper saw Orsen pay the guards. Speak to him west of the road while the light points away.":
+        "Copy the ledger east of the road in darkness. Its numbers will prove Orsen bought the stolen medicine."):
+      "Start the cable lift, then sprint ahead. Pull the west and east brakes in order before the carriage reaches the gate. Try again at the lever if it escapes.";
+    c.Wrap(47,190,386,body,14,quill,5);
+    c.Line(46,289,432,289,1,quill);
+    c.FitText(47,296,213,t.Paid()?"Reward received":"Arrest order",14,quill);
+    c.FitText(267,296,162,t.Paid()?"240 XP   /   "+std::to_string(t.Reward())+" gold":"240 XP",14,quill);
+    if(t.stage==P::Terms) {
+      button({37,336,196,37},"Send to trial",Action::WatchOrder,int(O::Trial),ready && t.here);
+      button({242,336,197,37},"Recruit as informant",Action::WatchOrder,int(O::Informant),ready && t.here);
+      c.Center(37,381,196,std::to_string(t.Bounty(false))+" gold",14,gold);
+      c.Center(242,381,197,std::to_string(t.Bounty(true))+" gold",14,sea);
+    } else {
+      c.FitText(43,342,390,t.proof==H::Proof::Warrant?"Warrant":t.proof==H::Proof::Witness?"Keeper's testimony":"Freight ledger",15,sea);
+      c.FitText(43,373,390,t.Paid()?(t.Deal()?"Informant under watch":"Prisoner in custody"):
+        t.stage==P::Arrest?"E   QUESTION ORSEN":"A missed lift or volley costs five gold, up to fifteen.",13,ink);
+    }
+    if(t.Paid() && harbour.Offer())button({37,411,402,31},"Board the Black Sail",Action::WatchOrder,int(O::BlackSail),ready);
+    if(t.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track Orsen",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    if(!t.nearby && t.Active())button({37,450,402,31},"Pursue Orsen",Action::WatchOrder,int(O::TollRoad),ready);
+    else if(t.nearby || w.atVillage)button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    if(!w.atVillage)button({37,488,402,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    else {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,488,132,32},"Sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+    }
+  } else if(quay.Paid() && (mill.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
+    using P=rpg::SaltMill::Stage;
+    constexpr Color sepiaInk{.19f,.11f,.047f,1},sea{.41f,.9f,.98f,1};
+    const auto& m=mill;
+    const bool ready=s.CanTakeCoach();
+    c.Banner({44,103,378,42},"SALT MILL",20);
+    c.Center(29,153,423,m.Paid()?"The price of salt":m.stage>=P::Vault?"Orsen's order":
+      m.Fighting()?"The pressure floor":m.signals?"Keeper's testimony":"Sealed log",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* text=m.Offer() || m.Search()?
+      (m.signals?"The miller expects an answer. Ring the bells from the keeper's account in order. Count the brass marks from west to east.":
+      "Lea found fresh wax under the salt. Match the seal to the brass marks on one of the three cases. Leave the decoys shut."):
+      m.stage==P::Vault?"A receipt is tucked inside the strongbox under the waterwheel. Read it to learn who bought the stolen medicine.":
+      m.stage==P::Choice?"Orsen bought our medicine. Break his seal to save two doses, or keep the case intact as evidence for the watch. You cannot do both.":
+      m.Report()?(m.HasMedicine()?"The wax crumbled. Bring the medicine to Lea before it spoils. She can prepare two strong doses for the road.":
+        "The stamp matches Provost Orsen's ring. Deliver the sealed case to Lea so the watch can issue a warrant."):
+      m.Paid()?(m.HasMedicine()?"Lea packed the medicine. Q uses these doses before ordinary potions. The watch will need another way to prove Orsen's guilt.":
+        "The seal survived. Lea sent a warrant to the gate. Orsen has already left his home. Someone warned him."):
+      "Open the wheel. Stand on the gold valve until it turns blue. Reverse two jets to break Radek's armour. Dodge the crossing jets or turn them against him.";
+    c.Wrap(47,190,386,text,14,sepiaInk,5);
+    c.Line(46,289,432,289,1,sepiaInk);
+    c.FitText(47,296,215,m.Paid()?"Reward received":"Mill contract",14,sepiaInk);
+    c.FitText(267,296,162,m.stage<P::Report?"220 XP":"220 XP   /   "+std::to_string(m.Reward())+" gold",14,sepiaInk);
+    if(m.stage==P::Choice) {
+      button({37,336,196,37},"Keep the seal",Action::WatchOrder,int(O::Warrant),ready && m.atDesk);
+      button({242,336,197,37},"Save two doses",Action::WatchOrder,int(O::Medicine),ready && m.atDesk);
+      c.Center(37,381,196,std::to_string(150-5*m.faults)+" gold",14,gold);
+      c.Center(242,381,197,std::to_string(115-5*m.faults)+" gold",14,sea);
+    } else if(m.Search() || m.Offer()) {
+      c.FitText(43,341,391,m.signals?"Bell order":"Notches on the seal",15,sea);
+      for(unsigned i=0;i<3;++i) {
+        const int value=m.signals?int(m.Reply(i))+1:i+1;
+        const bool lit=m.signals?i==m.sequence:i+1==m.Mark();
+        c.Frame({43+135.f*i,367,119,31},lit?Color{.32f,.21f,.09f,1}:Color{.06f,.08f,.07f,1});
+        const float x=43+135.f*i;
+        if(lit)c.RectFill({x+7,394,105,3},gold);
+        c.Center(x,371,119,std::to_string(value),17,lit?gold:m.signals && i<m.sequence?sea:muted);
+      }
+    } else {
+      c.FitText(43,344,388,m.stage==P::Primed?"E   OPEN THE SLUICE":m.Fighting()?"Hold the glowing valve":
+        m.stage==P::Vault?"E   READ THE RECEIPT":m.Paid()?"The trail leads to Orsen":"E   REPORT TO LEA",15,sea);
+      if(m.HasMedicine())c.FitText(43,375,388,m.Paid()?"Field doses   /   "+std::to_string(m.doses):"Two doses   /   80 HP each",14,gold);
+    }
+    if(m.Paid() && toll.Offer())button({37,411,402,31},"Pursue Orsen",Action::WatchOrder,int(O::TollRoad),ready && !m.nearby);
+    else if(m.Offer())button({37,411,402,31},"Travel to the salt mill",Action::WatchOrder,int(O::SaltRoad),ready && !m.nearby);
+    else if(m.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the mill",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    if(m.Active() && !m.nearby && !m.Report())
+      button({37,450,402,31},"Travel to the salt mill",Action::WatchOrder,int(O::SaltRoad),ready);
+    else if(!w.convoy.atCart && (w.atVillage || m.nearby))
+      button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready && (!m.nearby || m.Active()));
+    else if(w.convoy.atCart)button({37,450,402,31},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    if(w.atVillage || w.convoy.atCart) {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      if(w.atVillage)button({307,488,132,32},"Sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+      else if(m.Active() && !m.Report())button({307,488,132,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    }
+  } else if(fever.Paid() && !quay.Offer() && (quay.atShore || w.atVillage || w.convoy.atCart || quay.atLea)) {
+    using P=rpg::DrownedQuay::Stage;
+    const auto& q=quay;
+    constexpr Color paper{.187f,.109f,.051f,1},sky{.43f,.91f,.98f,1};
+    const bool ready=s.CanTakeCoach();
+    c.Banner({44,103,378,42},"DROWNED QUAY",20);
+    c.Center(29,153,423,q.Paid()?"The salt mill":q.Report()?(q.beacon?"Keeper's testimony":"Sealed log"):
+      q.stage==P::Survey?"Lea's chart":q.stage==P::Chart?"Two approaches":q.beacon?"Signal tower":"Tidal flats",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* report=q.stage==P::Survey?"Three notches mark the last ebb. Find the torn sail on the north shore and examine the keel with E.":
+      q.stage==P::Chart?"Cut three chains at low tide to send the singer adrift. Or align three mirrors at the tower. Both guards will come, but the light will strike them in the surf.":
+      q.Crossing()?(q.beacon?"Go east. Stand at the foot of the tower. Press E as the light reaches each gold mirror.":
+        "Move from stake to stake. Cut the marked chain with E at low tide. Shelter in any ring until the water falls."):
+      q.stage==P::Rescue?"A man is calling from the cage beyond the capstan. Free him with E.":
+      q.Report()?(q.beacon?"I saw the miller flash our code from the salt mill. He knew the answer before we even lit the fire. Take me to Lea.":
+        "I hid the log in the pitch barrel. The miller's seal is still intact. Only Lea knows how to open it."):
+      q.Paid()?(q.beacon?"Lea repeats the keeper's signal. A light answers from under the salt mill. Someone down there still expects the stolen medicine.":
+        "Lea breaks the seal. The last entry names a sluice under the salt mill. The next load goes through at dawn."):
+      "Turn the capstan with E. Move into the gap as each breaker passes. Lure the guards into the foam to stun them.";
+    c.Wrap(47,191,386,report,15,paper,5);
+    c.Line(46,288,432,288,1,paper);
+    c.FitText(47,296,246,q.Paid()?"Reward received":"Keeper's bounty",14,paper);
+    c.FitText(315,296,114,std::to_string(q.Reward())+" gold",14,paper);
+    if(q.stage==P::Chart) {
+      button({37,337,196,36},"Tidal flats",Action::WatchOrder,int(O::Ford),ready && q.atWreck);
+      button({242,337,197,36},"Signal tower",Action::WatchOrder,int(O::Beacon),ready && q.atWreck);
+      c.FitText(42,381,392,q.atWreck?"The chosen route is final.":"Choose at the wreck.",13,gold);
+    } else {
+      c.FitText(42,344,393,fever.thunder?"Thunder   /   Expose guards":"Refuge   /   Heal in the gap",15,sky);
+      c.FitText(42,377,393,q.Report()?"E   GIVE LEA THE EVIDENCE":q.Paid()?"190 XP":"190 XP   /   85 to 115 gold",14,gold);
+    }
+    if(q.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the quay",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    if(q.Active() && !q.Report() && !q.atShore)
+      button({37,450,402,31},"Follow Lea's chart",Action::WatchOrder,int(O::Chart),ready);
+    else if(w.atVillage || (q.atShore && (q.Report() || q.atWreck)))
+      button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    else if(w.convoy.atCart)button({37,450,402,31},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    if(w.atVillage || w.convoy.atCart) {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      if(w.atVillage || (q.Active() && !q.Report()))
+        button({307,488,132,32},w.atVillage?"Sawmill":"Return to Dawnwatch",Action::WatchOrder,int(w.atVillage?O::Sawmill:O::Home),ready);
+    }
+  } else if(wagon.Paid() && !fever.Offer() && (w.atVillage || w.convoy.atCart || fever.atDriver || fever.atCot ||
+    fever.Fighting() || (fever.Active() && fever.range<21 && !job.atMill))) {
+    using Phase=rpg::FeverWard::Phase;
+    const auto& f=fever;
+    const bool ready=s.CanTakeCoach();
+    const bool choose=f.phase==Phase::Counsel || (f.phase==Phase::Armed && f.atCot);
+    const bool drive=f.phase==Phase::Patient && f.atDriver;
+    constexpr Color paper{.194f,.104f,.045f,1},sky{.5f,.9f,.97f,1};
+    c.Banner({44,103,378,42},"FALSE CALL",20);
+    c.Center(29,153,423,f.phase==Phase::Witness?"Wagon manifest":f.phase==Phase::Patient?"The driver's testimony":
+      f.Paid()?"Lea's message":f.Report()?"Silence at last":choose?"The tuning fork":"The bellkeeper",15,gold);
+    c.Parchment({32,180,416,148});
+    const char* letter=f.phase==Phase::Witness?
+      "The order bears a watch seal, but no name. Someone sent the wagon south while the fever ward waited in the north. Ask the driver.":
+      f.phase==Phase::Patient?
+      "I knew that crooked M. Miron rang the distress call and sent us into the hollow. Only Lea heard the real signal. She lies at the field infirmary.":
+      choose?"Lea whispers, 'My fork can send the sound into your wounds or back into his armour. Lead each beam through a bell. Move when it turns red.'":
+      f.Paid()?"I can hear the river again. There was a chart inside the last bell. Someone has marked the drowned quay. Take it with you.":
+      f.Report()?"The last bell has cracked. Carry Lea's tuning fork back to the cot at the infirmary.":
+      f.Duel()?"Miron is vulnerable. The red echo will strike the spot where you stood. Lure him into it and leave before it bursts.":
+      "Stand in a gold circle beyond a bell. When the beam turns red, dodge sideways. Shatter all three bells before attacking Miron.";
+    c.Wrap(47,191,386,letter,15,paper,5);
+    c.Line(46,288,432,288,1,paper);
+    c.FitText(47,296,236,f.Paid()?"Reward received":f.Fighting()?"Bells shattered":"Wagon payment retained",14,paper);
+    c.FitText(315,296,115,f.Fighting()?std::to_string(f.Count())+" / 3":std::to_string(f.Paid()?f.Reward():wagon.Reward())+" gold",14,paper);
+    if(choose) {
+      button({37,337,196,36},"Refuge",Action::WatchOrder,int(O::Refuge),f.atCot && ready);
+      button({242,337,197,36},"Thunder",Action::WatchOrder,int(O::Thunder),f.atCot && ready);
+      c.FitText(42,381,188,"28 health per bell",13,sky);
+      c.FitText(248,381,188,"42 damage per bell",13,gold);
+    } else {
+      c.FitText(42,343,388,f.phase==Phase::Witness?"E   QUESTION THE DRIVER":drive?"Take the coach to Lea below.":f.phase==Phase::Patient?"E   SPEAK TO LEA":
+        f.Report()?"E   RETURN THE TUNING FORK":f.Paid()?"The fever has lifted.":f.thunder?"Thunder   /   42 damage":"Refuge   /   28 health",15,sky);
+      c.FitText(42,378,393,f.Paid()?"170 XP":"170 XP   /   66 to 90 gold",14,gold);
+    }
+    if(f.Paid() && quay.Offer())button({37,411,402,31},"Follow Lea's chart",Action::WatchOrder,int(O::Chart),ready && (quay.atLea || w.atVillage || w.convoy.atCart));
+    if(f.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the false signal",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    if(drive || w.atVillage)button({37,450,402,31},"Field infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    else if(w.convoy.atCart)button({37,450,402,31},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    if(w.atVillage || w.convoy.atCart) {
+      button({37,488,130,32},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,488,130,32},"Outpost",Action::WatchOrder,int(O::North),ready);
+      if(w.atVillage)button({307,488,132,32},"Sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+    } else if(!drive)c.FitText(42,464,386,f.atDriver?"E at the south gate   /   Draughts left":"F8   Orders and travel",13,muted);
+    if(f.atDriver && !drive)c.FitText(400,464,34,std::to_string(wagon.Supplies()),13,gold);
+  } else if(vigil.Paid() && (w.atVillage || wagon.Busy() || wagon.atDispensary || (wagon.Paid() && fever.atDriver) || (wagon.Active() && wagon.range<21 && !job.atMill))) {
+    const auto& d=wagon;
+    const bool two=vigil.light[0] && vigil.light[1],ready=s.CanTakeCoach();
+    constexpr Color text{.215f,.125f,.06f,1},teal{.5f,.92f,.88f,1};
+    c.Banner({44,103,378,42},"DAWN TRAIL",20);
+    c.Center(29,153,423,d.Paid()?"The driver's account":d.Offer()?"Missing at first light":d.mirrors?"Gate mirrors":"Wheel tracks",15,gold);
+    c.Parchment({32,180,416,148});
+    c.Wrap(47,191,386,d.Paid()?"We brought the driver in alive. The apothecary counted what was left of the medicine. The cases are by the south gate.":
+      d.Offer()?(two?"A wagon carrying fever medicine vanished before dawn. Cross the two beams to blind the guards, or read the wheel marks and turn their snare against them.":
+      "A lamp went out. One bearing is not enough. The driver tied red cloth to a spoke. Follow the ruts past the gate and look for his satchel."):
+      d.Escort()?"Call the driver with E on a plate. Stay on a red plate for the last 0.85 seconds of his walk or lose one case. Both final plates are armed.":
+      d.Report()?"The driver is resting by the gate. Report to the scout for your pay.":
+      "Free the driver. Guide him past three springs to the gate. Each intact case earns another fourteen gold.",15,text,5);
+    c.Line(46,288,432,288,1,text);
+    c.FitText(47,296,246,d.Offer()?"Night watch paid":"Medicine cases",14,text);
+    c.FitText(311,296,118,d.Offer()?std::to_string(vigil.Reward())+" gold":std::to_string(d.Stock())+" / 3",14,text);
+    if(d.Offer()) {
+      button({37,337,196,36},"Cross the beams",Action::WatchOrder,int(O::Bearings),ready && two);
+      button({242,337,197,36},"Follow the ruts",Action::WatchOrder,int(O::WheelTracks),ready);
+      c.FitText(42,382,389,two?"Two mirrors ready":"One lamp lost. Follow the ruts.",14,teal);
+    } else {
+      c.FitText(42,343,247,d.Paid()?"Reward received":"Rescue bounty",15,teal);
+      c.FitText(310,343,121,std::to_string(d.Reward())+" gold",15,gold);
+      if(d.Active())button({37,372,402,35},w.tracking?"Track other quests":"Track the wagon",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+      else if(d.Supplies()) {
+        c.FitText(42,379,332,"E at the south gate   /   Draughts left",14,teal);
+        c.FitText(393,379,36,std::to_string(d.Supplies()),14,gold);
+      } else c.FitText(42,379,390,"The driver is safe at the south gate.",14,ink);
+    }
+    c.FitText(41,415,103,"150 XP",14,gold);
+    if(d.Paid() && fever.Offer())
+      button({149,403,290,33},"Read the manifest",Action::WatchOrder,int(O::Manifest),ready);
+    if(w.atVillage) {
+      button({37,440,402,35},"Ride to the sawmill",Action::WatchOrder,int(O::Sawmill),ready);
+      button({37,484,130,34},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,484,130,34},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,484,132,34},"Infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    }
+  } else if(job.cargo.Done() && (w.atVillage || vigil.atHearth || vigil.InField() ||
+     (vigil.Active() && vigil.range<18 && !job.atMill))) {
+    const auto& v=vigil;
+    const unsigned crates=job.cargo.Count();
+    const bool supply=v.Offer() || v.Ready();
+    const bool ready=s.CanTakeCoach();
+    constexpr Color paperInk{.215f,.125f,.06f,1},patina{.53f,.91f,.89f,1};
+    c.Banner({44,103,378,42},"LAST VIGIL",20);
+    c.Center(29,153,423,supply?"Night stores":v.InField()?"The south barricade":"Dawn report",15,gold);
+    c.Parchment({32,180,416,148});
+    c.Wrap(47,191,386,supply?(crates?
+      "Guard both lamps for seven shots. Oil stops one hit automatically. E repairs an unmarked lamp with a kit. Press E in the gold ring to reflect a shot for free.":
+      "We have no supplies. Guard the two lamps through seven shots. When the ring turns gold, press E inside it. A mirror can turn every shot back on the raiders."):
+      v.InField()?"The red ring marks the next strike. Stand inside and press E when it turns gold. The reflection stuns raiders in sight. Keep one lamp burning and kill both patrols.":
+      "At first light the last wagon rolled through the gate. We counted every fire on the road. Your share includes four gold per flame and three per reflection.",15,paperInk,5);
+    c.Line(46,288,432,288,1,paperInk);
+    c.FitText(47,296,184,supply?"Recovered crates":v.InField()?"Shells landed":"Shots reflected",14,paperInk);
+    c.FitText(235,296,60,std::to_string(supply?crates:v.InField()?v.shots:v.counters)+(supply?" / 2":" / 7"),14,paperInk);
+    c.FitText(300,296,131,std::to_string(supply?job.cargo.Fare():v.Reward())+" gold",14,paperInk);
+    if(supply) {
+      const bool assign=ready && (w.atVillage || v.atHearth);
+      if(crates) {
+        button({37,339,196,34},crates==1?"One oil charge":"Two oil charges",Action::WatchOrder,int(O::LampOil),assign);
+        button({242,339,197,34},crates==1?"One repair kit":"Two repair kits",Action::WatchOrder,int(O::RepairKits),assign);
+        if(crates==2)button({37,380,402,32},"One oil charge and one kit",Action::WatchOrder,int(O::SplitStores),assign);
+      } else button({37,349,402,40},"Take the watch without supplies",Action::WatchOrder,int(O::LampOil),assign);
+      c.FitText(39,417,400,v.Ready()?"E   Light the brazier just outside the gate":(w.atVillage || v.atHearth)?
+        "Choose stores, then light the brazier with E.":"Return to the brazier to change supplies.",14,ink);
+    } else {
+      for(int i=0;i<2;++i) {
+        const float x=44+204.f*i;
+        c.FitText(x,343,183,i?"East lamp":"West lamp",14,ink);
+        for(int k=0;k<rpg::LastVigil::full;++k)c.RectFill({x+k*62,366,56,7},v.light[i]>k?gold:muted);
+      }
+      c.FitText(42,391,390,v.Report()?"E   REPORT TO THE SCOUT":v.Paid()?"Reward received":"Gold ring   /   E to reflect",14,patina);
+      c.FitText(42,414,389,v.InField()?"Keep one flame alive":"135 XP",14,gold);
+    }
+    if(v.InField() || (!w.atVillage && v.Active()))
+      button({37,440,402,35},w.tracking?"Track other quests":"Track the lamps",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    else button({37,440,402,35},"Ride to the sawmill",Action::WatchOrder,int(O::Sawmill),ready && w.atVillage);
+    if(w.atVillage) {
+      button({37,484,130,34},"South gate",Action::WatchOrder,int(O::Road),ready);
+      button({172,484,130,34},"Outpost",Action::WatchOrder,int(O::North),ready);
+      button({307,484,132,34},"Infirmary",Action::WatchOrder,int(O::Infirmary),ready);
+    } else c.FitText(38,489,402,"F8   Orders and travel",14,muted);
+  } else if(wall.Secured() && (job.Active() || w.atVillage || (job.Offer() && job.range<15) || (job.Paid() && job.atMill)) &&
      !w.convoy.atCart && !w.north.atRoad && !w.atPass) {
     const bool ready=s.CanTakeCoach();
     const Color paperInk{.215f,.125f,.06f,1},patina{.48f,.89f,.75f,1};
@@ -3662,7 +4650,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const Rect mapRect{155,126,645,480}; c.Frame({151,122,653,488}); Atlas(c,s,mapRect,false,hasWaypoint,waypoint,navigation_);
    layoutResult.regions.push_back({mapRect,{Action::PlaceWaypoint},true});
    const bool surveying=mapRect.Contains(drawMouseX,drawMouseY);
-   const float depth=rpg::WorldMap::surveyDepth,span=depth*mapRect.w/mapRect.h;
+   const float depth=rpg::WorldMap::atlasDepth,span=depth*mapRect.w/mapRect.h;
    const rpg::Vec2 surveyed{(drawMouseX-mapRect.x)/mapRect.w*span-span*.5f,
      (.5f-(drawMouseY-mapRect.y)/mapRect.h)*depth};
    const bool accessible=surveying && s.CanStand(surveyed);
@@ -3681,9 +4669,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const auto& assignment=rpg::DescribeQuest(s.CurrentQuest());
    c.Frame({827,124,298,183},{.055f,.065f,.035f,.95f});
    c.Text(840,135,"CURRENT ASSIGNMENT",11,gold);
-   c.Wrap(840,157,272,assignment.title,18,ink,2);
+   // Resolve the complete catalogue key before splitting its two display lines.
+   const auto objective=localization::Translate(s.Objective());const auto firstLine=objective.find('\n');
+   c.Wrap(840,157,272,s.Watch().tracking && firstLine!=std::string::npos?objective.substr(0,firstLine):assignment.title,18,ink,2);
    c.Line(840,204,1112,204,1,border);
-   const auto objective=s.Objective();const auto firstLine=objective.find('\n');
    c.Wrap(840,214,272,firstLine==std::string::npos?objective:objective.substr(firstLine+1),13,muted,3);
    button({840,271,272,27},"Read assignment / J",Action::Journal);
    const std::pair<Color,const char*> legend[]={{{.68f,.87f,1,1},"Your position and facing"},{gold,"Keeper / quest objective"},{{.72f,.20f,.15f,1},"Living raider"},{{.59f,.38f,.84f,1},"Astral anchor"},{{.35f,.72f,.76f,1},"Sparring post"},{{.95f,.57f,.22f,1},"Quartermaster"}};
@@ -3816,8 +4805,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.FitText(x+14,y+221,281,action,12,ink);
   } else if (panel!=Panel::Merchant && it->event.action==Action::Hotbar && hoverTime_>.35f && !dragging_) {
    const int ability=HotbarSpell(it->event.value,s.Class());if(ability<0) break; const bool potion=ability==4;
-   const std::string detail=potion?"Restores up to 40 health.":SpellEffect(s,ability);
-   const std::string status=potion?(s.Health()<=0?"DEFEATED":s.Potions()==0?"NO POTIONS":s.Health()>=s.MaxHealth()?"FULL HEALTH":s.PotionCooldown()>0?"COOLDOWN":"READY"):s.AbilityStatus(ability);
+   const std::string detail=potion?(mill.doses?"Field medicine restores up to 80 health.":"Restores up to 40 health."):SpellEffect(s,ability);
+   const std::string status=potion?(s.Health()<=0?"DEFEATED":s.Potions()+mill.doses==0?"NO POTIONS":s.Health()>=s.MaxHealth()?"FULL HEALTH":s.PotionCooldown()>0?"COOLDOWN":"READY"):s.AbilityStatus(ability);
    // Measure translated prose before anchoring the complete card above its
    // row. Fixed two-line boxes silently hid class-chain rules in Russian.
    const float slotX=(it->rect.x-actionTransform.x)/actionTransform.scale;
@@ -3830,7 +4819,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const float height=158+detailHeight+descriptionHeight,top=slotY-8-height;
    c.Window({x,top,330,height});
    AbilityArtwork(c,{x+14,top+14,36,36},ability,s.Class());
-   c.FitText(x+61,top+13,253,potion?"Healing draught":s.Spell(ability).name,18,gold);
+   c.FitText(x+61,top+13,253,potion?(mill.doses?"Lea's medicine":"Healing draught"):s.Spell(ability).name,18,gold);
    c.FitText(x+61,top+36,253,"KEY "+BindingLabel(it->event.value)+" / "+
      (potion?"CONSUMABLE":ability==6?"SIGNATURE":ability==5?"TECHNIQUE":ability==7?"SETUP":"CLASS ABILITY"),10,muted);
    c.Line(x+14,top+58,x+316,top+58,1,border);
@@ -3839,7 +4828,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const float footer=top+77+detailHeight+descriptionHeight;
    const float remaining=potion?s.PotionCooldown():s.Cooldown(ability);
    c.FitText(x+14,footer,302,"Cooldown: "+Number(potion?3.f:s.AbilityCooldown(ability))+"s"+
-     (potion?"  /  Stock: "+std::to_string(s.Potions()):ability!=3?"  /  "+std::string(ability==2 && s.RetreatMobility()?"Travel: ":"Range: ")+Number(s.Spell(ability).range)+" m":""),12,muted);
+     (potion?"  /  Stock: "+std::to_string(s.Potions()+mill.doses):ability!=3?"  /  "+std::string(ability==2 && s.RetreatMobility()?"Travel: ":"Range: ")+Number(s.Spell(ability).range)+" m":""),12,muted);
    const Color readiness=status=="READY"?Color{.57f,.84f,.40f,1}:Color{1,.64f,.40f,1};
    c.Gradient({x+12,footer+21,306,25},{readiness.x,readiness.y,readiness.z,.16f},{.02f,.025f,.02f,.4f});
    c.FitText(x+20,footer+27,290,status+(remaining>0?" / "+Seconds(remaining)+"s remaining":""),12,readiness);

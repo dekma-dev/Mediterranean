@@ -75,6 +75,7 @@ public:
   std::size_t ShadowCacheKeyBytes()const{return staticShadowKeys_.capacity()*sizeof(ShadowKey);}
   void SetStaticShadowCacheEnabled(bool enabled){staticShadowCacheEnabled_=enabled;}
   bool Project(const DirectX::XMFLOAT3& world, DirectX::XMFLOAT2& screen,float* depth=nullptr) const;
+  void DrawTidalBasin(const DirectX::XMFLOAT3& centre,float radiusX,float radiusZ);
   void DrawMarkerBox(const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& scale,
     const DirectX::XMFLOAT4& color, float yaw = 0);
   void DrawMesh(visual::Mesh mesh,const DirectX::XMFLOAT3& position,const DirectX::XMFLOAT3& scale,
@@ -227,6 +228,8 @@ public:
   std::size_t EffectTextureBytes() const {return effectTextureBytes_;}
   unsigned EffectVertices() const { return effectVertices_+static_cast<unsigned>(effects_.size()+groundMarks_.size()+cloudSprites_.size()*6); }
   UINT LastDrawCalls() const { return lastDrawCalls_; }
+  // Top-down BGRA8. Reuses caller storage for offline recording.
+  bool CapturePixels(std::vector<std::uint8_t>& pixels);
   bool Capture(const std::wstring& path);
   bool ValidateDebugMessages();
   int Width() const { return width_; }

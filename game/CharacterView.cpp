@@ -7,6 +7,7 @@
 #include "game/WeaponVisual.h"
 #include "game/ClassClothing.h"
 #include "game/ArmorPose.h"
+#include "game/MantleFit.h"
 #include "engine/Renderer.h"
 #include <cmath>
 #include <algorithm>
@@ -35,46 +36,12 @@ void FitMantle(visual::BodyPalette& palette,const CharacterPose& pose,float seam
       XMVectorSetW(ankle,.083f),
       XMVectorSetW(XMVector3TransformCoord(XMLoadFloat3(&heel),local),.074f)));
   }
-  for(int row=0;row<=animation::cloakLinks;++row) {
-    const float t=float(row)/animation::cloakLinks;
-    const float pinned=1-animation::SmoothStep(t/.39f);
-    std::array<XMFLOAT3,RPG_SKIN_DRAPE_WIDTH> grid{};
-    for(int k=0;k<2;++k) {
-      const auto& d=pose.mantle.edges[k][row];
-      const auto& f=pose.mantle.folds[k][row];
-      const auto& collar=pose.shoulderOffset[k];
-      grid[k*4]={d.x+.54f*pinned*collar.x,d.y+.74f*pinned*collar.y,d.z+.63f*pinned*collar.z};
-      grid[1+k*2]={f.x+.25f*pinned*collar.x,f.y+.35f*pinned*collar.y,f.z+.31f*pinned*collar.z};
-    }
-    // Project only the fold that is crossing the back of a moving thigh.
-    // Include lateral travel and the same centre deflection as CloakPoint.
-    const auto bend=[&](float mid,float hem) {
-      return t*t*((8*mid-hem)+t*(2*hem-8*mid));
-    };
-    const float side=bend(pose.mantle.midSide,pose.mantle.hemSide);
-    const float back=.025f+.115f*t*t+std::max(0.f,bend(pose.mantle.midBack,pose.mantle.hemBack));
-    for(int x=0;x<RPG_SKIN_DRAPE_WIDTH;++x) {
-      auto& d=grid[x];
-      // Carry all five rails with the measured curvature and rise of
-      // this row. DrapeOffset interpolates the same data for the shadows.
-      const auto& centre=pose.mantle.centre[row];
-      d.x+=centre.x;
-      d.y+=centre.y*(guard?1.f:.82f/.88f);
-      d.z+=centre.z;
-      const float lateral=side+(x-2)*(.11f+(guard?.055f:.07f)*t)+d.x;
-      float clearance=0;
-      if(t>.42f)for(int k=0;k<2;++k) {
-        const float along=std::clamp((hip[k].y+(guard?.88f:.82f)*t-d.y)/std::max(.08f,hip[k].y-knee[k].y),0.f,1.f);
-        const float leg=hip[k].x+along*(knee[k].x-hip[k].x);
-        const float overlap=1-animation::SmoothStep(std::abs(lateral-leg)/.205f);
-        const float depth=hip[k].z+along*(knee[k].z-hip[k].z)-.137f;
-        clearance=std::max(clearance,overlap*std::clamp(d.z-back-depth,0.f,.135f));
-      }
-      d.z-=clearance*animation::SmoothStep((t-.42f)/.32f);
-      const unsigned index=row*RPG_SKIN_DRAPE_WIDTH+x;
-      auto& target=palette.joints[visual::drapeSlot+index/4].m[index%4];
-      target[0]=d.x;target[1]=d.y;target[2]=d.z;target[3]=0;
-    }
+  const auto sheet=mantle::Fit(pose,guard,hip,knee);
+  for(int row=0;row<mantle::rows;++row)for(int col=0;col<mantle::columns;++col) {
+    const unsigned index=row*RPG_SKIN_DRAPE_WIDTH+col;
+    const auto& d=sheet[row][col];
+    auto& target=palette.joints[visual::drapeSlot+index/4].m[index%4];
+    target[0]=d.x;target[1]=d.y;target[2]=d.z;target[3]=0;
   }
 }
 }
@@ -199,7 +166,16 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         // still uses the mage cut and its separate undyed conversion.
         const auto paint=outfit.appearance.dye?fabric:XMFLOAT4{1,1,1,1};
         renderer.DrawAtlasPiece(cut,atlas::Piece::Tunic,body,actorTransform,paint);
-        if(outfit.cloak)renderer.DrawAtlasPiece(cut,atlas::Piece::Yoke,body,actorTransform,paint);
+        if(outfit.cloak) {
+          renderer.DrawAtlasPiece(cut,atlas::Piece::Yoke,body,actorTransform,paint);
+          if(cut==atlas::Cut::Warrior) {
+            // The metal backing and the existing leather tab share the
+            // chest bone. The fur ends and the hanging panel move freely.
+            const auto clasp=XMMatrixScaling(.1f,.1f,.1f)*XMMatrixTranslation(0,1.43f,-.21f);
+            renderer.DrawMeshTransformed(petite?M::MantleClaspSlim:M::MantleClasp,
+              clasp*pose.UpperTransform()*actorTransform,{1,1,1,1},S::WornMetal);
+          }
+        }
       }
       const float lengths[]={.32f,.35f,.69f};
       const float flexibility=index==2?.8f:index==1?.55f:.35f;
@@ -223,6 +199,13 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           const auto local=fitting.shoulder?XMMatrixTranslation(fitting.position.x-side*.32f,
             fitting.position.y-1.48f,fitting.position.z):XMMatrixIdentity();
           const float fit=petite && tailored?.93f:1.f;
+          if(guard && fitting.mesh==M::OldWarriorShoulder) {
+            const auto plates=PauldronFrames(pose,arm,fit*fitting.scale.x);
+            for(unsigned i=0;i<plates.size();++i)
+              renderer.DrawMeshTransformed(M(unsigned(M::PauldronCrown)+i*2),
+                XMMatrixScaling(.1f,.1f,.1f)*plates[i]*actorTransform,fitting.color,fitting.material);
+            continue;
+          }
           const float span=outfit.classId==rpg::ClassId::Scout?1.16f:1.f;
           renderer.DrawMeshTransformed(fitting.mesh,
             XMMatrixScaling(fitting.scale.x*fit*span,fitting.scale.y*fit,fitting.scale.z*fit*span)*local*
@@ -426,13 +409,20 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         if(outfit.boots) {
           plate(M::OldWarriorGreave,plates.greave);
           if(playerFace) {
+            // Both strap ends are in the same frame as the forged front.
+            // The rear plate is authored in decimetres, the front in box units.
+            const auto back=XMMatrixScaling(.1f/.19f,.1f/.291f,.1f/.19f)*plates.greave;
+            renderer.DrawMeshTransformed(M::GreaveBack,back*actorTransform,{1,1,1,1},S::WornMetal);
             const auto kneePlates=armor::Poleyn(leg,fittingWidth);
             renderer.DrawMeshTransformed(M::Poleyn,kneePlates.cop*actorTransform,{1,1,1,1},S::WornMetal);
             renderer.DrawMeshTransformed(M::KneeLame,kneePlates.upper*actorTransform,{1,1,1,1},S::WornMetal);
             renderer.DrawMeshTransformed(M::KneeLame,kneePlates.lower*actorTransform,{1,1,1,1},S::WornMetal);
             constexpr M pieces[]={M::Instep,M::SabatonLame,M::ToeCap};
-            for(unsigned part=0;part<3;++part)
-              renderer.DrawMeshTransformed(pieces[part],armor::Sabaton(pose,i,part,petite)*actorTransform,
+            const auto heel=armor::Heel(pose,i,petite);
+            renderer.DrawMeshTransformed(M::HeelCounter,heel.counter*actorTransform,{1,1,1,1},S::WornMetal);
+            renderer.DrawMeshTransformed(M::AnkleCuff,heel.cuff*actorTransform,{1,1,1,1},S::SaddleLeather);
+            for(unsigned piece=0;piece<3;++piece)
+              renderer.DrawMeshTransformed(pieces[piece],armor::Sabaton(pose,i,piece,petite)*actorTransform,
                 {1,1,1,1},S::WornMetal);
           } else plate(M::OldWarriorKnee,plates.knee);
         }
@@ -469,8 +459,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto harness=armor::Harness(arm,fittingWidth);
         if(outfit.shoulders)
           renderer.DrawMeshTransformed(M::Rerebrace,harness.upper*actorTransform,{1,1,1,1},S::WornMetal);
-        if(outfit.gloves)
+        if(outfit.gloves) {
+          renderer.DrawMeshTransformed(M::ElbowLame,harness.slide*actorTransform,{1,1,1,1},S::WornMetal);
           renderer.DrawMeshTransformed(M::Couter,harness.elbow*actorTransform,{1,1,1,1},S::WornMetal);
+        }
       }
       if (outfit.gloves) {
         const XMFLOAT3 cuff{hand.x+(elbow.x-hand.x)*.32f,hand.y+(elbow.y-hand.y)*.32f,hand.z+(elbow.z-hand.z)*.32f};
@@ -480,6 +472,12 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           const auto guardBracer=playerFace?M::LinedBracer:M::OldWarriorBracer;
           renderer.DrawMeshTransformed(guard?guardBracer:scout?M::OldScoutBracer:M::OldMageCuff,
             socket*actorTransform,{1,1,1,1},S::Count);
+          if(guard && playerFace) {
+            const auto bell=armor::WristLame(arm,XMLoadFloat4x4(&fingers.frame));
+            renderer.DrawMeshTransformed(M::WristLame,bell*actorTransform,{1,1,1,1},S::WornMetal);
+            renderer.DrawMeshTransformed(M::Gauntlet,XMMatrixScaling(.1f,.1f,.1f)*handFrame,
+              {1,1,1,1},S::WornMetal);
+          }
         } else renderer.DrawSegment(cuff,hand,.205f,.22f,leather,S::Leather);
       }
       // Anatomical skin now continues into the palm on the wrist skin joint.
@@ -518,7 +516,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           outfit.rewardWeapon?XMFLOAT4{1,.92f,.70f,1}:XMFLOAT4{.88f,.91f,.94f,1},S::Metal);
       }
       if (prepared.showHeldItems && side<0 && outfit.shield && !bow) {
-        auto shieldFrame=ShieldFrame(pose);const auto grip=fingers.Point({0,0,0});shieldFrame.r[3]=XMVectorSetW(XMLoadFloat3(&grip),1);
+        const auto shieldFrame=ShieldMount(pose,fingers);
         const auto shieldPart=[&](M mesh,XMFLOAT3 offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(offset.x,offset.y,offset.z)*shieldFrame*actorTransform,tint,material);
         };

@@ -18,7 +18,7 @@ float Noise(float x,float y) {
  return (Hash(ix,iy)*(1-u)+Hash(ix+1,iy)*u)*(1-v)+(Hash(ix,iy+1)*(1-u)+Hash(ix+1,iy+1)*u)*v;
 }
 RGB Mix(RGB a,RGB b,float t) { return {a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t}; }
-Point Map(float x,float z) { return {(x/rpg::WorldMap::surveyWidth+.5f)*size,(.5f-z/rpg::WorldMap::surveyDepth)*size}; }
+Point Map(float x,float z) { return {(x/rpg::WorldMap::surveyWidth+.5f)*size,(.5f-z/rpg::WorldMap::atlasDepth)*size}; }
 bool Inside(const std::vector<Point>& points,float x,float y) {
  bool inside=false;
  for (std::size_t i=0,j=points.size()-1;i<points.size();j=i++) {
@@ -113,16 +113,19 @@ struct Survey {
 }
 std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world) {
  // Fixed-size ink-and-wash survey. Coast, routes and symbols use real map data.
- std::vector<Point> coast{Map(-74,-82),Map(74,-82),Map(74,82),Map(-74,82)};
+ std::vector<Point> coast{Map(-120,-128),Map(120,-128),Map(120,128),Map(-120,128)};
+ const std::vector<Point> station{Map(34,142),Map(68,142),Map(68,174),Map(34,174)};
  Survey survey;
  for (unsigned row=0;row<size;++row) for (unsigned column=0;column<size;++column) {
-  const float x=((column+.5f)/size-.5f)*rpg::WorldMap::surveyWidth,z=(.5f-(row+.5f)/size)*rpg::WorldMap::surveyDepth;
+  const float x=((column+.5f)/size-.5f)*rpg::WorldMap::surveyWidth,z=(.5f-(row+.5f)/size)*rpg::WorldMap::atlasDepth;
   const float n=Noise(x*.24f,z*.24f),fine=Hash(int(column),int(row));
   // Match the atlas's paper gutters at the texture edges.
   const float edge=std::clamp(float(std::min({column,row,size-1-column,size-1-row}))/16,0.f,1.f);
   RGB color=Mix(paper,{.94f,.87f,.71f},edge*(.16f+n*.28f));
   color=Mix(color,{.51f,.42f,.28f},edge*(.018f+.025f*fine));
-  if (Inside(coast,column+.5f,row+.5f)) {
+  if (Inside(station,column+.5f,row+.5f)) {
+   color=Mix(color,{.39f,.38f,.28f},.24f+.2f*n);
+  } else if (Inside(coast,column+.5f,row+.5f)) {
    color=Mix(color,{.62f,.67f,.43f},.10f+n*.16f);
    const float height=rpg::WorldMap::Height({x,z});
    const float contour=std::abs(height*.5f-std::round(height*.5f));
@@ -143,6 +146,9 @@ std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world) {
   survey.Path(contour,.65f,expansion<1.04f?.35f:.18f);
  }
  survey.Path(coast,1.25f,.88f);
+ survey.Path(station,1.25f,.9f);
+ survey.Building(Map(51,149),6,5,rpg::PropKind::Building,rpg::BuildingRole::WatchHall);
+ survey.Building(Map(40,151),4,3,rpg::PropKind::Building,rpg::BuildingRole::Storehouse);
  for (std::size_t i=0;i<coast.size();++i) {
   const auto a=coast[i],b=coast[(i+1)%coast.size()];
   const float length=std::hypot(b.x-a.x,b.y-a.y);
@@ -174,7 +180,7 @@ std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world) {
    survey.Line({p.x+11,p.y+5},{p.x+11,p.y+11},1);
   } else if(o.kind==rpg::PropKind::SurveyStone) {
    survey.Line({p.x-2,p.y+2},{p.x,p.y-3},1,ink,.8f);survey.Line({p.x,p.y-3},{p.x+2,p.y+2},1,ink,.8f);
-  } else survey.Building(p,o.halfX*size/rpg::WorldMap::surveyWidth,o.halfZ*size/rpg::WorldMap::surveyDepth,o.kind,o.role);
+  } else survey.Building(p,o.halfX*size/rpg::WorldMap::surveyWidth,o.halfZ*size/rpg::WorldMap::atlasDepth,o.kind,o.role);
  }
  // Wear is baked once into the existing atlas: no per-frame texture uploads.
  for(unsigned y=0;y<size;++y) for(unsigned x=0;x<size;++x) {

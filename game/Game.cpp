@@ -194,7 +194,39 @@ bool Game::RestoreSnapshot(const std::string& snapshot) {
   const auto watch=simulation_.Watch();
   if(watch.defence.Secured()) {
     const auto& job=watch.after;
-    if(job.Offer() && watch.atVillage) {
+    if(watch.light.nearby) {
+      pitch_=watch.light.Fighting()?.93f:watch.light.Guiding()?.22f:.4f;
+      distance_=watch.light.Fighting()?13.f:8.3f;
+    } else if(watch.harbour.Active() && watch.harbour.nearby) {
+      pitch_=watch.harbour.Fighting()?.81f:watch.harbour.Timed()?.65f:.39f;
+      distance_=watch.harbour.Fighting()?12.f:9.7f;
+    } else if(watch.toll.Active() && watch.toll.nearby) {
+      yaw_=0;pitch_=watch.toll.Fighting()?.84f:watch.toll.Racing()?.62f:.37f;
+      distance_=watch.toll.Fighting()?12.f:9.4f;
+    } else if(watch.mill.Active() && watch.mill.nearby) {
+      yaw_=0;pitch_=watch.mill.Fighting()?.82f:.42f;
+      distance_=watch.mill.Fighting()?12.f:9.2f;
+    } else if(watch.quay.Active() && watch.quay.atShore) {
+      const auto& q=watch.quay;
+      yaw_=q.Fighting()?0.f:std::atan2(q.goal.x-simulation_.Player().x,q.goal.z-simulation_.Player().z);
+      pitch_=q.Fighting()?.78f:.48f;
+      distance_=q.Fighting()?12.f:9.f;
+    } else if(watch.wagon.Paid() && !watch.fever.Paid() && (watch.atVillage || watch.fever.range<22.f)) {
+      const auto& f=watch.fever;
+      const auto goal=f.Fighting()?f.source:f.goal;
+      yaw_=std::atan2(goal.x-simulation_.Player().x,goal.z-simulation_.Player().z);
+      pitch_=f.Fighting()?.81f:.45f;
+      distance_=f.Fighting()?11.7f:8.f;
+    } else if(watch.vigil.Paid() && !watch.wagon.Paid() && (watch.atVillage || watch.wagon.range<14.f)) {
+      const auto& d=watch.wagon;
+      yaw_=d.Offer()?3.14f:d.Escort()?.29f:std::atan2(d.goal.x-simulation_.Player().x,d.goal.z-simulation_.Player().z);
+      pitch_=d.Busy()?.76f:.53f;
+      distance_=d.Busy()?10.7f:8.f;
+    } else if(job.cargo.Done() && !watch.vigil.Paid() && !job.atMill && (watch.atVillage || watch.vigil.range<16)) {
+      yaw_=watch.vigil.Report()?0.f:3.14f;
+      pitch_=watch.vigil.InField()?.79f:.54f;
+      distance_=watch.vigil.InField()?11.2f:8.f;
+    } else if(job.Offer() && watch.atVillage) {
       yaw_=job.wood?-2.84f:0.f;
       pitch_=job.wood?.46f:.39f;
       distance_=job.wood?7.4f:6.7f;
@@ -297,6 +329,14 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     if((simulation_.Watch().Posted() && rpg::GateWatch::Member(event.value)) ||
        (simulation_.Watch().north.Active() && rpg::NorthRoad::Member(event.value)) ||
        (simulation_.Watch().defence.Assault() && rpg::VillageDefence::Member(event.value)) ||
+       (simulation_.Watch().light.Fighting() && event.value==rpg::Lighthouse::clerk) ||
+       (simulation_.Watch().harbour.Fighting() && event.value==rpg::Anchorage::captain) ||
+       (simulation_.Watch().toll.Fighting() && event.value==rpg::Tollhouse::orsen) ||
+       (simulation_.Watch().mill.Fighting() && event.value==rpg::SaltMill::radek) ||
+       (simulation_.Watch().quay.Fighting() && rpg::DrownedQuay::Member(event.value)) ||
+       (simulation_.Watch().fever.Fighting() && event.value==rpg::FeverWard::miron) ||
+       (simulation_.Watch().wagon.Fighting() && rpg::DawnTrail::Member(event.value)) ||
+       (simulation_.Watch().vigil.Fighting() && rpg::LastVigil::Member(event.value)) ||
        (simulation_.Watch().raid.Fighting() && rpg::BrokenSeal::Member(event.value)) ||
        (simulation_.Watch().night.Active() && rpg::NightCrossing::Member(event.value)) ||
        (simulation_.Watch().convoy.Defending() && rpg::ReliefConvoy::Member(event.value)))
@@ -560,15 +600,33 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   InvalidateRenderLayout();
   creatureSteps_.Reset();
   const auto origin=simulation_.Player();
-  const auto beforeWatch=command.interact?simulation_.Watch():rpg::GateWatch{};
+  // Phase edges are meaningful even on movement-only frames. A default
+  // watch would recenter an active fight camera on every mouse delta.
+  const auto beforeWatch=simulation_.Watch();
   const auto& beforeRaid=beforeWatch.raid;
   const auto step=execution_.Advance(simulation_,seconds,command);
-  if(command.interact && interface_.panel==ui::Panel::None) {
+  if((command.interact || command.watchOrder==rpg::WatchOrder::Trial || command.watchOrder==rpg::WatchOrder::Informant ||
+      command.watchOrder==rpg::WatchOrder::Publish || command.watchOrder==rpg::WatchOrder::Decoy) && interface_.panel==ui::Panel::None) {
     const auto& caseFile=simulation_.Watch().raid;
     if((caseFile.Searching() && (beforeRaid.Waiting() || caseFile.nearPress || (beforeRaid.nearCache && caseFile.wick))) ||
        (beforeRaid.Report() && caseFile.Paid()) ||
        (beforeWatch.defence.Report() && simulation_.Watch().defence.Secured()) ||
-       (beforeWatch.after.Report() && simulation_.Watch().after.Paid())) {
+       (beforeWatch.after.Report() && simulation_.Watch().after.Paid()) ||
+       (!beforeWatch.after.cargo.Done() && simulation_.Watch().after.cargo.Done()) ||
+       (beforeWatch.fever.phase==rpg::FeverWard::Phase::Witness && simulation_.Watch().fever.phase==rpg::FeverWard::Phase::Patient) ||
+       (beforeWatch.fever.phase==rpg::FeverWard::Phase::Patient && simulation_.Watch().fever.phase==rpg::FeverWard::Phase::Counsel) ||
+       (beforeWatch.quay.stage==rpg::DrownedQuay::Stage::Survey && simulation_.Watch().quay.stage==rpg::DrownedQuay::Stage::Chart) ||
+       (beforeWatch.quay.stage==rpg::DrownedQuay::Stage::Rescue && simulation_.Watch().quay.Report()) ||
+       (beforeWatch.quay.Report() && simulation_.Watch().quay.Paid()) ||
+       (beforeWatch.mill.stage==rpg::SaltMill::Stage::Vault && simulation_.Watch().mill.stage==rpg::SaltMill::Stage::Choice) ||
+       (beforeWatch.mill.Report() && simulation_.Watch().mill.Paid()) ||
+       (beforeWatch.toll.stage==rpg::Tollhouse::Stage::Arrest && simulation_.Watch().toll.stage==rpg::Tollhouse::Stage::Terms) ||
+       (beforeWatch.light.stage==rpg::Lighthouse::Stage::Papers && beforeWatch.light.here) ||
+       (beforeWatch.harbour.Active() && simulation_.Watch().harbour.Paid()) ||
+       (beforeWatch.toll.Active() && simulation_.Watch().toll.Paid()) ||
+       (beforeWatch.fever.Report() && simulation_.Watch().fever.Paid()) ||
+       (beforeWatch.wagon.Report() && simulation_.Watch().wagon.Paid()) ||
+       (beforeWatch.vigil.Report() && simulation_.Watch().vigil.Paid())) {
       CancelOrbit();CancelUiGesture();
       interface_.SetOnly(ui::Panel::Dispatch);
     }
@@ -576,6 +634,23 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   const auto start=std::chrono::steady_clock::now();
   scene_.Capture(simulation_,step.sequence);
   hud_.Capture(simulation_,step.sequence,&step.events);
+  if(!beforeWatch.light.Guiding() && simulation_.Watch().light.Guiding()) {
+    yaw_=0;pitch_=.22f;distance_=8.3f;
+  }
+  if(!beforeWatch.light.Fighting() && simulation_.Watch().light.Fighting()) {
+    yaw_=-3.14159265f;pitch_=.93f;distance_=13.f;
+  }
+  if(!beforeWatch.harbour.Timed() && simulation_.Watch().harbour.Timed()) {
+    yaw_=0;pitch_=.65f;distance_=10.3f;
+  }
+  if(!beforeWatch.toll.Racing() && simulation_.Watch().toll.Racing()) {
+    yaw_=0;pitch_=.62f;distance_=9.4f;
+  }
+  if((!beforeWatch.harbour.Fighting() && simulation_.Watch().harbour.Fighting()) ||
+     (!beforeWatch.toll.Fighting() && simulation_.Watch().toll.Fighting()) ||
+     (!beforeWatch.mill.Fighting() && simulation_.Watch().mill.Fighting())) {
+    yaw_=0;pitch_=.82f;distance_=12.f;
+  }
   const bool departure=command.watchOrder==rpg::WatchOrder::Ridge || command.watchOrder==rpg::WatchOrder::Hollow;
   const bool escort=departure || command.watchOrder==rpg::WatchOrder::Night || command.watchOrder==rpg::WatchOrder::Rejoin;
   const bool boarded=command.interact && simulation_.Watch().night.Home() && std::hypot(origin.x-simulation_.Player().x,origin.z-simulation_.Player().z)>20.f;
@@ -900,7 +975,8 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     player.movementDistance/dt,forwardAcceleration,player.verticalSpeed,body.landing,body.bank,body.hitSide);
   playerAnimation_.pose.hair=hairMotion_.Pose();
   const auto footfall=playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,
-    scene_.Player().health>0,playerAnimation_.pose,scene_.Player().outfit.model,scene_.Player().outfit.boots);
+    scene_.Player().health>0,playerAnimation_.pose,scene_.Player().outfit.model,scene_.Player().outfit.boots,
+    scene_.Player().outfit.shield);
   const auto& enemies=scene_.Combatants();
   presentation::Bind(enemyActors_,enemies,scene_.Trainer());
   for (std::size_t i=0;i<enemyActors_.size();++i) {

@@ -14,7 +14,13 @@ enum class Mesh : unsigned { Box, Roof, Sphere, Rock, Trunk, Foliage, Torso, Lim
   Rerebrace,RerebraceLow,Couter,CouterLow,Instep,InstepLow,SabatonLame,SabatonLameLow,ToeCap,ToeCapLow,
   Poleyn,PoleynLow,KneeLame,KneeLameLow,TassetMount,TassetMountLow,TassetUpper,TassetUpperLow,
   TassetLower,TassetLowerLow,ArmingSword,ArmingSwordLow,VigilSword,VigilSwordLow,
-  LinedBracer,LinedBracerLow,Count };
+  LinedBracer,LinedBracerLow,
+  PauldronCrown,PauldronCrownLow,PauldronSpaulder,PauldronSpaulderLow,
+  PauldronLame,PauldronLameLow,PauldronSkirt,PauldronSkirtLow,
+  HeelCounter,HeelCounterLow,AnkleCuff,AnkleCuffLow,GreaveBack,GreaveBackLow,
+  Gauntlet,GauntletLow,WristLame,WristLameLow,
+  MantleClasp,MantleClaspLow,MantleClaspSlim,MantleClaspSlimLow,
+  ElbowLame,ElbowLameLow,Count };
 // Fine fittings use ten local units per metre to preserve the narrow bevels.
 inline constexpr float swordUnit=.10f;
 inline constexpr unsigned faceVariantCount=5;
@@ -66,7 +72,15 @@ inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
     case Mesh::GuardShoulderLeft: return Mesh::GuardShoulderLeftLow;
     case Mesh::Rerebrace: return Mesh::RerebraceLow;
     case Mesh::Couter: return Mesh::CouterLow;
+    case Mesh::ElbowLame: return Mesh::ElbowLameLow;
     case Mesh::Instep: return Mesh::InstepLow;
+    case Mesh::HeelCounter: return Mesh::HeelCounterLow;
+    case Mesh::AnkleCuff: return Mesh::AnkleCuffLow;
+    case Mesh::GreaveBack: return Mesh::GreaveBackLow;
+    case Mesh::Gauntlet: return Mesh::GauntletLow;
+    case Mesh::WristLame: return Mesh::WristLameLow;
+    case Mesh::MantleClasp: return Mesh::MantleClaspLow;
+    case Mesh::MantleClaspSlim: return Mesh::MantleClaspSlimLow;
     case Mesh::SabatonLame: return Mesh::SabatonLameLow;
     case Mesh::ToeCap: return Mesh::ToeCapLow;
     case Mesh::Poleyn: return Mesh::PoleynLow;
@@ -77,6 +91,10 @@ inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
     case Mesh::ArmingSword: return Mesh::ArmingSwordLow;
     case Mesh::VigilSword: return Mesh::VigilSwordLow;
     case Mesh::LinedBracer: return Mesh::LinedBracerLow;
+    case Mesh::PauldronCrown: return Mesh::PauldronCrownLow;
+    case Mesh::PauldronSpaulder: return Mesh::PauldronSpaulderLow;
+    case Mesh::PauldronLame: return Mesh::PauldronLameLow;
+    case Mesh::PauldronSkirt: return Mesh::PauldronSkirtLow;
     case Mesh::GuardShoulderRight: return Mesh::GuardShoulderRightLow;
     case Mesh::GuardFauld: return Mesh::GuardFauldLow;
     case Mesh::Boot: return Mesh::BootLow;

@@ -363,6 +363,21 @@ int main() {
     }
     WriteWave("after-bell.wav",workshop);
   }
+  {
+    using C=sound::Cue;
+    Require(sound::Generate(C::ForkAccord)!=sound::Generate(C::ForkClash) &&
+            sound::Generate(C::EchoWarning).size()>sound::Generate(C::ForkClash).size() &&
+            sound::Generate(C::BellFracture)!=sound::Generate(C::ShieldBlock),"Bellkeeper cues must be distinct");
+    for(auto cue:{C::ForkAccord,C::ForkClash,C::EchoWarning})
+      Require(sound::CuePriority(cue)>sound::CuePriority(C::HeavyHit),"Keep lock warnings audible during attacks");
+  }
+  for(int i=0;i<3;++i) {
+    const auto p=rpg::SaltMill::bays[i];
+    const auto rate=sound::EmitterPitch(sound::Cue::WatchBell,0,p);
+    Require(rate==sound::EmitterPitch(sound::Cue::WatchBell,3,p),"A repeated bell drifted in pitch");
+    if(i>0)Require(rate<sound::EmitterPitch(sound::Cue::WatchBell,1,rpg::SaltMill::bays[i-1]),"Larger bells must ring lower");
+    Require(sound::EmitterPitch(sound::Cue::Hit,2,p)==sound::CuePitch(sound::Cue::Hit,2),"Bell tuning leaked into impacts");
+  }
   const auto bell=sound::Generate(sound::Cue::WatchBell);
   const auto rope=sound::Generate(sound::Cue::RopeSnap);
   Require(bell.size()>2*sound::sampleRate && rope.size()<sound::sampleRate,"Gate sounds lost their distinct lengths");

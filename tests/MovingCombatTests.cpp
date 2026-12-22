@@ -54,9 +54,7 @@ float SurfaceGap(const CharacterPose& p,bool shield,bool female) {
  static const auto plate=visual::BuildMesh(oldstyle::Mesh(ClassId::Warrior,4));
  XMMATRIX frame;
  if(shield) {
-   frame=ShieldFrame(p);
-   const auto palm=BuildHandPose(p,0,true,true,0).Point({0,0,0});
-   frame.r[3]=XMVectorSetW(XMLoadFloat3(&palm),1);
+   frame=ShieldMount(p,BuildHandPose(p,0,true,true,0));
    frame=XMMatrixTranslation(-.035f,-.04f,.14f)*frame;
  }else{
    const auto hand=BuildHandPose(p,0,true,false,p.handCast);

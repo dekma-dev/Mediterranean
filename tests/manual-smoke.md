@@ -1,3 +1,53 @@
+## Black Sail (2026-12-22)
+
+1. Load a pre-anchorage save after the arrest. Verify F8 at the tollhouse, Dawnwatch and the infirmary. Check the third and fourth pages of ConvoyPlay. Confirm the ledger route and password route lead to different contacts.
+2. On the court route, try a wrong hold. Open the first correct hold, save and reload, then check the new mark and the remaining sailor. On the password route, cut the right rope first, let time expire, retry from the sentry and reverse the order. Try the middle hatch and both travel buttons during the countdown.
+3. Trigger the bell, select Runa, orbit during the cast and compare both marked points with the tactical plan. Move before and after lock, reload during flight and check where the shell lands. A direct hit can cost gold even if the same explosion breaks a chain. A blast covering the player twice counts as one hit.
+4. Confirm the first gunner deals 84 damage while direct attacks remain blocked. Retreat or die before the second chain. Retry from the wheel. Dodge both shells and check the interrupt when the captain stands in a blast.
+5. Watch the crew reach the bow. Launch the boat, confirm the two survivors depart and check the route-specific lead on the receipt. Reopen F8, save and load. Verify the reward cannot repeat and the town and infirmary routes still work.
+
+## Black Tollhouse (2026-12-22)
+
+1. Load the three page-three patrol profiles in slots 21–23. Travel from the paid mill receipt and from Dawnwatch. Check the atlas road, quest pins and both languages. Verify that ordinary potion use and the two doses never change the proof.
+2. Use E on the guard with the warrant. On the other routes, try E during illumination and after the beam passes. Save halfway through the sweep. Verify that the same side and lamp position return on load.
+3. Miss the cable carriage, try the east brake first, then use both brakes in order. Try coach travel while the cable runs. Save with one brake, then two, then at the portcullis. Check the cart, wheel rotation and the time left after each load.
+4. In the duel select Orsen on the right. Orbit a half turn. Compare the north-up plan, the shield and the projected wedge. Expose both fighters, shelter both and leave Orsen exposed alone. Check that the warrant covers only the first volley, even after a reload. Retreat and die after a volley. Retry from the gate.
+5. Open the verdict, walk away and try both options. Return, commit one choice near the prisoner, save, reload and attempt a second payment. Confirm the deduction cap and the two outcomes in separate saves. Verify the field infirmary and town routes remain available.
+
+## Salt Mill (2026-12-22)
+
+1. With **Печать соли** on ConvoyPlay page three, travel from Lea with F8. Check the road from the wreck on the atlas. Walk between bays, open a decoy, then match the gold bars on the right to the hanging sign. Check the error flash and penalty. Repeat in English.
+2. With **Голос шлюза**, listen from both sides of the bells and turn the camera as the note decays. Compare the sound and swing of all three sizes. Answer incorrectly after one note, then save after the second correct note and finish after loading. The phrase must survive without replaying the old strike.
+3. Turn the winch, click Radek on the right and attack through the shield. Try a jump or dash mid-charge, then walk out of the ring after locking. Check the fill, the blue ring, first broken clamp, second lock on a different pad, stun and subsequent crossing jets. Rotate the camera and compare the edges of the warning strip to a damaging jet. Try stepping clear of both lines.
+4. Die and retry. Retreat after the first reversal and try again. Reload a partial hold, a locked pad, a vulnerable boss and the chest. Confirm the wheel fight never awards XP early. Leave the chest with F8 open and verify both choices disable out of range.
+5. Compare both payments at Lea with the F8 preview. Try another hand-in after reload. With the medicine outcome, compare using a potion from the bag to Q, try Q at full health and during cooldown, then reload after one dose. Check that the ordinary bottle count only drops when a bottle is used. Check the hotbar and tooltip once both doses run out.
+
+## Drowned Quay (2026-12-22)
+
+1. Load either hero on the third page of ConvoyPlay. Open F8 at Lea. Take the north road, approach the wreck and read the keel with E. Walk away without choosing. Both route buttons must be disabled away from the wreck. Return to choose. Try to change routes by returning to the wreck or using the coach again.
+2. Take the flats. Try the wrong stake, then cut the first chain at low water. Watch the rising water, wait on the second ring through a crest, then leave cover for the next crest. Compare health, bounty, movement and the tide marker. Save at high water and reload. Check that the current stake survives.
+3. On the second save take the tower. Try E before the light reaches the first mirror. Match the three bearings with E, including a save and reload after the second. Confirm that leaving the base disables the signal. Check the rotating light from both sides.
+4. Turn the wheel on both routes. Click both living rows on the tower run. Check that enemy windups take priority over the centre strip. Turn the camera through a half circle. Check the west-to-east ruler against the world opening, then cross the front during a dash and reload after contact. Verify one hit at most per actor. Lure a guard into the crest on each route. Check the stun, vulnerability and tower support. Check both fork effects with a clean crossing.
+5. Retreat beyond the ring or die. The wheel must be available again with the same approach, three secured stakes and the same penalties. Win, free the keeper on the north pier and ride back. Compare the log with the witness account. Hand in at the cot. Reload and press E again. Verify the single payment, earlier rewards, tuning and medicine supply in Russian and English.
+
+## False Call (2026-12-22)
+
+1. Load both new heroes from page two of ConvoyPlay. Check the paid wagon in F8. On the first, collect every draught with E before reading the manifest. On the second, all three cases are broken. Check that the driver still testifies in both runs, no item is taken, and F8 offers an immediate ride to the infirmary.
+2. Speak to Lea with E. Check the cot, screen and tuning fork from both approaches. Switch between Refuge and Thunder with F8 near the cot, walk away, reload and check that the chosen resonance survives. At the western bell press E. Select Miron by clicking the tracked row. Verify that a direct attack deals no damage during the shield.
+3. Stand in a gold ring beyond a bell. Wait for the cyan alignment and the lock sound. Strafe out of the red lane. The damaged bell must match the frozen ray even if the player has already reached another one. Repeat with F5/F9 during lock. Test a short ray and a miss, then take a hit on purpose. Compare healing and reflected damage. Check that the warning strip yields to a boss windup and never instructs the player to leave the hunting grounds.
+4. Retreat outside the stone boundary after one bell. Check that the three bells return and the chosen tuning remains. Repeat after death. During the duel bait Miron inside a marked echo and exit before impact. Check the descending sound, the shrinking ring, the vulnerability and the uninterrupted tempest. Stand outside a second echo with Miron outside as a control.
+5. Return to the recovered Lea, collect payment, reload and interact again. Expect exactly one payment, 170 XP and 90 gold less eight for each of the first three missed beams. Inspect the receipt in both languages. Check that earlier potions, wagon stock and coach routes still work.
+
+## Dawn Trail (2026-12-22)
+
+1. Load a hero who has collected the Last Vigil payment. In F8 compare both intact mirrors with a lost west lamp and a lost east lamp. The night payment must match the previous receipt. A disabled mirror order must neither accept nor close the search. Check that the sawmill and return coaches still work.
+2. Read the east mirror first, press E again without moving and reload before the second mirror. Only the unread mirror should still have a ring. Follow the converging beams. Confirm the blinding flash, two exposed actors and selectable enemy rows. Retreat and verify that the guards reset without resetting the mirrors.
+3. On a second hero, follow the ruts. Read the cloth, wheel and satchel in order. Pull an empty rope, then catch only one guard. Check that the other can still finish a cast. Inspect the net, interrupted cast and exposure bars. Reload after the pull. The rope must stay spent.
+4. Help the driver. At a safe fork call with E and walk ahead. At an armed plate step off, jump or dash, then return and press down for the final 0.85 seconds. Check the two independent bars. At the last fork deliberately lose the brake. Watch one vial disappear and verify the same loss after F5/F9.
+5. Abandon a crossing. Return to the driver at the cart and retry without another ambush or payment. Complete runs with zero and three cases. The two payments must be 46 and 88 gold, each with 150 XP. The ordinary journal quest should be unchanged.
+6. At the gate, collect one draught per intact case. Confirm that the corresponding chest disappears and that the map marker clears after the last one. Sell and buy back the potions. Reload the hero and try to claim them again.
+7. Check the Russian and English order sheet, countdown, map and target selection at small and ultrawide sizes. Check that the plate instruction clears the player's head and that the driver holds his staff and wears the medicine carrier on slopes.
+
 ## After the bell (2026-12-22)
 
 1. Use ConvoyPlay page two, or collect the siege payment in a regular campaign. Load a pre-reconstruction siege receipt. Check the original gate score and payout, the speaker, the F8 order and the map. Scores below 70 lead to Yasen. Higher scores and 70 lead to the scout.

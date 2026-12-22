@@ -38,6 +38,9 @@ struct SwordPreparation {
 };
 inline float SwordWindup(float time,bool heavy) {
   static const SwordPreparation light(hero::Get(0,hero::Action::Attack)),power(hero::Get(0,hero::Action::Power));
+  // Give the wrist time to open before the blade arrives. Carry this
+  // change through the measured contact tangent in SwordContactPhase.
+  time+=(heavy?.235f:.187f)*(1-time)*combat::Smooth((time-.08f)/.69f);
   // Roll into the lift from the travelling guard with a shallow slope.
   // The endpoint and its tangent remain on the original strike clock.
   // Spread the change from lift to extension over both sides of the
@@ -76,7 +79,7 @@ inline float SwordContactPhase(float phase,float clock,bool heavy,float impact,
     const float u=1+dt/approach;
     return phase+(join-incoming)*dt*u*u*u;
   }
-  const float decay=std::exp(-dt/(heavy?.062f:.052f))*(1-combat::Smooth((dt-.12f)/.10f));
+  const float decay=std::exp(-dt/(heavy?.085f:.076f))*(1-combat::Smooth((dt-.12f)/.10f));
   return phase+(join-outgoing)*dt*decay;
 }
 inline DirectX::XMFLOAT3 BlendWeaponAim(DirectX::XMFLOAT3 from,DirectX::XMFLOAT3 to,float weight);
@@ -136,6 +139,9 @@ struct AuthoredWeaponController {
   // Contact weight and premultiplied grip roll (radians). Keep both on
   // interruption so changing attack type can't flip the edge mid-swing.
   DirectX::XMFLOAT2 cuttingEdge{},outgoingEdge{};
+  // Pitch (radians) and hilt rise (metres) at the high running carry.
+  // Preserve these like the wrist roll when a cut is interrupted.
+  DirectX::XMFLOAT2 runningEntry{},outgoingEntry{};
   float weight=0,phase=0,last=-1,clock=-1,blendAge=1,cancelAge=1,outgoingWeight=0,rate=1;
   float ready=0,entryReady=0,restAge=4;
   float support=1;
@@ -166,7 +172,7 @@ struct AuthoredWeaponController {
     const bool begin=active&&(last<0||seconds<last-.001f||isHeavy!=heavy||isStaff!=staff||isBow!=bow||currentAbility!=ability||currentStyle!=style);
     if(begin) {
       outgoingStroke=heroStroke;outgoingTechnique=heroTechnique;outgoingReserve=elbowReserve;
-      outgoingEdge=cuttingEdge;
+      outgoingEdge=cuttingEdge;outgoingEntry=runningEntry;
       entryReady=previousReady;outgoing=frame;outgoingAccent=accent;outgoingMechanics=mechanics;
       outgoingWeight=weight;blendAge=0;heavy=isHeavy;staff=isStaff;bow=isBow;ability=currentAbility;style=currentStyle;
     }
@@ -280,21 +286,34 @@ struct AuthoredWeaponController {
       // higher. Transfer that reach and its orientation together during lift.
       const bool lowEntry=!staff&&!bow&&(style<0||style==0)&&
         ability!=8&&ability!=11&&ability!=12&&ability!=14;
-      const float entry=style==0?(heavy?.144f:.116f):.010f;
+      const float entry=style==0?(heavy?.146f:.124f):.010f;
       // Reach the moving elbow progressively. Leave the fastest part of
       // the arc for the cut rather than catching up to the lifting hand.
-      const float remaining=std::clamp(1-clock/entry,0.f,1.f);
-      const float transfer=style==0?1-remaining*remaining*remaining*(4-3*remaining):combat::Smooth(clock/entry);
+      const float incomingTime=std::clamp(clock/entry,0.f,1.f);
+      const float entryArc=incomingTime*(1-incomingTime);
+      const float transfer=combat::Smooth(incomingTime)+(style==0?1.32f*entryArc*entryArc:0.f);
       const float load=lowEntry?transfer:guardedLoad;
       // Complete the authored follow-through before blending to guard. An
       // early second fade folded the blade toward the forearm in mid-cut.
       const float release=contact+(staff||bow?.10f:heavy?.50f:.40f);
-      const float w=load*(1-combat::Smooth((clock-release)/(end-release)));
-      blendAge=std::min(.10f,blendAge+dt);
+      const bool returnCut=style==0 && !heavy && !staff && !bow && ability==12;
+      // An accepted backhand can start from the previous follow-through.
+      // There is no reason to lower the hand to idle between these cuts.
+      const bool chainedSword=style==0 && lowEntry && outgoingWeight>0;
+      const float entryWeight=returnCut || chainedSword?load+(1-load)*outgoingWeight:load;
+      const float w=entryWeight*(1-combat::Smooth((clock-release)/(end-release)));
+      blendAge=std::min(.20f,blendAge+dt);
       // Fade an interrupted stroke once. Multiplying two entrance envelopes
       // compressed a fresh attack's preparation into its last few frames.
-      const float handoff=style>=0?std::min(.10f,contact/rate):.10f;
-      const float blend=outgoingWeight>0?combat::Smooth(blendAge/handoff):1.f;
+      // On a queued overhead cut carry the raised hand straight from
+      // its outgoing guard. Dropping its weight towards idle introduced
+      // an extra downward stroke before the actual backswing.
+      const float handoff=style>=0?std::min(chainedSword && heavy?.165f:.10f,contact/rate):.10f;
+      // The first sample of an interrupt is still at the outgoing
+      // socket. Advancing by a display tick here pulls the wrist ahead
+      // of the new action, especially at a low display rate.
+      const float elapsed=chainedSword?std::min(blendAge,clock/rate):blendAge;
+      const float blend=outgoingWeight>0?combat::Smooth(elapsed/handoff):1.f;
       weight=outgoingWeight*(1-blend)+w*blend;
       // Blend weighted displacements, so a nearly invisible incoming guard does
       // not pull the still-visible outgoing hand to an unrelated position.
@@ -322,10 +341,53 @@ struct AuthoredWeaponController {
         auto sampled=take.At(t);
         float reserve=0;
         DirectX::XMFLOAT2 edge{};
+        if(returnCut) {
+          // Retrace the *loaded* half of the blade take from the low
+          // left guard. The hips lead the turn. The shoulder opens while
+          // the elbow still reaches across the body. Carry the tip up and
+          // out beyond impact, then let the wrist and ribs settle.
+          const float after=clock-contact;
+          const float sweep=combat::Smooth((clock+.008f)/.425f);
+          const float relax=combat::Smooth((after-.19f)/.48f);
+          const float releaseArm=combat::Smooth((after-.125f)/.38f);
+          const float progress=combat::Smooth((contact+.008f)/.425f);
+          const float line=impact+.36f*(progress-sweep);
+          const auto arc=take.At(line);
+          const auto rest=take.At(0);
+          // The arc-length clock of the forward cut can skip the entire
+          // crouch in two frames on a reversal. Transfer the supporting
+          // leg and off arm on the hip clock, independently of tip speed.
+          const float drive=combat::Smooth(clock/.29f);
+          const auto plant=hero::Blend(take.At(impact+.075f),take.At(impact-.11f),drive);
+          sampled=hero::Blend(plant,rest,relax);
+          const float sink=combat::Smooth(clock/.104f);
+          const float rise=combat::Smooth((clock-.096f)/.214f);
+          const float seat=combat::Smooth((after-.125f)/.237f);
+          sampled.shift.y=(-.066f-.021f*sink+.059f*rise-.019f*seat)*(1-relax)+rest.shift.y*relax;
+          const auto blade=hero::Blend(arc,rest,relax);
+          sampled.side[1].reach=blade.side[1].reach;
+          sampled.side[1].elbow=blade.side[1].elbow;
+          sampled.weapon=blade.weapon;
+          const float turn=combat::Smooth((clock-.011f)/.317f);
+          const float hip=combat::Smooth(clock/.268f);
+          const float reach=4*sweep*(1-sweep);
+          sampled.chest.y=(-.52f+1.11f*turn)*(1-relax)+rest.chest.y*relax;
+          sampled.chest.x=(.22f-.24f*turn)*(1-relax)+rest.chest.x*relax;
+          sampled.chest.z=.098f*(turn-.5f)*(1-relax);
+          sampled.pelvis.y=(-.24f+.54f*hip)*(1-relax)+rest.pelvis.y*relax;
+          sampled.head.y=-.46f*sampled.chest.y;
+          sampled.side[1].reach.x-=.068f*reach+.12f*releaseArm*(1-relax);
+          sampled.side[1].reach.y+=.082f*reach-.14f*releaseArm*(1-relax);
+          sampled.side[1].reach.z+=.055f*reach;
+          sampled.side[0].reach.x-=.102f*(1-relax);
+          reserve=.048f*(1-reach)*(1-relax);
+          edge.x=combat::Smooth(loadTime/.81f)*(1-relax);
+          edge.y=1.74f*edge.x;
+        }
         if(style==0 && lowEntry) {
           // Round the reversal at the top of the lift in time, not in
           // key indices. The arclength clock runs fastest through this
-          // part of the take. Keep the pelvis, feet and hit sample exact.
+          // part of the take. Keep the planted feet and hit sample exact.
           const float soften=combat::Smooth(loadTime/.32f)*(1-combat::Smooth((loadTime-.64f)/.34f));
           if(soften>0) {
             // Filter in action time. Use a second pair of samples to
@@ -343,7 +405,29 @@ struct AuthoredWeaponController {
                                        (heavy?.86f:.60f)*soften);
             sampled.side[1].reach=arc.side[1].reach;
             sampled.side[1].elbow=arc.side[1].elbow;
+            // Brake the rib cage before the sword changes direction. A
+            // sharp reversal here also jerked the shield and both clasps.
+            sampled.chest=arc.chest;
+            sampled.side[0].reach=arc.side[0].reach;
+            sampled.side[0].elbow=arc.side[0].elbow;
+            sampled.guard=arc.guard;
             sampled.weapon=heavy?arc.weapon:hero::Blend(sampled,adjacent,.48f*soften).weapon;
+          }
+          // The blade clock compresses the performer's dip into one or
+          // two ticks. The hips have to load the foot before the wrist
+          // changes direction. Transfer weight over the full preparation
+          // and rejoin the take with zero correction velocity at impact.
+          if(loadTime<1) {
+            const float plant=combat::Smooth(loadTime/(heavy?.57f:.49f));
+            const float launchHip=combat::Smooth((loadTime-(heavy?.42f:.33f))/(heavy?.58f:.67f));
+            const auto readyPose=take.At(0);
+            const auto hitPose=take.At(impact);
+            const float dip=readyPose.shift.y-(heavy?.062f:.039f)*plant;
+            sampled.shift.y=dip+(hitPose.shift.y-dip)*launchHip;
+            const auto weightShift=hero::Blend(readyPose,hitPose,launchHip);
+            sampled.shift.x=weightShift.shift.x;
+            sampled.shift.z=weightShift.shift.z;
+            sampled.pelvis=weightShift.pelvis;
           }
           // Start the turn at the waist; let the shoulder catch the pelvis
           // before contact. A short cut has less room for a full backswing.
@@ -394,6 +478,23 @@ struct AuthoredWeaponController {
           sampled.shift.z-=loadArc*(heavy?.033f:.017f);
           sampled.shift.z+=releaseArc*(heavy?.041f:.024f);
           sampled.chest.x+=releaseArc*(heavy?.058f:.032f);
+          // The front knee takes the load, then extends while the rear
+          // foot is still pushing. Start returning the hips before the
+          // rib cage. A check in the arms alone leaves the body parked
+          // over the lead foot through the whole recovery.
+          if(after>0) {
+            const float recoveryTime=after*(heavy?1.f:1.34f);
+            const float yield=combat::Smooth(recoveryTime/.078f)*(1-combat::Smooth((recoveryTime-.078f)/.17f));
+            const float ease=1-combat::Smooth((recoveryTime-.35f)/.39f);
+            const float rise=combat::Smooth((recoveryTime-.076f)/.25f)*ease;
+            const float straighten=combat::Smooth((recoveryTime-.132f)/.24f)*ease;
+            const float mass=heavy?1.f:.63f;
+            sampled.shift.y+=mass*(.055f*rise-.013f*yield);
+            sampled.shift.z+=mass*(.016f*yield-.054f*rise);
+            sampled.pelvis.x-=mass*.073f*rise;
+            sampled.chest.x+=mass*(.034f*yield-.082f*straighten);
+            sampled.head.x+=mass*(.043f*straighten-.018f*yield);
+          }
           // The balancing hand folds toward the ribs through the wind-up
           // then travels behind the belt during the follow-through.
           auto& balance=sampled.side[0].reach;
@@ -471,15 +572,23 @@ struct AuthoredWeaponController {
           }
         }
         heroStroke=hero::Blend(outgoingStroke,sampled,outgoingWeight>0?frameBlend:1.f);
+        // The first keys of the standing take are below the belt. From
+        // the high carry shorten that arc and meet the unaltered take
+        // while still winding up. Queued cuts enter from their own guard.
+        const float carryTime=lowEntry && !chainedSword && style==0?
+          (1-entryReady)*(1-combat::Smooth((loadTime-.056f)/(heavy?.34f:.45f))):0.f;
+        const float mix=outgoingWeight>0?frameBlend:1.f;
+        runningEntry.x=outgoingEntry.x*(1-mix)+mix*carryTime*(heavy?1.40f:1.04f);
+        runningEntry.y=outgoingEntry.y*(1-mix)+mix*carryTime*(heavy?.125f:.095f);
         elbowReserve=outgoingReserve+(reserve-outgoingReserve)*frameBlend;
         cuttingEdge.x=outgoingEdge.x+(edge.x-outgoingEdge.x)*frameBlend;
         cuttingEdge.y=outgoingEdge.y+(edge.y-outgoingEdge.y)*frameBlend;
-        const bool special=style==0 && (ability==8 || ability==11 || ability==12 || ability==14);
+        const bool special=style==0 && (ability==8 || ability==11 || (ability==12&&!returnCut) || ability==14);
         // Open the sword elbow through an interrupted return cut. The
         // two elbow guides can cross the shoulder-to-wrist axis even
         // though both endpoints are valid. Start on the handoff clock,
         // before the new attack has enough weight to guide the elbow.
-        if(style==0 && ability==12 && outgoingWeight>0) {
+        if(style==0 && ability==12 && !returnCut && outgoingWeight>0) {
           const float open=4*blend*(1-blend)*outgoingWeight;
           heroStroke.side[1].elbow.x+=.48f*open;
         }

@@ -1,3 +1,107 @@
+## Black Sail
+
+After [Black Tollhouse](#black-tollhouse), open **F8** at the arrest site, Dawnwatch or the field infirmary. Choose **На борт «Чёрного паруса»**. The regular campaign uses the verdict already in your save. The alternate starts in `ConvoyPlay.exe` use separate heroes.
+
+| Profile | Starting point | How to free the gunners |
+| --- | --- | --- |
+| 24, page 3, Судовая опись | Orsen went to trial | Read the inventory on the left with **E**. Check the brass marks on the three hatches. Open the two indicated holds in order. The earlier evidence determines the sequence. |
+| 25, page 4, Тайный пароль | Orsen became an informant | Give the password to the sentry on the right with **E**. Sprint to the outer hatches and cut both ropes with **E** in 8.5 seconds. Either side can go first. A timeout returns the guard. |
+
+1. Use **E** at the wheel to ring the bell. Click Captain Runa's row to select the boss. The tactical plan shows the two moorings and the current mortar aim. The white mark is your character.
+2. Stand on either gold ring. Wait for the target to turn red and sprint clear of its 2.75 m radius. Once locked, the shell takes 1.55 seconds to land. A broken chain lets one gunner fire for 84 damage. Repeat on the opposite side.
+3. Both chains must break before your direct attacks can hurt Runa. The mortar now marks two points mirrored about the deck centre. Leave both circles. Lure Runa into either blast to interrupt the attack and gain a damage window.
+4. Use **E** by the skiff at the bow. The rescue pays 285 XP and 195 gold. A failed diversion or a mortar hit costs 10 gold, up to 30 total. Retreat or defeat lets you retry at the bell with both gunners free.
+
+For native captures, run `SpellMotionReview.exe ship-inventory --inventory` or `SpellMotionReview.exe ship-password --password`. Use `--inventory-film` or `--password-film` with a separate output folder to also record the run with event audio.
+
+## Black Tollhouse
+
+After [Salt Mill](#salt-mill), open **F8** at Lea's cot or in Dawnwatch and choose **В погоню за Орсеном**. For a direct start, run `ConvoyPlay.exe` and turn to page three. Each test hero has already handed in the mill receipt. The regular campaign uses your own decisions.
+
+| Slot | Hero | Evidence at the barrier |
+| --- | --- | --- |
+| 21 | Ордер дозора | Present the warrant at the centre post with **E**. The garrison absorbs the first volley if you are in the open. |
+| 22 | Свидетель | Talk to the keeper on the west side with **E** when the moving light leaves him. |
+| 23 | Книга пошлин | Copy the freight ledger on the east side with **E** in darkness. |
+
+1. Follow the rails to the release lever. Press **E**, sprint to the west brake and press **E** again. Cross the tracks and pull the east brake with **E**. You have 7.8 seconds in total. If the lift escapes, try again at the release lever.
+2. Wait for the carriage to stop. Challenge Orsen with **E** at the gate. Select his row on the right. The small plan faces north. White marks your position, red marks Orsen and the firing tower, and blue marks the shadow behind the shield.
+3. Reach the shadow before the timer ends. Keep Orsen outside it to stagger him for 2.15 seconds and make him vulnerable for 3.5 seconds. Both sides can use cover. The first two salvos come 5.25 seconds apart, then the towers fire every 4.15 seconds. Retreat and defeat reset the duel while keeping both brakes locked.
+4. Approach the prisoner by the carriage. Press **E** to question him. **F8** reopens the verdict. Choose **Отдать под суд** for 165 gold or **Завербовать** for 135 gold and the password. Each escaped carriage or direct volley hit costs five gold, capped at fifteen. Either route pays 240 XP once. The next voyage is planned in the roadmap.
+
+For native captures use `SpellMotionReview.exe toll-warrant --warrant`, `SpellMotionReview.exe toll-witness --witness` or `SpellMotionReview.exe toll-ledger --ledger`. The command `SpellMotionReview.exe toll-film --toll-film` also records the witness route with event audio in `toll-film/Black-Tollhouse.mp4`.
+
+## Salt Mill
+
+In the campaign, turn in [Drowned Quay](#drowned-quay) at Lea's cot. For a direct start, run `ConvoyPlay.exe` and turn to page three. **Печать соли** in slot 19 has the shipping log. **Голос шлюза** in slot 20 has the keeper's testimony. Each profile saves independently in `convoy-playtest`. The two heroes in slots 17 and 18 still start at the quay.
+
+1. Open **F8** beside Lea or at Dawnwatch. Choose **На Соляную мельницу**. Walk up the paved road to the three bays.
+2. With the log, match the gold notches on the right to the brass bars above one case. Open it with **E**. With the testimony, ring three bells with **E** in the displayed order, counting west to east. The largest bell sounds lowest. A wrong note restarts the phrase. The tuning fork from the infirmary affects the seal or the melody.
+3. Turn the small wheel with **E**. Click Radek's row on the right to target him. Enter the gold valve and stay grounded inside the ring for 0.92 seconds. The bottom gauge fills as the pressure timer runs down. Once the ring turns blue, you can leave. If time runs out before it locks, get clear of the red strip.
+4. Reverse two jets to tear off both clamps. The next discharges cross the floor in two directions every 3.84 seconds. Lock another valve to stun Radek and leave him vulnerable, or dodge the cross and keep attacking. A retreat past the outer ring resets the wheel fight. The solved puzzle and penalties survive.
+5. Read the receipt with **E** by the chest under the waterwheel. Choose **Сохранить печать** for 150 gold or **Спасти две дозы** for 115 gold and two strong doses. The first three wrong answers or damaging jets each cost five gold. Choose **Полевой лазарет** in **F8**, then speak to Lea with **E** to receive 220 XP and the adjusted payment once.
+6. If you saved the doses, use **Q** when injured to recover up to 80 HP per dose. A right-click on a regular potion stack still restores up to 40 HP. Both share a three-second cooldown.
+
+For the two scripted DirectX reviews, run `SpellMotionReview.exe mill-cargo --mill-cargo` and `SpellMotionReview.exe mill-bells --mill-bells` from the build directory. Each writes twelve stills and a time series in `mill.csv`. The second review deliberately takes a jet hit. Run `SpellMotionReview.exe mill-film --mill-film` for a 24 fps gameplay recording of that route with event sounds. The movie is written to `mill-film/Salt-Mill.mp4` without touching player saves.
+
+## Drowned Quay
+
+Use [ConvoyPlay](#relief-convoy) and turn to page three. **Морской гром** in slot 17 carries Thunder. **Тихая бухта** in slot 18 carries Refuge. Both start beside Lea. Either hero can take either route. In the normal campaign, return the fork after [False Call](#false-call). Older completed saves can depart from the infirmary or Dawnwatch.
+
+1. Open **F8** and choose **Отправиться по карте Леи**. Walk to the torn sail, read the marks with **E** and choose a route. **F8** reopens the choice at the wreck. The choice stays with this save.
+2. **Отмель**. Find the first gold ring to the northwest. Cut each chain with **E** during the first 6.6 seconds of the 13-second tide. Shelter on foot in any ring before the white line reaches red. Crossing in deep water slows you. The crest deals 23 damage in the open. This route leaves Veles alone.
+3. **Сигнальная башня**. Stand inside the ring east of the wreck. Tap **E** each time the moving indicator enters the gold band. Three successful signals summon the Reef Singer alongside Veles. The tower hits guards caught in breakers for up to 55 damage. Finish them yourself.
+4. Turn the capstan with **E**. Click a guard on the right. The ruler runs from west to east regardless of camera rotation. Move the white marker into the blue band and stay there until the wave passes you. The opening alternates west, east and centre. Lure the guards into the white water. Thunder exposes them for four seconds on a safe crossing. Refuge heals up to 24 instead. A direct hit deals 35 damage before defence. Leaving the outer ring resets only the fight.
+5. Free the keeper on the north pier with **E**. Take **Полевой лазарет** in **F8**. Return the log or bring the witness to Lea with **E** for 190 XP and 115 gold. Each of the first three hits from the tide or breakers costs ten gold. Previous rewards and the fork remain intact.
+
+For a scripted review, run `SpellMotionReview.exe quay-ford --quay-stills` or `SpellMotionReview.exe quay-tower --tower-stills` from the build folder. Use `SpellMotionReview.exe quay-film --quay` to record the approach across the flats, fight and return. These modes create local captures and a CSV without changing a profile.
+
+## False Call
+
+Launch [ConvoyPlay](#relief-convoy) and open the second page of the separate roster. **Три склянки** in slot 15 has all three medicine cases. **Пустой обоз** in slot 16 has none. Both have collected the wagon payment. Existing profiles stay intact. In the regular campaign, collect the [Dawn Trail](#dawn-trail) reward first.
+
+1. Open **F8** in Dawnwatch. Choose **Прочесть накладную**. Walk to the rescued driver near the south barricade. Press **E** to question him. Take the field infirmary coach from his testimony. You can do this after taking every draught.
+2. Walk east of the wagon to Lea's cot. Press **E**. Choose **Убежище** to heal up to 28 health per shattered bell or **Гром** to deal 42 damage to Miron per bell. You can change your choice in **F8** while near Lea before a fight.
+3. Walk east to the gold circle behind the western bell. Press **E**. Click Miron's row on the right to target him. His shield blocks direct attacks. Put a bell between yourself and Miron. Cyan means the beam is aligned. When the lane turns red, step out sideways. You have 1.42 seconds. Repeat at the two other bells.
+4. Attack once all three bells break. Lure Miron into his own red echo and get out before it bursts. The strike exposes him for 4.5 seconds. Leaving the outer stone ring resets the attempt and keeps your tuning.
+5. Return the fork to Lea with **E** for 170 XP and 90 gold, reduced by eight gold per missed beam down to 66. **F5** and **F9** preserve locked aim, health and shattered bells. The reward can only be collected once.
+
+For a scripted DirectX capture, run `SpellMotionReview.exe ward-film --ward` from its build directory. Use `--ward-stills` for Thunder or `--refuge-stills` for Refuge with an empty wagon and a deliberate miss. Use different output directories to keep both sets of images.
+
+## Dawn Trail
+
+Start [ConvoyPlay](#relief-convoy) and open page two of its separate roster. Select **Ясный рассвет** for both routes or **Один огонь** for the damaged west lamp. These are fresh starts in slots 13 and 14. The preview preserves existing saves. In a normal campaign, finish [Last Vigil](#last-vigil), collect the night watch payment and open **F8** in Dawnwatch.
+
+1. Choose **Свести лучи** to use both lit gate mirrors. Press **E** at each one in either order. Follow the crossed beams. Entering the camp stuns the guards and briefly exposes them.
+2. Alternatively, choose **Идти по колее**. This works even with only one light. Inspect the red cloth, broken wheel and satchel in order with **E**. On the west side of camp, stand at the red handle and pull with **E** when a pillager enters the larger amber circle. Only enemies caught inside are stunned. The rope can catch both at once.
+3. Select the two enemies in the right tracker or directly in the world. After they fall, go to the wounded driver and press **E**. He waits for you to choose a plate at each fork.
+4. Stand on a plate and press **E** once to call him. Blue is clear. On red, keep your feet on the plate for at least the last 0.85 seconds before he arrives. The gold bar tracks his walk. The second bar tracks the brake. Leaving or jumping releases it. Both last plates are armed. A missed brake costs one case. The driver can still get home with none.
+5. The driver walks through the final gate himself. Stay within 21 m. Falling back from the fight resets the two guards. Abandoning the escort returns the driver to the cart for a fresh crossing. Neither changes the night pay. **F5** and **F9** preserve clues, combat, the current crossing and the brake.
+6. Return to the village standard and use **E** at the scout for 150 XP and 46 gold plus 14 per intact case. After payment, visit the driver between the gate lamps and the village. Press **E** once per remaining case to collect a healing draught. Issued potions can be used, sold and bought back normally.
+
+Build `SpellMotionReview` for reproducible captures. Run these commands from the directory containing the executable.
+
+```powershell
+.\SpellMotionReview.exe .\dawn-wagon --wagon-stills
+.\SpellMotionReview.exe .\dawn-trail --trail-stills
+.\SpellMotionReview.exe .\wagon-film --wagon
+```
+
+The mirror run saves all three cases. The wheel track run deliberately steps off the second spring. Both record stage changes in `wagon.csv`. The movie includes the normal HUD and game cues at 24 fps.
+
+## Last Vigil
+
+**Fast start.** Build [ConvoyPlay](#relief-convoy) and pick **Два огня** or **Без припасов** on page two. These heroes have delivered two crates or none. The ordinary campaign reaches the same point by [unloading the first cart](#the-first-load). Use **F8** in Dawnwatch to reopen the order sheet. Loading an older completed delivery also works.
+
+1. Choose supplies. Each oil charge absorbs one missed shot automatically. One repair kit restores all three segments of a lamp, even a dark one. With two crates you can take one of each. Without crates, choose the single watch button. You can change the allocation before the fight.
+2. Walk through the south gate and press **E** beside the small brazier. Fight the axeman and watch the ground. The red circle marks the next target. Follow the chevrons from your feet. East and west are world directions and swap sides on screen when the camera turns.
+3. Step into the circle. When it turns gold, use **E** between attacks during the last 1.55 seconds. Once the mirror glows blue, you can leave. The returning shot exposes raiders in sight for five seconds and stuns them for 2.4 seconds. Keep moving out of the captain's uninterruptible tempest.
+4. Press **E** at a damaged lamp outside the marked circle to use a kit. There is a six-second break after the first three shells and the death of the axeman. Then the captain and archer arrive with four faster shots. Click their rows in the tracker to target them. Killing the patrol does not cancel incoming fire.
+5. Stay within 17 m of the brazier. If you retreat, die or lose both lamps, return to the brazier to retry with your original supplies. Your cart payment and siege result are safe. **F5** and **F9** preserve the committed shot and mirror state.
+6. After both patrols and seven impacts, return to the scout at the village standard. **E** collects 135 XP, 40 gold, four gold per surviving segment and three per reflection. A perfect watch pays 85 gold.
+
+For a repeatable local capture build `SpellMotionReview`. Run `.\SpellMotionReview.exe .\vigil-stills --vigil-stills` or `.\SpellMotionReview.exe .\vigil-film --vigil` beside the game executable. Both write selected frames and a CSV. The second also writes a 24 fps video with game cues. The scripted run deliberately spends one oil charge and one kit, then earns five reflections.
+
 ## After the bell
 
 Collect the siege payment in [Dawnwatch under siege](#dawnwatch-under-siege). For a shortcut, start [ConvoyPlay](#relief-convoy) and go to the second page of its separate roster. The two new heroes have already survived the siege. Use **F8** to read the work order and **E** near the speaker to accept it.
@@ -256,9 +360,9 @@ Use N to inspect/bind the level-6 control and level-10 finishing skills (fresh-p
 
 Earlier checkpoints follow; their version numbers describe their original builds.
 
-Setup/coat update (2026-10-25): fresh **8** casts the class setup attack; existing layouts can bind it from the seventh card in **N**. Compare moving Scout/Mage/Engineer preparation with planted heavy spells. In character creation, **Try next art** now cycles five attacks. Inspect cloth classes' coat panels while walking, reversing and jumping. Current saves write version 17 and read versions 1�16; use the rebuilt executable after saving. See [class openings](docs/class-openings.md), manual checks 238�239.
+Setup/coat update (2026-10-25): fresh **8** casts the class setup attack; existing layouts can bind it from the seventh card in **N**. Compare moving Scout/Mage/Engineer preparation with planted heavy spells. In character creation, **Try next art** now cycles five attacks. Inspect cloth classes' coat panels while walking, reversing and jumping. Current saves write version 17 and read versions 1�16; use the rebuilt executable after saving. See [class openings](docs/class-openings.md), manual checks 238�239.
 
-Signature/motion update (2026-10-25): current Visual Studio Debug and Ninja Debug/Release builds include six class arts. On a fresh layout, **7** casts the signature after basic attacks fill your class reserve. Existing layouts are kept: drag the sixth art from **N** to a slot. Signature and empowered heavy compete for that reserve. Character creation's **Try next art** cycles basic, heavy, technique and signature. Compare backward/sideways starts/stops, carrying posture, hair and boot detail. Saves now write version 16 (read versions 1�15); use the rebuilt executable after saving. Details: [class signatures](docs/class-signatures.md), manual checks 236�237.
+Signature/motion update (2026-10-25): current Visual Studio Debug and Ninja Debug/Release builds include six class arts. On a fresh layout, **7** casts the signature after basic attacks fill your class reserve. Existing layouts are kept: drag the sixth art from **N** to a slot. Signature and empowered heavy compete for that reserve. Character creation's **Try next art** cycles basic, heavy, technique and signature. Compare backward/sideways starts/stops, carrying posture, hair and boot detail. Saves now write version 16 (read versions 1�15); use the rebuilt executable after saving. Details: [class signatures](docs/class-signatures.md), manual checks 236�237.
 
 Load-notification repair (2026-10-23): successful F9/character loads now clear inventory and merchant notices, including the inventory toast timer and its mouse blocker. After sorting/equipping, load immediately and check camera orbit over the former notice area. Failed loads retain the current session. See manual check 221.
 

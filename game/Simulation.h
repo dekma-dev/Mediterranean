@@ -82,6 +82,15 @@ struct Enemy {
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const {
+    if(id==Lighthouse::clerk)return "VEYR THE CARTOGRAPHER";
+    if(id==Anchorage::captain)return "CAPTAIN RUNA";
+    if(id==Tollhouse::orsen)return "PROVOST ORSEN";
+    if(id==SaltMill::radek)return "RADEK THE MILLER";
+    if(id==DrownedQuay::first)return "VELES THE TIDEKEEPER";
+    if(id==DrownedQuay::first+1)return "REEF SINGER";
+    if(id==FeverWard::miron)return "MIRON THE FALSE BELL";
+    if(DawnTrail::Member(id))return kind==EnemyKind::Wraith?"RIDGE BOW":"CHAIN WARDEN";
+    if(LastVigil::Member(id))return Boss()?"THE LAMPLIGHTER":kind==EnemyKind::Wraith?"ASH BOW":"NIGHT AXE";
     if(VillageDefence::Member(id)) {
       if(VillageDefence::Ram(id))return "BATTERING RAM";
       if(VillageDefence::Commander(id))return "SIEGE MARSHAL";
@@ -466,6 +475,7 @@ public:
   const char* PurchaseStatus(int offer) const;
   int BuybackCount(Item item) const { return ValidItem(item)?buyback_[int(item)]:0; }
   const char* TradeStatus(const TradeCommand& command) const;
+  int FieldDoses() const {return int(watch_.mill.doses);}
   int Potions() const { return inventory_.Count(Item::Potion); }
   bool HasRewardWeapon() const { return inventory_.Count(Item::Watchguard)>0; }
   bool RewardWeaponEquipped() const { return inventory_.Worn(GearSlot::Weapon)==Item::Watchguard; }
@@ -494,7 +504,11 @@ public:
   int CourtWardCount() const {return CourtActive()?3-int(bool(courtSeals_&1))-int(bool(courtSeals_&2))-int(bool(courtSeals_&4)):0;}
   bool CourtGuarded(int site) const;
   bool CourtProtected(const Enemy& enemy) const {return CourtWardCount()>0 && enemy.id==105;}
-  bool FinisherSetup(const Enemy& enemy) const {return AdvancedClass(class_) && class_!=ClassId::Priest && enemy.health>0 && !CourtProtected(enemy) &&
+  bool WardProtected(const Enemy& enemy) const {
+    return CourtProtected(enemy) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
+      (enemy.id==SaltMill::radek && watch_.mill.Shield()) || (enemy.id==FeverWard::miron && watch_.fever.Tether());
+  }
+  bool FinisherSetup(const Enemy& enemy) const {return AdvancedClass(class_) && class_!=ClassId::Priest && enemy.health>0 && !WardProtected(enemy) &&
     (class_==ClassId::Mage?(enemy.snared>0 || enemy.rooted>0):enemy.exposed>0);}
   bool FrontierReady() const { return RitualActive()?ritualStage_==4:SurveyActive()?surveyMask_==7:ExpeditionActive()?expeditionMask_==7:(!CourtActive() || courtSeals_==7) && DefeatedCount()==int(enemies_.size()); }
   QuestStage DialogueStage() const;
@@ -525,6 +539,11 @@ private:
   std::array<Enemy,3> watchActors_{};
   unsigned WatchCount() const {
     if(!WatchVisible())return 0;
+    if(watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
+    if(watch_.quay.Fighting())return watch_.quay.Crew();
+    if(watch_.fever.Fighting())return 1;
+    if(watch_.wagon.Fighting())return 2;
+    if(watch_.vigil.Fighting())return watch_.vigil.Count();
     if(watch_.defence.Assault())return watch_.defence.Count();
     if(watch_.raid.Fighting())return watch_.raid.Count();
     if(watch_.night.Active())return 2;
@@ -533,6 +552,70 @@ private:
     return watch_.Posted()?(watch_.Called()?3u:2u):0u;
   }
   void DescribeDefence(GateWatch& view) const;
+  void DescribeLight(GateWatch& view) const;
+  void OrderLight(WatchOrder order);
+  bool LightInteraction();
+  void PlaceClerk();
+  void AdvanceLight(float dt);
+  void AdvanceLens(float step,float tail,Vec2 player);
+  void SaveLight(std::ostream& out) const;
+  bool LoadLight(std::istream& in);
+  void DescribeHarbour(GateWatch& view) const;
+  void SailToAnchorage();
+  bool HarbourInteraction();
+  void PlaceCorsair();
+  void AdvanceHarbour(float dt);
+  void AdvanceMortar(float step,float tail,Vec2 player);
+  void SaveHarbour(std::ostream& out) const;
+  bool LoadHarbour(std::istream& in);
+  void DescribeToll(GateWatch& view) const;
+  void OrderToll(WatchOrder order);
+  bool TollInteraction();
+  void PlaceProvost();
+  void AdvanceToll(float dt);
+  void AdvanceVolley(float step,float tail,Vec2 player);
+  void SaveToll(std::ostream& out) const;
+  bool LoadToll(std::istream& in);
+  void DescribeMill(GateWatch& view) const;
+  void OrderMill(WatchOrder order);
+  bool MillInteraction();
+  void PlaceMiller();
+  void AdvanceMill(float dt);
+  void AdvancePressure(float step,float tail,Vec2 from,Vec2 to);
+  void SaveMill(std::ostream& out) const;
+  bool LoadMill(std::istream& in);
+  void DescribeQuay(GateWatch& view) const;
+  void OrderQuay(WatchOrder order);
+  bool QuayInteraction();
+  void PlaceQuayEnemy(unsigned i);
+  void AdvanceQuay(float dt);
+  void AdvanceBreaker(float step,float tail,Vec2 from,Vec2 to,const Vec2* guards);
+  void SaveQuay(std::ostream& out) const;
+  bool LoadQuay(std::istream& in);
+  void DescribeFever(GateWatch& view) const;
+  void OrderFever(WatchOrder order);
+  void PlaceBellkeeper();
+  bool FeverInteraction();
+  void AdvanceSignal(float step,float tail,Vec2 position);
+  void AdvanceFever(float dt);
+  void SaveFever(std::ostream& out) const;
+  bool LoadFever(std::istream& input);
+  void DescribeWagon(GateWatch& view) const;
+  void OrderWagon(WatchOrder order);
+  void PlacePillager(unsigned i);
+  bool WagonInteraction();
+  void AdvanceWagon(float dt);
+  void SaveWagon(std::ostream& out) const;
+  bool LoadWagon(std::istream& input);
+  void DescribeVigil(GateWatch& view) const;
+  void OrderVigil(WatchOrder order);
+  bool VigilInteraction();
+  void PlaceNightRaider(unsigned slot);
+  void BeginVigilWave(bool second);
+  void AdvanceSalvo(float dt,float tail);
+  void AdvanceVigil(float dt);
+  void SaveVigil(std::ostream& out) const;
+  bool LoadVigil(std::istream& in);
   void OrderDefence(WatchOrder order);
   void PlaceBesieger(unsigned slot);
   bool DefenceInteraction();

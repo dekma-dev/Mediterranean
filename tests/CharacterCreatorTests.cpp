@@ -505,6 +505,10 @@ void ComboChecks() {
      const auto current=take.Snapshot().sequence;
      Check(current.tick==i,"Skipped a rehearsal tick");
      const auto& beat=current.beats[current.Index()];
+     if(i>beat.begin && i<beat.end) {
+       const float advance=(beat.Time(i)-beat.Time(i-1))*ui::ComboTimeline::frequency/beat.rate;
+       Check(advance>.65f && advance<1.35f,"Strike clock stalled or skipped near a contact marker");
+     }
      chain.Advance(1.f/120);
      if(i==beat.begin && current.Index()>0) {
        Check(take.Pose().authoredStrikeWeight>.01f,"No interrupted recovery");
@@ -512,6 +516,16 @@ void ComboChecks() {
      }
      if(i==beat.hit)Check(chain.Contact(11,beat.ability,0)==(beat.Heavy()?2:0),"Broken combat chain");
      const auto pose=BuildCharacterPose(0,0,shield,take.Pose(),form,model);
+     if(id==Id::Warrior && i>beat.begin && i<=beat.hit)
+       Check(std::abs(pose.bodyLift-last.bodyLift)<.013f,"Pelvis snapped during sword preparation");
+     if(id==Id::Warrior && beat.ability==12 && i==beat.hit) {
+       const auto p=pose.WeaponPoint(.90f),q=last.WeaponPoint(.90f);
+       const auto velocity=XMLoadFloat3(&p)-XMLoadFloat3(&q);
+       const auto edge=XMLoadFloat3(&pose.weaponRight);
+       Check(XMVectorGetX(velocity)>.07f && XMVectorGetY(velocity)>.04f &&
+             std::abs(XMVectorGetX(XMVector3Dot(XMVector3Normalize(velocity),edge)))>.88f,
+             "Return cut lost its rising edge at contact");
+     }
      if(i==(seq.ranged?beat.release:beat.hit))accents[current.Index()]=pose.WeaponPoint(.7f);
      if(i) {
        for(unsigned side=0;side<2;++side) {
@@ -541,9 +555,7 @@ void ComboChecks() {
        if(pose.staffGripWeight<=.05f)looseSleeve=std::min(gap,looseSleeve);
      }
      if(shield) {
-       auto frame=ShieldFrame(pose);
-       const auto palm=BuildHandPose(pose,0,true,true,0).Point({0,0,0});
-       frame.r[3]=XMVectorSetW(XMLoadFloat3(&palm),1);
+       const auto frame=ShieldMount(pose,BuildHandPose(pose,0,true,true,0));
        const auto local=XMMatrixInverse(nullptr,frame);
        for(int j=0;j<=100;++j) {
          const auto p=XMVector3TransformCoord(center+axis*(-.08f+.0101f*j),local);
@@ -579,6 +591,8 @@ void ComboChecks() {
    if(model==Model::Male)std::cout<<"ID "<<int(id)<<" frames "<<seq.length<<" wrist "<<wrist<<"@"<<wristAt
      <<" elbow "<<elbow<<"@"<<elbowAt<<" tip "<<tip<<"@"<<tipAt<<" arm "<<sleeve<<"@"<<sleeveAt<<" shield "<<plate<<"@"<<plateAt<<" free sleeve "<<looseSleeve<<std::endl;
    Check(wrist<.20f && elbow<.20f && tip<.52f,"Discontinuous combo handoff");
+   if(id==Id::Warrior)
+     Check(wrist<.109f && elbow<.11f && tip<.31f,"Sword combo snapped between guards");
    if(shield)Check(plate>.10f,"Blade swept across shield rim");
    if(id==Id::Mage)Check(looseSleeve>.129f,"Staff crossed released sleeve");
  }

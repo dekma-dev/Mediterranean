@@ -65,3 +65,13 @@ struct CharacterPose {
   DirectX::XMFLOAT3 FootPoint(unsigned side,DirectX::XMFLOAT3 local) const;
 };
 CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::Sample dynamics = {},rpg::WeaponForm weapon=rpg::WeaponForm::Blade,visual::BodyModel model=visual::BodyModel::Male);
+
+namespace animation {
+// Advanced once on the foot controller's clock. Rendering and previews
+// replay the recorded limit without stepping this spring a second time.
+struct PelvisSpring {
+  float offset=0,velocity=0;
+  bool ready=false;
+  CharacterPose Advance(Sample& sample,bool shield,rpg::WeaponForm form,visual::BodyModel model,float dt);
+};
+}

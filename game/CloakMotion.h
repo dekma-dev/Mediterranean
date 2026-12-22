@@ -19,6 +19,10 @@ struct CloakYoke {
   // Boot centres in the same rotating collar frame as the render mesh.
   std::array<ClothPoint,2> heels{};
   bool heelTrack=false;
+  std::array<ClothPoint,2> shoulders{},elbows{};
+  bool armTrack=false;
+  std::array<ClothPoint,2> hips{},knees{};
+  bool thighTrack=false;
 };
 struct CloakSample {
   float midSide=0,midBack=0,hemSide=0,hemBack=0,flutter=0,phase=0,twist=0;
@@ -28,6 +32,12 @@ struct CloakSample {
   // Difference between the simulated centre seam and the two-point
   // bend sent to legacy actors. Includes the actual rise of each link.
   CapeRail centre{};
+  // Vertical slack between the moving collar and the heavy lower binding.
+  float slack=0;
+  // Angular displacement of the weighted binding relative to the yoke.
+  float yawLag=0;
+  // Horizontal offset of the suspended binding, in actor axes.
+  ClothPoint carry{};
 };
 // The centre, two interior folds and both selvages carry separate momentum.
 // The reinforced yoke shares two pinned rows in shoulder space.
@@ -38,7 +48,7 @@ class CloakMotion {
   std::array<Point,links+1> points_{},previous_{};
   std::array<CapeRail,2> edges_{},pastEdges_{};
   std::array<CapeRail,2> folds_{},pastFolds_{};
-  std::array<float,links+1> rotation_{};
+  std::array<float,links+1> rotation_{},spinRate_{};
   std::array<float,links+1> pressure_{},crosswind_{};
   struct Air {
     float head,across;
@@ -47,6 +57,20 @@ class CloakMotion {
   bool ready_=false,bodyYawReady_=false;
   CloakYoke lastYoke_{};
   Point velocity_{},angular_{};
+  float freeDrop_=0,bindingSpeed_=0;
+  float bindingAngle_=0,bindingSpin_=0;
+  Point carry_{},carrySpeed_{};
+  // The binding hangs from a moving pin. Keep velocity in actor axes:
+  // otherwise a reversal of the rib cage also reverses the free hem.
+  void Suspend(float h,Point pin) {
+    const auto axis=[h](float& d,float& v,float rate) {
+      d-=rate*h;
+      v-=h*(16.f*v+168.f*d);
+      d+=h*v;
+    };
+    axis(carry_.x,carrySpeed_.x,pin.x);
+    axis(carry_.z,carrySpeed_.z,pin.z);
+  }
   struct Load {
     Point pin{},swing{};
     Point At(float drop) const {
@@ -72,6 +96,16 @@ class CloakMotion {
   static float Span(int i){return .22f+.11f*float(i)/links;}
   static Point Delta(Point a,Point b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
   static void Shift(Point& a,Point d,float amount){a.x+=amount*d.x;a.y+=amount*d.y;a.z+=amount*d.z;}
+  // Resolve incident pressure on the previous shape of the cloth. As a
+  // strip lifts it presents less area to the wind. The air flowing along
+  // the strip then loads the following rows, rather than pulling all six
+  // rows straight back. Keep the vertical reaction of the inclined cloth.
+  static Point Pressure(Point along,float draft) {
+    const float inv=1/std::max(.01f,std::hypot(along.y,along.z));
+    const float face=std::clamp(-along.y*inv,0.f,1.f);
+    const float force=draft*face*face;
+    return {0,-along.z*inv*force,-face*force};
+  }
   void ResetStrip(){
     for(int i=0;i<=links;++i){
       points_[i]=previous_[i]={0,-i*length,0};
@@ -142,22 +176,85 @@ class CloakMotion {
       Shift(p,load,h*h);
     }
   };
+  // Give the fabric momentum before the per-vertex clearance pass.
+  // A leg sweeping back can lift an inner fold and slide it sideways,
+  // even when the heel is still well below the bottom binding.
+  struct ThighContact {
+    struct Sweep {
+      Point hip{},axis{},startVelocity{},endVelocity{};
+      float inverse=0;
+    };
+    std::array<Sweep,2> sweeps{};
+    bool tracked=false;
+    void Push(Point& p,int row,float h) const {
+      if(!tracked||row<3)return;
+      const float q=float(row)/links;
+      const float back=.025f+.115f*q*q;
+      Point load{};
+      for(const auto& leg:sweeps) {
+        const auto d=Delta(p,leg.hip);
+        const auto a=leg.axis;
+        // Same rear support as ClothSupport. Find the deepest point
+        // of a tapered leg, including a knee pointing towards the back.
+        constexpr float curve=5.1f,taper=.035f;
+        const float t=std::clamp((d.x*a.x+d.y*a.y-(a.z+taper)/(2*curve))*leg.inverse,0.f,1.f);
+        const float x=d.x-t*a.x,y=d.y-t*a.y;
+        const float overlap=d.z-back-t*a.z+.134f-taper*t-curve*(x*x+y*y);
+        if(overlap<=0)continue;
+        auto v=leg.startVelocity;
+        Shift(v,Delta(leg.endVelocity,v),t);
+        // A withdrawing leg cannot pull the cloth along. Keep the
+        // stronger contact only if the two knees overlap in projection.
+        const float push=std::min(32.f,overlap*(388.f-45.f*v.z));
+        if(push>-load.z)load={.064f*v.x*push,.049f*v.y*push,-push};
+      }
+      Shift(p,load,h*h);
+    }
+  };
+  struct Sleeve {
+    Point shoulder{},axis{},travel{};
+    float inverse=0;
+    // Tapered upper sleeve projected into the collar plane. Only the
+    // back face can push the fabric. An elbow moving away must not tow
+    // the outer fold after it loses contact.
+    void Push(Point& p,float h) const {
+      if(!inverse)return;
+      const Point offset=Delta(p,shoulder);
+      const float t=std::clamp((axis.x*offset.x+axis.y*offset.y)*inverse,0.f,1.f);
+      const float x=offset.x-t*axis.x,y=offset.y-t*axis.y;
+      const float radius=.115f-.029f*t;
+      const float r2=radius*radius-x*x-y*y;
+      if(r2<=0)return;
+      const float depth=offset.z-t*axis.z+std::sqrt(r2);
+      if(depth<=0)return;
+      // Transfer a limited amount of sliding friction at the point of
+      // contact. Fade pressure across the tangent of the rounded sleeve.
+      const float coupling=std::min(1.f,r2*2/(radius*radius));
+      const float pulse=std::min(33.f,485*depth+7*t*std::max(0.f,-travel.z));
+      p.z-=h*h*pulse*coupling;
+      p.x+=h*h*t*travel.x*coupling*std::min(4.f,depth*60);
+    }
+  };
+  using Sleeves=std::array<Sleeve,2>;
   void IntegrateEdges(float h,float drag,float side,float vertical,float stride,float cadence,
-                      BootSweep boots,const Load& inertia,const HeelContact& heels){
+                      BootSweep boots,const Load& inertia,const HeelContact& heels,const Sleeves& sleeves,
+                      const ThighContact& thighs){
     const float friction=std::exp(-5.6f*h)*h/step;
     const float edgeLength=std::sqrt(length*length+(.11f/links)*(.11f/links));
     const float foldLength=std::sqrt(length*length+(.055f/links)*(.055f/links));
     // Torque travels from the fastened yoke to the hem. Do this once
     // per step for both halves, including when the turn reverses.
     rotation_[1]=turn_;
-    const float propagation=1-std::exp(-54*h);
     std::array<float,links+1> angularLoad{};
     for(int i=2;i<=links;++i) {
-      const float change=(rotation_[i-1]-rotation_[i])*propagation;
-      rotation_[i]+=change;
+      // Damped torsion between successive rows. A heavier binding
+      // follows more slowly and can overshoot once when the cut stops.
+      const float frequency=97.f-31.f*float(i)/links;
+      spinRate_[i]+=h*frequency*(frequency*(rotation_[i-1]-rotation_[i])-1.48f*spinRate_[i]);
+      rotation_[i]+=h*spinRate_[i];
       // Tangential inertia changes sign as the cut checks, even before
       // angular velocity returns to zero. Bound abrupt facing changes.
-      angularLoad[i]=.63f*std::clamp(change/h,-74.f,74.f);
+      angularLoad[i]=.63f*std::clamp(spinRate_[i],-74.f,74.f);
     }
     for(int k=0;k<2;++k){
       const float sign=k?1.f:-1.f;
@@ -194,9 +291,11 @@ class CloakMotion {
         p.x+=h*h*(side*(.35f+.72f*q)-wind*(3.f+2.f*catchAir)*q-28*(d.x-sign*width)+(outward+1.7f*stepWake)*q);
         p.y+=h*h*(-12.f-21.f*d.y+q*(std::max(-vertical,0.f)*.36f+drag*.17f));
         p.x-=h*h*alpha*d.z;
-        p.z+=h*h*(-pressure-32*d.z-.24f*contact+alpha*d.x);
+        Shift(p,Pressure(Delta(last,pastEdges_[k][i-1]),pressure),h*h);
+        p.z+=h*h*(-32*d.z-.24f*contact+alpha*d.x);
         Shift(p,recoil,h*h);
         heels.Push(p,i,h);
+        thighs.Push(p,i,h);
         // Interior warp: diffuse the gust over the width, leaving room for
         // local buckling. Delay a leg's pressure pulse as it moves downwards.
         auto& f=fold[i];const auto start=f;
@@ -211,10 +310,16 @@ class CloakMotion {
         f.x+=h*h*(side*(.35f+.7f*q)-wind*3.2f*q-36*(residual.x-.5f*sign*width)+.5f*outward*q);
         f.y+=h*h*(-12.f-24*residual.y+q*(.22f*std::max(-vertical,0.f)+.12f*drag));
         f.x-=h*h*alpha*residual.z;
-        f.z+=h*h*(-pressure_[i]*(.4f+.76f*q)+sign*q*(spin*1.04f+3.45f*wake)+
+        Shift(f,Pressure(Delta(start,pastFolds_[k][i-1]),pressure_[i]*(.4f+.76f*q)),h*h);
+        f.z+=h*h*(sign*q*(spin*1.04f+3.45f*wake)+
           2.85f*billow*q+43*(.5f*d.z-residual.z)-contact-1.05f*catchAir*q+alpha*residual.x);
         Shift(f,recoil,h*h);
         heels.Push(f,i,h);
+        thighs.Push(f,i,h);
+        if(i<=3) {
+          sleeves[k].Push(p,h);
+          sleeves[k].Push(f,h);
+        }
       }
       for(int pass=0;pass<10;++pass){
         for(int i=2;i<=links;++i){
@@ -239,8 +344,11 @@ class CloakMotion {
           // Thick wool resists a tight crease across a single row.
           // Limit the two-link chord before restoring the warp length.
           const float share=i<4?0.f:.5f;
-          Constrain(fold[i-2],f,1.91f*foldLength,2*foldLength,.28f,share);
-          Constrain(edge[i-2],b,1.89f*edgeLength,2*edgeLength,.27f,share);
+          // The doubled hem and the sewn side binding take a wider
+          // bend than the softer interior of the same wool panel.
+          const float bound=i==links?1.968f:1.93f;
+          Constrain(fold[i-2],f,bound*foldLength,2*foldLength,.28f,share);
+          Constrain(edge[i-2],b,(bound+.014f)*edgeLength,2*edgeLength,.30f,share);
           Constrain(fold[i-1],f,foldLength,foldLength,1.f,i==2?0.f:.5f);
           b.z=std::clamp(b.z,centre.z-.17f*q,std::min(.027f*q,centre.z+.17f*q));
           b.x=centre.x+sign*std::clamp(sign*(b.x-centre.x),width*.75f,width*1.03f);
@@ -258,8 +366,28 @@ class CloakMotion {
   }
   void Integrate(float h,float speed,float vertical,float bank,float acceleration,float turnRate,
                  float stride,float cadence,Air air,bool simulateEdges,BootSweep boots,const Load& speedAtPin,
-                 const HeelContact& heels){
+                 const HeelContact& heels,const Sleeves& sleeves,const ThighContact& thighs){
     const auto frameLoad=Inertia(speedAtPin,h);
+    if(simulateEdges && lastYoke_.active) {
+      // The seam turns immediately but the hem has angular momentum.
+      // Integrate spin in the actor's inertial frame, then subtract
+      // collar travel. A reversal can keep the binding moving even
+      // when the shoulders are already facing the other way.
+      bindingAngle_-=turnRate*h;
+      bindingSpin_-=h*(18.f*bindingSpin_+236.f*bindingAngle_);
+      bindingAngle_+=h*bindingSpin_;
+      // The warp can lift the hem but cannot push it down. Track the
+      // binding in actor space while the collar descends underneath it.
+      // Gravity closes the slack, drag and folded cloth dissipate energy.
+      const float pinSpeed=speedAtPin.pin.y;
+      bindingSpeed_-=h*(9.81f+5.f*bindingSpeed_+90.f*freeDrop_);
+      freeDrop_+=h*(bindingSpeed_-pinSpeed);
+      if(freeDrop_<=0 || freeDrop_>.13f) {
+        freeDrop_=std::clamp(freeDrop_,0.f,.13f);
+        bindingSpeed_=pinSpeed;
+      }
+      Suspend(h,speedAtPin.pin);
+    }
     turn_+=(turnRate-turn_)*(1-std::exp(-18*h));
     const float twistTarget=std::clamp(-.018f*turn_-.035f*bank,-.055f,.055f);
     twist_+=(twistTarget-twist_)*(1-std::exp(-9*h));
@@ -275,7 +403,7 @@ class CloakMotion {
     // step so sampling a preview does not advance the pressure wave.
     pressure_[1]=drag;
     crosswind_[1]=air.across;
-    const float transport=1-std::exp(-h*(35.f+2.4f*speed));
+    const float transport=1-std::exp(-h*(simulateEdges?18.f+2.1f*speed:35.f+2.4f*speed));
     for(int i=2;i<=links;++i){
       const auto p=points_[i],old=previous_[i];const float q=float(i)/links;
       pressure_[i]+=(pressure_[i-1]-pressure_[i])*transport;
@@ -293,12 +421,16 @@ class CloakMotion {
       // The bottom binding has more mass per area. Let it carry through
       // the reversal of the inner panel without increasing free extension.
       const float inertia=i==links&&simulateEdges?std::exp(-4.25f*h):damping;
+      const auto relative=Delta(p,previous_[i-1]);
+      const float wind=tension*(.3f+.7f*q);
+      const auto load=simulateEdges?Pressure(relative,wind):Point{0,0,-wind};
       previous_[i]=p;
       points_[i]={p.x+(p.x-old.x)*inertia*(h/step)+(side-3.1f*across)*(.35f+.65f*q)*h*h,
-        p.y+(p.y-old.y)*damping*(h/step)-12.f*h*h,
-        p.z+(p.z-old.z)*inertia*(h/step)-tension*(.3f+.7f*q)*h*h};
+        p.y+(p.y-old.y)*damping*(h/step)+(load.y-12.f)*h*h,
+        p.z+(p.z-old.z)*inertia*(h/step)+load.z*h*h};
       Shift(points_[i],frameLoad.At(i*length),h*h);
       heels.Push(points_[i],i,h);
+      thighs.Push(points_[i],i,h);
     }
     for(int iteration=0;iteration<12;++iteration){
       points_[0]={};points_[1]={0,-length,0};
@@ -313,7 +445,7 @@ class CloakMotion {
         b.z=std::clamp(b.z,-.39f*q*q,0.f);
       }
     }
-    if(simulateEdges)IntegrateEdges(h,drag,side,vertical,stride,cadence,boots,frameLoad,heels);
+    if(simulateEdges)IntegrateEdges(h,drag,side,vertical,stride,cadence,boots,frameLoad,heels,sleeves,thighs);
     const auto& hem=points_[links];const auto& old=previous_[links];
     const float velocity=Norm({hem.x-old.x,hem.y-old.y,hem.z-old.z})/h;
     const float target=.001f+.0035f*speed+.003f*std::abs(vertical)+.015f*std::min(velocity,1.f);
@@ -346,6 +478,39 @@ public:
         heels.velocity[k]={speedOf(d.x),speedOf(d.y),speedOf(d.z)};
       }
     }
+    yoke.armTrack=yoke.active && simulateEdges && yoke.armTrack;
+    for(int k=0;k<2;++k) {
+      const auto a=yoke.shoulders[k],b=yoke.elbows[k];
+      const float span=Norm(Delta(a,b));
+      if(!std::isfinite(span) || span<.06f || span>.6f)yoke.armTrack=false;
+    }
+    const auto& previousArms=lastYoke_.armTrack?lastYoke_:yoke;
+    const auto shoulders=previousArms.shoulders,elbows=previousArms.elbows;
+    Sleeves sleeves{};
+    if(yoke.armTrack)for(int k=0;k<2;++k) {
+      const auto d=Delta(yoke.elbows[k],elbows[k]);
+      const auto rate=[dt](float x){return std::clamp(x/dt,-5.f,5.f);};
+      sleeves[k].travel={rate(d.x),rate(d.y),rate(d.z)};
+    }
+    yoke.thighTrack=yoke.active && simulateEdges && yoke.thighTrack;
+    for(int k=0;k<2 && yoke.thighTrack;++k) {
+      const float span=Norm(Delta(yoke.hips[k],yoke.knees[k]));
+      if(!std::isfinite(span)||span<.10f||span>.65f)yoke.thighTrack=false;
+    }
+    const auto& previousLegs=lastYoke_.thighTrack?lastYoke_:yoke;
+    const auto hips=previousLegs.hips,knees=previousLegs.knees;
+    ThighContact thighs;
+    thighs.tracked=yoke.thighTrack;
+    if(thighs.tracked) {
+      const auto velocity=[dt](Point d) {
+        const float scale=1/std::max(dt,Norm(d)/6.f);
+        return Point{d.x*scale,d.y*scale,d.z*scale};
+      };
+      for(int k=0;k<2;++k) {
+        thighs.sweeps[k].startVelocity=velocity(Delta(yoke.hips[k],hips[k]));
+        thighs.sweeps[k].endVelocity=velocity(Delta(yoke.knees[k],knees[k]));
+      }
+    }
     Load speedAtPin{};
     const bool tracking=yoke.active && lastYoke_.active;
     if(tracking) {
@@ -356,6 +521,9 @@ public:
       speedAtPin.swing={rate(yoke.roll-lastYoke_.roll,4.f),0,-rate(yoke.pitch-lastYoke_.pitch,5.f)};
     } else {
       velocity_={};angular_={};
+      freeDrop_=bindingSpeed_=0;
+      bindingAngle_=bindingSpin_=0;
+      carry_=carrySpeed_={};
     }
     if(yoke.active)bodyYaw=yoke.yaw;
     const bool sameFrame=yoke.active==lastYoke_.active;
@@ -378,13 +546,31 @@ public:
     const auto advance=[&](CloakMotion& cloth,float h){
       // Sample the boot at the end of each substep, including a partial
       // display step. Do not apply a whole frame's movement at once.
+      const float progress=std::clamp(1-(pending_-h)/dt,0.f,1.f);
       if(heels.tracked) {
-        const float progress=std::clamp(1-(pending_-h)/dt,0.f,1.f);
         heels.centres=start;
         for(int k=0;k<2;++k)Shift(heels.centres[k],Delta(yoke.heels[k],start[k]),progress);
       }
+      if(yoke.armTrack)for(int k=0;k<2;++k) {
+        auto& sleeve=sleeves[k];
+        sleeve.shoulder=shoulders[k];
+        auto end=elbows[k];
+        Shift(sleeve.shoulder,Delta(yoke.shoulders[k],shoulders[k]),progress);
+        Shift(end,Delta(yoke.elbows[k],elbows[k]),progress);
+        const auto a=sleeve.axis=Delta(end,sleeve.shoulder);
+        sleeve.inverse=1/std::max(.00001f,a.x*a.x+a.y*a.y);
+      }
+      if(thighs.tracked)for(int k=0;k<2;++k) {
+        auto& leg=thighs.sweeps[k];
+        leg.hip=hips[k];
+        auto end=knees[k];
+        Shift(leg.hip,Delta(yoke.hips[k],hips[k]),progress);
+        Shift(end,Delta(yoke.knees[k],knees[k]),progress);
+        const auto a=leg.axis=Delta(end,leg.hip);
+        leg.inverse=1/std::max(.00001f,a.x*a.x+a.y*a.y);
+      }
       const float wake=cadence*(heels.tracked?.58f:1.f);
-      cloth.Integrate(h,speed,vertical,bank,acceleration,turnRate,stride,wake,air,simulateEdges,boots,speedAtPin,heels);
+      cloth.Integrate(h,speed,vertical,bank,acceleration,turnRate,stride,wake,air,simulateEdges,boots,speedAtPin,heels,sleeves,thighs);
     };
     pending_+=dt;
     while(pending_+1e-7f>=step){advance(*this,step);pending_=std::max(0.f,pending_-step);}
@@ -395,6 +581,13 @@ public:
     CloakSample sample{mid.x,std::clamp(-mid.z,0.f,.16f),hem.x,std::clamp(-hem.z,0.f,.39f),
       std::clamp(visible.flutter_,.001f,.04f),visible.phase_,visible.twist_,true};
     if(simulateEdges) {
+      // Smooth the last millimetres as the material takes tension again.
+      const float slack=visible.freeDrop_;
+      sample.slack=.075f*std::tanh(slack*slack/(.075f*(slack+.007f)));
+      sample.yawLag=.48f*std::tanh(visible.bindingAngle_/.48f);
+      const auto d=visible.carry_;
+      const float gain=.46f/std::sqrt(1+112.f*(d.x*d.x+d.z*d.z));
+      sample.carry={gain*d.x,0,gain*d.z};
       // Remove just the analytic bend already applied by CloakPoint. This
       // retains the full guide profile when an authored pose adds a turn.
       const float drop=links*length;

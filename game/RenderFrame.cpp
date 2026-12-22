@@ -8,6 +8,8 @@
 #include "game/ConvoyView.h"
 #include "game/CrossingView.h"
 #include "game/AfterBellView.h"
+#include "game/FeverWardView.h"
+#include "game/LighthouseView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
 #include "game/ClassEffects.h"
@@ -20,7 +22,17 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   const localization::DisplayScope language(language_);
   renderer.SetAtmosphereTime(atmosphereTime_);
   const auto& night=scene_.World().watch.night;
-  if(night.Active())renderer.SetNight(std::clamp((33.f-night.distance)/13.f,0.f,1.f));
+  const auto shore=rpg::DrownedQuay::Distance(scene_.Player().position,rpg::DrownedQuay::centre);
+  if(rpg::WorldMap::Offshore(scene_.Player().position))renderer.SetNight(.71f);
+  else if(night.Active())renderer.SetNight(std::clamp((33.f-night.distance)/13.f,0.f,1.f));
+  else if(const auto d=rpg::Anchorage::Dist(scene_.Player().position,{54,106});d<35.f)
+    renderer.SetNight(.64f*std::clamp((35.f-d)/12.f,0.f,1.f));
+  else if(const auto toll=rpg::Tollhouse::Dist(scene_.Player().position,{-52,98});toll<32.f)
+    renderer.SetNight(std::max(.46f*std::clamp((40.f-shore)/16.f,0.f,1.f),.67f*std::clamp((32.f-toll)/12.f,0.f,1.f)));
+  else if(const auto mill=rpg::SaltMill::Distance(scene_.Player().position,rpg::SaltMill::centre);mill<34)
+    renderer.SetNight(.55f*std::clamp((34.f-mill)/11.f,0.f,1.f));
+  else if(!scene_.World().watch.quay.Offer() && shore<40.f)renderer.SetNight(.46f*std::clamp((40.f-shore)/16.f,0.f,1.f));
+  else if(const float light=std::max(scene_.World().watch.vigil.dusk,scene_.World().watch.wagon.daybreak);light>0)renderer.SetNight(light);
   if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
   using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
@@ -52,6 +64,14 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   sealview::Draw(renderer,scene_,time_);
   defenceview::Draw(renderer,scene_,time_);
   bellview::Draw(renderer,scene_,time_);
+  vigilview::Draw(renderer,scene_,time_);
+  dawnview::Draw(renderer,scene_,time_);
+  feverview::Draw(renderer,scene_,time_);
+  quayview::Draw(renderer,scene_,time_);
+  millview::Draw(renderer,scene_,time_);
+  tollview::Draw(renderer,scene_,time_);
+  harbourview::Draw(renderer,scene_,time_);
+  lightview::Draw(renderer,scene_,time_);
   expeditionview::Draw(renderer,scene_,time_);
   if(scene_.World().ritualActive) {
     const auto center=rpg::WorldMap::ritualSite;

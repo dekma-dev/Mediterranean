@@ -51,10 +51,28 @@
 #include "ShoulderLeft.generated.h"
 #include "Rerebrace.generated.h"
 #include "RerebraceLow.generated.h"
-#include "Couter.generated.h"
-#include "CouterLow.generated.h"
+#include "WingedCouter.generated.h"
+#include "WingedCouterLow.generated.h"
+#include "ElbowLame.generated.h"
+#include "ElbowLameLow.generated.h"
 #include "Instep.generated.h"
 #include "InstepLow.generated.h"
+#include "HeelCounter.generated.h"
+#include "HeelCounterLow.generated.h"
+#include "AnkleCuff.generated.h"
+#include "AnkleCuffLow.generated.h"
+#include "GreaveBack.generated.h"
+#include "GreaveBackLow.generated.h"
+#include "Gauntlet.generated.h"
+#include "GauntletLow.generated.h"
+#include "WristLame.generated.h"
+#include "WristLameLow.generated.h"
+#include "MantleClasp.generated.h"
+#include "WatchMantle.generated.h"
+#include "TravellerMantle.generated.h"
+#include "MantleClaspLow.generated.h"
+#include "MantleClaspSlim.generated.h"
+#include "MantleClaspSlimLow.generated.h"
 #include "SabatonLame.generated.h"
 #include "SabatonLameLow.generated.h"
 #include "ToeCap.generated.h"
@@ -85,6 +103,17 @@
 #include "SwordGripLow.generated.h"
 #include "BracerLiner.generated.h"
 #include "BracerLinerLow.generated.h"
+#include "PauldronCrown.generated.h"
+#include "PauldronCap.generated.h"
+#include "PauldronCapLow.generated.h"
+#include "PauldronCrownLow.generated.h"
+#include "PauldronSpaulder.generated.h"
+#include "PauldronSpaulderLow.generated.h"
+#include "PauldronLame.generated.h"
+#include "PauldronLameLow.generated.h"
+#include "PauldronSkirt.generated.h"
+#include "PauldronSkirtLow.generated.h"
+#include <stdexcept>
 #include "engine/Geometry.h"
 #include "game/TradingPlatform.h"
 #include "engine/ClassArt.h"
@@ -532,7 +561,58 @@ static Geometry FittedSword(bool veteran,bool low) {
   return sword;
 }
 
+// The islands of WarriorShoulder in gothic-fittings.blend are exported in
+// this order. Keep the rims and rivets on the same hinge as their plate.
+// Replace the first island with its rolled, fluted cap from the new fit.
+static Geometry ShoulderSection(unsigned section,bool low) {
+  struct Island { unsigned nearEnd,farEnd,plate; };
+  static constexpr Island islands[]={
+    {26768,6154,0},{29880,6868,1},{32992,7582,2},{36104,8296,3},{37544,8516,0},{37832,8560,0},
+    {38120,8604,2},{38228,8632,0},{38336,8660,2},{38444,8688,3},{38732,8732,0},{39020,8776,2},
+    {39128,8804,0},{39236,8832,2},{39344,8860,3},{43904,9868,1},{48464,10876,2},{53024,11884,3}
+  };
+  const auto& shell=classart::Collection()[unsigned(classart::Part::WarriorShoulder)][low];
+  const auto last=islands[std::size(islands)-1];
+  if(shell.indices.size()!=3*(low?last.farEnd:last.nearEnd))
+    throw std::runtime_error("WarriorShoulder topology changed. Re-export the pauldron islands.");
+  Geometry out;
+  if(section==0)AppendFitting(out,low?compiled_mesh::PauldronCapLow():compiled_mesh::PauldronCap(),
+                              Material::ForgedSteel);
+  std::vector<std::uint32_t> remap(shell.vertices.size(),UINT32_MAX);
+  unsigned begin=3*(low?islands[0].farEnd:islands[0].nearEnd);
+  for(unsigned n=1;n<std::size(islands);++n) {
+    const auto& island=islands[n];
+    const auto end=3*(low?island.farEnd:island.nearEnd);
+    if(island.plate==section)for(auto i=begin;i<end;++i) {
+      const auto src=shell.indices[i];
+      auto& dst=remap[src];
+      if(dst==UINT32_MAX) {
+        auto v=shell.vertices[src];
+        v.position={10*v.position.x,10*v.position.y,10*v.position.z};
+        dst=std::uint32_t(out.vertices.size());
+        out.vertices.push_back(v);
+      }
+      out.indices.push_back(dst);
+    }
+    begin=end;
+  }
+  using namespace compiled_mesh;
+  using Detail=Geometry(*)();
+  static constexpr Detail relief[][2]={
+    {PauldronCrown,PauldronCrownLow},
+    {PauldronSpaulder,PauldronSpaulderLow},
+    {PauldronLame,PauldronLameLow},
+    {PauldronSkirt,PauldronSkirtLow}
+  };
+  AppendFitting(out,relief[section][low](),Material::WornMetal);
+  return out;
+}
+
 Geometry BuildMesh(Mesh mesh) {
+  if(mesh>=Mesh::PauldronCrown && mesh<=Mesh::PauldronSkirtLow) {
+    const unsigned index=unsigned(mesh)-unsigned(Mesh::PauldronCrown);
+    return ShoulderSection(index/2,(index&1)!=0);
+  }
   if(mesh==Mesh::LinedBracer || mesh==Mesh::LinedBracerLow) {
     const bool low=mesh==Mesh::LinedBracerLow;
     auto shell=classart::Collection()[unsigned(classart::Part::WarriorBracer)][low];
@@ -557,10 +637,26 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::GuardShoulderLeftLow) return compiled_mesh::ShoulderLeftLow();
   if(mesh==Mesh::Rerebrace) return compiled_mesh::Rerebrace();
   if(mesh==Mesh::RerebraceLow) return compiled_mesh::RerebraceLow();
-  if(mesh==Mesh::Couter) return compiled_mesh::Couter();
-  if(mesh==Mesh::CouterLow) return compiled_mesh::CouterLow();
+  if(mesh==Mesh::Couter) return compiled_mesh::WingedCouter();
+  if(mesh==Mesh::CouterLow) return compiled_mesh::WingedCouterLow();
+  if(mesh==Mesh::ElbowLame) return compiled_mesh::ElbowLame();
+  if(mesh==Mesh::ElbowLameLow) return compiled_mesh::ElbowLameLow();
   if(mesh==Mesh::Instep) return compiled_mesh::Instep();
   if(mesh==Mesh::InstepLow) return compiled_mesh::InstepLow();
+  if(mesh==Mesh::HeelCounter) return compiled_mesh::HeelCounter();
+  if(mesh==Mesh::HeelCounterLow) return compiled_mesh::HeelCounterLow();
+  if(mesh==Mesh::AnkleCuff) return compiled_mesh::AnkleCuff();
+  if(mesh==Mesh::AnkleCuffLow) return compiled_mesh::AnkleCuffLow();
+  if(mesh==Mesh::GreaveBack) return compiled_mesh::GreaveBack();
+  if(mesh==Mesh::GreaveBackLow) return compiled_mesh::GreaveBackLow();
+  if(mesh==Mesh::Gauntlet) return compiled_mesh::Gauntlet();
+  if(mesh==Mesh::GauntletLow) return compiled_mesh::GauntletLow();
+  if(mesh==Mesh::WristLame) return compiled_mesh::WristLame();
+  if(mesh==Mesh::WristLameLow) return compiled_mesh::WristLameLow();
+  if(mesh==Mesh::MantleClasp) return compiled_mesh::MantleClasp();
+  if(mesh==Mesh::MantleClaspLow) return compiled_mesh::MantleClaspLow();
+  if(mesh==Mesh::MantleClaspSlim) return compiled_mesh::MantleClaspSlim();
+  if(mesh==Mesh::MantleClaspSlimLow) return compiled_mesh::MantleClaspSlimLow();
   if(mesh==Mesh::SabatonLame) return compiled_mesh::SabatonLame();
   if(mesh==Mesh::SabatonLameLow) return compiled_mesh::SabatonLameLow();
   if(mesh==Mesh::ToeCap) return compiled_mesh::ToeCap();
@@ -650,83 +746,26 @@ Geometry BuildMesh(Mesh mesh) {
     Normals(g);return g;
   }
   if (mesh==Mesh::Cloak || mesh==Mesh::GuardCloak) {
-    Geometry g;
     const bool guard=mesh==Mesh::GuardCloak;
-    // One continuous flared sheet, shared smooth normals and a separate back
-    // surface. Coordinates are metres from the pinned shoulder seam.
-    const unsigned columns=guard?64:48,rows=64,stride=columns+1,sideVertices=stride*(rows+1);
-    for (unsigned side=0;side<2;++side) {
-      for (unsigned row=0;row<=rows;++row) for (unsigned column=0;column<=columns;++column) {
-        // Concentrate loops at the turned edges and lower binding. The large
-        // folds fan out from the collar, narrow ones die out at the scapulae.
-        const float along=float(row)/rows,across=2.f*column/columns-1;
-        const float t=along+.072f*std::sin(3.14159265f*along);
-        const float u=across+.113f*std::sin(3.14159265f*across);
-        const float edge=std::abs(u);
-        const float grain=u*13.2f+.78f*std::sin(4.85f*u+1.72f*t)+.37f*t;
-        const float rise=std::sin(t*1.5707963f);
-        const float gather=.011f*std::sin(u*24.f-1.8f*rise)*std::exp(-6.f*t);
-        // A shallow boxed pleat runs out from each shoulder. Its inner
-        // return sits under tension, while the loose drop fans into wider
-        // folds. Let the two cuts hang slightly differently on each side.
-        const float dart=(edge-.53f+.076f*t+.028f*std::sin(7*t+u*2))/.113f;
-        const float pleat=.014f*std::exp(-dart*dart)-.009f*std::exp(-(dart-1.07f)*(dart-1.07f));
-        const float pinch=std::sin(t*3.14159265f)*std::exp(-2.6f*t);
-        const float ripple=.009f*pinch*std::sin(36*t-8*edge+2*u);
-        const float fold=gather+pleat*(.38f+1.46f*pinch)+ripple+
-          rise*((.013f+.025f*t)*(std::cos(grain)+.19f*std::cos(2*grain+.62f))
-            +.011f*std::sin(6.7f*u+t*4.4f)+.005f*std::sin(u*27.6f+5.1f*t));
-        // Three worn points on the watch cloak, a shallower skirt on the
-        // others. Keep the same profile in the material's binding coordinates.
-        const float cut=guard?.026f*(1+std::cos(9.42478f*u)):.012f*edge*edge;
-        const float nick=std::max(0.f,1-std::abs(u+.526f)*25)+.62f*std::max(0.f,1-std::abs(u-.802f)*36);
-        const float hem=std::pow(t,8.f)*(cut+.005f+.007f*(1+std::sin(7*u+.5f))+.003f*std::sin(22*u)+
-          .002f*std::cos(46*u)+.021f*nick);
-        // Keep the pinned seam against the shoulders, then drape outside the
-        // fitted doublet's upper back instead of cutting through its volume.
-        const float backClearance=guard?.040f*std::sin(t*3.14159265f):0;
-        const float border=std::min((1-edge)*(.22f+t*(guard?.11f:.14f)),(1-t)*(guard?.88f:.82f));
-        const float turn=(border-.007f)/.0065f;
-        const float thickness=.0018f+.0028f*std::exp(-turn*turn)+.0008f*std::max(0.f,1-border/.03f);
-        const XMFLOAT3 p{u*(.22f+t*(guard?.11f:.14f)),-(guard?.88f:.82f)*t+hem,
-          -.025f-.115f*t*t-fold-.035f*u*u-backClearance+(side?thickness:-thickness)};
-        const bool trim=column==0 || column==columns || row==rows;
-        const float shade=1-.18f*t-.12f*edge;
-        auto color=trim?XMFLOAT4{.66f,.48f,.22f,1}:XMFLOAT4{.13f*shade,.28f*shade,.39f*shade,1};
-        if(guard) {
-          // Woven three-branch watch crest, integral to the deformed cloth.
-          const bool spine=edge<.055f && t>.22f && t<.66f;
-          const bool arch=t>.24f && t<.59f && std::abs(edge-(.08f+(.59f-t)*.88f))<.045f;
-          const bool crown=t>.20f && t<.25f && edge<.36f;
-          const bool seam=edge>.90f || t>.93f;
-          color=trim || seam || spine || arch || crown?XMFLOAT4{.68f*shade,.49f*shade,.25f*shade,1}:
-            XMFLOAT4{.31f*shade,.075f*shade,.045f*shade,1};
-        }
-        g.vertices.push_back({p,{},color});
-      }
-      for (unsigned row=0;row<rows;++row) for (unsigned column=0;column<columns;++column) {
-        const unsigned a=side*sideVertices+row*stride+column,b=a+1,c=b+stride,d=a+stride;
-        if (side==0) { Triangle(g,a,b,c); Triangle(g,a,c,d); }
-        else { Triangle(g,a,c,b); Triangle(g,a,d,c); }
+    Geometry g=guard?compiled_mesh::WatchMantle():compiled_mesh::TravellerMantle();
+    for(auto& v:g.vertices) {
+      // The cut carries rest distances to the sides and the actual torn
+      // hem. Pass the closer one in the unused alpha of the opaque wool.
+      const float d=std::min(v.color.x,v.color.y),edge=v.color.z;
+      const float t=-v.position.y/(guard?.88f:.82f);
+      const float shade=1-.18f*t-.12f*edge;
+      // Actors without the player's embroidery shader retain a dyed crest.
+      if(guard) {
+        const bool spine=edge<.055f && t>.22f && t<.66f;
+        const bool arch=t>.24f && t<.59f && std::abs(edge-(.08f+(.59f-t)*.88f))<.045f;
+        const bool crown=t>.20f && t<.25f && edge<.36f;
+        v.color=(d<.031f || spine || arch || crown)?XMFLOAT4{.68f*shade,.49f*shade,.25f*shade,d}:
+          XMFLOAT4{.31f*shade,.075f*shade,.045f*shade,d};
+      } else {
+        v.color=d<.001f?XMFLOAT4{.66f,.48f,.22f,d}:XMFLOAT4{.13f*shade,.28f*shade,.39f*shade,d};
       }
     }
-    // A nearly perpendicular, narrow rolled edge needs its own smoothing
-    // group. Share positions with the two faces, but smooth along the binding
-    // only, otherwise the large adjacent faces can invert its vertex normals.
-    const auto binding=[&](unsigned first,int increment,unsigned segments){
-      for(unsigned i=0;i<=segments;++i) {
-        const unsigned v=unsigned(int(first)+increment*int(i));
-        const auto front=g.vertices[v],back=g.vertices[v+sideVertices];
-        g.vertices.push_back(front);g.vertices.push_back(back);
-        if(i) {
-          const auto a=unsigned(g.vertices.size())-4;
-          Triangle(g,a,a+1,a+3);Triangle(g,a,a+3,a+2);
-        }
-      }
-    };
-    binding(columns,-1,columns);binding(rows*stride,1,columns);
-    binding(0,int(stride),rows);binding(rows*stride+columns,-int(stride),rows);
-    Normals(g); return g;
+    return g;
   }
   if (mesh==Mesh::Masonry) {
     Geometry g;

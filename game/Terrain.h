@@ -53,7 +53,9 @@ inline float Sculpt(float x,float z) {
     const float weight=1-Smooth((distance-4)/5);
     height+=(NaturalHeight(p[0],p[1])-height)*weight;
   }
-  return height;
+  // The quay and its flush boarding deck share a single level walking plane.
+  const float shore=std::max(std::abs(x-54.f)-12.f,92.f-z);
+  return shore>=8.f?height:.88f+(height-.88f)*Smooth(shore/8.f);
 }
 inline const auto& Heights() {
   static const auto values=[] {

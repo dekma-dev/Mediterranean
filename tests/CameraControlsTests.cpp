@@ -2,7 +2,7 @@
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
-#include "tests/AfterBellFixture.h"
+#include "tests/LighthouseFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -174,6 +174,143 @@ void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
  d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
  click(144,456,L"bell-return.png");
  Check(s.Watch().atVillage && !s.Watch().after.atMill,"Cannot return from sawmill");
+ Check(d.game->RestoreSnapshot(vigiltest::Delivery(3)),"Restore night stores");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(214,395,L"vigil-stores.png");
+ Check(s.Watch().vigil.Ready() && s.Watch().vigil.oil==1 && s.Watch().vigil.repairs==1,"Supply split");
+ Check(field.Load(s.Save()),"Restore supplies");
+ for(int n=0;n<600 && !field.Watch().vigil.atHearth;++n)field.Update(1.f/120,vigiltest::Step(field));
+ Check(field.Watch().vigil.atHearth && d.game->RestoreSnapshot(field.Save()),"Gate brazier");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().vigil.Fighting(),"E did not start the vigil");
+ click(1090,322,L"vigil-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::LastVigil::first,"Vigil tracker selection");
+ Check(field.Load(s.Save()),"Vigil targeting save");
+ for(int n=0;n<700 && !field.Watch().vigil.CanCounter();++n)field.Update(1.f/120,vigiltest::Step(field));
+ Check(field.Watch().vigil.CanCounter() && d.game->RestoreSnapshot(field.Save()),"Mirror position");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().vigil.armed,"E did not arm mirror");
+ Check(d.game->RestoreSnapshot(dawntest::Dawn(21)),"Lost lamp");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(120,355,L"wagon-disabled.png");
+ Check(s.Watch().wagon.Offer(),"Mirrors without two lights");
+ click(331,356,L"wagon-ruts.png");
+ Check(s.Watch().wagon.Searching() && !s.Watch().wagon.mirrors,"Track choice");
+ Check(d.game->RestoreSnapshot(dawntest::Dawn()),"Both lamps");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(114,354,L"wagon-mirrors.png");
+ Check(s.Watch().wagon.mirrors && field.Load(s.Save()),"Mirror choice");
+ for(int n=0;n<3600 && !field.Watch().wagon.Fighting();++n)field.Update(1.f/120,dawntest::Lead(field));
+ Check(field.Watch().wagon.Fighting() && d.game->RestoreSnapshot(field.Save()),"Wreck approach");
+ d.Settle();click(1090,264,L"wagon-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::DawnTrail::first,"Pillager targeting");
+ for(int n=0;n<4800 && field.Watch().wagon.pad<0;++n)field.Update(1.f/120,dawntest::Lead(field));
+ Check(field.Watch().wagon.Choosing() && d.game->RestoreSnapshot(field.Save()),"Plate position");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().wagon.Walking(),"E did not call driver");
+ Check(d.game->RestoreSnapshot(fevertest::Manifest(7)),"Empty wagon");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(284,418,L"ward-manifest.png");
+ Check(s.Watch().fever.phase==fevertest::Stage::Witness,"Manifest button");
+ const auto approach=[&](bool rpg::FeverWard::*where) {
+   Check(field.Load(s.Save()),"Load ward approach");
+   for(int n=0;n<1400 && !(field.Watch().fever.*where);++n)
+     field.Update(1.f/120,fevertest::Approach(field,true));
+   Check((field.Watch().fever.*where) && d.game->RestoreSnapshot(field.Save()),"Ward contact");
+   d.Settle();d.Button('E',true);d.Button('E',false);
+ };
+ approach(&rpg::FeverWard::atDriver);
+ click(170,465,L"ward-depart.png");
+ Check(s.Watch().convoy.atCart && s.Watch().fever.phase==fevertest::Stage::Patient,"Coach to Lea");
+ approach(&rpg::FeverWard::atCot);
+ click(340,354,L"ward-tune.png");
+ Check(s.Watch().fever.thunder && s.Watch().fever.phase==fevertest::Stage::Armed,"Tune fork");
+ approach(&rpg::FeverWard::atGate);
+ Check(s.Watch().fever.Tether(),"Start fight");
+ click(1093,238,L"ward-boss.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::FeverWard::miron,"Bellkeeper targeting");
+ Check(d.game->RestoreSnapshot(quaytest::Chart(true)),"Lea's chart");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(180,426,L"quay-chart.png");
+ Check(s.Watch().quay.stage==quaytest::Leg::Survey && field.Load(s.Save()),"Chart departure");
+ for(int n=0;n<600 && !field.Watch().quay.atWreck;++n)field.Update(1.f/120,quaytest::Sail(field,true));
+ Check(field.Watch().quay.atWreck && d.game->RestoreSnapshot(field.Save()),"Keel");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ click(320,354,L"quay-route.png");
+ Check(s.Watch().quay.Crossing() && s.Watch().quay.beacon && field.Load(s.Save()),"Tower choice");
+ for(int n=0;n<3600 && !field.Watch().quay.Fighting();++n)field.Update(1.f/120,quaytest::Sail(field,true));
+ Check(field.Watch().quay.Fighting() && d.game->RestoreSnapshot(field.Save()),"Quay defence");
+ d.Settle();click(1090,266,L"quay-singer.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::DrownedQuay::first+1,"Select second guard");
+ Check(d.game->RestoreSnapshot(milltest::Evidence(true,true)),"Mill offer");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(181,426,L"mill-depart.png");
+ Check(s.Watch().mill.Search() && s.Watch().mill.signals && field.Load(s.Save()),"Salt road");
+ for(int n=0;n<3600 && !field.Watch().mill.Fighting();++n)field.Update(1.f/120,milltest::ApproachMill(field,true));
+ Check(field.Watch().mill.Fighting() && d.game->RestoreSnapshot(field.Save()),"Sluice");
+ d.Settle();click(1090,236,L"mill-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::SaltMill::radek,"Miller targeting");
+ for(int n=0;n<9600 && !(field.Watch().mill.stage==milltest::Step::Vault && field.Watch().mill.atDesk);++n)
+   field.Update(1.f/120,field.Watch().mill.Fighting()?milltest::Pressure(field):milltest::ApproachMill(field,true));
+ Check(field.Watch().mill.atDesk && field.Watch().mill.stage==milltest::Step::Vault && d.game->RestoreSnapshot(field.Save()),"Mill desk");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ click(327,351,L"mill-medicine.png");
+ Check(s.Watch().mill.Report() && s.Watch().mill.HasMedicine(),"Rescue cargo");
+ Check(d.game->RestoreSnapshot(tolltest::Papers(false,true)),"Paid mill profile");
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ click(194,426,L"toll-orders.png");
+ Check(s.Watch().toll.stage==tolltest::LegT::Evidence && field.Load(s.Save()),"Departure for tollhouse");
+ for(int n=0;n<4000 && !field.Watch().toll.Fighting();++n)field.Update(1.f/120,tolltest::Intercept(field));
+ Check(field.Watch().toll.Fighting() && d.game->RestoreSnapshot(field.Save()),"Enter customs duel");
+ d.Settle();click(1097,238,L"toll-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::Tollhouse::orsen,"Select Orsen");
+ d.game->SetCameraOrbit(.69f,.61f,9.3f);d.Settle();
+ Check(std::abs(d.game->CameraYaw()-.69f)<.04f,"Duel stole the orbit on a movement frame");
+ for(int n=0;n<9600 && !(field.Watch().toll.stage==tolltest::LegT::Arrest && field.Watch().toll.here);++n)
+   field.Update(1.f/120,field.Watch().toll.Fighting()?tolltest::ShelteredDuel(field):tolltest::Intercept(field));
+ Check(field.Watch().toll.stage==tolltest::LegT::Arrest && d.game->RestoreSnapshot(field.Save()),"Prisoner");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ click(337,352,L"toll-terms.png");
+ Check(s.Watch().toll.Paid() && s.Watch().toll.Deal(),"Recruit Orsen");
+ d.Settle();click(194,426,L"ship-orders.png");
+ Check(s.Watch().harbour.stage==anchortest::LegA::Board && s.Watch().harbour.inside && field.Load(s.Save()),"Follow password");
+ for(int i=0;i<3600 && !field.Watch().harbour.Fighting();++i)field.Update(1.f/120,anchortest::Board(field));
+ Check(field.Watch().harbour.Fighting() && d.game->RestoreSnapshot(field.Save()),"Board the ship");
+ d.Settle();click(1097,237,L"ship-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::Anchorage::captain,"Select Runa");
+ d.game->SetCameraOrbit(-.46f,.64f,9.4f);d.Settle();
+ Check(std::abs(d.game->CameraYaw()+.46f)<.04f,"Ship camera reset");
+ for(int i=0;i<12000 && !(field.Watch().harbour.stage==anchortest::LegA::Rescued && field.Watch().harbour.here);++i)
+   field.Update(1.f/120,field.Watch().harbour.Fighting()?anchortest::Duel(field):anchortest::Board(field));
+ Check(field.Watch().harbour.stage==anchortest::LegA::Rescued && d.game->RestoreSnapshot(field.Save()),"Skiff ready");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().harbour.Paid(),"Launch rescue boat");
+ d.Settle();click(194,426,L"lighthouse-passage.png");
+ using Stage=rpg::Lighthouse::Stage;
+ Check(s.Watch().light.nearby && s.Watch().light.stage==Stage::Search && field.Load(s.Save()),"No boat to light");
+ for(int i=0;i<3600 && !(field.Watch().light.stage==Stage::Ready && field.Watch().light.here);++i)
+   field.Update(1.f/120,lighttest::Island(field));
+ Check(field.Watch().light.here && d.game->RestoreSnapshot(field.Save()),"Lens checkpoint");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().light.Guiding(),"E at wheel");
+ d.game->SetCameraOrbit(.18f,.33f,8.4f);d.Settle();
+ Check(std::abs(d.game->CameraYaw()-.18f)<.04f,"Wheel stole the orbit");
+ for(int i=0;i<450 && !s.Watch().light.Aligned();++i)d.Step();
+ Check(s.Watch().light.Aligned(),"Sweep missed");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().light.voyage>0 && !s.Watch().light.faults && field.Load(s.Save()),"Flash dropped");
+ for(int i=0;i<4200 && !field.Watch().light.Fighting();++i)field.Update(1.f/120,lighttest::Island(field));
+ Check(field.Watch().light.Fighting() && d.game->RestoreSnapshot(field.Save()),"Veyr arrival");
+ d.Settle();click(1097,237,L"light-target.png");
+ Check(s.TargetActor() && s.TargetActor()->id==rpg::Lighthouse::clerk,"Select Veyr");
+ for(int i=0;i<9600 && !(field.Watch().light.stage==Stage::Papers && field.Watch().light.here);++i)
+   field.Update(1.f/120,field.Watch().light.Fighting()?lighttest::MirrorFight(field):lighttest::Island(field));
+ Check(field.Watch().light.stage==Stage::Papers && d.game->RestoreSnapshot(field.Save()),"Charts");
+ d.Settle();d.Button('E',true);d.Button('E',false);
+ click(194,465,L"light-decoy.png");
+ Check(s.Watch().light.Paid() && s.Watch().light.orders==rpg::Lighthouse::Orders::Decoy,"Decoy click");
+ d.Settle();click(194,503,L"light-home.png");
+ Check(s.Watch().atVillage && s.Watch().light.Paid(),"Return from lighthouse");
 }
 void WatchInput(Renderer& renderer) {
  Driver d;

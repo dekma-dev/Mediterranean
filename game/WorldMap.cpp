@@ -119,6 +119,23 @@ WorldMap::WorldMap(bool) {
       obstacles_.push_back({p,.4f,.4f,5.4f,PropKind::Tree,BuildingRole::Homestead,22});
   }
   BuildLocation();
+  // Traverse the limestone shelf to the customs pier.
+  trails_.push_back({{22,95},{37,86},1.32f,false});
+  trails_.push_back({{37,86},{54,87},1.32f,false});
+  trails_.push_back({{54,87},{54,125},2.18f,true});
+  trails_.push_back({{47,98},{61,98},1.52f,true});
+  // Rail spur and customs court on the western approach.
+  trails_.push_back({{-21,99},{-39,80},1.22f,false});
+  trails_.push_back({{-39,80},{-52,76},1.22f,false});
+  trails_.push_back({{-52,76},{-52,109},2.43f,true});
+  trails_.push_back({{-58,83},{-46,83},1.42f,true});
+  trails_.push_back({{-52,111},{-52,113},11.62f,true});
+  // Walkable towpath from the wreck to the salt works. Baked dirt and
+  // paving feed the terrain shader, footstep surface and map together.
+  trails_.push_back({{-21,99},{-1,93},1.13f,false});
+  trails_.push_back({{-1,93},{22,95},1.13f,false});
+  trails_.push_back({{22,95},{22,124},1.52f,true});
+  trails_.push_back({{14,102},{30,102},1.47f,true});
   // Reconnect paths around solid authored set dressing. Rendering and navigation
   // share the resulting segments, so a drawn road never passes through a cart.
   std::vector<Trail> routed;
@@ -133,6 +150,8 @@ WorldMap::WorldMap(bool) {
   }
   trails_=std::move(routed);
   BuildGroundCover();
+  obstacles_.push_back({{51,149},3.18f,3.18f,18.f,PropKind::Dressing});
+  obstacles_.push_back({{40,151},2.1f,1.72f,4.f,PropKind::Dressing});
 }
 
 GroundSurface WorldMap::SurfaceAt(Vec2 p) const {
@@ -152,6 +171,12 @@ GroundSurface WorldMap::SurfaceAt(Vec2 p) const {
     const float t=std::clamp(((p.x-trail.from.x)*dx+(p.z-trail.from.z)*dz)/(dx*dx+dz*dz),0.f,1.f);
     const float weight=edge(std::hypot(p.x-trail.from.x-t*dx,p.z-trail.from.z-t*dz)-trail.halfWidth);
     if (trail.paved) paving=std::max(paving,weight); else dirt=std::max(dirt,weight);
+  }
+  if(p.z>=90 && p.x>=41 && p.x<=67)
+    paving=std::max(paving,edge(std::max(std::max(42.4f-p.x,p.x-65.6f),91.5f-p.z)));
+  if(p.z>100 && p.x>=10 && p.x<=34) {
+    const float r=std::hypot(p.x-22,p.z-114);
+    paving=std::max(paving,edge(r-10.45f)*(.86f+.12f*std::cos(r*2.7f)));
   }
   dirt=std::max(dirt,edge(std::hypot(p.x-trainingPost.x,p.z-trainingPost.z)-2.8f));
   // Worn service yards and bare earth around the ritual/court mark habitation.
@@ -176,7 +201,8 @@ float WorldMap::GroundTraction(Vec2 p) const {
 
 bool WorldMap::CanStand(Vec2 p,float radius) const {
   if (!std::isfinite(p.x) || !std::isfinite(p.z) || !std::isfinite(radius) || radius<=0 ||
-    std::abs(p.x)>halfWidth-radius || std::abs(p.z)>halfDepth-radius) return false;
+    (Offshore(p)?std::abs(p.x-station.x)>extent.x-radius || std::abs(p.z-station.z)>extent.z-radius:
+                 std::abs(p.x)>halfWidth-radius || std::abs(p.z)>halfDepth-radius)) return false;
   for (const auto& o : obstacles_) {
     const float dx=p.x-std::clamp(p.x,o.center.x-o.halfX,o.center.x+o.halfX);
     const float dz=p.z-std::clamp(p.z,o.center.z-o.halfZ,o.center.z+o.halfZ);
@@ -193,6 +219,8 @@ Vec2 WorldMap::MoveUntilContact(Vec2 from,Vec2 displacement,float radius) const 
 }
 Vec2 WorldMap::Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const {
   if (!CanStand(from,radius) || !std::isfinite(displacement.x) || !std::isfinite(displacement.z)) return from;
+  const Vec2 centre=Offshore(from)?station:Vec2{};
+  const Vec2 limits=Offshore(from)?extent:Vec2{halfWidth,halfDepth};
   // Sweep a circular actor against rectangle faces and rounded corners. The
   // residual vector loses only its inward normal component: no axis priority.
   for (int iteration=0;iteration<4;++iteration) {
@@ -205,8 +233,8 @@ Vec2 WorldMap::Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const 
       }
     };
     for (float side : {-1.f,1.f}) {
-      if (side*displacement.x>0) accept((side*(halfWidth-radius)-from.x)/displacement.x,{-side,0});
-      if (side*displacement.z>0) accept((side*(halfDepth-radius)-from.z)/displacement.z,{0,-side});
+      if (side*displacement.x>0) accept((centre.x+side*(limits.x-radius)-from.x)/displacement.x,{-side,0});
+      if (side*displacement.z>0) accept((centre.z+side*(limits.z-radius)-from.z)/displacement.z,{0,-side});
     }
     for (const auto& o : obstacles_) {
       const Vec2 end{from.x+displacement.x,from.z+displacement.z};
@@ -254,7 +282,7 @@ Vec2 WorldMap::Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const 
 }
 
 bool WorldMap::CanTravel(Vec2 from,Vec2 to,float radius) const {
-  if (!CanStand(from,radius) || !CanStand(to,radius)) return false;
+  if (Offshore(from)!=Offshore(to) || !CanStand(from,radius) || !CanStand(to,radius)) return false;
   const float distance=std::hypot(to.x-from.x,to.z-from.z);
   const int steps=std::max(1,static_cast<int>(std::ceil(distance/.1f)));
   // The boundary is convex and both endpoints are valid. Only props near the
@@ -278,9 +306,9 @@ bool WorldMap::CanTravel(Vec2 from,Vec2 to,float radius) const {
 }
 
 std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
-  if (!CanStand(from,radius) || !CanStand(to,radius)) return {};
+  if (Offshore(from)!=Offshore(to) || !CanStand(from,radius) || !CanStand(to,radius)) return {};
   if (CanTravel(from,to,radius)) return {to};
-  constexpr int columns=int(halfWidth)*2-1,rows=int(halfDepth)*2-1,total=columns*rows;
+  constexpr int columns=int(halfWidth)*2-1,rows=int(halfDepth+northLimit)-1,total=columns*rows;
   const auto point=[=](int index) { return Vec2{float(index%columns)-(halfWidth-1),float(index/columns)-(halfDepth-1)}; };
   // Anchor to a visible free grid point rather than rounding into an obstacle.
   const auto anchor=[&](Vec2 p) {
@@ -346,6 +374,11 @@ std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
 }
 
 const char* WorldMap::AreaName(Vec2 p) const {
+  if(Offshore(p))return "THE GLASS LIGHT";
+  if(p.z>=85 && p.x>=41 && p.x<=67)return "CUSTOMS ANCHORAGE";
+  if(p.z>=73 && p.x>=-65 && p.x<=-39)return "THE BLACK TOLLHOUSE";
+  if(p.z>92 && p.x>=8 && p.x<=36)return "THE SALT MILL";
+  if(p.z>96 && p.x>=-39 && p.x<=-3)return "THE DROWNED QUAY";
   for(const auto& d:population::districts)if(std::hypot(p.x-d.yard.x,p.z-d.yard.z)<16 ||
     std::hypot(p.x-d.habitat.x,p.z-d.habitat.z)<21)return d.name;
   if(p.z<-76) return p.x<-60?"THE MISTWARD RIDGE":p.x>40?"THE IRON COURT":"THE BROKEN CARAVAN ROAD";

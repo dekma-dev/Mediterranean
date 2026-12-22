@@ -1,10 +1,44 @@
 # Mediterranean Roadmap
 
+## 2026-12-22 — Black Sail
+
+[Black Sail](START_AND_DEBUG.md#black-sail) carries both Black Tollhouse verdicts to the customs anchorage. The inventory and password routes converge when both gunners are free. Their cannon shots break through Runa's protection. Lead the mortar, survive the second barrage and launch the skiff.
+
+Next, follow the gunners to the lighthouse. The court cargo seal should open the keeper's store. Orsen's testimony should identify the right contact among the relief crews. Let the player restore a rotating beam to guide a ship through the shoals before confronting the person who changed the shipping records.
+
+## 2026-12-22 — Black Tollhouse
+
+[Black Tollhouse](START_AND_DEBUG.md#black-tollhouse) pays off the evidence chain. A warrant wins protection from the first tower shot. The other routes use the quay witness or the customs book, even after both doses are spent. Stop the cable carriage, fight Orsen under four firing towers and decide whether to prosecute him or recruit him.
+
+The verdict now determines the boarding route in Black Sail.
+
+## 2026-12-22 — Salt Mill
+
+[Salt Mill](START_AND_DEBUG.md#salt-mill) follows the log or witness from the quay to a working sluice. Reverse pressure on the mill floor to open Radek's armour. The receipt names Provost Orsen. Keeping the evidence or saving two medicinal doses changes the outcome at the infirmary.
+
+## 2026-12-22 — Drowned Quay
+
+[Drowned Quay](START_AND_DEBUG.md#drowned-quay) takes Lea's chart to a wreck on the north shore. Cut the moorings on the ebb to isolate Veles or signal three mirrors to gain cover from the tower against both guards. Use the opening in each breaker to trigger the tuning fork. The saved route determines which evidence Lea receives.
+
+## 2026-12-22 — False Call
+
+[False Call](START_AND_DEBUG.md#false-call) follows the manifest back to the south gate and the field infirmary. The driver identifies Miron even after the loss of all three cases or the last dose of medicine. Lea's fork offers healing or retaliation. The player turns Miron's tracking beam against three bells, then turns a delayed ground strike against the bellkeeper himself.
+
+## 2026-12-22 — Dawn Trail
+
+[Dawn Trail](START_AND_DEBUG.md#dawn-trail) continues the night watch. Surviving lights open the mirror route. Wheel tracks lead to the same camp even after a lamp is lost. The approach changes the ambush. Three choices on the way home determine both the rescue payment and how many healing draughts the rescued driver can hand out at the south gate.
+
+## 2026-12-22 — Last Vigil
+
+[Last Vigil](START_AND_DEBUG.md#last-vigil) follows the first timber delivery. The player can issue the recovered crates as oil or repair kits, guard the two lamps through seven incoming shells, fight a patrol and its captain, and collect a performance-based payment. A hero with no crates can turn back every shot with the mirrors.
+
+The missing wagon and the alternate trail are now playable in [Dawn Trail](#2026-12-22--dawn-trail).
+
 ## 2026-12-22 — After the bell
 
 [Reconstruction and the first load](START_AND_DEBUG.md#after-the-bell) carry the siege score into a different job and a persistent change at the gate. The carpenter salvages the rams and the scout restores a signal route. Both open two-way travel to the sawmill. The optional timber run pays for what actually arrives.
 
-Next, give the delivered timber a use during a night watch. Let the player spend the recovered crates on a choice of field repairs or lantern supplies. Keep an unassisted route open for heroes who left both crates behind.
+The delivery now leads into [Last Vigil](#2026-12-22--last-vigil).
 
 ## 2026-12-21 — Dawnwatch under siege
 

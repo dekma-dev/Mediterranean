@@ -26,6 +26,57 @@ After the axis conversion above, divide position components by
 transpose. The pad and the original plate share the same wrist-to-elbow
 transform in both LODs. The NPC kit retains its original geometry.
 
+## Warrior gauntlets and mantle fastenings
+
+`assets/authored/guardian-gauntlet.blend` contains the dorsal plate and
+the wrist lame. The hand is a fitting guide. Export the plates as
+`guardian-gauntlet[-low].obj` and `guardian-wrist-lame[-low].obj` in
+object space. The dorsal plate follows the palm. The lame pivots at the
+solved wrist and shares the bend with the forearm. Keep the palm side
+cut back so the lining clears the oval grip during a return cut.
+
+`assets/authored/guardian-mantle-clasp.blend` contains both warrior fits.
+The four yokes copied from `gothic-mantles.blend` serve as fitting guides.
+Export only `guardian-mantle-clasp[-slim][-low].obj`. The slim cut fits
+the female yoke. Both pairs use the chest joint with a shared local
+origin at (0, 1.43, −0.21) metres. The display offsets stay in Blender.
+For both files convert local positions to (X, Z, −Y) decimetres, rotate
+the split normals and convert the linear `Temper` colours to RGB with an
+exponent of 1/2.2. Check both detail levels with `GeometryTests`.
+
+## Moving cloak panels
+
+`assets/authored/guard-traveller-mantles.blend` holds the two moving
+panels. The hidden yokes from `gothic-mantles.blend` are fitting guides.
+Export Watch and Traveller to `assets/characters/guardian-watch-mantle.obj`
+and `assets/characters/guardian-traveller-mantle.obj` respectively. Keep
+the collar pin at local zero, ignore the display offset and use (X, Z, −Y)
+in metres. Preserve the split vertices along the binding and smooth each
+connected piece. The guard has 17,024 triangles and the lighter cut 12,832.
+
+Export the point attribute `Cut` directly as linear vertex RGB. Red and
+green store distances in metres to the selvage and the cut hem. Blue is
+the absolute coordinate across the pattern, zero at the spine. Refit
+these distances when moving a dart. The mesh loader puts the smaller
+distance into the opaque cloth's alpha channel. The embroidery shader
+uses that margin on both faces, with the crest confined to the outer nap.
+
+The moving panel uses five rails with seven rows. `CloakMotion` advances
+the rails and angular inertia at 240 Hz. `mantle::Fit` projects the
+assembled panel in shoulder space, including its rotated hem. The first
+row stays fixed to the garment. Keep the two backing surfaces in
+`mantle::Pattern` aligned with `BuildMesh` and `FittedCloak`. The latter
+transports pleats, wool thickness and the rolled binding on the same
+cubic spline in the scene and shadow passes. The solver allows gathering
+and uses body contact envelopes. It does not simulate self-contact.
+The binding retains velocity in actor space when the collar moves. The
+fitting pass projects this travel into the rotated collar frame before
+applying leg contacts. The corners beyond the tapered backing follow
+the spline's end tangent. Run `GeometryTests`, `AnimationTests` and
+`ShaderContractTests` after changing the cut or rails. The motion pass
+of `AuthoredLocomotionTests` also covers late swing and the sword entry
+from a sprint.
+
 ## Suspended thigh armour
 
 `assets/authored/guardian-tassets.blend` holds the paired buckle straps,
@@ -107,9 +158,28 @@ pin velocity history. Camera and shadow passes only read the visible pose.
 
 ## Elbow armour and sleeve fit
 
+The equipped player's elbow now uses `assets/authored/guardian-winged-couter.blend`.
+Keep the old cup hidden as a guide. The new cup retains its back, lining and
+strap, with a pair of fluted wings over the hinge. Export the four objects
+with the `runtime_asset` property to
+`assets/characters/guardian-{winged-couter,elbow-lame}[-low].obj`.
+Use local positions `10 * (X, Z, -Y)`, rotated split normals and linear
+`Paint` vertex colours to the power 1/2.2. The baked display height stays
+in Blender. The cup and slide together use 14,804 triangles per arm
+near the camera and 1,376 at distance. Both sides share the meshes.
+
+The three parts rotate around the same solved elbow. The upper plate
+follows the humerus, the cup bisects the bend and the slide turns halfway
+between the cup and forearm. The bracer can still follow wrist pronation.
+Run `GeometryTests` and `AuthoredLocomotionTests --fittings-only` after
+changing the lip, origin or scale of either detail level.
+
+### Upper plate and original fitting guides
+
 `assets/authored/guardian-arm-harness.blend` keeps the pauldron and
 bracer from `gothic-fittings.blend` as fitting guides. Export only the four
-objects with the `asset` property. The upper plate (rerebrace) and open elbow
+objects with the `asset` property when rebuilding the original study.
+Only the upper plate is still used directly. The upper plate (rerebrace) and open elbow
 cup (couter) each have a near and a low mesh. Their common local origin is
 the elbow. Ignore the display translation in the Blender scene. For the
 vertex-coloured OBJ files in `assets/characters`, use local positions
@@ -153,6 +223,14 @@ each row. The weighted hem carries through a reversal. Both
 diagonals limit shear. Two-link constraints resist sharp creases along the
 edges and inner folds. `FitMantle` adjusts the guides near the solved legs
 in the shoulder frame.
+
+The slope of each strip redirects the local air pressure. When the
+collar drops faster than the binding, `CloakSample::slack` stores the
+excess length in metres. `FitMantle` gathers that length below the
+shoulders. The fitted pins reset when tracking is lost. `CloakPoint`
+rotates the fine pleats with the slope of the guide curve, taking their
+depth from the rest profile in `BuildMesh`. Keep the neutral profile in
+both functions aligned when changing the base cut.
 
 Human palette slots 21–29 hold 35 contiguous `float4` displacements in
 metres. Pack seven rows from collar to hem, each ordered left edge, left

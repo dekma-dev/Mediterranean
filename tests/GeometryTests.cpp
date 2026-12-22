@@ -79,15 +79,26 @@ int main() {
             "Sabaton escaped the fitted last");
     }
   }
-  for(auto plate:{visual::Mesh::Rerebrace,visual::Mesh::Couter}) {
+  for(auto plate:{visual::Mesh::Rerebrace,visual::Mesh::Couter,visual::Mesh::ElbowLame}) {
     const auto nearShell=visual::BuildMesh(plate);
     const auto distant=visual::BuildMesh(visual::AttachmentMesh(plate,1));
-    Check(nearShell.indices.size()/3<3000 && distant.indices.size()<nearShell.indices.size()/4,
+    const bool wing=plate==visual::Mesh::Couter;
+    Check(nearShell.indices.size()/3<(wing?12000u:3000u) && distant.indices.size()<nearShell.indices.size()/4,
           "Arm harness did not switch to its lighter distance shell");
-    for(const auto& v:nearShell.vertices) {
-      const auto p=v.position;
-      Check(std::abs(p.x)<.22f && std::abs(p.z)<.25f && p.y>-.22f && p.y<.49f,
-            "Arm harness escaped its elbow-local fit");
+    for(const auto* mesh:{&nearShell,&distant}) {
+      float left=0,right=0,top=-1,bottom=1;
+      const float scale=plate==visual::Mesh::Rerebrace?.5f:.1f;
+      for(const auto& v:mesh->vertices) {
+        const auto p=v.position;
+        left=std::min(left,p.x*scale);right=std::max(right,p.x*scale);
+        top=std::max(top,p.y*scale);bottom=std::min(bottom,p.y*scale);
+        Check(std::abs(p.x)*scale<.11f && std::abs(p.z)*scale<.125f &&
+              p.y*scale>(plate==visual::Mesh::ElbowLame?-.117f:-.11f) && p.y*scale<.245f,
+              "Arm harness escaped its elbow-local fit");
+      }
+      if(wing)Check(left<-.105f && right>.105f && bottom<-.08f,"Missing elbow wing or rolled return");
+      if(plate==visual::Mesh::ElbowLame)
+        Check(top>-.026f && top<-.02f && bottom<-.11f,"Slide cannot bridge the elbow and vambrace");
     }
   }
   Check(coat.vertices.size()==198 && coat.indices.size()==960,"Coat panel must retain bounded two-sided topology");
@@ -210,6 +221,82 @@ int main() {
         Check(web>.001f && web<.0055f && span>.11f && span<.145f && std::abs(tip-.96f)<.004f,
               "Fuller, guard or sword tip moved outside the fitted weapon");
       }
+      else if(mesh>=unsigned(visual::Mesh::HeelCounter) && mesh<=unsigned(visual::Mesh::AnkleCuffLow)) {
+        const unsigned part=mesh-unsigned(visual::Mesh::HeelCounter);
+        const bool low=part%2!=0;
+        Check(cost<(low?68:256)*1024 && g.indices.size()/3<=(low?1600:6600),
+              "Heel fitting exceeded its geometry budget");
+        if(!low)Check(unsigned(visual::AttachmentMesh(visual::Mesh(mesh),1))==mesh+1,
+                      "Heel fitting lost its distance version");
+        float height=0,rear=0;
+        for(const auto& v:g.vertices) {
+          const auto p=v.position;
+          Check(std::abs(p.x)<.78f && p.y>.19f && p.y<2.71f && p.z> -1.31f && p.z<.58f,
+                "Heel fitting escaped its boot or cuts into the floor");
+          height=std::max(height,p.y);rear=std::min(rear,p.z);
+        }
+        Check(height>(part<2?1.59f:2.50f) && rear< -1.09f,"Heel or ankle overlap missing");
+      }
+      else if(mesh==unsigned(visual::Mesh::GreaveBack) || mesh==unsigned(visual::Mesh::GreaveBackLow)) {
+        const bool low=mesh==unsigned(visual::Mesh::GreaveBackLow);
+        Check(cost<(low?68:280)*1024 && g.indices.size()/3<=(low?1200:7200),"Calf plate over budget");
+        Check(visual::AttachmentMesh(visual::Mesh::GreaveBack,1)==visual::Mesh::GreaveBackLow,
+              "Rear greave lost its distance version");
+        float rear=0,top=0,bottom=0;
+        for(const auto& v:g.vertices) {
+          rear=std::min(rear,v.position.z);
+          top=std::max(top,v.position.y);bottom=std::min(bottom,v.position.y);
+        }
+        Check(top>1.3f && bottom< -1.3f && rear< -1.1f,"Rear greave misses a fastening");
+      }
+      else if(mesh==unsigned(visual::Mesh::Couter)||mesh==unsigned(visual::Mesh::CouterLow)||
+              mesh==unsigned(visual::Mesh::ElbowLame)||mesh==unsigned(visual::Mesh::ElbowLameLow)) {
+        const bool cup=mesh<=unsigned(visual::Mesh::CouterLow);
+        const bool nearPart=mesh==unsigned(cup?visual::Mesh::Couter:visual::Mesh::ElbowLame);
+        Check(cost<=(cup?(nearPart?440:52):(nearPart?110:10))*1024u,"Articulated elbow exceeded its mesh budget");
+      }
+      else if(mesh>=unsigned(visual::Mesh::MantleClasp) && mesh<=unsigned(visual::Mesh::MantleClaspSlimLow)) {
+        const bool slim=mesh>=unsigned(visual::Mesh::MantleClaspSlim);
+        const auto part=slim?visual::Mesh::MantleClaspSlim:visual::Mesh::MantleClasp;
+        const bool low=mesh!=unsigned(part);
+        Check(cost<(low?54:375)*1024 && g.indices.size()/3<=(low?1250:10000),"Clasp over budget");
+        Check(unsigned(visual::AttachmentMesh(part,1))==unsigned(part)+1,"Missing distant mantle fastening");
+        float outer=0,inner=10;
+        for(const auto& v:g.vertices) {
+          outer=std::max(outer,std::abs(v.position.x));
+          inner=std::min(inner,std::abs(v.position.x));
+        }
+        Check(std::abs(outer-(slim?2.10f:2.27f))<.025f && inner<.36f,
+              "Mantle fitting misses the leather tab or shoulder");
+      }
+      else if(mesh>=unsigned(visual::Mesh::Gauntlet) && mesh<=unsigned(visual::Mesh::WristLameLow)) {
+        const auto part=mesh<unsigned(visual::Mesh::WristLame)?visual::Mesh::Gauntlet:visual::Mesh::WristLame;
+        const bool low=mesh!=unsigned(part);
+        Check(cost<(low?64:280)*1024 && g.indices.size()/3<=(low?1100:6700),"Gauntlet over budget");
+        Check(unsigned(visual::AttachmentMesh(part,1))==unsigned(part)+1,"Missing distant gauntlet");
+        float bottom=0,top=0,width=0;
+        for(const auto& v:g.vertices) {
+          bottom=std::min(bottom,v.position.y);top=std::max(top,v.position.y);
+          width=std::max(width,std::abs(v.position.x));
+          if(part==visual::Mesh::WristLame && v.position.z>.15f)
+            Check(v.position.y<.05f,"Palm side of the cuff intrudes into the sword grip");
+        }
+        Check(bottom<(part==visual::Mesh::Gauntlet?-.79f:-.48f) && top>.24f && width>.45f,
+              "The hand defence no longer overlaps the wrist");
+      }
+      else if(mesh>=unsigned(visual::Mesh::PauldronCrown) && mesh<=unsigned(visual::Mesh::PauldronSkirtLow)) {
+        const unsigned id=mesh-unsigned(visual::Mesh::PauldronCrown);
+        const bool low=id%2!=0;
+        constexpr unsigned faces[4][2]={{29000,6518},{7672,1722},{8464,1866},{7888,1778}};
+        const unsigned shell=faces[id/2][low];
+        Check(g.indices.size()/3>shell && g.indices.size()/3<=shell+(low?1200:4096),
+              "Pauldron lost a plate or exceeded the relief budget");
+        for(const auto& v:g.vertices)
+          Check(std::abs(v.position.x)<1.8f && std::abs(v.position.z)<1.8f &&
+                v.position.y> -1.85f && v.position.y<.96f,"Pauldron escaped the shoulder fitting");
+        if(!low)Check(unsigned(visual::AttachmentMesh(visual::Mesh(mesh),1))==mesh+1,
+                      "Missing distance mesh for a pauldron plate");
+      }
       else if(mesh==unsigned(visual::Mesh::LinedBracer)||mesh==unsigned(visual::Mesh::LinedBracerLow)) {
         const bool low=mesh==unsigned(visual::Mesh::LinedBracerLow);
         const auto original=visual::BuildMesh(low?visual::Mesh::OldWarriorBracerLow:visual::Mesh::OldWarriorBracer);
@@ -313,6 +400,17 @@ int main() {
   Check(weaponBytes<=416*1024 && weaponTriangles<=8500,"Class equipment exceeded its separate cached geometry budget.");
   std::cout<<"Class weapon bytes: "<<weaponBytes<<"; triangles: "<<weaponTriangles<<'\n';
   const auto cloak=visual::BuildMesh(visual::Mesh::Cloak);
+  for(auto id:{visual::Mesh::Cloak,visual::Mesh::GuardCloak}) {
+    const auto garment=visual::BuildMesh(id);
+    std::size_t rolled=0,interior=0;
+    for(const auto& v:garment.vertices) {
+      const float margin=v.color.w;
+      Check(margin>=0 && margin<=.361f,"Binding distance escaped the cut");
+      if(v.position.y<-.67f && margin<.0001f)++rolled;
+      if(margin>.18f && v.position.y<-.25f)++interior;
+    }
+    Check(rolled>=200 && interior>=350,"Missing rolled hem or inset embroidery coordinates");
+  }
   for (const auto& vertex : cloak.vertices) {
     const auto p=vertex.position;
     Check(std::abs(p.x)<=.361f && p.y>=-.821f && p.y<=0 && p.z<0,

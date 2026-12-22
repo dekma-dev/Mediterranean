@@ -1,6 +1,7 @@
 #include "game/Game.h"
 #include "game/Localization.h"
 #include "engine/Renderer.h"
+#include <memory>
 #include "platform/Win32Window.h"
 #include "tests/QuestFixture.h"
 #include <filesystem>
@@ -128,7 +129,10 @@ void ViewsAndClicks() {
   const auto initial=AllQuests();auto active=initial;Gather(active,2,0);Gather(active,2,1);
   auto ready=active;Gather(ready,2,2);Warp(active,WorldMap::spawn);Warp(ready,WorldMap::spawn);
   for(auto size:{std::pair<int,int>{1280,720},{960,600},{2560,1080}}) {
-    Check(renderer.Resize(size.first,size.second),"Quest review resize");Game game;game.Initialize();Check(game.RestoreSnapshot(active.Save()),"Quest native fixture");
+    Check(renderer.Resize(size.first,size.second),"Quest review resize");
+    auto client=std::make_unique<Game>();
+    auto& game=*client;
+    game.Initialize();Check(game.RestoreSnapshot(active.Save()),"Quest native fixture");
     game.OpenPanel(ui::Panel::None);game.SetCameraOrbit(.2f,.55f,8);ui::Interface hud;
     hud.UpdateCombatFeedback(.01f,initial);hud.UpdateCombatFeedback(.01f,active);hud.UpdateCombatFeedback(.2f,active);
     const auto capture=[&](const char* name) {

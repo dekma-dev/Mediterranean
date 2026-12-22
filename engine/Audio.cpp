@@ -43,6 +43,8 @@ float CueLevel(Cue cue) {
   // A full cart produces a contact every half-turn. Leave speech, combat
   // warnings and the two manual hammer blows above that rolling rhythm.
   if(cue==Cue::Axle)return .27f;
+  if(cue==Cue::ForkAccord || cue==Cue::ForkClash)return .72f;
+  if(cue==Cue::BellFracture || cue==Cue::EchoWarning)return .82f;
   if(cue==Cue::FocusingGlass)return .46f;
   if(cue==Cue::FillPail || cue==Cue::Quench || cue==Cue::HammerBrace)return .69f;
   if(cue==Cue::WarriorEffort)return .48f;
@@ -50,6 +52,8 @@ float CueLevel(Cue cue) {
   return cue>=Cue::PawGrass && cue<=Cue::HoofWood?.23f:cue==Cue::UiClick?.35f:IsStep(cue)?.35f:cue==Cue::Jump?.55f:IsLanding(cue)?.75f:1.f;
 }
 unsigned CuePriority(Cue cue) {
+  if(cue==Cue::ForkAccord || cue==Cue::ForkClash || cue==Cue::EchoWarning)return 5;
+  if(cue==Cue::BellFracture)return 4;
   if(IsStep(cue) || cue==Cue::UiClick)return 1;
   if(IsPreparation(cue) || cue==Cue::WarriorEffort || cue==Cue::Jump)return 2;
   if(cue==Cue::RamBrace || cue==Cue::BossPrepare || cue==Cue::EnemyPrepare || cue==Cue::Interrupt || cue==Cue::Hurt)return 5;
@@ -82,6 +86,16 @@ float CuePitch(Cue cue,unsigned sequence) {
   const float range=cue==Cue::Mend || cue==Cue::Potion || cue==Cue::Interrupt || cue==Cue::Song || cue==Cue::Holy || cue==Cue::HolyJudgment || cue==Cue::HolySanctuary?.012f:
     IsStep(cue)?.085f:.045f;
   return 1+offsets[sequence%7]*range;
+}
+float EmitterPitch(Cue cue,unsigned sequence,rpg::Vec2 source) {
+  // Bronze bells have fixed pitches. The same note must survive repeats,
+  // save/load and other intervening sounds. Reuse the existing struck rim.
+  if(cue==Cue::WatchBell) {
+    constexpr float ratios[3]={4.f/3,1,.75f};
+    for(int i=0;i<3;++i)
+      if(rpg::SaltMill::Distance(source,rpg::SaltMill::bays[i])<.05f)return ratios[i];
+  }
+  return CuePitch(cue,sequence);
 }
 float MixGain(float previous,float peakLoad,float seconds) {
   const float target=std::min(.85f,.70f/std::max(.0001f,peakLoad));
@@ -244,6 +258,41 @@ static std::vector<std::int16_t> FullEffect(Cue cue,unsigned variant) {
           mix[n]+=.51f*Tone(64,t)*Decay(t,.008f,11.8f)+.28f*Tone(114,t)*Decay(t,.007f,9);
         }
         break;
+      case Cue::ForkAccord:case Cue::ForkClash:case Cue::EchoWarning: {
+        // The two prongs respond in a fifth on a good line. A close,
+        // beating pair means the beam missed a bell. A falling answer warns
+        // of the circular strike even when the caster is off camera.
+        const bool echo=cue==Cue::EchoWarning;
+        const float root=echo?196.f:329.63f;
+        const float answer=echo?146.83f:cue==Cue::ForkAccord?root*1.5f:root-14.1f;
+        // Keep these dry. The world reverb supplies the tail and the
+        // warning must clear before the impact, even on a slow sidestep.
+        mix.resize(size_t(sampleRate*(echo?.39f:.219f)));
+        for(size_t i=0;i<mix.size();++i) {
+          const float t=float(i)/sampleRate;
+          auto prong=[](float pitch,float u){
+            return (Tone(pitch,u)+.33f*Tone(pitch*2.008f,u))*Decay(u,.004f,9.2f)+
+                   .24f*Metal(3.41f*pitch,u)+.22f*Tone(6.21f*pitch,u)*Decay(u,.002f,17.f);
+          };
+          mix[i]=.84f*prong(root,t)+prong(answer,t-(echo?.096f:.037f));
+          if(echo)mix[i]+=.65f*prong(answer*.75f,t-.191f)+
+            .55f*Sweep(112.f,56.f,.39f,t)*Decay(t,.062f,5.3f);
+        }
+        break;
+      }
+      case Cue::BellFracture: {
+        mix.resize(size_t(sampleRate*.316f));
+        // A split bronze rim loses its low mode abruptly. Loose fragments
+        // make separate, progressively lighter contacts with the stone.
+        for(size_t i=0;i<mix.size();++i) {
+          const float t=float(i)/sampleRate;
+          mix[i]=(.68f*Tone(118.6f,t)+.42f*Tone(237.8f,t))*Decay(t,.003f,9.2f)+
+                 (.49f*Tone(303.f,t)+.31f*Tone(310.2f,t)+.22f*Tone(510.f,t))*Decay(t,.001f,9.4f)+
+                 .51f*Metal(1146.f,t)+.34f*Metal(713.f,t-.067f)+.24f*Metal(941.f,t-.132f)+
+                 .18f*Metal(1698.f,t-.194f)+.09f*Metal(1502.f,t-.236f);
+        }
+        break;
+      }
       case Cue::WatchBell: {
         // A swung bronze bell gives two contacts. The partials drift apart
         // during decay. Keep the wooden clapper much shorter than the rim.
@@ -734,8 +783,19 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     case K::GateImpact:add(Cue::GateImpact);break;
     case K::ConvoyShot:add(Cue::Fire);break;
     case K::ConvoyHit:add(Cue::FireImpact);add(Cue::LandWood);break;
-    case K::ConvoyBlock:add(Cue::ShieldBlock);break;
-    case K::WatchAlarm:add(Cue::WatchBell);break;
+    case K::ConvoyBlock:
+      if(event.actor==rpg::FeverWard::miron) {
+        add(Cue::BellFracture);
+        if(state.World().watch.fever.Duel())add(Cue::WatchBell);
+      } else add(Cue::ShieldBlock);
+      break;
+    case K::WatchAlarm: {
+      const auto& f=state.World().watch.fever;
+      if(event.actor!=rpg::FeverWard::miron)add(Cue::WatchBell);
+      else if(f.Duel())add(Cue::EchoWarning);
+      else add(f.Aligned(event.position)>=0?Cue::ForkAccord:Cue::ForkClash);
+      break;
+    }
     case K::WatchCut:add(Cue::RopeSnap);break;
     case K::WatchArrival:add(Cue::WarriorEffort);break;
     case K::WatchPaid:add(Cue::ReserveReady);break;
@@ -976,7 +1036,7 @@ void Audio::Update(const sound::Frame& frame) {
     voice->Stop();
     voice->FlushSourceBuffers();
     voiceLevels_[v]=voicePeaks_[v]=0;voicePriorities_[v]=0;
-    voice->SetFrequencyRatio(sound::CuePitch(cue,sequence),mixOperation);
+    voice->SetFrequencyRatio(sound::EmitterPitch(cue,sequence,events_.origins[i]),mixOperation);
     XAUDIO2_BUFFER buffer{}; buffer.Flags=XAUDIO2_END_OF_STREAM;
     buffer.AudioBytes=UINT32(pcm.size()*2); buffer.pAudioData=reinterpret_cast<const BYTE*>(pcm.data());
     if(SUCCEEDED(voice->SubmitSourceBuffer(&buffer))) {

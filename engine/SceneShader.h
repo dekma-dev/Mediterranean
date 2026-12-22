@@ -85,8 +85,8 @@ VOut VSMain(VIn i) {
  o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
 }
 StructuredBuffer<float4> bodyRows : register(t9);
-// Bicubic interpolation in the undeformed pattern. Use the same four by
-// four neighbourhood for both the surface and its analytic tangents.
+// Uniform cubic B-spline in the undeformed pattern. Two continuous
+// derivatives keep a rolled pleat from kinking across a guide line.
 float3 DrapeRow(uint base,float u,out float3 du) {
  const int last=RPG_SKIN_DRAPE_WIDTH-1;
  float x=saturate(.5+.5*u)*last;
@@ -94,9 +94,16 @@ float3 DrapeRow(uint base,float u,out float3 du) {
  float t=x-i;
  float3 a=bodyRows[base+max(0,i-1)].xyz,b=bodyRows[base+i].xyz;
  float3 c=bodyRows[base+i+1].xyz,d=bodyRows[base+min(i+2,last)].xyz;
- float3 first=.5*(c-a),second=a-2.5*b+2*c-.5*d,third=.5*(d-a)+1.5*(b-c);
+ // A repeated endpoint halves the tangent, then overshoots it one
+ // stitch inwards. Extend the free binding along its last segment.
+ if(i==0)a=2*b-c;
+ if(i==last-1)d=2*c-b;
+ float3 first=.5*(c-a),second=.5*(a-2*b+c),third=(d-a+3*(b-c))/6;
  du=(first+t*(2*second+3*t*third))*(.5*last);
- return b+t*(first+t*(second+t*third));
+ // The turned corners project a few millimetres outside the backing
+ // where a torn hem cuts across the flare. Continue along the end
+ // tangent there. Clamping just the position crushed the last stitch.
+ return (a+4*b+c)/6+t*(first+t*(second+t*third))+du*(u-clamp(u,-1,1));
 }
 // Drop and half-width gain of the two patterns in BuildMesh.
 float2 CloakPattern(float cut) {
@@ -116,13 +123,56 @@ float3 DrapeOffset(float3 p,uint actor,float cut,out float3 dx,out float3 dy) {
  float3 b=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*j,u,db);
  float3 c=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*(j+1),u,dc);
  float3 d=DrapeRow(base+RPG_SKIN_DRAPE_WIDTH*min(j+2,last),u,dd);
- float4 w=.5*float4(-q+2*q2-q3,2-5*q2+3*q3,q+4*q2-3*q3,-q2+q3);
- float4 dw=.5*float4(-1+4*q-3*q2,-10*q+9*q2,1+8*q-9*q2,-2*q+3*q2);
+ if(j==0){a=2*b-c;da=2*db-dc;}
+ if(j==last-1){d=2*c-b;dd=2*dc-db;}
+ float4 w=float4(1-3*q+3*q2-q3,4-6*q2+3*q3,1+3*q+3*q2-3*q3,q3)/6;
+ float4 dw=.5*float4(-1+2*q-q2,-4*q+3*q2,1+2*q-3*q2,q2);
  dx=(w.x*da+w.y*db+w.z*dc+w.w*dd)/span;
  dy=(size.y*u*dx-last*(dw.x*a+dw.y*b+dw.z*c+dw.w*d))/size.x;
  return w.x*a+w.y*b+w.z*c+w.w*d;
 }
-float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape) {
+// The projected sheet carries the broad motion. Transport the sculpted
+// pleats and lining around its tangent plane. A constant Z displacement
+// shears the weave as the lower corners swing away from the back.
+void FittedCloak(inout float3 p,inout float3 n,uint actor,float4 ripple,float flutter) {
+ float3 du,dv;
+ float3 offset=DrapeOffset(p,actor,ripple.w,du,dv);
+ float2 size=CloakPattern(ripple.w);
+ float t=saturate(-p.y/size.x),span=.22+size.y*t,u=p.x/span;
+ float bow=abs(ripple.w)==1?.04:0;
+ float z=-.025-.115*t*t-.035*u*u-bow*sin(3.14159265*t);
+ float sx=-.070*u/span;
+ float sy=(.23*t+bow*3.14159265*cos(3.14159265*t)+sx*size.y*u)/size.x;
+ float3 tx=float3(1,0,sx),ty=float3(0,1,sy);
+ float3 rest=normalize(cross(tx,ty));
+ float3 moved=normalize(cross(tx+du,ty+dv));
+ float3 axis=cross(rest,moved);
+ float3 turn=cross(axis,float3(0,0,1));
+ turn+=cross(axis,turn)/max(.001,1+dot(rest,moved));
+ float3 dz=float3(0,0,1)+turn;
+ float3 dx=float3(1,0,0)+du-turn*sx;
+ float3 dy=float3(0,1,0)+dv-turn*sy;
+ // Short waves ripple across the broad moving folds. Include their
+ // derivative so raking light reaches the lining and the outer wool alike.
+ float phase=ripple.x-3.3*t+(12.56637+8*ripple.y*t)*u;
+ float amp=.065*flutter*t*t;
+ float sn=sin(phase),cs=cos(phase);
+ float across=amp*cs*(12.56637+8*ripple.y*t)/span;
+ float along=(.13*flutter*t*sn+amp*cs*(-3.3+8*ripple.y*u)-across*size.y*u)/size.x;
+ dx-=dz*across;
+ dy+=dz*along;
+ p+=offset+turn*(p.z-z)-dz*(amp*sn);
+ n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
+ if(ripple.w<0) {
+  float lateral=abs(p.x-(.165-.395*t));
+  float strap=(1-smoothstep(.063,.177,lateral))*smoothstep(0,.12,t)*(1-smoothstep(.49,.79,t));
+  float clearance=-.067-.012*t+.005*sin(p.x*43+5*t);
+  float gap=max(.014-abs(clearance-p.z),0)/.014;
+  p.z=lerp(p.z,max(p.z,clearance)+.0035*gap*gap,strap);
+ }
+}
+// Unsimulated previews and actors without a player cloth palette.
+float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple) {
  float2 size=surface.y>1.5?CloakPattern(ripple.w):float2(.88,.12);
  float drop=size.x,flare=size.y;
  float t=saturate(-p.y/drop),t2=t*t,t3=t2*t;
@@ -135,19 +185,21 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape)
  // Roll the two outer corners over the shoulders. Only the upper seam of
  // the player cloak needs fitting, the simulated hem keeps its full sweep.
  if(surface.y>1.5) {
-  float seam=1-smoothstep(0,.24,t);
-  float edgeFit=seam*u*u;
+  float seam=1-smoothstep(0,.335,t);
+  float edgeFit=seam*u*u*(1.36-.36*u*u);
   p.z+=.063*edgeFit;
   p.y-=.046*edgeFit;
-  p.x*=1-.23*seam;
+  p.x*=1-.202*seam;
  }
  // The controller wraps at 2 pi. Integer harmonics keep both displacement
  // and velocity continuous at that boundary. Delay the outside folds as
  // the pinned cloth twists, with most of the billow at the free corners.
  float3 rest=p;
  float phase=ripple.x-6.3*t+8*ripple.y*u*t;
- float wave=hem.z*freeHem*(.76+.24*u*u)*(sin(phase+2.7*u)+.36*sin(2*phase-4*u+1.3*t));
- wave+=hem.z*.36*freeHem*sin(4*3.14159265*u+phase+3*t);
+ float fine=surface.y>1.5?.078:.36;
+ float wave=hem.z*freeHem*(.76+.24*u*u)*(sin(phase+(surface.y>1.5?1.42:2.7)*u)
+   +(surface.y>1.5?.125:.36)*sin(2*phase-4*u+1.3*t));
+ wave+=hem.z*fine*freeHem*sin(4*3.14159265*u+phase+3*t);
  p.x+=bend.x+ripple.y*t2*sin(5*p.x);
  p.z-=max(0,bend.y)+wave+ripple.y*t2*p.x;
  p.y+=hem.z*.18*t2*sin(ripple.x-5*t+8*p.x);
@@ -156,19 +208,32 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape)
  // around the torso/hips while preserving the pinned shoulder seam.
  p.y+=(drop-sqrt(max(.34,drop*drop-dot(edge,edge))))*t2;
  if(surface.y>1.5) {
+  // Carry the depth of each pleat around the local tangent of the
+  // centre seam. Pushing the folded surface straight back lengthens
+  // the outside of every ridge. Under load the folds close across the
+  // width and the weighted binding lifts as it draws in.
+  float neutral=-.025-.115*t*t-.035*u*u-(abs(ripple.w)==1?.04*sin(3.14159265*t):0);
+  float pleat=rest.z-neutral;
+  float slope=(2*(8*mid.y-edge.y)*t+3*(2*edge.y-8*mid.y)*t2)/drop;
+  float angle=atan(slope)*.53*smoothstep(.08,.37,t);
+  float moving=smoothstep(.045,.28,length(edge)+.15*abs(ripple.z));
+  p.y+=.013*moving*smoothstep(.27,.79,t)-pleat*sin(angle);
+  p.z+=pleat*(cos(angle)-1-.19*moving*smoothstep(.27,.92,t));
+  p.x*=1-.041*moving*smoothstep(.315,.96,t);
+ }
+ if(surface.y>1.5) {
   // The shoulder seam follows the clavicles. Let the free fabric hang
   // towards gravity and trail in the direction of travel during a cut.
-  float release=smoothstep(.11,1,t);
+  float release=smoothstep(.10,1,t);
   float pitch=-hem.w*(.66*release);
-  float yaw=release*(1.12*ripple.y-.63*ripple.z);
+  float yaw=release*(1.12*ripple.y-.40*ripple.z);
   float2 sc=float2(sin(pitch),cos(pitch));
   p.yz=p.yz*sc.y+float2(-p.z,p.y)*sc.x;
   sc=float2(sin(yaw),cos(yaw));
   p.xz=p.xz*sc.y+float2(p.z,-p.x)*sc.x;
  }
- p+=drape;
  if(surface.y>1.5) {
-  // The free sheet peels away where the rolled yoke ends (t=.24).
+  // The free sheet peels away where the rolled yoke ends (t=.335).
   // Limit extension after adding chest rotation and inertia. Measure each
   // vertex from its own stitch, including the raised back of the guard cut.
   float3 anchor=float3((.22+.24*flare)*u,-.24*drop,-.032-.035*u*u-(abs(ripple.w)==1?.027:0));
@@ -177,12 +242,15 @@ float3 CloakPoint(float3 p,float4 surface,float4 hem,float4 ripple,float3 drape)
   // Round the transition to tension so the normals remain continuous.
   float soft=max(.018-abs(extension),0);
   float pull=max(extension,0)+soft*soft*(.25/.018);
-  p-=arm*(pull*smoothstep(.29,.67,t));
+  p-=arm*(pull*smoothstep(.225,.78,t));
  }
  float envelope=-.025-.070*sin(t*3.14159265)-.025*t2;
  float clear=max(.006-abs(p.z-envelope),0)/.006;
  float outside=min(p.z,envelope)-.0015*clear*clear;
- p.z=lerp(p.z,outside,smoothstep(0,.20,t)*(1-smoothstep(.18,.34,abs(p.x))));
+ // Below the belt the two articulated leg supports take over. A flat
+ // back plane running to the hem pins one corner during a cross-body cut.
+ float back=surface.y>1.5?1-smoothstep(.48,.92,t):1;
+ p.z=lerp(p.z,outside,smoothstep(0,.20,t)*(1-smoothstep(.18,.34,abs(p.x)))*back);
  // The fitted scout case rests on two saddles. Constrain cloth inside the
  // diagonal footprint, then progressively release it below the iron shoe.
  if(ripple.w<0 && surface.y>1.5) {
@@ -360,18 +428,17 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
  }
  [branch] if (surface.w>0) {
   float e=.0005;
-  float3 drape=0,du=0,dv=0;
   uint id=(uint)surface.w;
   [branch] if(id>0) {
-   surface.w-=id;
-   drape=DrapeOffset(p,id-1,ripple.w,du,dv);
+   FittedCloak(p,n,id-1,ripple,bend.z);
+   FitCloakLegs(p,n,id-1);
+   return;
   }
-  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple,drape+e*du)-CloakPoint(p-float3(e,0,0),surface,bend,ripple,drape-e*du))/(2*e);
-  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple,drape+e*dv)-CloakPoint(p-float3(0,e,0),surface,bend,ripple,drape-e*dv))/(2*e);
-  float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple,drape)-CloakPoint(p-float3(0,0,e),surface,bend,ripple,drape))/(2*e);
+  float3 dx=(CloakPoint(p+float3(e,0,0),surface,bend,ripple)-CloakPoint(p-float3(e,0,0),surface,bend,ripple))/(2*e);
+  float3 dy=(CloakPoint(p+float3(0,e,0),surface,bend,ripple)-CloakPoint(p-float3(0,e,0),surface,bend,ripple))/(2*e);
+  float3 dz=(CloakPoint(p+float3(0,0,e),surface,bend,ripple)-CloakPoint(p-float3(0,0,e),surface,bend,ripple))/(2*e);
   n=n.x*cross(dy,dz)+n.y*cross(dz,dx)+n.z*cross(dx,dy);
-  p=CloakPoint(p,surface,bend,ripple,drape);
-  [branch] if(id>0)FitCloakLegs(p,n,id-1);
+  p=CloakPoint(p,surface,bend,ripple);
  }
 }
 float4 VSShadow(InstanceIn i) : SV_POSITION {
@@ -627,6 +694,7 @@ VOut VSWorld(InstanceIn i) {
   // the inverse vertical scale for features at authored sill/eave heights.
   o.creator=float4(-i.surface.z,frac(i.w3.x*.37+i.w3.z*.13),0,1/max(.0001,size.y));
   if(i.surface.z==-30)o.creator.xy=float2(18,.47);
+  if(i.surface.z==-31){o.tint=i.paint;o.material=23;}
   if(o.creator.x==25 || o.creator.x==26) {
     bool pitch=undeformed.y>(o.creator.x==25?1.72:2.34);
     // The old archive classifies alternate slates as worn metal. Keep the
@@ -637,10 +705,12 @@ VOut VSWorld(InstanceIn i) {
   }
  }
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
+ if(i.surface.w>0)o.tint.a=1; // The opaque cloak stores binding distance in vertex alpha.
  if(o.hero && i.surface.w>0 && o.material==15) {
    // Cloak coordinates before wind, articulation and actor stature. Reuse
    // the otherwise idle attachment channels to keep the instance layout.
    o.tp=undeformed;
+   o.hair.x=i.tint.w;
    o.creator.y=abs(i.paint.a);
    o.creator.z=4;
    o.tint=float4(i.paint.rgb,1);
@@ -1150,6 +1220,37 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
  }
+)" R"(
+ // Estuary. Both crosswinds repeat on the atmosphere clock's wrap.
+ [branch] if(i.material==23) {
+   float2 p=i.wp.xz, basin=(p-i.tint.xy)*i.tint.zw;
+   float sea=smoothstep(127.7,130.6,p.y);
+   float edge=dot(basin,basin)*(1-sea);
+   float grain=Noise(p*.87)+.34*Noise(p*4.1);
+   float shoal=edge+.055*(grain-.66);
+   clip(1-shoal);
+   float t=atmosphere.x;
+   float2 swell=float2(cos(127*t),sin(127*t));
+   float turbulence=Noise(p*.69+swell*.77);
+   float lace=Noise(p*float2(4.2,7.1)-swell*1.9);
+   float a=dot(p,float2(1.12,5.4))+t*706+turbulence*5.15;
+   float b=dot(p,float2(-3.91,9.73))+t*986+lace*2.24;
+   float scallop=sin(a)*.62+sin(b)*.31+lace*.32;
+   float3 n=normalize(float3(.092*cos(a)-.081*cos(b),1,.175*cos(a)+.115*cos(b)));
+   float3 v=normalize(eyeAndHud.xyz-i.wp);
+   float fresnel=pow(1-saturate(dot(n,v)),4);
+   float glint=pow(saturate(dot(reflect(-v,n),normalize(float3(.18,.51,.79)))),105);
+   float3 water=lerp(float3(.036,.093,.121),float3(.096,.225,.223),saturate(edge*.69+turbulence*.52));
+   water+=float3(.18,.24,.27)*(fresnel+scallop*.132)+glint*float3(.39,.32,.21)*(.32+lace*lace);
+   float wash=shoal+.036*scallop+.047*lace;
+   float foam=smoothstep(.93,1.02,wash)*(.33+.64*lace)+.24*smoothstep(.72,1,scallop)*smoothstep(.3,.68,lace);
+   foam+=.29*smoothstep(.83,.94,wash)*(1-smoothstep(.94,.963,wash))*lace;
+   float3 gravel=lerp(float3(.109,.105,.089),float3(.249,.227,.17),saturate(grain*lace));
+   water=lerp(water,gravel,smoothstep(.69,1,shoal)*.89);
+   water=lerp(water,float3(.64,.76,.77),saturate(foam));
+   return float4(lerp(water,float3(.49,.57,.59),smoothstep(130,184,p.y)),1);
+ }
+)" R"(
  [branch] if(eyeAndHud.w==0 && (i.creator.x==21 || i.creator.x==22) && canopyPlayer.w>0) {
    float3 delta=i.wp-eyeAndHud.xyz;
    float opening=max(CanopyOpening(delta,canopyPlayer),CanopyOpening(delta,canopyOpponent));
@@ -1511,6 +1612,11 @@ float4 PSMain(VOut i) : SV_TARGET {
   soil*=lerp(float3(1,.96,.89),float3(1.34,1.26,1.12),grain);
   float3 shoulder=lerp(albedo,soil,wheel);
   albedo=lerp(shoulder,paving,routes.y);
+  // A band of salt-stained gravel carries on above the high-water line.
+  float2 coast=(i.wp.xz-float2(-21,122))/float2(15.5,16);
+  float beach=dot(coast,coast)+(broad-.5)*.42+(fine-.5)*.17;
+  float3 shingle=lerp(float3(.235,.216,.174),float3(.55,.49,.36),smoothstep(.91,1.32,beach));
+  albedo=lerp(albedo,shingle*(.62+.38*grit+.17*chips)*detail,(1-smoothstep(1.35,2.17,beach))*(1-routes.y));
   float rut=wheel*(grit*.009+fine*.012);
   heightDerivative+=float2(ddx(rut),ddy(rut));
   // Shallow stone bevels shade the paving without changing the collision floor.

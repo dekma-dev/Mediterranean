@@ -394,7 +394,7 @@ void Simulation::ResolveAttack(float elapsed) {
     Emit(FeedbackKind::Miss,player_); message_="The committed strike missed."; return;
   }
   const Vec2 centre=victim->position;const EntityId primary=victim->id;
-  const bool acceptedPrimary=!CourtProtected(*victim);
+  const bool acceptedPrimary=!WardProtected(*victim);
   int sweepHits=acceptedPrimary?1:0;
   ResolveContact(*victim,elapsed);
   if(acceptedPrimary && attackAbility_==8 && class_==ClassId::Mage) {
@@ -419,7 +419,7 @@ void Simulation::ResolveAttack(float elapsed) {
       if(Length(Difference(enemy.position,centre))>radius || !HasLineOfSight(centre,enemy.position)) return;
     } else if(attackAbility_!=11 && distance>.01f && (delta.x*std::sin(axis)+delta.z*std::cos(axis))/distance<
         std::cos(class_==ClassId::Warrior?1.2f:.48f)) return;
-    if(!CourtProtected(enemy)) ++sweepHits;
+    if(!WardProtected(enemy)) ++sweepHits;
     const float committedDamage=attackDamage_;
     if(piercing) attackDamage_*=.5f;
     ResolveContact(enemy,elapsed);
@@ -444,7 +444,7 @@ void Simulation::UpdateFrostField(float dt) {
     // combat timer while the route clock still owns its position.
     if(NorthRoad::Member(enemy.id) && !watch_.north.Fight())return;
     if(NightCrossing::Member(enemy.id) && !(watch_.night.alarm&(1u<<(enemy.id-NightCrossing::first))))return;
-    if(enemy.health<=0 || enemy.state==EnemyState::Returning || CourtProtected(enemy) ||
+    if(enemy.health<=0 || enemy.state==EnemyState::Returning || WardProtected(enemy) ||
        Length(Difference(enemy.position,frostField_))>frostFieldRadius || !HasLineOfSight(frostField_,enemy.position)) return;
     enemy.snared=std::max(enemy.snared,.3f+dt);
   };
@@ -456,11 +456,11 @@ void Simulation::UpdateFrostField(float dt) {
 void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if((gate_.Active() || ReplayActive()) && enemy.Beast())return;
   // The ward is a world objective: protected hits grant no resource or status.
-  if(CourtProtected(enemy)) {
+  if(WardProtected(enemy)) {
     Emit(FeedbackKind::Absorb,enemy.position,int(attackDamage_));
     EmitVisual(CombatVisualKind::BarrierHit,enemy.position,1.2f,facing_,enemy.id,elapsed);
     enemy.state=EnemyState::Pursuing;
-    message_="The captain is protected. Break all three court seals.";return;
+    message_=enemy.id==Lighthouse::clerk?"Catch the light twice to break Veyr's mirrors.":enemy.id==Anchorage::captain?"Lead the mortar onto the mooring chains.":enemy.id==SaltMill::radek?"Radek is shielded. Hold the lit valve.":enemy.id==FeverWard::miron?"His ward absorbs attacks. Lead his beam through a bell.":"The captain is protected. Break all three court seals.";return;
   }
   const bool trainingTarget=sparring_ && trainer_.id==enemy.id;
   const int index=attackAbility_;
@@ -670,6 +670,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if (enemy.health<=0) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
     enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
+    if(enemy.id==Lighthouse::clerk || enemy.id==Anchorage::captain || enemy.id==Tollhouse::orsen || enemy.id==SaltMill::radek || DrownedQuay::Member(enemy.id) || enemy.id==FeverWard::miron || DawnTrail::Member(enemy.id) || LastVigil::Member(enemy.id)){enemy.looted=true;return;}
     if(VillageDefence::Member(enemy.id)) {
       if(VillageDefence::Ram(enemy.id))watch_.defence.fall=1;
       enemy.looted=true;return;
@@ -717,13 +718,63 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
       // when both contacts fall in one frame. A tie goes to the attacker.
       const auto& siege=watch_.defence;
       if(siege.Assault() && siege.bolt>0)step=std::min(step,siege.bolt);
+      const auto& f=watch_.fever;
+      if(f.Fighting() && watchActors_[0].health>0)step=std::min(step,f.locked?f.timer:f.timer-f.LockTime());
+      const auto& lamp=watch_.light;
+      if(lamp.Fighting() && watchActors_[0].health>0)step=std::min(step,lamp.Remaining());
+      const auto& ship=watch_.harbour;
+      if(ship.Fighting() && watchActors_[0].health>0)step=std::min(step,ship.Boundary());
+      const auto& toll=watch_.toll;
+      if(toll.Fighting() && watchActors_[0].health>0)step=std::min(step,toll.Remaining());
+      const auto& mill=watch_.mill;
+      if(mill.Fighting() && watchActors_[0].health>0)step=std::min(step,mill.Remaining());
+      const auto& q=watch_.quay;
+      Vec2 guards[2]{};
+      if(q.Fighting()) {
+        using Q=DrownedQuay;
+        const float boundary=q.clock<Q::warning?Q::warning:q.clock<Q::warning+Q::travel?Q::warning+Q::travel:Q::interval;
+        step=std::min(step,boundary-q.clock);
+        for(unsigned i=0;i<q.Crew();++i)guards[i]=watchActors_[i].position;
+      }
+      if(watch_.vigil.Incoming())step=std::min(step,watch_.vigil.remaining);
       for (const auto& enemy : CombatantsMutable())
         if (enemy.health>0 && enemy.windup>0) step=std::min(step,enemy.windup);
       if (sparring_ && trainer_.windup>0) step=std::min(step,trainer_.windup);
       const float tail=std::max(0.f,remaining-step);
       TurnShield(step,frameTail+tail);
       for (auto& enemy : CombatantsMutable()) UpdateEnemy(enemy,step,frameTail+tail);
+      if(lamp.Fighting() && health_>0 && watchActors_[0].health>0) {
+        const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
+        AdvanceLens(step,frameTail+tail,{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u});
+      }
+      if(ship.Fighting() && health_>0 && watchActors_[0].health>0) {
+        const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
+        AdvanceMortar(step,frameTail+tail,{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u});
+      }
+      if(toll.Fighting() && health_>0 && watchActors_[0].health>0) {
+        const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
+        AdvanceVolley(step,frameTail+tail,{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u});
+      }
+      if(mill.Fighting() && health_>0 && watchActors_[0].health>0) {
+        const auto at=[&](float back){
+          const float u=dt>0?std::clamp(1.f-back/dt,0.f,1.f):1.f;
+          return Vec2{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u};
+        };
+        AdvancePressure(step,frameTail+tail,at(frameTail+remaining),at(frameTail+tail));
+      }
+      if(q.Fighting() && health_>0 && (watchActors_[0].health>0 || (q.beacon && watchActors_[1].health>0))) {
+        const auto at=[&](float back){
+          const float u=dt>0?std::clamp(1.f-back/dt,0.f,1.f):1.f;
+          return Vec2{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u};
+        };
+        AdvanceBreaker(step,frameTail+tail,at(frameTail+remaining),at(frameTail+tail),guards);
+      }
+      if(f.Fighting() && watchActors_[0].health>0 && health_>0) {
+        const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
+        AdvanceSignal(step,frameTail+tail,{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u});
+      }
       if(siege.Assault() && siege.bolt>0)AdvanceBolt(step);
+      if(watch_.vigil.Incoming() && health_>0)AdvanceSalvo(step,frameTail+tail);
       if (sparring_) UpdateEnemy(trainer_,step,frameTail+tail);
       for(auto& dummy:dummies_) {
         dummy.health=std::min(200.f,dummy.health+200.f*step);
@@ -1287,7 +1338,9 @@ void Simulation::Update(float seconds,const Command& command) {
     if (moving) {
       const Vec2 ahead{player_.x+command.movement.x/length*.5f,player_.z+command.movement.z/length*.5f};
       const float grade=airborne?0:(map_.Height(ahead)-map_.Height(player_))*2;
-      const float walk=watch_.after.cargo.pulling?2.9f:watch_.after.Hauling()?2.45f:watch_.after.water?3.5f:command.sprint?7.f:4.f;
+      const auto& quay=watch_.quay;
+      const bool wading=quay.Crossing() && !quay.beacon && DrownedQuay::InBasin(player_);
+      const float walk=wading?(command.sprint?4.9f:3.6f)*(1.f-.54f*quay.Flood()):watch_.after.cargo.pulling?2.9f:watch_.after.Hauling()?2.45f:watch_.after.water?3.5f:command.sprint?7.f:4.f;
       const float speed=(airborne?airSpeedLimit_:walk*pace)*std::min(1.f,length)/std::sqrt(1+grade*grade);
       target={command.movement.x/length*speed,command.movement.z/length*speed};
     } else if (airborne) target=movementVelocity_; // Keep takeoff momentum without input.
@@ -1423,14 +1476,16 @@ void Simulation::Update(float seconds,const Command& command) {
   if(PhysicalLauncher(WeaponFor(class_).form) && previousWeapon!=inventory_.Worn(GearSlot::Weapon) &&
       Attacking() && attackAge_<combat::StrokeStart(HeavyAttack())) CancelAttack();
   if (command.usePotion) {
-    if (Potions()==0) message_="No healing potions. Loot defeated raiders with E.";
+    const bool saved=command.potionSource==-1 && FieldDoses()>0;
+    if (!saved && Potions()==0) message_="No healing potions. Loot defeated raiders with E.";
     else if (health_>=MaxHealth()) message_="Health is already full. Potion retained.";
     else if (potionCooldown_>0) message_="Potion is cooling down.";
-    else if (inventory_.Consume(Item::Potion,command.potionSource)) {
-      const float healed=std::min(40.f,MaxHealth()-health_); health_+=healed;
+    else if (saved || inventory_.Consume(Item::Potion,command.potionSource)) {
+      if(saved)--watch_.mill.doses;
+      const float healed=std::min(saved?80.f:40.f,MaxHealth()-health_); health_+=healed;
       Emit(FeedbackKind::Heal,player_,static_cast<int>(healed));
       EmitVisual(CombatVisualKind::Potion,player_,height_,facing_);
-      potionCooldown_=3; message_="Healing potion restored health.";
+      potionCooldown_=3; message_=saved?"Lea's medicine restored health.":"Healing potion restored health.";
     } else message_="That potion stack has moved. Select it again.";
   }
   if(command.ability>=0) {queuedAttack_=-1;queueRemaining_=0;}
@@ -1626,6 +1681,7 @@ void Simulation::UpdateEnemy(Enemy& enemy,float dt,float frameTail) {
   // Split at effect expiry: a snare or stun gets exactly its advertised time
   // at every refresh rate, including the remainder after player contact.
   if((gate_.Active() || ReplayActive()) && enemy.Beast())return;
+  if(enemy.id==FeverWard::miron && watch_.fever.Tether())return;
   if(enemy.health<=0) {enemy.snared=enemy.rooted=enemy.stunned=enemy.exposed=enemy.assistance=0;return;}
   while(dt>0) {
     if(enemy.state==EnemyState::Returning) enemy.snared=enemy.rooted=enemy.stunned=enemy.exposed=0;
@@ -1798,7 +1854,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   // switches it to the same pursuit and sight rules as any other caster.
   const bool ambusher=ReliefConvoy::Member(enemy.id);
   if(ambusher && enemy.id==watch_.convoy.Shooter() && enemy.state==EnemyState::Idle)return;
-  const bool besieger=VillageDefence::Member(enemy.id);
+  const bool besieger=VillageDefence::Member(enemy.id) || LastVigil::Member(enemy.id) || DawnTrail::Member(enemy.id) || enemy.id==FeverWard::miron || DrownedQuay::Member(enemy.id) || enemy.id==SaltMill::radek || enemy.id==Tollhouse::orsen || enemy.id==Anchorage::captain || enemy.id==Lighthouse::clerk;
   const bool sentry=besieger || GateWatch::Member(enemy.id) || BrokenSeal::Member(enemy.id) || northern || ambusher || lookout;
   const float awareness=besieger?16.f:BrokenSeal::Member(enemy.id)?11.f:lookout?12.f:ambusher?10.f:northern?(watch_.north.phase==NorthRoad::Phase::Exposed?10.f:5.25f):enemy.Beast()?6.5f:!sentry?9.f:enemy.id==GateWatch::first+1?4.45f:
     watch_.cut && enemy.id==GateWatch::first?4.4f:8.f;
@@ -1809,7 +1865,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     enemy.state=EnemyState::Pursuing;
   if(enemy.state==EnemyState::Idle && !sentry && !ReplayActive() && !CourtProtected(enemy)) {
     bool alerted=false;
-    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) && !VillageDefence::Member(ally.id) &&
+    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) && !VillageDefence::Member(ally.id) && !LastVigil::Member(ally.id) && !DawnTrail::Member(ally.id) && ally.id!=FeverWard::miron && !DrownedQuay::Member(ally.id) && ally.id!=SaltMill::radek && ally.id!=Tollhouse::orsen && ally.id!=Anchorage::captain && ally.id!=Lighthouse::clerk &&
       CanRequestAssistance(ally,enemy,player_) &&
       HasLineOfSight(ally.position,enemy.position)&&HasLineOfSight(enemy.position,player_)) {alerted=true;break;}
     enemy.assistance=alerted?enemy.assistance+dt:0;
@@ -2164,7 +2220,7 @@ bool Simulation::Load(const std::string& data) {
   if (!(input >> candidate.player_.x >> candidate.player_.z >> candidate.health_ >> candidate.facing_ >> quest >> candidate.gold_)) return false;
   candidate.map_.RecoverOldSceneryPosition(candidate.player_,.4f,version);
   auto valid=[](float value,float min,float max) { return std::isfinite(value) && value>=min && value<=max; };
-  if (!valid(candidate.player_.x,-WorldMap::halfWidth,WorldMap::halfWidth) || !valid(candidate.player_.z,-WorldMap::halfDepth,WorldMap::halfDepth) ||
+  if (!valid(candidate.player_.x,-WorldMap::halfWidth,WorldMap::halfWidth) || !valid(candidate.player_.z,-WorldMap::halfDepth,WorldMap::northLimit) ||
     !candidate.CanStand(candidate.player_) || !std::isfinite(candidate.health_) || candidate.health_<0 ||
     (version<3 && candidate.health_>100) ||
     !valid(candidate.facing_,-3.142f,3.142f) || quest<0 || quest>3 || candidate.gold_<0 || (version<6 && candidate.gold_>90)) return false;
@@ -2174,10 +2230,12 @@ bool Simulation::Load(const std::string& data) {
     const auto wilderness=data.find("\nWILDERNESS ");
     if(wilderness==std::string::npos || !candidate.LoadWilderness(data.substr(wilderness+1),version))return false;
   }
+  if(WorldMap::Offshore(candidate.player_) && candidate.watch_.light.Offer())return false;
   candidate.quest_=static_cast<Quest>(quest);
+  const int issuedDraughts=candidate.watch_.wagon.issued;
   if (version>=2) {
     if (!(input >> potions >> owned >> equipped >> candidate.potionCooldown_) ||
-      potions<0 || potions>(version>=5?5+shopOffers[0].stock:5) || owned<0 || owned>1 || equipped<0 || equipped>1 ||
+      potions<0 || potions>(version>=5?5+shopOffers[0].stock+issuedDraughts:5) || owned<0 || owned>1 || equipped<0 || equipped>1 ||
       (equipped && !owned) || (version<6 && bool(owned)!=(quest==3)) || !valid(candidate.potionCooldown_,0,3)) return false;
   } else owned=quest==3;
   if (version>=3) {
@@ -2227,7 +2285,7 @@ bool Simulation::Load(const std::string& data) {
     std::string tag; if (!(input>>tag) || tag!="BUYBACK") return false;
     const int savedItems=version>=7?int(Item::Count):int(Item::Shoulders);
     for (int i=0;i<savedItems;++i)
-      if (!(input>>candidate.buyback_[i]) || candidate.buyback_[i]<0 || candidate.buyback_[i]>(Item(i)==Item::Potion?11:1)) return false;
+      if (!(input>>candidate.buyback_[i]) || candidate.buyback_[i]<0 || candidate.buyback_[i]>(Item(i)==Item::Potion?5+shopOffers[0].stock+issuedDraughts:1)) return false;
   }
   const bool frontier=candidate.frontierCompleted_>0 || candidate.frontierActive_;
   if(frontier && (candidate.anchorQuest_!=AnchorQuest::Complete || quest!=3 ||
@@ -2237,7 +2295,7 @@ bool Simulation::Load(const std::string& data) {
   if(frontier) looted=candidate.legacyLoot_;
   if ((quest==int(Quest::Active) && defeated>0) || (quest>=2 && defeated==0 && !frontier) ||
     candidate.gold_!=candidate.WildernessGold()+(quest==3?25:0)+5*looted+(candidate.HasWardArmor()?50:0)-candidate.GoldSpent()+candidate.BuybackValue() ||
-    potions+candidate.BuybackCount(Item::Potion)>2+looted+candidate.purchases_[0] ||
+    potions+candidate.BuybackCount(Item::Potion)>2+looted+candidate.purchases_[0]+issuedDraughts ||
     (candidate.anchorQuest_>=AnchorQuest::Return && defeated!=3 && !frontier)) return false;
   if (version>=4) {
     if (!candidate.inventory_.Read(input,version>=7?Inventory::gearCount:version==4?4:6) ||
