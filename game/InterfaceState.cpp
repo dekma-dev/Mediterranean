@@ -112,13 +112,14 @@ void Interface::Show(Panel next) {
   if (next==Panel::Character) { characterOpen=true; if (panel!=Panel::Merchant) panel=Panel::None; }
   else if (next==Panel::Inventory) { inventoryOpen=true; if (panel!=Panel::Merchant) panel=Panel::None; }
   else { CancelDrag(); panel=next; }
-  if (next==Panel::Merchant) inventoryOpen=true;
+  if (next==Panel::Merchant) {inventoryOpen=true;trophyBuyback=false;}
+  if(panel!=Panel::None)trophiesOpen=forgeOpen=false;
   if (before!=StateKey()) InvalidateHitRegions();
 }
 void Interface::SetOnly(Panel next) {
   ResetFitting();
   selectedSpell=lastSpell=0; spellFilter=SpellFilter::All; spellDetails=false; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
-  CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=false; panel=Panel::None; Show(next);
+  CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=trophiesOpen=forgeOpen=false; panel=Panel::None; Show(next);
 }
 void Interface::Toggle(Panel next) {
   if (panel!=Panel::None && panel!=Panel::Merchant && (next==Panel::Character || next==Panel::Inventory)) { Show(next); return; }
@@ -128,7 +129,7 @@ void Interface::Close(Panel next) {
   CancelBuildConfirmation();
   CancelDrag(); InvalidateHitRegions();
   if (next==Panel::Character) {characterOpen=false;ResetFitting();}
-  else if (next==Panel::Inventory) inventoryOpen=false;
+  else if (next==Panel::Inventory) inventoryOpen=trophiesOpen=forgeOpen=false;
   else panel=Panel::None;
 }
 bool Interface::IsOpen(Panel next) const {
@@ -139,13 +140,16 @@ bool Interface::PointerOverWindow() const {
   // pending. A resize must neither activate an old button nor click through.
   return panel==Panel::Menu || (EditingSpells()?buildlayout::BookWindow:WindowBounds(panel)).Contains(mouseX_,mouseY_) ||
     (characterOpen && WindowBounds(Panel::Character).Contains(mouseX_,mouseY_)) ||
-    (inventoryOpen && WindowBounds(Panel::Inventory).Contains(mouseX_,mouseY_));
+    (inventoryOpen && WindowBounds(Panel::Inventory).Contains(mouseX_,mouseY_)) ||
+    (inventoryOpen && (trophiesOpen || forgeOpen) && panel==Panel::None && WindowBounds(Panel::Merchant).Contains(mouseX_,mouseY_));
 }
 Rect Interface::WindowBounds(Panel panel) {
   switch(panel) {
   case Panel::Character:return {12,106,438,510};
   case Panel::Inventory:return {994,186,276,462};
   case Panel::Merchant:return {470,126,506,522};
+  case Panel::Runes:return {231,92,818,506};
+  case Panel::Trials:return {283,100,714,507};
   case Panel::Dispatch:return {16,100,450,445};
   case Panel::Quest:return {16,110,450,526};
   case Panel::Build:return {96,52,1088,595};
@@ -191,19 +195,27 @@ template<class State> bool CanUseValue(const State& s,Item item) {
 }
 template<class State> ItemSummary SummarizeItemValue(const State& s,Item item) {
   if (!rpg::ValidItem(item)) return {};
-  const auto& info=Describe(item);
-  const auto signedValue=[](float value) { return (value>=0?std::string("+"):std::string())+std::to_string(int(value)); };
+  const auto info=s.ItemDefinition(item);
+  const auto signedValue=[](auto value) { return (value>=0?std::string("+"):std::string())+std::to_string(int(value)); };
   if (item==Item::Potion) return {"Restores up to 40 health","Shared cooldown: 3 seconds",0};
-  const auto worn=s.Items().Worn(info.slot); const auto& current=Describe(worn);
+  const auto worn=s.Items().Worn(info.slot);
+  const auto next=s.Items().Stats(item),delta=next-s.Items().Stats();
   ItemSummary result;
   if (info.slot==rpg::GearSlot::Weapon) {
-    result.stats="Strike "+std::to_string(int(info.strike+s.StrikeBonus()+s.ClassInfo().strike))+"  /  Heavy "+std::to_string(int(info.heavy+s.HeavyBonus()+s.ClassInfo().heavy));
-    result.difference=info.strike-current.strike;
-    result.comparison="Strike "+signedValue(result.difference)+"  /  Heavy "+signedValue(info.heavy-current.heavy);
+    result.stats="Strike "+std::to_string(int(next.strike+s.StrikeBonus()+s.ClassInfo().strike))+"  /  Heavy "+std::to_string(int(next.heavy+s.HeavyBonus()+s.ClassInfo().heavy));
+    result.difference=float(delta.strike);
+    result.comparison="Strike "+signedValue(result.difference)+"  /  Heavy "+signedValue(delta.heavy);
+    if(delta.armor)result.comparison+="  /  "+std::string("Protection ")+signedValue(delta.armor);
   } else {
     result.stats="Damage reduction: "+std::to_string(int(info.armor));
-    result.difference=info.armor-current.armor;
-    result.comparison="Protection "+signedValue(result.difference);
+    if(info.strike || info.heavy)result.stats="Strike "+signedValue(info.strike)+"  /  Heavy "+signedValue(info.heavy);
+    if(info.armor && (info.strike || info.heavy))result.stats+="  /  "+std::string("Protection ")+signedValue(info.armor);
+    result.difference=float(delta.strike?delta.strike:delta.heavy?delta.heavy:delta.armor);
+    if(delta.strike || delta.heavy)result.comparison="Strike "+signedValue(delta.strike)+"  /  Heavy "+signedValue(delta.heavy);
+    if(result.comparison.empty() || delta.armor) {
+      if(!result.comparison.empty())result.comparison+="  /  ";
+      result.comparison+="Protection "+signedValue(delta.armor);
+    }
   }
   result.comparison=worn==item?"Currently equipped":result.comparison+(worn==Item::None?" vs empty slot":" vs worn gear");
   return result;

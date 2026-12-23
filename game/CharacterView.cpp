@@ -46,12 +46,13 @@ void FitMantle(visual::BodyPalette& palette,const CharacterPose& pose,float seam
 }
 }
 CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::ClassId id,rpg::Appearance look) {
- return {inventory.Worn(rpg::GearSlot::Chest)==rpg::Item::Ward,inventory.Worn(rpg::GearSlot::Weapon)==rpg::Item::Watchguard,
+ return {rpg::DescribeItem(inventory.Worn(rpg::GearSlot::Chest)).armor>0,
+  inventory.Rated(inventory.Worn(rpg::GearSlot::Weapon)).quality>=rpg::Quality::Uncommon,
   inventory.Worn(rpg::GearSlot::Weapon)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Chest)!=rpg::Item::None,
   inventory.Worn(rpg::GearSlot::Legs)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Feet)!=rpg::Item::None,
-  !look.hideHelm && inventory.Worn(rpg::GearSlot::Head)==rpg::Item::Helm,inventory.Worn(rpg::GearSlot::Offhand)==rpg::Item::Shield,
-  inventory.Worn(rpg::GearSlot::Shoulders)==rpg::Item::Shoulders,inventory.Worn(rpg::GearSlot::Hands)==rpg::Item::Gloves,
-  inventory.Worn(rpg::GearSlot::Waist)==rpg::Item::Belt,!look.hideCloak && inventory.Worn(rpg::GearSlot::Back)==rpg::Item::Cloak,id,look,HumanFace::Player,
+  !look.hideHelm && inventory.Worn(rpg::GearSlot::Head)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Offhand)!=rpg::Item::None,
+  inventory.Worn(rpg::GearSlot::Shoulders)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Hands)!=rpg::Item::None,
+  inventory.Worn(rpg::GearSlot::Waist)!=rpg::Item::None,!look.hideCloak && inventory.Worn(rpg::GearSlot::Back)!=rpg::Item::None,id,look,HumanFace::Player,
   look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male};
 }
 PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics) {

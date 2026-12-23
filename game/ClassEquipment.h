@@ -37,10 +37,13 @@ inline bool StaffWeapon(WeaponForm form) {
 }
 inline ItemInfo DescribeClassItem(Item item,ClassId id) {
   auto result=DescribeItem(item);
-  if(item==Item::Starter || item==Item::Watchguard) {
+  if(result.slot==GearSlot::Weapon) {
     const auto& weapon=WeaponFor(id);
-    result.name=item==Item::Starter?weapon.starter:weapon.reward;
-    result.type=weapon.type;result.description=weapon.description;
+    result.type=weapon.type;
+    if(!IsTrophy(item)) {
+      result.name=item==Item::Starter?weapon.starter:weapon.reward;
+      result.description=weapon.description;
+    }
   }
   return result;
 }

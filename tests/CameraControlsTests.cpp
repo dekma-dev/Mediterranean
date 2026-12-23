@@ -7,9 +7,11 @@
 #include <chrono>
 #include <vector>
 #include "tests/EmberFixture.h"
+#include "tests/IronBellFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
 #include "tests/SaltCuttersFixture.h"
+#include "tests/TideLedgerFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -530,6 +532,95 @@ void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
  d.Settle();click(194,503,L"light-home.png");
  Check(s.Watch().atVillage && s.Watch().light.Paid(),"Return from lighthouse");
 }
+void LedgerInput(Renderer& renderer,const std::filesystem::path& output) {
+ using namespace ledgertest;
+ Driver d;
+ Simulation s;
+ const auto& live=d.game->State();
+ const auto shot=[&](const wchar_t* name) {
+   Check(renderer.BeginFrame(),"Ledger frame");
+   d.game->Render(renderer);
+   Check(renderer.Capture((output/name).wstring()) && renderer.EndFrame(false),"Ledger capture");
+ };
+ const auto next=[&](auto condition) {
+   for(int i=0;i<12000 && !condition(s.Watch().inquest);++i)s.Update(1.f/120,Act(s));
+   Check(condition(s.Watch().inquest) && d.game->RestoreSnapshot(s.Save()),"Hearing checkpoint");
+ };
+ Check(d.game->RestoreSnapshot(Sealed(false)),"No seized cargo");
+ d.Button(VK_F8,true);d.Button(VK_F8,false);d.Point(210,462);d.Step();
+ shot(L"ledger-dispatch.png");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(live.Watch().inquest.nearby && !live.Watch().inquest.Paid(),"Passage from the lighthouse");
+ shot(L"ledger-shore.png");
+ Check(s.Load(live.Save()),"Ledger expedition transfer");
+ next([](const Debt& t){return t.stage==Debt::Stage::Evidence;});
+ shot(L"ledger-fishers.png");
+ next([](const Debt& t){return t.stage==Debt::Stage::Identify;});
+ shot(L"ledger-stalls.png");
+ next([](const Debt& t){return t.Fighting() && t.beat==Beat::Bait && t.elapsed>1;});
+ d.Point(1100,237);shot(L"ledger-bait.png");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(live.TargetActor() && live.TargetActor()->id==Debt::buyer,"Ledger boss target");
+ next([](const Debt& t){return t.beat==Beat::Locked && t.elapsed>.75f;});shot(L"ledger-fire.png");
+ next([](const Debt& t){return t.beat==Beat::Catch && t.safe;});shot(L"ledger-catch.png");
+ next([](const Debt& t){return t.beat==Beat::Shelter && t.elapsed>2;});shot(L"ledger-eye.png");
+ next([](const Debt& t){return t.beat==Beat::Scatter && t.elapsed>1;});shot(L"ledger-surge.png");
+ next([](const Debt& t){return t.stage==Debt::Stage::Verdict;});shot(L"ledger-verdict.png");
+ next([](const Debt& t){return t.Paid();});
+ d.Settle();d.Button('C',true);d.Button('C',false);d.Button('I',true);d.Button('I',false);
+ const auto select=[&](int x,int y,const wchar_t* capture=nullptr) {
+   d.Point(x,y);d.Step();
+   Check(renderer.BeginFrame(),"Trophy UI frame");
+   d.game->Render(renderer);
+   if(capture)Check(renderer.Capture((output/capture).wstring()),"Trophy UI capture");
+   Check(renderer.EndFrame(false),"Trophy UI present");
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ };
+ select(1070,235);
+ for(auto item:{rpg::Item::FirstLight,rpg::Item::HighTide}) {
+   const int i=int(item)-rpg::originalItems;
+   select(525+77*(i%6),216+66*(i/6));
+   select(726,606,item==rpg::Item::HighTide?L"ledger-rewards.png":nullptr);
+   Check(live.Items().Find(item)>=0,"Claim earned trophy through bag");
+   select(1121,618);
+   Check(live.Items().Worn(rpg::DescribeItem(item).slot)==item,"Equip trophy from bag");
+ }
+ d.Point(640,50);d.Step();shot(L"ledger-crown.png");
+ Check(live.Items().SetPieces(rpg::GearSet::Tide)==2 && s.Load(live.Save()),"Equipped set save");
+ for(int i=0;i<210;++i)d.Step();
+ const int ore=live.ForgeResources().earned;
+ const auto heavy=live.HeavyDamage();
+ select(1136,235);
+ select(556,208);
+ select(704,375);
+ d.Point(640,50);d.Step();shot(L"forge.png");
+ select(831,605);
+ Check(live.Items().Tempering(rpg::Item::HighTide).temper==rpg::Temper::Force && live.HeavyDamage()==heavy+2 &&
+   live.Items().TotalInvested()==6 && s.Load(live.Save()) && s.HeavyDamage()==live.HeavyDamage(),"Forge equipped legendary through bag");
+ d.Point(640,50);d.Step();shot(L"forge-tempered.png");
+ select(555,370);
+ select(831,605);
+ Check(live.Items().Tempering(rpg::Item::HighTide).temper==rpg::Temper::Edge && live.HeavyDamage()==heavy &&
+   live.Items().TotalInvested()==6,"Reforge changed grade or charged twice");
+ select(570,606,L"forge-restore.png");
+ Check(live.HeavyDamage()==heavy && live.Items().TotalInvested()==0 && live.ForgeResources().earned==ore &&
+   live.Items().SetPieces(rpg::GearSet::Tide)==2,"Forge refund changed set or lost ore");
+ select(613,208);
+ select(879,371);
+ d.Point(640,50);d.Step();shot(L"forge-grade.png");
+ select(831,605);
+ Check(live.Items().Tempering(rpg::Item::Trousers).temper==rpg::Temper::Guard && live.Items().TotalInvested()==2,"Guard from worn row");
+ select(840,310);
+ d.Point(640,50);d.Step();shot(L"forge-epic.png");
+ select(831,605);
+ Check(live.Items().TotalInvested()==16 && live.ItemDefinition(rpg::Item::Trousers).quality==rpg::Quality::Epic,"Tier selection failed");
+ select(840,310);
+ select(554,370);
+ select(831,605);
+ Check(live.Items().TotalInvested()==16 && live.Items().Tempering(rpg::Item::Trousers).temper==rpg::Temper::Edge &&
+   s.Load(live.Save()) && s.StrikeDamage()==live.StrikeDamage(),"Retemper an epic piece without promotion");
+ Check(renderer.ValidateDebugMessages(),"Ledger D3D diagnostics");
+}
 void ReefInput(Renderer& renderer,const std::filesystem::path& output) {
  using namespace salttest;
  Driver d;
@@ -607,6 +698,76 @@ void WatchInput(Renderer& renderer) {
  d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
  Check(!d.game->WantsMouseLook() && s.TargetActor() && s.TargetActor()->id==rpg::GateWatch::first,
        "Watch tracker did not select the lookout on the road");
+}
+void BellInput(Renderer& renderer,const std::filesystem::path& output) {
+ using namespace irontest;
+ Driver d;const auto& s=d.game->State();
+ const auto shot=[&](const wchar_t* file) {
+   Check(renderer.BeginFrame(),"Bell frame");
+   d.game->Render(renderer);
+   Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Bell capture");
+ };
+ d.Button(VK_F7,true);d.Button(VK_F7,false);
+ d.Point(414,480);d.Step();shot(L"bells.png");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(s.Gate().bell.tier==1 && s.Gate().Active(),"Trial board entry");
+ d.Point(1130,300);
+ bool pair=false,blast=false,surge=false,seal=false;
+ for(int i=0;i<11000 && !s.Gate().Finished();++i) {
+   d.game->ExecuteCommand(Act(s),1.f/60);
+   const auto& t=s.Gate().bell;
+   if(!pair && t.wave==1 && s.Gate().phase==Phase::Battle) {
+     pair=true;shot(L"bells-bond.png");
+     d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+     Check(s.TargetActor() && s.TargetActor()->id==B::first+1,"Trial tracker did not pick the second brother");
+     d.Point(1127,265);shot(L"bells-target.png");
+     d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+     Check(s.TargetActor() && s.TargetActor()->id==B::first,"Trial tracker did not pick the first brother");
+     d.Point(830,95);
+   }
+   if(!blast && t.beat==Beat::Locked && t.elapsed>.47f){blast=true;shot(L"bells-blast.png");}
+   if(!surge && t.beat==Beat::Surge && t.Fraction()>.36f){surge=true;shot(L"bells-wave.png");}
+   if(!seal && t.beat==Beat::Refuge && t.elapsed>.6f){seal=true;shot(L"bells-seal.png");}
+ }
+ shot(L"bells-result.png");
+ Check(pair && blast && surge && seal && s.Gate().phase==Phase::Victory,"Trial run incomplete");
+ const auto save=s.Save();
+ d.Button(VK_F7,true);d.Button(VK_F7,false);
+ Check(s.Gate().bell.tier==1 && s.Gate().bell.wave==1 && s.Save()==save,"Trial restart");
+ d.Button(VK_F6,true);d.Button(VK_F6,false);
+ Check(!s.Gate().Active() && s.Trials().Ore()==2 && s.ForgeResources().earned==2,"Lost trial award");
+ d.Button(VK_F7,true);d.Button(VK_F7,false);shot(L"bells-record.png");
+ // Use the real Copper reward, without altering a save or granting test ore.
+ const auto press=[&](int key){d.Button(key,true);d.Button(key,false);};
+ const auto click=[&](int x,int y,const wchar_t* file){d.Point(x,y);d.Step();shot(file);press(VK_LBUTTON);};
+ for(int i=1;i<=3;++i) {
+   const Rune key=Rune(i);
+   if(i==1)click(861,568,L"runes-open.png");
+   else press(VK_F4);
+   click(377+261*(i-1),456,L"runes-pick.png");
+   Check(s.Engraving().kind==key,"Did not equip the selected rune");
+   d.Point(14,217);shot(i==1?L"runes.png":i==2?L"runes-storm-page.png":L"runes-guard-page.png");
+   press(VK_F7);click(412,483,L"runes-entry.png");
+   Check(s.Gate().bell.tier==1 && s.Engraving().kind==key,"Runes trial entry");
+   d.Point(24,260);
+   bool seen=false;
+   for(int tick=0;tick<10000 && !s.Gate().Finished();++tick) {
+     d.game->ExecuteCommand(Act(s),1.f/60);
+     const auto& r=s.Engraving();
+     const auto phase=i==1?RuneState::Flash::Ember:i==2?RuneState::Flash::Storm:RuneState::Flash::Raised;
+     if(!seen && r.flash==phase && r.glow>0 && r.glow<.56f) {
+       seen=true;
+       shot(i==1?L"runes-ember.png":i==2?L"runes-storm.png":L"runes-guard.png");
+     }
+   }
+   Check(seen && s.Gate().phase==Phase::Victory && !s.Gate().bell.payout,"Missing discharge or trial reward leakage");
+   if(i==3)shot(L"runes-result.png");
+   press(VK_F6);
+   Check(s.Engraving().kind==key && !s.Engraving().left && !s.Engraving().bursts,"Trial rune state leaked");
+ }
+ press(VK_F4);click(899,456,L"runes-remove.png");
+ Check(s.Engraving().kind==Rune::None && s.ForgeResources().earned==2,"Removing the rune cost ore");
+ Check(renderer.ValidateDebugMessages(),"Bell D3D validation");
 }
 void GateInput(Renderer& renderer) {
  Driver d;
@@ -892,6 +1053,6 @@ int main(int argc,char** argv){try{
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- BookInput(renderer,output);NorthInput(renderer,output);ReefInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
+ BellInput(renderer,output);LedgerInput(renderer,output);BookInput(renderer,output);NorthInput(renderer,output);ReefInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -19,6 +19,7 @@
 #include <cmath>
 #include <sstream>
 #include <iomanip>
+#include <initializer_list>
 #include <utility>
 
 namespace ui {
@@ -489,7 +490,83 @@ struct HudSection {
  HudSection& operator=(const HudSection&)=delete;
 };
 std::string ItemTypeLabel(const rpg::ItemInfo& info) {
- return info.slot==rpg::GearSlot::Weapon?std::string(info.type)+(info.id==Item::Watchguard?" / Uncommon":" / Common"):info.type;
+ if(info.slot==rpg::GearSlot::None)return info.type;
+ const std::string type=info.type;
+ return type.substr(0,type.find(" / "))+"  /  "+rpg::QualityName(info.quality);
+}
+Color GradeColor(rpg::Quality q) {
+ static constexpr Color palette[]={{.61f,.63f,.66f,1},{.96f,.95f,.91f,1},{.35f,.95f,.38f,1},
+   {.30f,.66f,1.f,1},{.82f,.46f,1.f,1},{1.f,.53f,.11f,1}};
+ static_assert(sizeof(palette)/sizeof(*palette)==int(rpg::Quality::Count));
+ return palette[unsigned(q)<unsigned(rpg::Quality::Count)?int(q):0];
+}
+std::string GearLine(rpg::GearStats d) {
+ std::string line;
+ const auto plus=[&](const char* label,int value) {
+   if(!value)return;
+   if(!line.empty())line+="   /   ";
+   line+=localization::Translate(label)+(value>0?" +":" ")+std::to_string(value);
+ };
+ plus("Basic",d.strike);plus("Heavy",d.heavy);plus("Armor",d.armor);
+ return line;
+}
+Color RuneTint(rpg::Rune key) {
+ return key==rpg::Rune::Ember?Color{1,.46f,.18f,1}:
+        key==rpg::Rune::Storm?Color{.39f,.84f,1,1}:Color{1,.83f,.43f,1};
+}
+const char* RuneRule(rpg::Rune key) {
+ return key==rpg::Rune::Ember?"Alternate attacks. The third hit burns the target and exposes it for 3 seconds.":
+   key==rpg::Rune::Storm?"After a hit, move 2.5 m or switch foes. Your next hit calls lightning and slows for 2 seconds.":
+   "Two hits raise a ward. Strike again to return twice the damage it absorbed.";
+}
+// The same etched profiles are legible on the small unit frame and at the forge.
+void RuneMedal(Canvas& c,float x,float y,float r,rpg::Rune key,float time,bool awake) {
+ const Color tint=RuneTint(key);
+ const float heat=awake?.86f+.14f*std::sin(4*time):.52f;
+ const bool large=r>24;
+ const auto tone=[&](float k,float alpha=1.f){return Color{tint.x*k,tint.y*k,tint.z*k,alpha};};
+ c.Oval(x,y+2,r+2,r+2,{.02f,.016f,.014f,.94f});
+ c.Ring(x,y,r,{.49f,.31f,.16f,1},large?4.f:1.8f);
+ c.Ring(x,y-1,r-1,gold,1.f);
+ for(int i=0;i<7;++i) {
+   const float a=r*(.90f-.11f*i);
+   c.Oval(x,y,a,a,tone(.08f+heat*i*.056f));
+ }
+ if(large) {
+   c.Ring(x,y,r*.83f,tone(.65f),1.2f);
+   c.Ring(x,y,r*.78f,tone(.35f));
+   for(int i=0;i<32;++i) {
+     const float a=i*.19634954f,dx=std::sin(a),dy=std::cos(a);
+     if(i%4==0)c.Diamond(x+r*.9f*dx,y+r*.9f*dy,2,3,gold);
+     else c.Line(x+r*.86f*dx,y+r*.86f*dy,x+r*.95f*dx,y+r*.95f*dy,1,tone(.8f));
+   }
+ }
+ const auto stroke=[&](std::initializer_list<Point> points) {
+   const float scale=r/40;
+   for(int layer=0;layer<3;++layer) {
+     auto p=*points.begin();
+     for(auto i=points.begin()+1;i!=points.end();++i) {
+       c.Line(x+p.x*scale,y+p.y*scale,x+i->x*scale,y+i->y*scale,
+         std::max(1.f,(layer==0?9.f:layer==1?4.9f:1.8f)*scale),
+         layer==0?tone(1,.16f):layer==1?tone(heat):Color{1,.97f,.81f,1});
+       p=*i;
+     }
+   }
+ };
+ if(key==rpg::Rune::Ember) {
+   stroke({{0,24},{-15,14},{-18,2},{-12,-11},{-9,1},{-2,-9},{-2,-24},{11,-9},{10,2},{17,-4},{16,11},{0,24}});
+   stroke({{0,20},{-5,12},{2,3},{5,11},{0,20}});
+ } else if(key==rpg::Rune::Storm) {
+   stroke({{1,-23},{-16,4},{-2,4},{-8,24},{16,-5},{3,-5},{12,-23},{1,-23}});
+   stroke({{-17,-9},{-11,-17}});stroke({{18,6},{11,15}});
+ } else {
+   stroke({{0,-23},{19,-14},{15,7},{0,24},{-15,7},{-19,-14},{0,-23}});
+   stroke({{-10,-5},{0,-11},{10,-5}});stroke({{0,-10},{0,11}});
+ }
+ if(awake && large)for(int i=0;i<3;++i) {
+   const float a=time*.8f+i*2.0943951f;
+   c.Diamond(x+std::sin(a)*r*.79f,y+std::cos(a)*r*.79f,2.6f,4.5f,ink);
+ }
 }
 void PaintedIcon(Canvas& c,Rect rect,int tile,float alpha=1) {
  if(tile<0 || tile>=25) return;
@@ -498,8 +575,15 @@ void PaintedIcon(Canvas& c,Rect rect,int tile,float alpha=1) {
 void Icon(Canvas& c,Rect rect,Item item,float alpha=1,rpg::ClassId id=rpg::ClassId::Warrior) {
  if(item==Item::None) return;
  int tile=-1;
- if(item==Item::Starter || item==Item::Watchguard) tile=int(rpg::WeaponFor(id).form);
- else if(item>=Item::Potion && item<=Item::Cloak) tile=11+int(item)-int(Item::Potion);
+ const auto& info=rpg::DescribeItem(item);
+ if(info.slot==rpg::GearSlot::Weapon) tile=int(rpg::WeaponFor(id).form);
+ else {
+   static constexpr Item portraits[]={Item::Starter,Item::Ward,Item::Trousers,Item::Boots,Item::Helm,
+     Item::Shield,Item::Shoulders,Item::Gloves,Item::Belt,Item::Cloak};
+   static_assert(sizeof(portraits)/sizeof(*portraits)==rpg::Inventory::gearCount);
+   if(rpg::IsTrophy(item))item=portraits[int(info.slot)];
+   if(item>=Item::Potion && item<=Item::Cloak)tile=11+int(item)-int(Item::Potion);
+ }
  PaintedIcon(c,rect,tile,alpha);
 }
 void ClassSigil(Canvas& c,Rect rect,rpg::ClassId id,float alpha=1) {
@@ -799,6 +883,15 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
        const auto& ship=sim.Watch().harbour;
        const auto& light=sim.Watch().light;
        const auto& reef=sim.Watch().cutters;
+       if(reef.Paid() && !sim.Watch().inquest.Paid()) {
+         const auto& inquiry=sim.Watch().inquest;
+         using T=rpg::TideLedger;
+         if(inquiry.stage==T::Stage::Identify) {
+           for(unsigned n=0;n<4;++n)if(!(inquiry.ruledOut&(1u<<n)))marker(T::stalls[n],gold,size);
+         } else if(inquiry.stage==T::Stage::Verdict) {
+           marker(T::verdict[0],gold,size);marker(T::verdict[1],aqua,size);
+         } else marker(inquiry.goal,gold,size+1);
+       }
        if(reef.Active())marker(reef.goal,gold,size+1);
        if(light.Active())marker(light.goal,gold,size+1);
        if(ship.Active()) {
@@ -1708,6 +1801,23 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  });
  for(std::size_t i=0;i<worldCount;++i) layoutResult.regions.push_back({worldTargets[i].body,{Action::SelectActor,int(worldTargets[i].id)},true});
  const bool combatLayout=!HasPanels();
+ const auto ratedColor=[&](Item item) {
+   return item==Item::None || item==Item::Potion?ink:GradeColor(s.ItemDefinition(item).quality);
+ };
+ const auto ratedLabel=[&](const rpg::ItemInfo& info) {
+   const auto finish=s.Items().Tempering(info.id);
+   const auto label=ItemTypeLabel(info);
+   if(!finish.steps)return label;
+   return localization::Translate(label)+"   /   "+localization::Translate(rpg::TemperName(finish.temper))+" +"+std::to_string(finish.steps);
+ };
+ const auto& trophies=s.Trophies();
+ int waiting=0,firstReward=-1,obtained=0;
+ for(int i=0;i<rpg::trophyCount;++i) {
+   if(!trophies[i].Earned())continue;
+   const auto item=rpg::TrophyItem(i);
+   if(s.Items().Count(item) || s.BuybackCount(item))++obtained;
+   else {++waiting;firstReward=i;}
+ }
  const bool editingSpells=EditingSpells();
  const auto drawMetrics=[&] {
   const auto& timing=renderer.WorldTiming();
@@ -1773,6 +1883,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& harbour=s.Watch().harbour;
  const auto& lamp=s.Watch().light;
  const auto& cutters=s.Watch().cutters;
+ const auto& ledger=s.Watch().inquest;
+ const auto fieldMedicine=mill.doses+ledger.doses;
+ const bool showLedger=cutters.Paid() && !ledger.Paid() && combatLayout && s.Health()>0 &&
+   (ledger.Fighting() || s.Watch().tracking || (ledger.Offer() && (ledger.nearby || lamp.nearby || s.Watch().atVillage)));
  const bool showCutters=lamp.Paid() && !cutters.Paid() && combatLayout && s.Health()>0 &&
    (cutters.Busy() || s.Watch().tracking || (cutters.Offer() && cutters.nearby));
  // The island has no walking connection. Keep the HUD and atlas in sync
@@ -1811,7 +1925,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const bool showConvoy=!night.Active() && combatLayout && s.Health()>0 && ((convoy.Active() && (s.Watch().tracking || convoy.distance<=14)) || (convoy.Paid() && convoy.atCart));
  const bool showNorth=!night.Active() && !showConvoy && combatLayout && northern.Started() && (northern.atRoad || s.Watch().tracking) && s.Health()>0;
  const bool showWatchReceipt=!showNorth && !northern.paid && combatLayout && s.Watch().Paid() && s.Watch().atPass && s.Health()>0;
- const Rect tracker{1016,194,250,(showCutters || showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
+ const Rect tracker{1016,194,250,(showLedger || showCutters || showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
  const bool showQuestNotices=combatLayout && !s.Gate().Active() && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
  unsigned noticeCount=0;
  if(showQuestNotices)for(const auto& n:questActivity_.Notices())if(n.remaining>0)++noticeCount;
@@ -1831,7 +1945,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    if(actor.kind==rpg::EnemyKind::Boar)return Color{1,.62f,.20f,1};
    return actor.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
  };
- const auto anchors=editingSpells?CombatHudLayout{{16,562},{738,23}}:CombatHudAnchors(!combatLayout);
+ const bool bellFight=s.Gate().bell.Active();
+ const auto anchors=bellFight && combatLayout?CombatHudLayout{{18,23},{18,178}}:
+   editingSpells?CombatHudLayout{{16,562},{738,23}}:CombatHudAnchors(!combatLayout);
+ if(bellFight)plates.Reserve(444,112,392,56);
+ if(combatLayout && s.Engraving().kind!=rpg::Rune::None)
+   plates.Reserve(anchors.player.x-9,anchors.player.y+71,bellFight?244.f:115.f,62);
  plates.Reserve(anchors.player.x-3,anchors.player.y,246,70);
  if(s.TargetActor() || s.FriendlyTarget()>=0) plates.Reserve(anchors.target.x,anchors.target.y,257,70);
  const auto mapBounds=mapTransform.Map(Rect{1090,3,176,178});
@@ -1855,7 +1974,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& care=s.Care();
  const bool showSignal=showFever && fever.Fighting() && !incoming.count && !noticeCount && counterAlpha<=0;
  const bool showBreaker=showQuay && quay.Fighting() && !(quay.contacts&1) && !incoming.count && !noticeCount && counterAlpha<=0;
- const bool showHunt=!cutters.Busy() && !lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+ const bool showHunt=!ledger.Fighting() && !cutters.Busy() && !lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
    counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
    (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
  const Rect pursuitBoard{463,boardTop,290,45};
@@ -1980,12 +2099,26 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    layoutResult.regions.back().event.inventory.source=bag;
    return;
   }
-  const bool rare=item==Item::Ward || item==Item::Watchguard || item==Item::Helm || item==Item::Shield;
+  const auto tint=ratedColor(item);
   const bool hover=rect.Contains(drawMouseX,drawMouseY);
-  c.Frame(rect,{.03f,.065f,.065f,1},hover || selectedSlot?gold:rare?Color{.35f,.64f,.31f,1}:Color{.44f,.43f,.25f,1});
-  c.Gradient({rect.x+4,rect.y+4,rect.w-8,rect.h-8},rare?Color{.14f,.31f,.20f,1}:Color{.14f,.22f,.25f,1},{.025f,.045f,.06f,1});
+  c.Frame(rect,{.03f,.065f,.065f,1},hover || selectedSlot?gold:tint);
+  c.Gradient({rect.x+4,rect.y+4,rect.w-8,rect.h-8},{tint.x*.32f,tint.y*.32f,tint.z*.32f,1},{.025f,.045f,.06f,1});
   for (int i=0;i<5;++i) c.Line(rect.x+rect.w*.5f,rect.y+rect.h*.5f,rect.x+5+i*(rect.w-10)/4,rect.y+5,1,{.52f,.60f,.39f,.15f});
   Icon(c,{rect.x+3,rect.y+3,rect.w-6,rect.h-6},item,dragging_ && item==dragItem_?.35f:1.f,s.Class());
+  if(item!=Item::Potion) {
+    c.Outline({rect.x+2,rect.y+2,rect.w-4,rect.h-4},tint,1.5f);
+    const auto steps=s.Items().Tempering(item).steps;
+    if(steps) {
+      c.RectFill({rect.x+4,rect.y+rect.h-13,5.f*steps+3,8},dark);
+      for(int i=0;i<steps;++i)c.Diamond(rect.x+8+5*i,rect.y+rect.h-9,2,3,gold);
+    }
+    const auto gain=s.Items().Stats(item)-s.Items().Stats();
+    if(bag>=0 && gain.strike>=0 && gain.heavy>=0 && gain.armor>=0 && (gain.strike || gain.heavy || gain.armor)) {
+      const float x=rect.x+rect.w-9,y=rect.y+7;
+      c.Oval(x,y+3,6,6,{.025f,.05f,.03f,.95f});
+      for(float d:{-3.f,3.f})c.Line(x+d,y+4,x,y,2,{.44f,1,.34f,1});
+    }
+  }
   if(selectedSlot) {
    c.Line(rect.x+3,rect.y+rect.h-3,rect.x+rect.w-3,rect.y+rect.h-3,2,gold);
    c.Diamond(rect.x+rect.w*.5f,rect.y+rect.h-4,3,2,{1,.86f,.51f,1});
@@ -2187,8 +2320,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  c.Center(ux+55,uy+28,181,std::to_string(int(s.Health()))+" / "+std::to_string(int(s.MaxHealth()))+
    (s.Barrier()>0?"  [+"+Number(s.Barrier())+"]":""),11);
  // Reserve belongs to the unit frame. Keep the middle of the battlefield open.
- const auto& style=s.CombatStyleInfo();const auto& tint=s.ClassInfo().color;
- const Color classAccent{tint[0],tint[1],tint[2],1};
+ const auto& style=s.CombatStyleInfo();const auto& classColor=s.ClassInfo().color;
+ const Color classAccent{classColor[0],classColor[1],classColor[2],1};
  const Rect reserve{ux+52,uy+44,187,12};
  c.Skin(reserve,5);c.RectFill({reserve.x+4,reserve.y+3,179,6},{.055f,.04f,.025f,1});
  const float reserveUnit=179.f/std::max(1,style.capacity);
@@ -2225,6 +2358,34 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  statusTips.push_back({style.resource,s.EmpoweredReady()?"Your class reserve is full. Spend it with a heavy attack or signature.":"Build with basic hits",
    std::to_string(s.ClassResource())+" / "+std::to_string(style.capacity)});
  const float statusY=uy+CombatHudLayout::statusOffset;
+ if(s.Engraving().kind!=rpg::Rune::None && combatLayout) {
+   const auto& rune=s.Engraving();
+   const auto key=rune.kind;
+   const auto tint=RuneTint(key);
+   const bool storm=key==rpg::Rune::Storm;
+   const bool ready=storm?rune.charges && rune.Moved(s.Player(),s.TargetActor()?s.TargetActor()->id:0):
+     key==rpg::Rune::Ember?rune.charges==2:rune.retort>0;
+   const Rect socket{ux+3,statusY-3,47,39};
+   RuneMedal(c,ux+26,statusY+13,15,key,time,ready || rune.glow>0);
+   if(rune.left>0) {
+     const float fraction=rune.left/rpg::RuneState::window;
+     c.RectFill({ux+7,statusY+31,39,3},dark);
+     c.RectFill({ux+7,statusY+31,39*fraction,3},tint);
+   }
+   const auto label=ready && key==rpg::Rune::Ember?localization::Translate("Vary the strike"):
+     ready && key==rpg::Rune::Bastion?localization::Translate("Retort")+" +"+Number(rune.retort):
+     ready?localization::Translate("Strike now"):
+     storm && rune.charges?Tenths(std::max(0.f,rpg::RuneState::stride-rune.Distance(s.Player())))+" m":
+     rune.ward>0?"+"+Number(rune.ward):std::to_string(rune.charges)+" / "+(key==rpg::Rune::Ember?"3":"2");
+   layoutResult.regions.push_back({socket,{Action::InspectStatus,int(statusTips.size())},false});
+   statusTips.push_back({localization::Translate(rpg::RuneState::Name(key)),RuneRule(key),label+"   [F4]"});
+   const float width=bellFight?235.f:113.f;
+   const float left=bellFight?ux:ux-9;
+   c.Gradient({left,statusY+36,width,24},{.02f,.016f,.014f,.93f},{.05f,.033f,.018f,.65f});
+   c.Center(left+3,statusY+39,width-6,bellFight?localization::Translate(rpg::RuneState::Name(key))+"   /   "+label:label,13,ready?ink:tint);
+   for(int j=0;j<(key==rpg::Rune::Ember?3:2);++j)
+     c.Diamond(ux+19+7.f*j,statusY-3,3,3,ready || j<rune.charges?tint:border);
+ }
  int playerStatus=0;
  if(s.PrayerSeconds()>0) statusBadge(ux+58+playerStatus++*39,statusY,17,"Light ward",
    "This layer takes damage first. Absorbing the first hit grants Benediction.",Number(s.PrayerWard()),false,s.PrayerSeconds());
@@ -2299,18 +2460,125 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  {
  HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,mapTransform);
  c.Oval(1170,94,81,81,{.025f,.04f,.02f,1});
- Atlas(c,s,{1096,20,148,148},true,hasWaypoint,waypoint,navigation_);
+ if(!bellFight)Atlas(c,s,{1096,20,148,148},true,hasWaypoint,waypoint,navigation_);
+ else {
+   using B=rpg::IronBell;
+   const auto& trial=s.Gate().bell;
+   constexpr Color lava{1,.29f,.14f,1},jade{.28f,1,.83f,1};
+   constexpr float k=59/B::boundary;
+   const auto pin=[k](rpg::Vec2 p){return rpg::Vec2{1170+(p.x-B::centre.x)*k,94-(p.z-B::centre.z)*k};};
+   c.Oval(1170,94,74,74,{.055f,.044f,.035f,1});
+   for(int i=0;i<8;++i) {
+     const float a=i*.78539816f;
+     c.Line(1170,94,1170+59*std::cos(a),94+59*std::sin(a),.9f,{.45f,.36f,.28f,.42f});
+   }
+   c.Ring(1170,94,59,gold,1.5f);c.Ring(1170,94,30,border,1);
+   if(trial.beat==B::Beat::Surge)c.Ring(1170,94,std::max(1.f,k*trial.Radius()),lava,2.5f);
+   if(trial.beat==B::Beat::Track || trial.beat==B::Beat::Locked || trial.beat==B::Beat::Refuge) {
+     const bool safe=trial.beat==B::Beat::Refuge;
+     const auto p=pin(trial.mark);
+     const float rr=(safe?B::sanctuary:B::blast)*k;
+     c.Oval(p.x,p.z,rr,rr,safe?Color{.12f,.68f,.58f,.49f}:Color{.84f,.19f,.06f,.38f});
+     c.Ring(p.x,p.z,rr,safe?jade:lava,2);
+   }
+   for(const auto& e:s.Combatants())if(e.health>0) {
+     const auto p=pin(e.position);
+     c.Diamond(p.x,p.z,5,6,dark);c.Diamond(p.x,p.z,4,5,trial.Protected(e.id)?gold:lava);
+   }
+   const auto p=pin(s.Player());
+   c.Line(p.x,p.z,p.x+10*std::sin(s.Facing()),p.z-10*std::cos(s.Facing()),2,ink);
+   c.Oval(p.x,p.z,5,5,dark);c.Oval(p.x,p.z,3,3,ink);
+ }
  c.Ring(1170,94,77,{.30f,.33f,.10f,1},5); c.Ring(1170,94,80,gold,1.5f); c.Ring(1170,94,74,gold,1);
  for (int i=0;i<16;++i) {
   const float a=i*6.2831853f/16;
   c.Line(1170+std::sin(a)*75,94+std::cos(a)*75,1170+std::sin(a)*79,94+std::cos(a)*79,1,gold);
  }
  c.Diamond(1170,17,6,9,{.39f,.51f,.16f,1}); c.Text(1164,23,"N",12);
- c.Banner({1057,3,209,25},s.Map().AreaName(s.Player()),13);
+ c.Banner({1057,3,209,25},bellFight?"The Bellfoundry":s.Map().AreaName(s.Player()),13);
  c.Banner({1118,158,104,23},"Atlas  [M]",12);
  layoutResult.regions.push_back({{1090,13,160,168},{Action::Map},true});
  }
- if (showTracker && s.Gate().Active()) {
+ if(showTracker && s.Gate().bell.Active()) {
+   using B=rpg::IronBell;
+   using Beat=B::Beat;
+   using Phase=rpg::GateDrill::Phase;
+   const auto& round=s.Gate();
+   const auto& trial=round.bell;
+   const bool finished=round.Finished(),won=round.phase==Phase::Victory;
+   const bool approach=round.phase==Phase::Approach;
+   constexpr Color mint{.46f,.98f,.83f,1},fire{1,.51f,.26f,1};
+   const auto accent=trial.beat==Beat::Refuge || trial.beat==Beat::Exposed?mint:fire;
+   c.Frame(tracker,{.04f,.035f,.027f,.93f},border);
+   layoutResult.regions.push_back({tracker,{},false});
+   c.FitText(1029,204,161,B::Name(trial.tier),15,gold);
+   c.Center(1194,204,58,Tenths(finished?round.time:std::max(0.f,B::Limit(trial.tier)-round.time))+"s",14,ink);
+   c.FitText(1029,228,224,std::to_string(trial.wave)+" / 3    "+localization::Translate(B::Wave(trial.wave)),14,ink);
+   for(int j=0;j<(trial.wave==3?1:2);++j) {
+     const auto& unit=s.Combatants()[j];
+     const Rect row{1026,251+j*37.f,230,35};
+     const bool selectedFoe=s.TargetActor() && s.TargetActor()->id==unit.id;
+     const bool shielded=trial.Protected(unit.id);
+     if(selectedFoe || row.Contains(drawMouseX,drawMouseY))c.RectFill(row,{.26f,.18f,.085f,.84f});
+     c.FitText(1032,row.y+2,144,unit.Name(),13,selectedFoe?gold:ink);
+     c.Center(1176,row.y+3,75,unit.health<=0?"Fallen":shielded?"Shielded":unit.stunned>0?"Stunned":std::to_string(int(std::ceil(unit.health))),12,shielded?mint:ink);
+     c.RectFill({1032,row.y+23,216,5},dark);
+     if(unit.health>0)c.RectFill({1032,row.y+23,216*std::min(1.f,unit.health/unit.MaxHealth()),5},shielded?mint:fire);
+     if(round.phase==Phase::Battle && unit.health>0)layoutResult.regions.push_back({row,{Action::GateTarget,int(unit.id)},true});
+   }
+   if(trial.wave==3) {
+     c.Center(1028,296,108,"Jump",14,trial.plates&1?fire:mint);
+     c.Center(1140,296,108,"Seal",14,trial.plates&2?fire:mint);
+     for(int j=0;j<2;++j)c.RectFill({1033+111.f*j,317,101,2},trial.plates&(1<<j)?fire:mint);
+   }
+   c.Wrap(1030,333,218,won?"The forge is silent. The bell is yours.":finished?"The trial is over.":trial.Hint(),13,won?mint:accent,3);
+   c.FitText(1030,391,220,"F7   Retry     /     F6   Return",13,gold);
+   if(finished) {
+     const auto title=won?"The bell falls silent":round.phase==Phase::Defeat?"The forge claims another":
+       round.phase==Phase::Boundary?"Left the ring":"Time elapsed";
+     const Rect badge{424,126,432,191};
+     c.Frame(badge,dark,won?gold:fire);
+     c.Banner({455,113,370,37},title,20);
+     c.Center(439,163,402,localization::Translate(B::Name(trial.tier))+"    /    "+Tenths(round.time)+"s",16,gold);
+     const auto result=[&](float x,const char* name,int value) {
+       c.Center(x,191,117,name,12,muted);c.Center(x,208,117,std::to_string(value),17,ink);
+     };
+     result(450,"Damage dealt",int(round.dealt));result(582,"Taken",int(round.taken));result(714,"Mistakes",trial.errors);
+     if(won) {
+       const auto reward=trial.payout?localization::Translate("Ore")+"  +"+std::to_string(trial.payout):localization::Translate("Reward claimed");
+       c.Center(437,239,406,reward+"   /   "+localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
+         Tenths(s.Trials().best[trial.tier-1]*.1f)+"s"+(trial.errors?"":"   /   "+localization::Translate("Flawless")),14,mint);
+     } else c.Center(437,239,406,round.phase==Phase::Boundary?"Stay inside the outer ring.":trial.Hint(),14,fire);
+     c.Center(438,276,404,"F7   Retry     /     F6   Return",15,ink);
+     layoutResult.regions.push_back({badge,{},false});
+     if(s.Engraving().kind!=rpg::Rune::None) {
+       const auto& rune=s.Engraving();
+       const auto tint=RuneTint(rune.kind);
+       const Rect extra{424,321,432,68};
+       c.Frame(extra,dark,tint);
+       RuneMedal(c,465,354,23,rune.kind,time,true);
+       c.FitText(505,331,333,localization::Translate(rpg::RuneState::Name(rune.kind))+"  /  "+
+          localization::Translate("Discharges")+"  "+std::to_string(rune.bursts),15,tint);
+       c.FitText(505,356,333,localization::Translate("Extra damage")+"  "+Number(rune.dealt)+"    /    "+
+          localization::Translate("Blocked")+"  "+Number(rune.blocked),14,ink);
+       layoutResult.regions.push_back({extra,{},false});
+     }
+   } else if(approach || (trial.duration>0 && trial.beat!=Beat::Break)) {
+     const Rect banner{445,113,390,53};
+     c.Gradient(banner,{.055f,.04f,.026f,.93f},{.03f,.027f,.02f,.76f});
+     const bool incomingRing=trial.beat==Beat::Surge && !trial.crossed;
+     const float until=incomingRing?trial.duration*B::Distance(s.Player(),B::centre)/B::boundary-trial.elapsed:trial.Remaining();
+     const bool jump=incomingRing && until<=.39f;
+     const bool sheltered=trial.beat==Beat::Refuge && B::Distance(s.Player(),trial.mark)<=B::sanctuary;
+     const auto text=approach?B::Wave(trial.wave):sheltered?"Hold the seal!":
+       jump?"SPACE    Jump!" :trial.Hint();
+     c.Center(454,120,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
+     c.Center(785,120,42,Tenths(std::max(0.f,until)),15,accent);
+     c.RectFill({455,148,370,5},dark);
+     c.RectFill({455,148,370*std::clamp(until/(incomingRing?1.5f:trial.duration),0.f,1.f),5},approach || jump?gold:accent);
+     layoutResult.regions.push_back({banner,{},false});
+   }
+ } else if (showTracker && s.Gate().Active()) {
   // The rehearsal replaces the campaign tracker without moving the live
   // cast warnings. Each row keeps its actor id when the other sentry dies.
   const auto& round=s.Gate();
@@ -2363,6 +2631,51 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Center(444,156,392,finished?std::string(title):Tenths(std::max(0.f,rpg::GateDrill::ready-round.time)),22,gold);
     c.FitText(462,191,360,finished?"F7   Retry     /     F6   Return":"Use the arch for cover or interrupt the lance.",14,ink);
     layoutResult.regions.push_back({badge,{},false});
+  }
+ } else if(showTracker && showLedger) {
+  using T=rpg::TideLedger;
+  using Step=T::Stage;
+  constexpr Color jade{.4f,.94f,.82f,1},reel{.09f,.16f,.19f,.98f};
+  c.Gradient(tracker,reel,{.04f,.035f,.04f,.97f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,184,"THE TIDE LEDGER",16,gold);
+  c.Center(1211,202,45,ledger.Fighting()?std::to_string(ledger.broken)+" / 2":ledger.nearby?
+    std::to_string(int(std::ceil(ledger.distance)))+" m":"F8",13,jade);
+  if(ledger.Fighting()) {
+    for(const auto& e:s.Combatants())if(e.id==T::buyer) {
+      const Rect row{1023,225,236,35};
+      const auto focus=s.TargetActor();
+      if(row.Contains(drawMouseX,drawMouseY) || (focus && focus->id==e.id))c.RectFill(row,{.39f,.23f,.10f,.82f});
+      c.FitText(1028,229,161,e.Name(),14,ink);
+      c.Center(1194,229,57,std::to_string(int(std::ceil(e.health)))+" HP",13,gold);
+      c.RectFill({1028,251,225,5},border);
+      c.RectFill({1028,251,225*e.health/e.MaxHealth(),5},ledger.Shield()?jade:Color{1,.41f,.24f,1});
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(T::buyer)},true});
+    }
+    c.Center(1028,268,225,ledger.Shield()?"Debt shield":"Shield broken",16,ledger.Shield()?gold:jade);
+    c.Paragraph({1028,303,224,92},ledger.Shield()?"Bait the fire, then stand on the lit seal. Each reflected bolt breaks a bond.":
+      "Survive both tides. Strike when Sevran is stunned.",15,ink,3);
+    const auto color=ledger.safe?jade:Color{1,.46f,.29f,1};
+    c.Frame({431,498,418,52},reel,color);
+    c.Center(439,503,347,ledger.Order(),17,ink);
+    c.Center(793,503,49,Tenths(ledger.Remaining())+"s",16,color);
+    c.RectFill({445,532,390,6},dark);
+    c.RectFill({445,532,390*ledger.Remaining()/ledger.Duration(),6},color);
+  } else {
+    c.FitText(1027,230,224,ledger.nearby?(ledger.hold?"Cargo seals":"Fishers' testimony"):"F8   Passage to the quay",15,jade);
+    c.Paragraph({1027,259,224,64},ledger.Order(),15,ink,2);
+    if(ledger.stage==Step::Evidence || ledger.stage==Step::Identify) {
+      for(unsigned i=0;i<2;++i) {
+        const bool known=ledger.clues&(1u<<i);
+        const float y=334+32.f*i;
+        c.Diamond(1034,y+8,4,5,known?gold:border);
+        c.FitText(1045,y,208,known?ledger.Clue(i):"Missing clue",15,known?gold:muted);
+      }
+    } else if(ledger.stage==Step::Verdict) {
+      c.FitText(1028,334,224,localization::Translate("West   Court")+"   "+std::to_string(315-ledger.Fine())+" "+localization::Translate("gold"),15,gold,true);
+      c.FitText(1028,365,224,localization::Translate("East   Fleet")+"   "+std::to_string(180-ledger.Fine())+" + "+localization::Translate("3 doses"),15,jade,true);
+    } else c.FitText(1027,370,221,"F8   Pilot's log",14,gold);
   }
  } else if(showTracker && showCutters) {
   using R=rpg::SaltCutters;
@@ -3426,7 +3739,24 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
       c.Gradient({x+4,y+4,46,43},{1,.82f,.42f,pulse*.17f},{1,.86f,.61f,0});
     }
   }
-  if(i==4) c.Center(x+32,y+32,18,std::to_string(s.Potions()+mill.doses),12,mill.doses?gold:ink);
+  // Mark the actual bound slot that can spend the sequence. Utility buttons
+  // and secondary damage never qualify, even when moved onto a numbered key.
+  if(combatLayout && !dragging_ && ready && (i==0 || i==1 || i>=5) &&
+     s.TargetActor() && !s.TargetActor()->warded) {
+    const auto& mark=s.Engraving();
+    const bool ember=mark.kind==rpg::Rune::Ember && mark.charges && i!=mark.previous;
+    const bool storm=mark.kind==rpg::Rune::Storm && mark.charges && mark.Moved(s.Player(),s.TargetActor()->id);
+    if(ember || storm || mark.retort>0) {
+      auto tint=RuneTint(mark.kind);
+      const bool spend=!ember || mark.charges==2;
+      tint.w=spend?.82f+.15f*std::cos(7*time):.57f;
+      if(spend)c.Outline({x+1,y+1,52,49},tint,1.8f);
+      c.Diamond(x+46,y+9,6,7,dark);
+      c.Diamond(x+46,y+9,4,5,tint);
+      c.Diamond(x+46,y+9,1,3,ink);
+    }
+  }
+  if(i==4) c.Center(x+32,y+32,18,std::to_string(s.Potions()+fieldMedicine),12,fieldMedicine?gold:ink);
   // A dark key plate keeps the binding legible over bright spell artwork.
   const float keyWidth=slotIndex<10?14.f:42.f;
   c.Gradient({x+3,y+2,keyWidth,13},{.015f,.014f,.012f,.94f},{.04f,.03f,.02f,.65f});
@@ -3707,6 +4037,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Line(nav.x+7,nav.y+nav.h-3,nav.x+nav.w-7,nav.y+nav.h-3,2,gold);
   }
  }
+ if(waiting && panel==Panel::None && !inventoryOpen) {
+   const auto tint=ratedColor(rpg::TrophyItem(firstReward));
+   c.Oval(1090,674,10,10,dark); c.Ring(1090,674,10,tint);
+   c.Center(1081,666,18,std::to_string(waiting),12,tint);
+   layoutResult.regions.push_back({{1080,664,20,20},{Action::Trophies},true});
+ }
  if (s.TalentPoints()>0) {
   if(panel==Panel::None) {
    c.Oval(1130,674,9,9,{.35f,.20f,.06f,1}); c.Ring(1130,674,9,gold);
@@ -3723,7 +4059,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const auto box=lootBounds;const float x=box.x,y=box.y,w=box.w;
   c.Skin(box,16,{1,1,1,alpha});
   c.FitText(x+14,y+10,w-28,receipt?(shown.gold || shown.potions?"SPOILS RECEIVED":shown.blocked?"BAG IS FULL":"REMAINS SEARCHED"):"NEARBY SPOILS",14,lootTint(gold));
-  c.FitText(x+14,y+31,w-28,std::string(receipt?"Searched remains: ":"Within reach: ")+std::to_string(shown.bodies),11,lootTint(muted));
+  c.FitText(x+14,y+31,w*.62f,std::string(receipt?"Searched remains: ":"Within reach: ")+std::to_string(shown.bodies),11,lootTint(muted));
+  if(shown.ore)c.FitText(x+w*.68f,y+30,w*.32f-12,localization::Translate("Ore")+" +"+std::to_string(shown.ore),12,lootTint(gold));
   c.Oval(x+26,y+65,8,8,lootTint(gold));c.Ring(x+26,y+65,5,lootTint(border),1);
   c.FitText(x+42,y+57,w*.46f-42,(receipt?"+":"")+std::to_string(shown.gold)+" gold",13,lootTint(ink));
   Icon(c,{x+w*.48f,y+50,30,30},Item::Potion,alpha);
@@ -3732,6 +4069,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   if(nearbyLoot.bodies) {
    button({x+12,y+91,w-24,27},receipt && shown.blocked?"Collect remaining spoils":"Collect all nearby spoils",Action::CollectLoot);
    if(receipt && shown.blocked)c.FitText(x+14,y+78,w-28,"Left on remains: "+std::to_string(shown.blocked),10,{1,.67f,.35f,1});
+  } else if(shown.pending)c.FitText(x+14,y+96,w-28,"Bag full. Collect from I / Trophies.",12,lootTint(gold));
+  else if(shown.equipment) {
+    const auto q=lootTint(ratedColor(shown.best));
+    Icon(c,{x+14,y+88,25,25},shown.best,alpha,s.Class());
+    c.Outline({x+14,y+88,25,25},q);
+    c.FitText(x+46,y+92,w-58,std::string(s.ItemDefinition(shown.best).name)+(shown.equipment>1?"  +"+std::to_string(shown.equipment-1):""),14,q);
   } else c.FitText(x+14,y+96,w-28,shown.blocked?"Unclaimed spoils remain":shown.gold || shown.potions?"Stored in your bag and purse":"No additional spoils",11,lootTint(muted));
  }
  c.Text(22,695,"WASD Move   LMB View   RMB Turn   F11 Display",11,muted);
@@ -3761,8 +4104,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const int trying=fitting.ApplyToCopy(clothes);
   const auto difference=FittingRoom::Compare(s.Items(),clothes);
   auto appearance=s.Look();
-  if(fitting.Trying(Item::Helm) && clothes.Worn(rpg::GearSlot::Head)==Item::Helm)appearance.hideHelm=false;
-  if(fitting.Trying(Item::Cloak) && clothes.Worn(rpg::GearSlot::Back)==Item::Cloak)appearance.hideCloak=false;
+  if(fitting.Trying(clothes.Worn(rpg::GearSlot::Head)))appearance.hideHelm=false;
+  if(fitting.Trying(clothes.Worn(rpg::GearSlot::Back)))appearance.hideCloak=false;
   const auto outfit=CharacterOutfit::From(clothes,s.Class(),appearance);
   const auto p=c.P(70,181);
   const visual::StageLighting alcove{.55f,.05f,false};
@@ -3862,8 +4205,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  }
  if (inventoryOpen) {
   blockWindow({994,196,276,452}); c.Banner({1023,186,218,31},"Bag",19); close({1239,201,24,24},Panel::Inventory);
-  c.Text(1013,231,"BELONGINGS",11,gold);
-  button({1183,223,69,25},"Sort",Action::InventoryChange);
+  if(panel==Panel::None) {
+   button({1010,223,91,25},localization::Translate("Trophies")+(waiting?"  ("+std::to_string(waiting)+")":""),Action::Trophies);
+   if(waiting)c.Diamond(1011,235,3,5,ratedColor(rpg::TrophyItem(firstReward)));
+   button({1105,223,64,25},"Forge",Action::ForgeWindow);
+   if(forgeOpen || trophiesOpen)c.Line(forgeOpen?1110.f:1015.f,246,forgeOpen?1164.f:1096.f,246,2,gold);
+  } else c.Text(1013,231,"BELONGINGS",11,gold);
+  button({1173,223,79,25},"Sort",Action::InventoryChange);
   layoutResult.regions.back().event.inventory.action=rpg::InventoryAction::Sort;
   if (!Owned(s,layoutResult.selected)) layoutResult.selected=Item::None;
   if (layoutResult.selectedBag<0 || layoutResult.selectedBag>=rpg::Inventory::capacity || s.Items().Bag()[layoutResult.selectedBag].item!=layoutResult.selected)
@@ -3884,18 +4232,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Frame({1008,464,248,104},{.065f,.105f,.09f,1});
   c.Gradient({1012,468,240,40},{.28f,.20f,.09f,.5f},{.08f,.05f,.025f,.3f});
   if(layoutResult.selected!=Item::None) Icon(c,{1017,473,30,30},layoutResult.selected,1,s.Class());
-  c.FitText(1056,475,190,layoutResult.selected==Item::None?"Select an item":info.name,13,layoutResult.selected==Item::Watchguard || layoutResult.selected==Item::Ward?Color{.63f,.85f,.43f,1}:ink);
-  c.Text(1056,494,layoutResult.selected==Item::None?"Inspect your belongings":ItemTypeLabel(info),10,muted);
+  c.FitText(1056,475,190,layoutResult.selected==Item::None?"Select an item":info.name,13,ratedColor(layoutResult.selected));
+  c.FitText(1056,494,190,layoutResult.selected==Item::None?"Inspect your belongings":ratedLabel(info),11,muted);
   c.Line(1017,510,1247,510,1,{.37f,.40f,.24f,1});
   std::string detail=info.description;
-  const auto delta=[](float value) { return (value>=0?std::string("+"):std::string())+std::to_string(int(value)); };
-  if (info.slot==rpg::GearSlot::Weapon) {
-   detail="Basic "+std::to_string(int(info.strike+s.StrikeBonus()+s.ClassInfo().strike))+"  /  Heavy "+std::to_string(int(info.heavy+s.HeavyBonus()+s.ClassInfo().heavy))+" damage.\n";
-   const auto& current=Describe(s.Items().Worn(info.slot));
-   detail+=Equipped(s,layoutResult.selected)?(rpg::PhysicalLauncher(rpg::WeaponFor(s.Class()).form)?"Equipped / required to fire":"Equipped / remove to fight unarmed"):"Vs worn: "+delta(info.strike-current.strike)+" strike / "+delta(info.heavy-current.heavy)+" heavy";
-  } else if (info.slot!=rpg::GearSlot::None) {
-   detail="Damage reduction: "+std::to_string(int(info.armor))+".\n";
-   detail+=Equipped(s,layoutResult.selected)?"Equipped / right-click to remove":"Compared to worn: "+delta(info.armor-Describe(s.Items().Worn(info.slot)).armor)+" armor";
+  if(info.slot!=rpg::GearSlot::None) {
+    const auto summary=SummarizeItem(s,layoutResult.selected);
+    detail=summary.stats+"\n"+summary.comparison;
   }
   if(layoutResult.selected==Item::None) detail="Click a slot to inspect. Drag gear to equip or right-click to use.";
   c.Wrap(1018,518,230,detail,11,ink,3);
@@ -3903,7 +4246,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const bool split=count>1 && s.Items().UsedSlots()<rpg::Inventory::capacity && s.Health()>0;
   if (panel==Panel::Merchant) {
    const rpg::TradeCommand sale{rpg::TradeAction::Sell,layoutResult.selected,layoutResult.selectedBag};
-   button({1011,574,132,27},Equipped(s,layoutResult.selected)?"Unequip to sell":layoutResult.selectedBag<0?"Select bag item":"Sell one "+std::to_string(rpg::SellPrice(layoutResult.selected))+" g",
+   button({1011,574,132,27},s.Items().Invested(layoutResult.selected)?"Recover ore first":Equipped(s,layoutResult.selected)?"Unequip to sell":layoutResult.selectedBag<0?"Select bag item":"Sell one "+std::to_string(rpg::SellPrice(layoutResult.selected))+" g",
      Action::Sell,int(layoutResult.selected),std::string(s.TradeStatus(sale))=="Available");
    layoutResult.regions.back().event.inventory.source=layoutResult.selectedBag;
   }
@@ -3920,6 +4263,198 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   layoutResult.regions.back().event.inventory.source=layoutResult.selectedBag;
  }
 
+ if(inventoryOpen && forgeOpen && panel==Panel::None) {
+   blockWindow(WindowBounds(Panel::Merchant));
+   const auto& bag=s.Items();
+   const auto item=layoutResult.selected;
+   const auto budget=s.ForgeResources();
+   const int spent=bag.TotalInvested();
+   const auto info=s.ItemDefinition(item);
+   const auto current=bag.Tempering(item);
+   const bool gear=info.slot!=rpg::GearSlot::None;
+   const auto plan=bag.Quote(item,forgeStyle,budget,forgeGrade);
+   const bool retemper=plan.next.steps && plan.next.steps==current.steps;
+   const auto refund=bag.Quote(item,rpg::Temper::None,budget);
+   c.Banner({487,116,472,35},"Frontier forge",20);
+   button({939,157,24,24},"X",Action::ForgeWindow);
+   c.FitText(494,161,192,localization::Translate("Available ore")+"   "+std::to_string(budget.earned-spent)+" / "+std::to_string(budget.earned),15,gold);
+   c.FitText(704,161,229,localization::Translate("Unlocked")+"   "+localization::Translate(rpg::QualityName(budget.limit)),14,GradeColor(budget.limit));
+   for(int i=0;i<rpg::Inventory::gearCount;++i) {
+     const auto worn=bag.Worn(rpg::GearSlot(i));
+     slot({491+47.f*i,189,41,41},worn,worn!=Item::None && item==worn,-1,i);
+   }
+   c.Frame({490,238,466,52},dark);
+   if(gear) {
+     Icon(c,{498,244,40,40},item,1,s.Class());
+     c.FitText(548,243,285,info.name,17,ratedColor(item));
+     c.FitText(548,266,285,ratedLabel(info),12,ink);
+     c.Center(834,246,112,Equipped(s,item)?"CURRENTLY EQUIPPED":"In bag",12,muted);
+     c.Center(834,266,112,localization::Translate("Ore")+"   "+std::to_string(bag.Invested(item)),12,gold);
+   } else c.Center(500,254,446,"Select a worn piece above or choose one in your bag.",14,ink);
+   for(int i=0;i<int(rpg::Quality::Count);++i) {
+     const float x=491+78.f*i;
+     const auto q=rpg::Quality(i);
+     const auto tint=GradeColor(q);
+     const bool here=gear && q==info.quality;
+     const bool selectable=gear && (q>info.quality || (here && (current.steps || q==rpg::Quality::Legendary)));
+     const Rect tier{x,297,74,36};
+     const bool focus=selectable && tier.Contains(drawMouseX,drawMouseY);
+     const bool chosen=plan.next.steps && q==plan.result.quality;
+     c.Gradient(tier,{tint.x*.27f,tint.y*.27f,tint.z*.27f,1},dark);
+     c.Center(x+2,298,70,rpg::QualityName(q),12,tint);
+     c.RectFill({x,331,74,2},tint);
+     if(here)c.Diamond(x+37,332,4,4,tint);
+     if(chosen || focus)c.Outline(tier,chosen?gold:ink,1.5f);
+     if(selectable) {
+       const auto price=bag.Quote(item,forgeStyle,budget,q).cost;
+       const auto label=price?localization::Translate("Ore")+" "+std::to_string(price):localization::Translate("Reforge");
+       c.Center(x+3,314,68,label,11,chosen || focus?gold:q<=budget.limit?ink:muted);
+       layoutResult.regions.push_back({tier,{Action::ForgeGrade,i},true});
+     } else if(here)c.Center(x+3,314,68,"Current",11,ink);
+   }
+   const auto fitted=bag.Stats(item);
+   const auto attributeIcon=[&](float x,float y,int index) {
+     const Rect icon{x,y,18,18};
+     if(index==2)Icon(c,icon,Item::Shield,1,s.Class());
+     else AbilityArtwork(c,icon,index,s.Class());
+     c.Outline(icon,border,1);
+   };
+   for(int i=0;i<3;++i) {
+     const auto path=rpg::Temper(i+1);
+     const auto alt=bag.Quote(item,path,budget,forgeGrade);
+     const Rect box{490+i*157.f,342,152,57};
+     const bool active=forgeStyle==path;
+     const bool hover=box.Contains(drawMouseX,drawMouseY);
+     c.Button(box,gear,active);
+     if(active || hover)c.Outline({box.x+2,box.y+2,148,53},active?gold:ink,1.5f);
+     c.Center(box.x+5,348,142,rpg::TemperName(path),16,active?gold:ink);
+     const auto change=alt.projected-fitted;
+     const int bonus[]={change.strike,change.heavy,change.armor};
+     const int count=int(change.strike!=0)+int(change.heavy!=0)+int(change.armor!=0);
+     if(!count)c.Center(box.x+7,372,138,current.temper==path?"Applied":"--",12,active?ink:muted);
+     float at=box.x+76-count*23.f;
+     for(int k=0;k<3;++k)if(bonus[k]) {
+       attributeIcon(at,370,k);
+       c.Center(at+19,371,26,(bonus[k]>0?"+":"")+std::to_string(bonus[k]),14,
+         bonus[k]>0?Color{.65f,.96f,.46f,1}:Color{1,.49f,.39f,1});
+       at+=46;
+     }
+     layoutResult.regions.push_back({box,{Action::ForgeStyle,int(path)},gear});
+   }
+   const Rect reset{491,587,214,40};
+   const bool restoring=refund.Ready() && reset.Contains(drawMouseX,drawMouseY);
+   const auto& shown=restoring?refund:plan;
+   c.Frame({490,411,466,85},dark);
+   c.Center(500,417,446,restoring?"After returning ore and equipping":"After tempering and equipping, including sets",13,gold);
+   const auto delta=shown.projected-bag.Stats();
+   const auto stat=[&](float x,int index,const char* name,int value,int change) {
+     const float left=x+59-std::min(112.f,c.Width(name,12))*.5f;
+     attributeIcon(left,439,index);
+     c.FitText(left+23,441,112,name,12,muted);
+     c.Center(x,461,140,std::to_string(value)+"   >   "+std::to_string(value+change),17,
+       change>0?Color{.55f,.95f,.43f,1}:change<0?Color{1,.54f,.42f,1}:ink);
+   };
+   stat(497,0,"Basic",int(s.StrikeDamage()),delta.strike);
+   stat(653,1,"Heavy",int(s.HeavyDamage()),delta.heavy);
+   stat(808,2,"Armor",int(s.DamageReduction()),delta.armor);
+   if(!shown.Ready())c.Center(492,507,462,shown.blocked,14,{1,.68f,.42f,1});
+   else if(restoring)c.Center(492,507,462,"Full refund. The original grade and properties return.",14,gold);
+   else {
+     const auto& next=shown.result;
+     c.Center(492,507,462,localization::Translate(retemper?"Reforge":info.quality==next.quality?"Masterwork":"Next grade")+"   /   "+
+       localization::Translate(rpg::QualityName(next.quality))+"   /   "+localization::Translate(rpg::TemperName(forgeStyle)),15,GradeColor(next.quality));
+   }
+   c.FitText(493,535,132,localization::Translate("Earned ore")+"   "+std::to_string(s.ForgeResources().earned),13,muted);
+   button({631,528,158,27},"Runes   /   F4",Action::Runes);
+   button({795,528,158,27},"Trials   /   F7",Action::Trials,0,!s.Gate().Active());
+   c.Center(493,557,460,current.steps?"Return all ore to remove the upgrades and allow a sale.":"Pick a grade above. The price includes all steps.",13,muted);
+   const auto action=[&](Rect rect,const std::string& label,const rpg::ForgeOffer& offer,rpg::Temper path) {
+     button(rect,label,Action::InventoryChange,0,offer.Ready());
+     layoutResult.regions.back().event.inventory={rpg::InventoryAction::Forge,bag.Find(item),-1,item,0,current,path,path==rpg::Temper::None?rpg::Quality::Count:offer.result.quality};
+   };
+   action(reset,localization::Translate("Return ore")+(refund.cost<0?"   +"+std::to_string(-refund.cost):""),refund,rpg::Temper::None);
+   action({714,587,240,40},localization::Translate(retemper?"Reforge for free":"Temper")+(plan.cost?"   /   "+localization::Translate("Ore")+"  "+std::to_string(plan.cost):""),plan,forgeStyle);
+ }
+
+ if(inventoryOpen && trophiesOpen && panel==Panel::None) {
+   // The collection is an inventory companion. It never releases items on hover.
+   blockWindow(WindowBounds(Panel::Merchant));
+   c.Banner({487,116,472,35},"Trophies of the frontier",20);
+   button({939,157,24,24},"X",Action::Trophies);
+   c.FitText(494,161,220,localization::Translate("Collected")+"   "+std::to_string(obtained)+" / "+std::to_string(rpg::trophyCount),14,ink);
+   c.FitText(733,161,195,localization::Translate("Ready to collect")+"   "+std::to_string(waiting),14,waiting?gold:muted);
+   const int focus=trophyIndex>=0 && trophyIndex<rpg::trophyCount?trophyIndex:std::max(firstReward,0);
+   for(int i=0;i<rpg::trophyCount;++i) {
+     const auto item=rpg::TrophyItem(i);
+     const auto shade=ratedColor(item);
+     const bool owned=s.Items().Count(item)>0,sold=s.BuybackCount(item)>0;
+     const bool earned=trophies[i].Earned(),ready=earned && !owned && !sold;
+     Rect tile{499+float(i%6)*77,191+float(i/6)*66,56,55};
+     const bool hover=tile.Contains(drawMouseX,drawMouseY);
+     const float opacity=earned || hover || focus==i?1.f:.48f;
+     c.Frame(tile,dark,shade);
+     Icon(c,{tile.x+4,tile.y+4,48,47},item,opacity,s.Class());
+     c.Outline({tile.x+2,tile.y+2,52,51},shade,1.6f);
+     if(hover || i==focus)c.Outline({tile.x-2,tile.y-2,60,59},i==focus?gold:ink,2);
+     if(ready) {
+       c.Diamond(tile.x+49,tile.y+5,7,9,dark);
+       c.Diamond(tile.x+49,tile.y+5,5,6+std::sin(time*4),gold);
+     } else if(owned || sold) {
+       c.Oval(tile.x+49,tile.y+5,8,8,dark);
+       if(sold)c.Oval(tile.x+49,tile.y+5,5,5,gold);
+       else {
+         c.Line(tile.x+45,tile.y+5,tile.x+48,tile.y+8,2,ink);
+         c.Line(tile.x+48,tile.y+8,tile.x+54,tile.y+2,2,ink);
+       }
+     } else {
+       c.RectFill({tile.x+5,tile.y+35,46,15},{.02f,.025f,.028f,.86f});
+       c.Center(tile.x+5,tile.y+35,46,std::to_string(trophies[i].progress)+" / "+std::to_string(trophies[i].required),11,ink);
+     }
+     layoutResult.regions.push_back({tile,{Action::InspectTrophy,i},true});
+   }
+   // Jump to the next available piece without changing bag contents.
+   if(waiting) {
+     int next=(focus+1)%rpg::trophyCount;
+     while(!trophies[next].Earned() || s.Items().Count(rpg::TrophyItem(next)) || s.BuybackCount(rpg::TrophyItem(next)))
+       next=(next+1)%rpg::trophyCount;
+     button({884,332,56,36},">",Action::InspectTrophy,next);
+   }
+   const auto item=rpg::TrophyItem(focus);
+   const auto info=s.ItemDefinition(item);
+   const auto tint=ratedColor(item);
+   c.Frame({487,389,471,190},dark,tint);
+   c.Gradient({492,394,461,48},{tint.x*.33f,tint.y*.33f,tint.z*.33f,.72f},{0,0,0,.14f});
+   Icon(c,{500,399,42,42},item,1,s.Class());
+   c.Outline({500,399,42,42},tint,1.5f);
+   c.FitText(555,398,280,info.name,19,tint);
+   c.FitText(555,422,285,ratedLabel(info),13,ink);
+   c.Oval(864,418,6,6,gold);
+   c.Text(878,409,std::to_string(rpg::SellPrice(item)),15,gold);
+   const auto& entry=trophies[focus];
+   c.FitText(501,449,367,entry.source,14,ink);
+   c.Center(873,449,70,std::to_string(entry.progress)+" / "+std::to_string(entry.required),14,entry.Earned()?gold:muted);
+   c.RectFill({501,470,442,3},{.23f,.18f,.11f,1});
+   c.RectFill({501,470,442.f*entry.progress/entry.required,3},tint);
+   const auto summary=SummarizeItem(s,item);
+   c.FitText(501,480,442,summary.stats,13,ink);
+   c.FitText(501,499,442,summary.comparison,13,summary.difference>0?Color{.52f,.92f,.46f,1}:summary.difference<0?Color{1,.53f,.38f,1}:muted);
+   if(info.group!=rpg::GearSet::None) {
+     const auto& set=rpg::DescribeSet(info.group);
+     const auto worn=s.Items().SetPieces(info.group);
+     const auto fittedCount=s.Items().SetPieces(info.group,item);
+     c.FitText(501,523,442,std::string(set.name)+"    "+std::to_string(worn)+" / "+std::to_string(set.size)+
+       (worn!=fittedCount?"    >    "+std::to_string(fittedCount)+" / "+std::to_string(set.size):""),14,tint);
+     c.FitText(501,545,220,"2    "+GearLine(set.pair),12,fittedCount>=2?ink:muted);
+     if(set.size>=3)c.FitText(730,545,210,"3    "+GearLine(set.trio),12,fittedCount>=3?ink:muted);
+   } else c.Wrap(501,526,432,info.description,13,muted,2);
+   const bool held=s.Items().Count(item)>0,sold=s.BuybackCount(item)>0;
+   const bool space=s.Items().UsedSlots()<rpg::Inventory::capacity;
+   const bool canClaim=space && entry.Earned() && !held && !sold && s.Health()>0 && !s.Sparring() && !s.ReplayActive() && !s.Gate().Active();
+   const char* label=held?(Equipped(s,item)?"Currently equipped":"In your bag"):sold?"At the quartermaster / Buyback":
+     !entry.Earned()?"Complete the objective":!space?"Make room in your bag":canClaim?"Collect trophy":"This trophy is unavailable.";
+   button({493,589,461,37},label,Action::InventoryChange,0,canClaim);
+   layoutResult.regions.back().event.inventory={rpg::InventoryAction::Claim,-1,-1,item};
+ }
  if (panel==Panel::Merchant) {
   // Side windows remain interactive while the service window captures movement.
   blockWindow(WindowBounds(Panel::Merchant)); c.Banner({487,116,472,35},"Dawnwatch quartermaster",21);
@@ -3929,7 +4464,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const auto& offer=rpg::shopOffers[i]; const auto info=s.ItemDefinition(offer.item); const float y=196+i*70.f;
    c.Frame({487,y,471,66},{.065f,.11f,.06f,1}); c.Frame({496,y+10,43,46},{.11f,.20f,.14f,1},gold);
    Icon(c,{500,y+14,35,38},offer.item,1,s.Class());
-   c.FitText(550,y+6,292,info.name,16,ink);
+   c.FitText(550,y+6,292,info.name,16,ratedColor(offer.item));
    c.FitText(550,y+28,292,"Stock "+std::to_string(s.ShopStock(i))+" / "+std::to_string(offer.stock)+"   |   "+info.type,11,muted);
    const bool available=std::string(s.PurchaseStatus(i))=="Available";
    c.FitText(550,y+45,292,available?(offer.item==Item::Potion?"Restores up to 40 health.":"Protection +"+std::to_string(int(info.armor))+" while equipped."):s.PurchaseStatus(i),12,available?ink:gold);
@@ -3940,21 +4475,115 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   }
   int heldItems=0;for(int i=0;i<int(Item::Count);++i) heldItems+=s.BuybackCount(Item(i));
   c.Text(490,418,"BUYBACK",13,gold);
-  c.FitText(590,418,368,heldItems?std::to_string(heldItems)+" held / hover to compare, click to reclaim":"Nothing sold yet / sold items appear below",12,muted);
-  for (int i=0;i<int(Item::Count);++i) {
-   const auto item=Item(i); const int count=s.BuybackCount(item);
-   const Rect rect{490+(i%9)*51.f,447+(i/9)*66.f,43,45};
+  button({790,413,166,25},trophyBuyback?"Supply shelf":"Trophies",Action::BuybackPage);
+  c.FitText(580,418,202,heldItems?std::to_string(heldItems)+" held / hover to compare, click to reclaim":"Nothing sold yet / sold items appear below",12,muted);
+  static_assert(rpg::trophyCount<=18 && rpg::originalItems<=18);
+  for(int cell=0;cell<18;++cell) {
+   const auto item=trophyBuyback?rpg::TrophyItem(cell):cell<rpg::originalItems?Item(cell):Item::None;
+   const int count=s.BuybackCount(item);
+   const Rect rect{490+(cell%9)*51.f,447+(cell/9)*66.f,43,45};
    if (count==0) { c.EmptySlot(rect); continue; }
    const bool available=std::string(s.TradeStatus({rpg::TradeAction::Buyback,item}))=="Available";
    c.Frame(rect,{.08f,.16f,.11f,1},rect.Contains(drawMouseX,drawMouseY)?gold:border);
    Icon(c,{rect.x+4,rect.y+4,35,37},item,available?1.f:.5f,s.Class());
+   c.Outline({rect.x+2,rect.y+2,rect.w-4,rect.h-4},ratedColor(item),1.5f);
    if (count>1) c.Text(rect.x+28,rect.y+28,std::to_string(count),12,gold);
    c.Center(rect.x,rect.y+50,rect.w,std::to_string(rpg::SellPrice(item))+" g",12,gold);
-   layoutResult.regions.push_back({rect,{Action::Buyback,i},available});
+   layoutResult.regions.push_back({rect,{Action::Buyback,int(item)},available});
   }
   c.Gradient({487,578,471,39},{.31f,.22f,.10f,.20f},{.05f,.04f,.025f,.12f});
   c.Wrap(496,583,451,merchantNotice.empty()?"Unequip gear before selling. Buyback is saved until reclaimed or R resets the expedition.":merchantNotice,12,ink,2);
   c.Text(490,624,"E or X closes trade. C opens your equipment.",12,muted);
+ } else if(panel==Panel::Runes) {
+   using Key=rpg::Rune;
+   using R=rpg::RuneState;
+   const auto& rune=s.Engraving();
+   const auto& budget=s.ForgeResources();
+   const bool known=budget.earned>=2;
+   const bool safe=budget.safe && s.CanEnterTrial();
+   const int rank=s.RuneRank();
+   blockWindow(WindowBounds(Panel::Runes));
+   c.Banner({379,78,522,44},"RUNES OF THE FOUNDRY",21);
+   close({1011,104,24,24},Panel::Runes);
+   c.Center(257,134,766,known?"One rune per hero. Change it freely out of combat. Each sequence lasts 6 seconds.":
+     "Earn 2 ore or win the Copper bell to awaken all three runes.",15,known?ink:gold);
+   for(int i=0;i<3;++i) {
+     const auto key=Key(i+1);
+     const auto tint=RuneTint(key);
+     const float x=252+261.f*i;
+     const bool active=rune.kind==key;
+     const Rect card{x,166,253,323};
+     const bool hover=card.Contains(drawMouseX,drawMouseY);
+     c.Frame(card,{.055f,.041f,.024f,.96f},active?tint:border);
+     c.Gradient({x+6,172,241,132},{tint.x,tint.y,tint.z,active?.27f:hover?.18f:.11f},{.02f,.018f,.015f,.12f});
+     for(float sign:{-1.f,1.f}) {
+       c.Line(x+126+sign*45,230,x+126+sign*108,230,1.4f,tint);
+       c.Diamond(x+126+sign*87,230,7,4,tint);
+       c.Diamond(x+126+sign*87,230,4,2,dark);
+     }
+     RuneMedal(c,x+126,230,47,key,time,active || hover);
+     c.Center(x+6,289,241,R::Name(key),19,tint);
+     c.Line(x+21,316,x+232,316,1,border);
+     c.Wrap(x+16,325,222,RuneRule(key),14,ink,4);
+     const int power=R::Power(key,rank,s.HeavyDamage(),s.MaxHealth());
+     const auto stat=localization::Translate(key==Key::Bastion?"Shield capacity":"Extra damage");
+     c.Center(x+10,408,233,stat+"   +"+std::to_string(power),16,tint);
+     const int change=int(rune.kind)*4+(active?0:int(key));
+     button({x+17,440,219,34},!known?"Sealed":active?"Equipped   /   Remove":"Engrave",Action::Inscribe,change,known && safe);
+   }
+   const char* ranks[]={"I   Two ore","II   Silver bell","III   Iron bell"};
+   for(int i=0;i<3;++i) {
+     const bool done=known && rank>i;
+     const float x=254+261.f*i;
+     c.Inset({x,499,248,30},done?1.f:0.f,done);
+     c.Center(x+4,505,240,ranks[i],14,done?gold:muted);
+   }
+   const std::string status=!known?localization::Translate("Ore earned")+"   "+std::to_string(budget.earned)+" / 2":
+     !safe?localization::Translate("Leave combat and training to change a rune."):
+     localization::Translate("Current rune")+"   /   "+localization::Translate(R::Name(rune.kind));
+   c.FitText(261,550,542,status,15,ink);
+   button({826,541,193,36},"Trials   /   F7",Action::Trials,0,!s.Gate().Active());
+ } else if(panel==Panel::Trials) {
+   using B=rpg::IronBell;
+   const auto& book=s.Trials();
+   blockWindow(WindowBounds(Panel::Trials));
+   c.Banner({373,88,534,43},"THE BELLFOUNDER'S TRIAL",21);
+   close({960,113,25,24},Panel::Trials);
+   c.Center(315,143,650,"Varg bound two brothers to his furnace. Silence his three bells.",16,gold);
+   const char* rules[]={
+     "Weaken both brothers. After the first falls, the other can revive him.",
+     "Lure the guards into the marked blast. Run out when the circle stops.",
+     "Jump the ring. Run to the seal for a ward and a chance to strike."};
+   for(int i=0;i<3;++i) {
+     const float y=173+55.f*i;
+     c.Gradient({310,y,660,51},{.21f,.16f,.08f,.92f},{.03f,.04f,.04f,.54f});
+     c.Frame({317,y+4,43,43},dark);
+     PaintedIcon(c,{321,y+8,35,35},i==0?0:i==1?12:16);
+     c.FitText(373,y+4,556,std::to_string(i+1)+"   /   "+localization::Translate(B::Wave(i+1)),15,gold);
+     c.FitText(373,y+27,586,rules[i],14,ink);
+   }
+   constexpr Color metals[]={{1,.64f,.37f,1},{.76f,.88f,1.f,1},{1,.79f,.38f,1}};
+   for(int i=0;i<3;++i) {
+     const int tier=i+1;
+     const float x=310+222.f*i;
+     const bool open=book.Open(tier);
+     const auto tint=open?metals[i]:muted;
+     const Rect card{x,350,216,165};
+     c.Frame(card,dark,tint);
+     c.Gradient({x+5,355,206,42},{tint.x*.27f,tint.y*.24f,tint.z*.21f,1},dark);
+     c.Center(x+9,362,198,B::Name(tier),18,tint);
+     c.Center(x+9,394,198,std::to_string(int(B::Limit(tier)))+"s    /    "+
+       (book.best[i]?localization::Translate("Reward claimed"):localization::Translate("Ore")+"  +"+std::to_string(2*tier)),14,ink);
+     if(book.best[i]) {
+       c.Center(x+5,418,206,localization::Translate("Best time")+"  "+Tenths(book.best[i]*.1f)+"s",14,gold);
+       c.Center(x+5,439,206,book.clean&(1u<<i)?"Flawless":"Try a flawless run",13,{.42f,.93f,.77f,1});
+     } else c.Center(x+6,426,204,open?"First victory bonus":"Win the previous trial",13,muted);
+     button({x+10,465,196,37},book.best[i]?"Try again":"Enter the ring",Action::EnterTrial,tier,open && s.CanEnterTrial());
+   }
+   c.Center(311,532,658,s.CanEnterTrial()?"Fight with your own equipment. Health and supplies return when you leave.":
+     "Leave combat and stand on safe ground to train.",14,s.CanEnterTrial()?ink:gold);
+   c.FitText(317,564,467,"F7   Retry     /     F6   Leave with your record and earned ore",14,muted);
+   button({801,556,160,31},"Runes   /   F4",Action::Runes);
  } else if(panel==Panel::Dispatch) {
   using O=rpg::WatchOrder;
   const auto& w=s.Watch();
@@ -3963,7 +4592,32 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const auto& caseFile=w.raid;
   const auto& wall=w.defence;
   const auto& job=w.after;
-  if(harbour.Paid() && !lamp.Offer() && (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
+  if(cutters.Paid() && (ledger.nearby || (!ledger.Paid() &&
+     (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)))) {
+    using T=rpg::TideLedger;
+    const auto& a=ledger;
+    constexpr Color inkBrown{.18f,.09f,.037f,1};
+    c.Banner({44,103,378,42},"THE TIDE LEDGER",20);
+    c.Center(29,153,423,a.hold?"The first hold":"The rescued crews",16,gold);
+    c.Parchment({32,180,416,148});
+    const char* passage=a.Paid()?a.Order():a.hold?
+      "Pilot: We towed the first cutter in with the seals intact. The names have washed away. A stamp and a scrap of cloth can still tell us who ordered the seizure.":
+      "Pilot: The warning got the fishers out alive. They saw the buyer at the scales. Find his stall before he collects the last debt.";
+    c.Paragraph({46,190,386,86},passage,15,inkBrown,2);
+    c.Line(46,285,432,285,1,inkBrown);
+    c.FitText(47,294,379,a.Paid()?("375 XP   /   "+std::to_string(a.Reward())+" gold"):
+      "375 XP   /   choose the fate of the boats",15,inkBrown);
+    if(a.stage==T::Stage::Evidence || a.stage==T::Stage::Identify) {
+      for(unsigned i=0;i<2;++i)c.FitText(48,340+29.f*i,372,(a.clues&(1u<<i))?a.Clue(i):"Missing clue",16,(a.clues&(1u<<i))?gold:muted);
+    } else c.Paragraph({46,337,383,62},a.Paid()?"Reward received":a.Order(),15,ink,2);
+    if(a.Active())button({37,405,402,31},w.tracking?"Track other quests":"Track the ledger",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    const bool ready=s.CanTakeCoach();
+    if(!a.nearby)button({37,446,402,32},"Sail to the drowned quay",Action::WatchOrder,int(O::TidePassage),
+       ready && (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea));
+    else button({37,446,402,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    if(!a.nearby && !w.atVillage)button({37,488,402,32},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+    else if(w.atVillage)button({37,488,402,32},"Boat to the lighthouse",Action::WatchOrder,int(O::Lightship),ready);
+  } else if(harbour.Paid() && !lamp.Offer() && (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
     using L=rpg::Lighthouse;
     using P=L::Stage;
     const bool ready=s.CanTakeCoach();
@@ -4692,7 +5346,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    Icon(c,{46,496,42,45},quest.item,1,s.Class());
    c.FitText(100,492,334,std::string(stage==rpg::QuestStage::Complete?"RECEIVED  /  ":"REWARD  /  ")+
      std::to_string(quest.gold)+" gold  /  "+std::to_string(quest.experience)+" XP",13,gold);
-   c.FitText(100,512,334,s.ItemDefinition(quest.item).name,16,ink);
+   c.FitText(100,512,334,s.ItemDefinition(quest.item).name,16,ratedColor(quest.item));
    const auto& item=Describe(quest.item);
    const auto stats=item.slot==rpg::GearSlot::Weapon?
      "Base strike "+std::to_string(int(item.strike))+" / Heavy "+std::to_string(int(item.heavy))+"  -  In your bag":
@@ -5333,24 +5987,31 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Gradient({wx+9,y+8,291,31},{.17f,.28f,.13f,.6f},{.04f,.08f,.04f,.3f});
     c.Text(wx+16,y+17,"CURRENTLY EQUIPPED",12,{.66f,.85f,.48f,1});
     Icon(c,{wx+14,y+49,40,42},worn,1,s.Class());
-    c.FitText(wx+64,y+49,229,wornInfo.name,16,gold);
-    c.FitText(wx+64,y+75,229,ItemTypeLabel(wornInfo),11,muted);
+    c.FitText(wx+64,y+49,229,wornInfo.name,16,ratedColor(worn));
+    c.FitText(wx+64,y+75,229,ratedLabel(wornInfo),11,muted);
     c.Line(wx+14,y+101,wx+295,y+101,1,border);
     c.FitText(wx+14,y+114,281,wornStats.stats,14,ink);
     c.Wrap(wx+14,y+145,281,wornInfo.description,12,muted,3);
     c.FitText(wx+14,y+218,281,"Equipping the inspected item replaces this slot",11,gold);
    }
    c.Window({x,y,309,246}); Icon(c,{x+13,y+12,34,38},item,1,s.Class());
-   c.FitText(x+57,y+11,238,info.name,16,gold); c.FitText(x+57,y+37,238,ItemTypeLabel(info),11,muted);
+   c.FitText(x+57,y+11,238,info.name,16,ratedColor(item)); c.FitText(x+57,y+37,238,ratedLabel(info),11,muted);
    c.RectFill({x+14,y+62,281,1},border);
    c.FitText(x+14,y+73,281,summary.stats,14,ink);
    const Color comparison=summary.difference>0?Color{.48f,.86f,.37f,1}:summary.difference<0?Color{1,.43f,.32f,1}:muted;
    c.Gradient({x+11,y+94,287,39},{comparison.x,comparison.y,comparison.z,.12f},{.02f,.025f,.02f,.15f});
    c.Wrap(x+14,y+99,281,summary.comparison,13,comparison,2);
-   c.Wrap(x+14,y+142,281,info.description,12,muted,3);
+   if(info.group!=rpg::GearSet::None) {
+     const auto& set=rpg::DescribeSet(info.group);
+     const int pieces=s.Items().SetPieces(info.group,item);
+     c.FitText(x+14,y+138,281,std::string(set.name)+"   "+std::to_string(pieces)+" / "+std::to_string(set.size),12,ratedColor(item));
+     c.FitText(x+14,y+156,281,"2    "+GearLine(set.pair),11,pieces>=2?ink:muted);
+     if(set.size>=3)c.FitText(x+14,y+171,281,"3    "+GearLine(set.trio),11,pieces>=3?ink:muted);
+   } else c.Wrap(x+14,y+142,281,info.description,12,muted,3);
    const std::string quantity=it->bag>=0?"Stack "+std::to_string(s.Items().Bag()[it->bag].count):"Owned "+std::to_string(s.Items().Count(item));
    c.FitText(x+14,y+198,281,purchase?"Price "+std::to_string(rpg::shopOffers[it->event.value].price)+" gold":buyback?
      "Reclaim "+std::to_string(rpg::SellPrice(item))+" gold / Held "+std::to_string(s.BuybackCount(item)):
+     s.Items().Invested(item)?localization::Translate("Ore invested")+"   "+std::to_string(s.Items().Invested(item)):
      quantity+"   |   Sell "+std::to_string(rpg::SellPrice(item))+" gold each",12,gold);
    const std::string action=purchase?(it->enabled?"Click Buy to purchase one":s.PurchaseStatus(it->event.value)):
      buyback?(it->enabled?"Click to reclaim one into your bag":s.TradeStatus({rpg::TradeAction::Buyback,item})):
@@ -5359,8 +6020,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    c.FitText(x+14,y+221,281,action,12,ink);
   } else if (panel!=Panel::Merchant && it->event.action==Action::Hotbar && hoverTime_>.35f && !dragging_) {
    const int ability=HotbarSpell(it->event.value,s.Class());if(ability<0) break; const bool potion=ability==4;
-   const std::string detail=potion?(mill.doses?"Field medicine restores up to 80 health.":"Restores up to 40 health."):SpellEffect(s,ability);
-   const std::string status=potion?(s.Health()<=0?"DEFEATED":s.Potions()+mill.doses==0?"NO POTIONS":s.Health()>=s.MaxHealth()?"FULL HEALTH":s.PotionCooldown()>0?"COOLDOWN":"READY"):s.AbilityStatus(ability);
+   const std::string detail=potion?(fieldMedicine?"Field medicine restores up to 80 health.":"Restores up to 40 health."):SpellEffect(s,ability);
+   const std::string status=potion?(s.Health()<=0?"DEFEATED":s.Potions()+fieldMedicine==0?"NO POTIONS":s.Health()>=s.MaxHealth()?"FULL HEALTH":s.PotionCooldown()>0?"COOLDOWN":"READY"):s.AbilityStatus(ability);
    // Measure translated prose before anchoring the complete card above its
    // row. Fixed two-line boxes silently hid class-chain rules in Russian.
    const float slotX=(it->rect.x-actionTransform.x)/actionTransform.scale;
@@ -5373,7 +6034,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const float height=158+detailHeight+descriptionHeight,top=slotY-8-height;
    c.Window({x,top,330,height});
    AbilityArtwork(c,{x+14,top+14,36,36},ability,s.Class());
-   c.FitText(x+61,top+13,253,potion?(mill.doses?"Lea's medicine":"Healing draught"):s.Spell(ability).name,18,gold);
+   c.FitText(x+61,top+13,253,potion?(fieldMedicine?"Lea's medicine":"Healing draught"):s.Spell(ability).name,18,gold);
    c.FitText(x+61,top+36,253,"KEY "+BindingLabel(it->event.value)+" / "+
      (potion?"CONSUMABLE":ability==6?"SIGNATURE":ability==5?"TECHNIQUE":ability==7?"SETUP":"CLASS ABILITY"),10,muted);
    c.Line(x+14,top+58,x+316,top+58,1,border);
@@ -5382,7 +6043,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const float footer=top+77+detailHeight+descriptionHeight;
    const float remaining=potion?s.PotionCooldown():s.Cooldown(ability);
    c.FitText(x+14,footer,302,"Cooldown: "+Number(potion?3.f:s.AbilityCooldown(ability))+"s"+
-     (potion?"  /  Stock: "+std::to_string(s.Potions()+mill.doses):ability!=3?"  /  "+std::string(ability==2 && s.RetreatMobility()?"Travel: ":"Range: ")+Number(s.Spell(ability).range)+" m":""),12,muted);
+     (potion?"  /  Stock: "+std::to_string(s.Potions()+fieldMedicine):ability!=3?"  /  "+std::string(ability==2 && s.RetreatMobility()?"Travel: ":"Range: ")+Number(s.Spell(ability).range)+" m":""),12,muted);
    const Color readiness=status=="READY"?Color{.57f,.84f,.40f,1}:Color{1,.64f,.40f,1};
    c.Gradient({x+12,footer+21,306,25},{readiness.x,readiness.y,readiness.z,.16f},{.02f,.025f,.02f,.4f});
    c.FitText(x+20,footer+27,290,status+(remaining>0?" / "+Seconds(remaining)+"s remaining":""),12,readiness);
@@ -5420,9 +6081,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   Icon(c,{drawMouseX-19,drawMouseY-19,38,38},dragItem_,1,s.Class());
  }
  if (noticeTime>0 && panel==Panel::None) {
-  layoutResult.regions.push_back({{465,111,510,58},{},false});
-  c.Frame({465,111,510,58},{.035f,.06f,.025f,.95f});
-  c.Wrap(477,123,486,inventoryNotice,14,ink,2);
+  const float top=inventoryOpen && (trophiesOpen || forgeOpen)?45.f:111.f;
+  layoutResult.regions.push_back({{465,top,510,58},{},false});
+  c.Frame({465,top,510,58},{.035f,.06f,.025f,.95f});
+  c.Wrap(477,top+12,486,inventoryNotice,14,ink,2);
  }
  if (s.Health()<=0 && panel==Panel::None && !s.Gate().Active()) {
   c.Window({460,285,510,146}); c.Banner({481,276,468,37},"Return to Dawnwatch",23);

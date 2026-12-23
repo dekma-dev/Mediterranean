@@ -42,7 +42,7 @@ public:
   void Update(double deltaSeconds, const Input& input, float wheel);
   void Render(Renderer& renderer,bool showInterface = true);
   void SetCameraOrbit(float yaw,float pitch,float distance);
-  bool SwitchGateDrill(bool retry=false);
+  bool SwitchGateDrill(bool retry=false,int tier=0);
   bool RestoreSnapshot(const std::string& snapshot);
   std::wstring WindowTitle() const;
   bool TakeFullscreenRequest() { const bool value=fullscreenRequest_; fullscreenRequest_=false; return value; }

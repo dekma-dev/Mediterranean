@@ -17,6 +17,8 @@
 #include "game/AttackMotion.h"
 #include "game/Population.h"
 #include "game/GateWatch.h"
+#include "game/IronBell.h"
+#include "game/Runes.h"
 
 namespace rpg {
 enum class EnemyState { Idle, Pursuing, Returning, Dead };
@@ -82,6 +84,12 @@ struct Enemy {
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const {
+    if(id==IronBell::warden)return IronBell::Wave(3);
+    if(id==IronBell::first)return "ILVAR THE YOUNGER";
+    if(id==IronBell::first+1)return "ROAN THE ELDER";
+    if(id==IronBell::first+2)return "CINDER GUARD";
+    if(id==IronBell::first+3)return "SLAG GUARD";
+    if(id==TideLedger::buyer)return "SEVRAN THE TALLYMAN";
     if(id==SaltCutters::skipper)return "KORDA THE SALT RUNNER";
     if(id==Lighthouse::clerk)return "VEYR THE CARTOGRAPHER";
     if(id==Anchorage::captain)return "CAPTAIN RUNA";
@@ -144,12 +152,14 @@ struct Command {
   float facingYaw=0;
   bool collectLoot=false; // Explicit loot-card request; never opens NPC dialogue.
   GearSlot toggleVisibility=GearSlot::None;
+  Inscription inscription;
   bool cancelCast=false; // Lower a drawn bow or abandon a prepared spell.
   bool firstAid=false;
   int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
 };
 enum class Quest { Available, Active, Return, Complete };
-struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0; };
+struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0;
+  Item best=Item::None;int equipment=0,pending=0,ore=0; };
 enum class AnchorQuest { Locked, Available, Active, Return, Complete };
 enum class FeedbackKind { Damage, Hurt, Heal, Experience, LevelUp, Miss, Interrupt, Absorb };
 struct CombatFeedback {
@@ -203,6 +213,7 @@ struct CombatVisualEvent {
   bool prayerContact=false,prayerBroken=false,followUp=false;
   float lanceLength=0; // Actual distance to cover along the locked discharge.
   bool intercepted=false;
+  Rune discharge=Rune::None; // A successful primary impact, including its sound.
 };
 
 // Preview only. The next shot always revalidates the current victim on landing.
@@ -220,6 +231,7 @@ struct GateDrill {
   static constexpr float ready=2.f,limit=60.f;
   float time=0,taken=0,absorbed=0,dealt=0;
   unsigned dodges=0,interrupts=0,cover=0;
+  IronBell bell{};
   bool Active()const{return phase!=Phase::Away;}
   bool Finished()const{return phase>=Phase::Victory;}
 };
@@ -246,7 +258,7 @@ public:
   bool EmpoweredAttack() const { return Attacking() && attackEmpowered_; }
   const FieldCare& Care() const {return care_;}
   float EvasionSeconds() const { return evasion_; }
-  float Barrier() const { return barrier_+prayer_.strength; }
+  float Barrier() const { return barrier_+prayer_.strength+rune_.ward; }
   static constexpr float prayerDuration=1.25f,prayerThreshold=.25f;
   float PrayerWard() const { return prayer_.strength; }
   float PrayerSeconds() const { return prayer_.remaining; }
@@ -313,7 +325,7 @@ public:
   EntityId ShieldThreat() const {return guardFoe_;}
   bool ShieldEquippedForStroke() const {
     return class_==ClassId::Warrior && Attacking() && !guardTransfer_ &&
-      inventory_.Worn(GearSlot::Offhand)==Item::Shield && inventory_.Worn(GearSlot::Weapon)!=Item::None;
+      inventory_.Worn(GearSlot::Offhand)!=Item::None && inventory_.Worn(GearSlot::Weapon)!=Item::None;
   }
   bool CanRaiseDuringRecovery() const {
     return ShieldEquippedForStroke() && attackAge_>=combat::Contact(HeavyAttack());
@@ -426,8 +438,10 @@ public:
   int DefeatedCount() const;
   bool HasWardArmor() const { return anchorQuest_==AnchorQuest::Complete; }
   bool WardArmorEquipped() const { return inventory_.Worn(GearSlot::Chest)==Item::Ward; }
+  TrophyBook Trophies() const;
+  ForgeBudget ForgeResources() const;
   const Inventory& Items() const { return inventory_; }
-  ItemInfo ItemDefinition(Item item) const { return DescribeClassItem(item,class_); }
+  ItemInfo ItemDefinition(Item item) const { return inventory_.Rated(DescribeClassItem(item,class_)); }
   float DamageReduction() const;
   const std::vector<CombatFeedback>& Feedback() const { return feedback_; }
   float HurtFlash() const { return hurtFlash_; }
@@ -454,7 +468,11 @@ public:
       std::hypot(player_.x-enemy.position.x,player_.z-enemy.position.z)<=12.f &&
       HasLineOfSight(enemy.position,player_);
   }
-  bool EnterGateDrill();
+  bool EnterGateDrill(int tier=0);
+  const RuneState& Engraving()const{return rune_;}
+  int RuneRank()const{return trials_.best[2]?3:trials_.best[1]?2:1;}
+  const BellRecords& Trials()const{return trials_;}
+  bool CanEnterTrial() const;
   bool LeaveGateDrill();
   const GateDrill& Gate()const{return gate_;}
   GateWatch Watch() const;
@@ -476,12 +494,12 @@ public:
   const char* PurchaseStatus(int offer) const;
   int BuybackCount(Item item) const { return ValidItem(item)?buyback_[int(item)]:0; }
   const char* TradeStatus(const TradeCommand& command) const;
-  int FieldDoses() const {return int(watch_.mill.doses);}
+  int FieldDoses() const {return int(watch_.mill.doses+watch_.inquest.doses);}
   int Potions() const { return inventory_.Count(Item::Potion); }
   bool HasRewardWeapon() const { return inventory_.Count(Item::Watchguard)>0; }
   bool RewardWeaponEquipped() const { return inventory_.Worn(GearSlot::Weapon)==Item::Watchguard; }
-  float StrikeDamage() const { return DescribeItem(inventory_.Worn(GearSlot::Weapon)).strike+StrikeBonus()+ClassInfo().strike; }
-  float HeavyDamage() const { return DescribeItem(inventory_.Worn(GearSlot::Weapon)).heavy+HeavyBonus()+ClassInfo().heavy; }
+  float StrikeDamage() const { return inventory_.Stats().strike+StrikeBonus()+ClassInfo().strike; }
+  float HeavyDamage() const { return inventory_.Stats().heavy+HeavyBonus()+ClassInfo().heavy; }
   float PotionCooldown() const { return potionCooldown_; }
   const char* AbilityStatus(int index) const;
   QuestId QuestDialogue() const { return questDialogue_; }
@@ -506,7 +524,7 @@ public:
   bool CourtGuarded(int site) const;
   bool CourtProtected(const Enemy& enemy) const {return CourtWardCount()>0 && enemy.id==105;}
   bool WardProtected(const Enemy& enemy) const {
-    return CourtProtected(enemy) || (enemy.id==SaltCutters::skipper && watch_.cutters.Shield()) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
+    return gate_.bell.Protected(enemy.id) || CourtProtected(enemy) || (enemy.id==TideLedger::buyer && watch_.inquest.Shield()) || (enemy.id==SaltCutters::skipper && watch_.cutters.Shield()) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
       (enemy.id==SaltMill::radek && watch_.mill.Shield()) || (enemy.id==FeverWard::miron && watch_.fever.Tether());
   }
   bool FinisherSetup(const Enemy& enemy) const {return AdvancedClass(class_) && class_!=ClassId::Priest && enemy.health>0 && !WardProtected(enemy) &&
@@ -536,11 +554,14 @@ public:
   static constexpr float channelDuration = 3.f;
 private:
   GateDrill gate_;
+  BellRecords trials_;
+  RuneState rune_;
+  void Inscribe(Inscription);
   GateWatch watch_;
   std::array<Enemy,3> watchActors_{};
   unsigned WatchCount() const {
     if(!WatchVisible())return 0;
-    if(watch_.cutters.Fighting() || watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
+    if(watch_.inquest.Fighting() || watch_.cutters.Fighting() || watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
     if(watch_.quay.Fighting())return watch_.quay.Crew();
     if(watch_.fever.Fighting())return 1;
     if(watch_.wagon.Fighting())return 2;
@@ -553,6 +574,14 @@ private:
     return watch_.Posted()?(watch_.Called()?3u:2u):0u;
   }
   void DescribeDefence(GateWatch& view) const;
+  void DescribeLedger(GateWatch& view) const;
+  void SailToLedger();
+  bool LedgerInteraction();
+  void PlaceBuyer();
+  void AdvanceLedger(float dt);
+  void ResolveLedger(float dt,float tail,Vec2 contact);
+  void SaveLedger(std::ostream& out)const;
+  bool LoadLedger(std::istream& in);
   void DescribeCutters(GateWatch& view) const;
   bool CutterInteraction();
   void PlaceSkipper();
@@ -681,9 +710,15 @@ private:
   bool LoadWatch(std::istream& input);
   std::shared_ptr<const Simulation> campaign_;
   void AdvanceGateDrill(float dt);
+  void BeginBellWave(int wave);
+  void AdvanceBell(float dt);
+  void FinishBell(GateDrill::Phase result);
   LootSummary lootReport_;
   bool LootAccessible(const Enemy& enemy) const;
   void CollectNearbyLoot();
+  bool ValidTrophies()const;
+  void ClaimTrophy(Item item);
+  void AwardDrops(const TrophyBook& previous,LootSummary& result);
   std::vector<Enemy> beasts_;
   EnemyRange<Enemy> CombatantsMutable() {return {enemies_.data(),enemies_.size(),beasts_.data(),beasts_.size(),watchActors_.data(),WatchCount()};}
   std::array<int,6> hunts_{};

@@ -65,7 +65,20 @@ int main(){
    Require(pcm.size()>1000 && pcm.size()<=sound::sampleRate*4,"Missing or oversized recorded effect");
    Require(pcm.front()==0 && pcm.back()==0,"Recording boundary click");
    Require(pcm!=previous,"Recorded variants are identical");previous=pcm;
-   Require(pcm==sound::Generate(cue,variant),"Runtime still uses procedural fallback instead of recording");
+   // Generate trims only continuous sub-threshold tails, with a 10 ms fade.
+   // Check every audible sample against the unmodified resource, then the
+   // exact envelope. A substituted recording or procedural cue must fail.
+   const auto live=sound::Generate(cue,variant);
+   const auto last=std::find_if(pcm.rbegin(),pcm.rend(),[](auto v){return std::abs(int(v))>32;});
+   const size_t audible=size_t(last.base()-pcm.begin());
+   constexpr size_t fade=sound::sampleRate/100;
+   if(!audible || pcm.size()-audible<=fade)Require(live==pcm,"Untrimmed recording mismatch");
+   else {
+     Require(live.size()==audible+fade,"Invalid recording release length");
+     Require(std::equal(pcm.begin(),last.base(),live.begin()),"Audible recording samples changed");
+     for(size_t i=0;i<fade;++i)
+       Require(live[audible+i]==int(pcm[audible+i])*int(fade-1-i)/int(fade),"Recording release mismatch");
+   }
    int peak=0;for(auto sample:pcm)peak=std::max(peak,std::abs(int(sample)));
    Require(peak>5000 && peak<30000,"Recorded effect normalization");
   }

@@ -157,18 +157,19 @@ void Game::ChooseCharacter(const std::filesystem::path& save) {
   CancelUiGesture(); selection_.Open(save); choosingCharacter_=true; inputBarrier_=false;
 }
 
-bool Game::SwitchGateDrill(bool retry) {
+bool Game::SwitchGateDrill(bool retry,int tier) {
   const bool inside=simulation_.Gate().Active();
   if(choosingCharacter_ || (!inside && retry))return false;
   if(inside && !retry)simulation_.LeaveGateDrill();
-  else if(!simulation_.EnterGateDrill())return false;
+  else if(!simulation_.EnterGateDrill(tier))return false;
   if(!inside)gateCamera_={yaw_,pitch_,distance_};
   execution_.InvalidateTrace();
   CancelUiGesture();
   interface_.SetOnly(ui::Panel::None);
   interface_.noticeTime=0;
   if(simulation_.Gate().Active()) {
-    yaw_=0;pitch_=.46f;distance_=8;
+    yaw_=0;pitch_=simulation_.Gate().bell.Active()?.67f:.46f;
+    distance_=simulation_.Gate().bell.Active()?10.f:8.f;
   } else {
     yaw_=gateCamera_[0];pitch_=gateCamera_[1];distance_=gateCamera_[2];
   }
@@ -194,7 +195,9 @@ bool Game::RestoreSnapshot(const std::string& snapshot) {
   const auto watch=simulation_.Watch();
   if(watch.defence.Secured()) {
     const auto& job=watch.after;
-    if(watch.cutters.Busy()) {
+    if(watch.cutters.Paid() && watch.inquest.nearby) {
+      yaw_=0;pitch_=watch.inquest.Fighting()?.88f:.41f;distance_=watch.inquest.Fighting()?14.f:9.f;
+    } else if(watch.cutters.Busy()) {
       pitch_=watch.cutters.Fighting()?.87f:.245f;
       distance_=watch.cutters.Fighting()?13.f:11.f;
     } else if(watch.light.nearby) {
@@ -276,6 +279,18 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     SwitchGateDrill(!input.Pressed(VK_F6));
     return;
   }
+  if(input.Focused() && input.Pressed(VK_F4) && !input.Held(VK_MENU) && !interface_.Dragging() &&
+      (!interface_.HasPanels() || interface_.panel==ui::Panel::Runes || interface_.panel==ui::Panel::Trials || interface_.forgeOpen)) {
+    CancelUiGesture();
+    interface_.SetOnly(interface_.panel==ui::Panel::Runes?ui::Panel::None:ui::Panel::Runes);
+    return;
+  }
+  if(input.Focused() && input.Pressed(VK_F7) && !simulation_.Gate().Active() && !interface_.Dragging() &&
+      (!interface_.HasPanels() || interface_.panel==ui::Panel::Trials || interface_.panel==ui::Panel::Runes || interface_.forgeOpen)) {
+    CancelUiGesture();
+    interface_.SetOnly(interface_.panel==ui::Panel::Trials?ui::Panel::None:ui::Panel::Trials);
+    return;
+  }
   if(input.Focused() && input.Pressed(VK_F8) && simulation_.WatchVisible() &&
       simulation_.Health()>0 && !simulation_.Sparring() && !interface_.Dragging() &&
       (!interface_.HasPanels() || interface_.panel==ui::Panel::Dispatch)) {
@@ -319,6 +334,20 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.firstAid=start!=care.active && !care.Threatened() && care.wait<=0;
     break;
   }
+  case ui::Action::Runes:
+    interface_.SetOnly(ui::Panel::Runes);
+    break;
+  case ui::Action::Inscribe:
+    if(interface_.panel==ui::Panel::Runes && event.value>=0 && event.value<16)
+      command.inscription={rpg::Rune(event.value/4),rpg::Rune(event.value%4)};
+    break;
+  case ui::Action::Trials:
+    if(!simulation_.Gate().Active())interface_.SetOnly(ui::Panel::Trials);
+    break;
+  case ui::Action::EnterTrial:
+    if(interface_.panel==ui::Panel::Trials && simulation_.CanEnterTrial() &&
+       simulation_.Trials().Open(event.value) && SwitchGateDrill(false,event.value))return;
+    break;
   case ui::Action::Dispatch:
     if(simulation_.WatchVisible() && simulation_.Health()>0 && !simulation_.Sparring())interface_.SetOnly(ui::Panel::Dispatch);
     break;
@@ -333,6 +362,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     if((simulation_.Watch().Posted() && rpg::GateWatch::Member(event.value)) ||
        (simulation_.Watch().north.Active() && rpg::NorthRoad::Member(event.value)) ||
        (simulation_.Watch().defence.Assault() && rpg::VillageDefence::Member(event.value)) ||
+       (simulation_.Watch().inquest.Fighting() && event.value==rpg::TideLedger::buyer) ||
        (simulation_.Watch().cutters.Fighting() && event.value==rpg::SaltCutters::skipper) ||
        (simulation_.Watch().light.Fighting() && event.value==rpg::Lighthouse::clerk) ||
        (simulation_.Watch().harbour.Fighting() && event.value==rpg::Anchorage::captain) ||
@@ -495,9 +525,51 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     inputBarrier_=true;
     return;
   case ui::Action::SelectItem:
+    if(interface_.forgeOpen && interface_.selected!=ui::Item(event.value)) {
+      interface_.forgeGrade=rpg::Quality::Count;
+      auto finish=simulation_.Items().Tempering(ui::Item(event.value));
+      if(finish.steps)interface_.forgeStyle=finish.temper;
+    }
     interface_.selected=static_cast<ui::Item>(event.value); interface_.selectedBag=event.inventory.source; interface_.Show(ui::Panel::Inventory); break;
   case ui::Action::UseItem: ui::ApplyItem(command,simulation_,static_cast<ui::Item>(event.value),event.inventory.source); break;
-  case ui::Action::InventoryChange: command.inventory=event.inventory; break;
+  case ui::Action::ForgeWindow: {
+    interface_.forgeOpen=!interface_.forgeOpen;
+    interface_.trophiesOpen=false;
+    interface_.CancelDrag();interface_.InvalidateHitRegions();
+    if(interface_.forgeOpen) {
+      const auto& items=simulation_.Items();
+      auto& item=interface_.selected;
+      if(!items.Count(item) || rpg::DescribeItem(item).slot==rpg::GearSlot::None) {
+        item=items.Worn(rpg::GearSlot::Weapon);
+        if(item==rpg::Item::None)for(int i=0;i<int(rpg::Item::Count);++i)
+          if(items.Count(rpg::Item(i)) && rpg::DescribeItem(rpg::Item(i)).slot!=rpg::GearSlot::None){item=rpg::Item(i);break;}
+        interface_.selectedBag=items.Find(item);
+      }
+      interface_.forgeGrade=rpg::Quality::Count;
+      const auto style=items.Tempering(item).temper;
+      interface_.forgeStyle=style==rpg::Temper::None?rpg::Temper::Edge:style;
+    }
+    break;
+  }
+  case ui::Action::ForgeGrade:
+    if(event.value>=0 && event.value<int(rpg::Quality::Count))interface_.forgeGrade=rpg::Quality(event.value);
+    break;
+  case ui::Action::ForgeStyle:
+    if(event.value>0 && event.value<int(rpg::Temper::Count))interface_.forgeStyle=rpg::Temper(event.value);
+    break;
+  case ui::Action::Trophies:
+    interface_.forgeOpen=false;
+    if(!interface_.inventoryOpen)interface_.Show(ui::Panel::Inventory);
+    interface_.trophiesOpen=!interface_.trophiesOpen;
+    interface_.trophyIndex=-1;interface_.CancelDrag();interface_.InvalidateHitRegions();break;
+  case ui::Action::InspectTrophy:
+    if(unsigned(event.value)<rpg::trophyCount)interface_.trophyIndex=event.value;
+    break;
+  case ui::Action::BuybackPage:interface_.trophyBuyback=!interface_.trophyBuyback;break;
+  case ui::Action::InventoryChange:
+    if(event.inventory.action!=rpg::InventoryAction::Forge ||
+       (interface_.forgeOpen && interface_.selected==event.inventory.expected))command.inventory=event.inventory;
+    break;
   case ui::Action::Purchase: command.purchase=event.value; break;
   case ui::Action::Sell: command.trade={rpg::TradeAction::Sell,static_cast<ui::Item>(event.value),event.inventory.source}; break;
   case ui::Action::Buyback: command.trade={rpg::TradeAction::Buyback,static_cast<ui::Item>(event.value)}; break;
@@ -603,9 +675,16 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   }
   if (frame.tradeRequested) { CancelOrbit(); interface_.merchantNotice.clear(); interface_.Show(ui::Panel::Merchant); }
   if (command.purchase!=-1 || command.trade.action!=rpg::TradeAction::None) interface_.merchantNotice=frame.notice;
+  if(command.trade.action==rpg::TradeAction::Sell && simulation_.BuybackCount(command.trade.item))
+    interface_.trophyBuyback=rpg::IsTrophy(command.trade.item);
   if (interface_.panel==ui::Panel::Merchant && !simulation_.CanTrade()) interface_.Close(ui::Panel::Merchant);
   if (command.inventory.action!=rpg::InventoryAction::None) {
     interface_.inventoryNotice=frame.notice; interface_.noticeTime=3;
+    if(command.inventory.action==rpg::InventoryAction::Forge)interface_.forgeGrade=rpg::Quality::Count;
+    if(command.inventory.action==rpg::InventoryAction::Claim && simulation_.Items().Find(command.inventory.expected)>=0) {
+      interface_.selected=command.inventory.expected;
+      interface_.selectedBag=simulation_.Items().Find(command.inventory.expected);
+    }
   }
 }
 Game::FrameResult Game::ExecuteFrame(const rpg::Command& command,float seconds) {
@@ -675,6 +754,12 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   const auto start=std::chrono::steady_clock::now();
   scene_.Capture(simulation_,step.sequence);
   hud_.Capture(simulation_,step.sequence,&step.events);
+  if(command.watchOrder==rpg::WatchOrder::TidePassage && !beforeWatch.inquest.nearby && simulation_.Watch().inquest.nearby) {
+    yaw_=0;pitch_=.41f;distance_=9.f;
+  }
+  if(!beforeWatch.inquest.Fighting() && simulation_.Watch().inquest.Fighting()) {
+    yaw_=0;pitch_=.88f;distance_=14.f;
+  }
   if(!beforeWatch.cutters.Running() && simulation_.Watch().cutters.Running()) {
     yaw_=0;pitch_=.245f;distance_=11.f;
   }

@@ -38,9 +38,23 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(work.lit);f.Add(work.aiming);f.Add(work.focus);
   const auto& cart=work.cargo;
   f.Add(cart.phase);f.Add(cart.pulling);f.Add(cart.boxes);f.Add(cart.cart);f.Add(cart.yaw);f.Add(cart.odometer);
+  const auto& runes=state.Engraving();
+  if(runes.kind!=Rune::None) {
+    f.Add(runes.kind);f.Add(runes.charges);f.Add(runes.previous);f.Add(runes.foe);
+    f.Add(runes.start);f.Add(runes.source);f.Add(runes.impact);f.Add(runes.left);
+    f.Add(runes.ward);f.Add(runes.retort);f.Add(runes.glow);f.Add(runes.flash);
+    f.Add(runes.practice);f.Add(runes.bursts);f.Add(runes.dealt);f.Add(runes.blocked);
+  }
   const auto& gate=state.Gate();
   f.Add(gate.phase);f.Add(gate.time);f.Add(gate.taken);f.Add(gate.absorbed);f.Add(gate.dealt);
   f.Add(gate.dodges);f.Add(gate.interrupts);f.Add(gate.cover);
+  const auto& trial=gate.bell;
+  if(trial.Active()) {
+    f.Add(trial.tier);f.Add(trial.wave);f.Add(trial.beat);f.Add(trial.plates);f.Add(trial.shields);
+    f.Add(trial.mark);f.Add(trial.crossed);f.Add(trial.cycle);f.Add(trial.elapsed);f.Add(trial.duration);
+    f.Add(trial.errors);f.Add(trial.revivals);f.Add(trial.flash);f.Add(trial.success);
+    f.Add(trial.payout);f.Add(trial.personalBest);
+  }
   const auto& care=state.Care();
   f.Add(care.hunting);f.Add(care.searching);f.Add(care.returning);f.Add(care.searchLeft);
   f.Add(care.wait);f.Add(care.elapsed);f.Add(care.ticks);f.Add(care.active);
@@ -63,7 +77,7 @@ std::uint64_t Observe(const Simulation& state) {
     f.Add(e.kind);f.Add(e.position);f.Add(e.height);f.Add(e.facing);f.Add(e.actor);f.Add(e.elapsed);f.Add(e.destination);f.Add(e.school);
     f.Add(e.ability);f.Add(e.flight);f.Add(e.source);f.Add(e.sourceHeight);f.Add(e.heavy);f.Add(e.empowered);f.Add(e.technique);
     f.Add(e.restored);f.Add(e.absorbed);f.Add(e.wardGain);f.Add(e.prayerContact);f.Add(e.prayerBroken);f.Add(e.followUp);f.Add(e.lanceLength);f.Add(e.intercepted);
-    f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.pinned);f.Add(e.evaded);f.Add(e.target);f.Add(e.beastOutcome);f.Add(e.castFailure);
+    f.Add(e.signature);f.Add(e.opening);f.Add(e.chain);f.Add(e.destinationHeight);f.Add(e.discipline);f.Add(e.primary);f.Add(e.pinned);f.Add(e.evaded);f.Add(e.target);f.Add(e.beastOutcome);f.Add(e.castFailure);if(e.discharge!=Rune::None)f.Add(e.discharge);
   }
   return f.value;
 }

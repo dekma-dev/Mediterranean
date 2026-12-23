@@ -11,6 +11,9 @@
 #include "game/AfterBellView.h"
 #include "game/FeverWardView.h"
 #include "game/SaltCuttersView.h"
+#include "game/TideLedgerView.h"
+#include "game/IronBellView.h"
+#include "game/RuneView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
 #include "game/ClassEffects.h"
@@ -24,13 +27,16 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   renderer.SetAtmosphereTime(atmosphereTime_);
   const auto& night=scene_.World().watch.night;
   const auto shore=rpg::DrownedQuay::Distance(scene_.Player().position,rpg::DrownedQuay::centre);
-  if(rpg::WorldMap::Offshore(scene_.Player().position)) {
+  if(hud_.Gate().bell.Active())renderer.SetNight(.59f+.085f*hud_.Gate().bell.wave);
+  else if(rpg::WorldMap::Offshore(scene_.Player().position)) {
     const auto& a=scene_.World().watch.cutters;
     // Dawn breaks as the pilot takes the three runners in tow.
     const float first=(a.taken || a.faults)?1.f:a.Running()?std::min(1.f,a.clock/4.f):0.f;
     const float captures=a.taken+(a.settle?1-a.settle/rpg::SaltCutters::recoil:0.f);
     renderer.SetNight(1.f-.34f*first-.12f*captures);
   }
+  else if(scene_.World().watch.cutters.Paid() && shore<32.f)
+    renderer.SetNight((scene_.World().watch.inquest.Paid()?.21f:.61f)*std::clamp((32.f-shore)/12.f,0.f,1.f));
   else if(night.Active())renderer.SetNight(std::clamp((33.f-night.distance)/13.f,0.f,1.f));
   else if(const auto d=rpg::Anchorage::Dist(scene_.Player().position,{54,106});d<35.f)
     renderer.SetNight(.64f*std::clamp((35.f-d)/12.f,0.f,1.f));
@@ -77,6 +83,9 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   dawnview::Draw(renderer,scene_,time_);
   feverview::Draw(renderer,scene_,time_);
   quayview::Draw(renderer,scene_,time_);
+  ledgerview::Draw(renderer,scene_,time_);
+  ironview::Draw(renderer,scene_,hud_.Gate(),time_);
+  runeview::Draw(renderer,scene_.Player(),hud_.Engraving(),time_);
   millview::Draw(renderer,scene_,time_);
   tollview::Draw(renderer,scene_,time_);
   harbourview::Draw(renderer,scene_,time_);

@@ -6,7 +6,60 @@
 void Require(bool value,const char* message) {
   if (!value) { std::cerr << message << '\n'; std::exit(1); }
 }
+void GearProgression() {
+  using namespace rpg;
+  unsigned qualities=0;
+  Inventory collection;
+  for(int i=0;i<int(Item::Count);++i) {
+    const auto item=Item(i);const auto& info=DescribeItem(item);
+    Require(info.id==item && SellPrice(item)>0,"Catalog id or sell price mismatch");
+    if(item!=Item::Potion)qualities|=1u<<int(info.quality);
+    if(!IsTrophy(item))continue;
+    Require(info.slot!=GearSlot::None && collection.Add(item) && !collection.Add(item),"Trophy uniqueness");
+    if(info.slot==GearSlot::Weapon)for(int c=0;c<int(ClassId::Count);++c) {
+      const auto weapon=DescribeClassItem(item,ClassId(c));
+      Require(weapon.type==WeaponFor(ClassId(c)).type && weapon.name==info.name,"Class weapon form or trophy identity");
+    }
+  }
+  Require(qualities==63 && !IsTrophy(Item::Count) && !IsTrophy(Item::None),"Missing equipment quality");
+  collection.Sort();
+  int last=int(Quality::Count);
+  for(auto stack:collection.Bag())if(stack.item!=Item::None && stack.item!=Item::Potion) {
+    const int rank=int(DescribeItem(stack.item).quality);
+    Require(rank<=last,"Bag sort must put the most valuable quality first");last=rank;
+  }
+  for(int g=1;g<int(GearSet::Count);++g) {
+    Inventory worn;
+    const auto initial=worn.Stats();GearStats direct{};
+    const auto group=GearSet(g);const auto& set=DescribeSet(group);
+    int count=0;
+    for(int i=0;i<trophyCount;++i) {
+      const auto item=TrophyItem(i);const auto& info=DescribeItem(item);
+      if(info.group!=group)continue;
+      const auto& old=DescribeItem(worn.Worn(info.slot));
+      direct+={int(info.strike)-(info.slot==GearSlot::Weapon?int(old.strike):0),int(info.heavy)-(info.slot==GearSlot::Weapon?int(old.heavy):0),int(info.armor)};
+      const auto forecast=worn.Stats(item);
+      Require(worn.Add(item) && worn.Equip(item) && worn.SetPieces(group)==++count,"Set piece missing");
+      auto bonus=worn.Stats()-initial-direct;
+      if(count>=2)bonus=bonus-set.pair;
+      if(count>=3)bonus=bonus-set.trio;
+      const auto error=worn.Stats()-forecast;
+      Require(!bonus.armor && !bonus.strike && !bonus.heavy && !error.armor && !error.strike && !error.heavy,"Double bonus or wrong forecast");
+    }
+    Require(count==set.size,"Set catalog size mismatch");
+  }
+  Simulation s;
+  auto claim=[&](Item id){Command c;c.inventory={InventoryAction::Claim,-1,-1,id};s.Update(.01f,c);};
+  const auto empty=s.Save();
+  for(auto id:{Item::None,Item::Count,Item::Starter,Item::HighTide,Item::FirstLight})claim(id);
+  Require(s.Save()==empty,"Unqualified trophy or stale id changed progress");
+  auto forged=empty;
+  const auto cell=forged.find("-1 0",forged.find("BAG "));
+  forged.replace(cell,4,std::to_string(int(Item::HighTide))+" 1");
+  Require(!s.Load(forged) && s.Save()==empty,"A fictitious legendary passed load validation");
+}
 int main() {
+  GearProgression();
   rpg::Simulation game;
   rpg::Command command;
   command.usePotion=true; game.Update(.01f,command);

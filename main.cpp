@@ -25,11 +25,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   const std::wstring report=(benchmark || suite) && count==3?args[2]:L"";
   const std::wstring capture=smoke && (count==3 || count==4)?args[2]:L"";
   const std::wstring snapshotPath=smoke && count==4?args[3]:L"";
+  const bool ledger=args && count>=2 && std::wstring(args[1])==L"--ledger-preview";
   const bool reef=args && count>=2 && std::wstring(args[1])==L"--reef-preview";
   const bool profile=args && count>=2 && std::wstring(args[1])==L"--profile-session";
   const std::wstring sessionReport=profile && count>=3?args[2]:L"";
   std::vector<std::wstring> playArguments;
-  if(args) for(int i=profile?3:reef?2:1;i<count;++i) playArguments.emplace_back(args[i]);
+  if(args) for(int i=profile?3:(reef || ledger)?2:1;i<count;++i) playArguments.emplace_back(args[i]);
   if (args) LocalFree(args);
   if (smoke && capture.empty()) return 2;
   if ((benchmark || suite) && report.empty()) return 2;
@@ -58,11 +59,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   // A separate roster keeps F5, F9, hotbars and character creation in the
   // test directory even after a return to the character selection screen.
   std::filesystem::path roster;
-  if(reef) {
-    roster=launch::Directory()/L"reef-preview"/L"patrol.save";
+  if(reef || ledger) {
+    roster=launch::Directory()/(ledger?L"ledger-preview":L"reef-preview")/L"patrol.save";
     std::error_code error;
     if(!std::filesystem::is_regular_file(roster,error)) {
-      localization::Message(nullptr,L"Prepare the reef preview profiles first. See START_AND_DEBUG.md.",L"Mediterranean",MB_OK|MB_ICONERROR);
+      localization::Message(nullptr,ledger?L"Prepare the ledger preview profiles first. See START_AND_DEBUG.md.":L"Prepare the reef preview profiles first. See START_AND_DEBUG.md.",L"Mediterranean",MB_OK|MB_ICONERROR);
       return 2;
     }
   }

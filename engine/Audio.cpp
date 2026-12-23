@@ -815,7 +815,13 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     case K::Hit:case K::HeavyHit:
       // A single area spell owns one large acoustic transient. Additional
       // victims retain spatial local contacts rather than stacking explosions.
-      add(event.pinned?Cue::ArrowPin:ContactCue(event.school,event.primary?event.ability:(event.school==rpg::ClassId::Mage && event.ability==8?5:0),event.kind==K::HeavyHit));break;
+      add(event.pinned?Cue::ArrowPin:ContactCue(event.school,event.primary?event.ability:(event.school==rpg::ClassId::Mage && event.ability==8?5:0),event.kind==K::HeavyHit));
+      // The weapon supplies the initial impact. Layer a single existing
+      // spatial tail at its source, with lower priority than cast warnings.
+      if(event.primary && event.discharge!=rpg::Rune::None)
+        add(event.discharge==rpg::Rune::Ember?Cue::Quench:
+            event.discharge==rpg::Rune::Storm?Cue::ArcaneSurge:Cue::HammerBrace);
+      break;
     case K::Hurt:add(Cue::Hurt);break;
     case K::PrayerWard:add(Cue::HolySanctuary);break;
     case K::BarrierHit:

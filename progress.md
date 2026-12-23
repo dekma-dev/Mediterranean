@@ -1,5 +1,60 @@
 # Mediterranean Progress
 
+## 0.1.71 — Foundry runes (2026-12-23)
+
+Press **F4** or open Runes from the forge or the trial board. Two earned ore unlock all three options, even after the ore has been spent. One rune may be active per character. Silver and Iron victories strengthen every rune. A hero with no rune retains the prior combat rules and save shape. An optional RUNE record stores the selection. Loading validates it against earned ore. Pending attacks, temporary wards and trial statistics are never restored from the record.
+
+Emberbrand rewards alternating primary abilities. Stormstep rewards displacement or a change of target. Watch chime absorbs incoming damage after prayer protection and before longer-lived barriers. Only the amount it absorbs can be returned. A six-second window governs each sequence. Missing, hitting a protected actor or clipping extra enemies with an area spell grants no progress. Dummy practice cannot bank a field shield.
+
+The selection panel shows the current numbers, earned ranks and three new emblems. The portrait tracks time and charges. The actual bound attack slots show alternatives and finishing opportunities. Contact effects include molten cracks, forked lightning and faceted shields. A single positional accent from the existing sound bank layers over a qualifying hit. Trial results separate direct extra damage from ward absorption and exclude overkill.
+
+Scripted Copper runs at 60 simulation steps per second compared the same hero and input policy with and without the indicated rune. The policy reacts to remaining health and cooldowns. These figures are test observations and do not predict player clear times.
+
+| Hero | Rune | Seconds without / with | Direct extra damage | Absorbed by rune |
+| --- | --- | --- | --- | --- |
+| Warrior | Emberbrand | 46.6 / 33.5 | 80 | 0 |
+| Mage | Stormstep | 61.7 / 59.4 | 13 | 0 |
+| Scout | Stormstep | 50.0 / 50.0 | 22 | 0 |
+| Priest | Watch chime | 66.5 / 57.0 | 80 | 40 |
+
+A level-ten mage completed eight Iron attempts across Fortitude and Momentum with all three runes and an empty slot. Without a rune the mage took 389 damage with three Fortitude items versus 437 with Momentum. Stormstep triggered only once in the Iron script. A separate roadside test moved a mage between two attacks on one raider and confirmed a single 13-damage discharge at 30, 60 and 144 simulation steps per second.
+
+Validation covered 30 selected Release suites. The first pass had two audio failures. Reusing positional cues kept the effect bank with fallback scores at 8,384,076 bytes and the recorded runtime bank at 6,210,034 bytes. The recording test now compares the original audible samples exactly and checks each sample in the engine's existing 10 ms release for quiet tails. AudioTests, AudioFrameTests, RecordedAudioTests and CameraControlsTests all passed on rerun. The native check selected each rune through the UI, finished Copper with each one, inspected the results and removed the rune. Both builds passed the hidden DirectX startup check and the Debug rune and trial tests passed. The localization scan covered 4,545 occurrences. Live listening and player balance remain open.
+
+## 0.1.70 — The Bellfounder's Trial (2026-12-23)
+
+Press **F7** outside combat or open **I → Forge → Trials**. Copper, Silver and Iron each put the player's actual build and equipment through three waves. The brothers revive each other, the foundry guards need a floor blast to break their shields, and Varg has two plates. Jump a moving wave and hold a seal in either order. An unsuccessful attempt at either mechanic can be recovered on a later cycle. The seal also stuns Varg and grants a ward.
+
+A ring of braziers, three swinging bells and the edge warning mark the arena at dusk. A tactical map shows guards, the blast area, the wave and the refuge. The jump countdown depends on the player's distance from the centre. Click either enemy in the tracker to change targets. The result records damage dealt and taken, mistakes, first-clear ore and the best time.
+
+Only the optional TRIALS record crosses back to the suspended campaign. The first win on each tier adds 2, 4 or 6 ore to the forge budget. A faster time cannot remove an earlier flawless mark. The v29 reader accepts existing profiles without that section and validates the sequence, time limits, marks and total investment. The ordinary F6 gate drill remains separate.
+
+Automated combat cleared Copper twice on each of four level-one characters (warrior, mage, scout and priest). A level-ten mage with trophy gear, three Fortitude tempers and learned talents cleared Copper, Silver and Iron at 30, 60 and 120 simulation steps per second respectively. Tests also cover a missed jump followed by a successful seal and second jump, linked resurrection, blast damage, death, crossing the boundary, replay rewards, spending ore, malformed saves and independent campaign copies. These scripted clears establish reachability. Difficulty across classes and human reaction times still need playtesting.
+
+All 24 selected Release suites passed. The native camera test opened the board, changed targets, captured the blast, wave, seal and result, then retried and returned to the campaign. Debug and Release passed the trial simulation and hidden DirectX startup with a separate mage profile. The localization scan covered 4,511 occurrences and 3,931 Russian entries.
+
+## 0.1.69 — Frontier forge (2026-12-23)
+
+Open **I → Forge** to improve any of the 29 pieces. Select the desired grade, inspect the cumulative ore price and pick Precision, Momentum or Fortitude. The preview includes combat totals after equipping, with gains and losses from sets. Selecting the current improved grade allows a free change of temper. Returning all ore restores the original item. Selling requires a reset. A weapon promoted to green or higher uses the existing upgraded class appearance.
+
+First searches, contracts and campaign milestones determine the ore budget on both new and existing profiles. Repeated searches and reloads cannot duplicate it. The optional FORGE record stores only improved item IDs, steps and the active temper. Load checks ownership, grade limits, path values, total investment and the three-piece Fortitude limit. The simulation recomputes every quote from current state and checks the expected item, source and previous finish.
+
+All 19 selected Release suites passed, including a hunt through six packs, an orange upgrade and a repeat search after respawn. Debug and Release passed the hidden DirectX startup check with a separate mage profile. Forge tests covered 87 equipment and path combinations, direct progression, full refunds, malformed records, overspending and stale commands. The native input check equipped a legendary pair, applied and switched a temper, returned the ore, then upgraded white trousers through green to purple. The localization scan covered 4,447 occurrences. The price curve and Fortitude limit still need campaign playtesting.
+
+## 0.1.68 — Equipment, sets and trophies (2026-12-23)
+
+The catalogue now contains 29 wearable items and a healing draught. The 17 new pieces cover all ten slots. Grey, white, green, blue, purple and orange have explicit quality names and colours. Heroes earn each named item once through searches, hunting contracts or campaign milestones. The original gear IDs and class weapon forms remain intact. The bag offers a collection grid with objective counts, sale status, inspection and recovery of earned gear that did not fit. Existing heroes use their saved progress.
+
+Four sets provide bonuses for wearing multiple pieces. The character sheet, comparison, fitting room and combat use the same equipment totals. The green upgrade mark requires an improvement with no loss in basic damage, heavy damage or protection. The quartermaster has a second buyback shelf for the new items. A compact optional RELICS record preserves sold trophies alongside the original buyback fields. Loading checks each item against its source and rejects duplicate ownership.
+
+Validation on 2026-12-23 covered 18 selected Release CTest suites including area loot, class weapons, character creation, command execution, merchant shelf switching, inventory, campaign and combat. All passed. Debug built and passed all eight Tide Ledger runs. Release loaded the isolated mage profile in the hidden DirectX smoke test. Both build directories have separate preview rosters. The localization scan covered 4,395 source occurrences. Full campaign balance still needs playtesting.
+
+## 0.1.67 — The Tide Ledger (2026-12-23)
+
+After Salt Cutters, F8 opens passage to a hearing at the drowned quay. Players question rescued fishers or inspect captured cargo. Two clues identify one of four stalls. Every wrong accusation reduces the payout by 15 gold. Sevran uses a tracking fire pool, two seals, a reflected bolt and a pair of opposing waves. Leaving the court resets the encounter while preserving the evidence. The choice of court or fleet leads to different gold and field medicine rewards. Both outcomes give 375 XP. The optional TIDES record preserves the hearing and ongoing duel.
+
+The [isolated roster](START_AND_DEBUG.md#the-tide-ledger) covers the warning and decoy routes. Native simulation checks run both on a Warrior at 120 Hz, Mage at 144 Hz, Scout at 30 Hz and Priest at 60 Hz. Hidden DirectX checks cover the passage button, targeting, combat warnings, trophy collection, equipping both legendary items and reloading the pair.
+
 ## 2026-12-23 — Compact spellbook and world rendering
 
 The left-side spellbook replaces the previous two-column catalogue. It presents eight rows at a time, with an effect, range, cooldown and short tactical guidance. The separate description page links to upgrades and shows examples for chain attacks using the player's current bindings. The missing-spell filter can stay open through consecutive assignments. Both action rows, health, target and world remain visible.

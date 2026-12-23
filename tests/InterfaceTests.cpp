@@ -705,6 +705,21 @@ int main() {
       "Sale must consume from the selected split stack, not the first matching cell.");
     frame.down['E']=true; step(); frame.down['E']=false; frame.down['W']=true; step();
     Require(game.State().Player().z>before.z,"E must close trade without immediately reopening it.");
+    frame.down['W']=false;
+    Require(game.RestoreSnapshot(Fixture("quartermaster-preview.save")),"Trophy shelf migration");
+    step();frame.down['I']=true;step();frame.down['I']=false;step();
+    clickAt(1070,235);clickAt(524,215);clickAt(727,607);
+    const auto trophy=rpg::Item::Rustedge;
+    const int cell=game.State().Items().Find(trophy);
+    Require(cell>=0,"Claim the first raider trophy on a veteran");
+    frame.down['E']=true;step();frame.down['E']=false;step();
+    clickAt(1028+cell%6*40,274+cell/6*42);clickAt(1070,587);
+    Require(game.State().BuybackCount(trophy)==1,"Sell a trophy through the merchant");
+    clickAt(832,425);clickAt(511,469);
+    Require(game.State().BuybackCount(trophy)==1,"Wrong shelf reclaimed a trophy");
+    clickAt(832,425);clickAt(511,469);
+    Require(game.State().Items().Count(trophy)==1 && !game.State().BuybackCount(trophy) && game.State().Gold()==90,
+      "Switching back to the trophy shelf failed to restore the item and original purse");
   }
   {
     Require(renderer.Resize(1280,720),"Build input test resolution");

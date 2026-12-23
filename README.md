@@ -14,6 +14,10 @@
 
 **The silent bell** — Press **F8** in the world to read a contract for the southern gate. Depart from Dawnwatch via the road or take the western trail and cut the alarm rope. Clear the watch and recover the ledger with **E**. [How to play](START_AND_DEBUG.md#the-silent-bell) · [Two recorded routes](docs/blender-assets.md#the-silent-bell-review).
 
+**Foundry runes** — Press **F4** to [choose a combat rune](START_AND_DEBUG.md#foundry-runes). Earn two ore or win the Copper bell to unlock all three. Alternate spells for fire, move between attacks for lightning or turn a ward into a counterstrike.
+
+**The Bellfounder's Trial** — Press **F7** on safe ground or open **I → Forge → Trials**. [Face the sworn brothers, break the guards' shields and defeat Varg](START_AND_DEBUG.md#the-bellfounders-trial) for ore and a personal time on each of three difficulties. In the ring, **F7** retries and **F6** returns to the campaign.
+
 **Gate drill** — Enter the world with any character. On safe ground with no panels open, press **F6** to face a caster and a melee guard. Press **F7** to retry or **F6** to return to the exact place you left. [Controls and review scenes](docs/blender-assets.md#gate-drill-review).
 
 The island now spans 58 × 62 metres, with western, coastal and northern routes, three named quest residents and twelve assignments. The new chain combines two battles with a three-landmark survey. See [the frontier expansion](docs/frontier-expansion.md) for locations, unlocks and save compatibility.

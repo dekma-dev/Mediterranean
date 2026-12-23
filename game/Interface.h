@@ -14,10 +14,10 @@ class Renderer;
 namespace ui {
 enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
-enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch };
+enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch,Trials,Runes };
 enum class SpellFilter { All, Learned, Missing };
 enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,Spellbook,FilterSpells,BindSpell,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain };
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain,Trophies,InspectTrophy,BuybackPage,ForgeWindow,ForgeStyle,ForgeGrade,Trials,EnterTrial,Runes,Inscribe };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -97,7 +97,9 @@ public:
       unsigned(selectedSpell+1)*2+unsigned(confirmTalentReset);
     const auto page=(((view*2+unsigned(loadoutsPage))*3+unsigned(pendingBuild.action))*262145+
       unsigned(previewBuild+1))*4+unsigned(selectedLoadout+1);
-    return ((page*3+unsigned(spellFilter))*2+unsigned(spellDetails))*2+unsigned(planningBuild);
+    const auto book=((page*3+unsigned(spellFilter))*2+unsigned(spellDetails))*2+unsigned(planningBuild);
+    const auto bag=((book*2+unsigned(trophyBuyback))*2+unsigned(trophiesOpen))*(rpg::trophyCount+1)+unsigned(trophyIndex+1);
+    return ((bag*2+unsigned(forgeOpen))*4+unsigned(forgeStyle))*(int(rpg::Quality::Count)+1)+unsigned(forgeGrade);
   }
   void CancelBuildConfirmation() {
     if (confirmTalentReset || pendingBuild.action!=rpg::BuildAction::None) InvalidateHitRegions();
@@ -220,6 +222,10 @@ public:
   rpg::BuildCommand pendingBuild;
   int questPage=0;
   int journalSelection=-1; // -1 follows the current assignment; otherwise a zero-based chapter.
+  bool trophiesOpen=false,trophyBuyback=false,forgeOpen=false;
+  rpg::Temper forgeStyle=rpg::Temper::Edge;
+  rpg::Quality forgeGrade=rpg::Quality::Count;
+  int trophyIndex=-1;
   Item selected=Item::Starter;
   int selectedBag=-1;
   bool fullscreen=true,hasWaypoint=false;

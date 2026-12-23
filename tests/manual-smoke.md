@@ -1,3 +1,37 @@
+## Foundry runes (0.1.71)
+
+1. Open F4 on a fresh character. Check three sealed choices. Earn two ore on the roads or win Copper. Invest the ore at the forge. Reopen Runes from the forge and confirm all three are available without a fee.
+2. Engrave Emberbrand. Move the basic attack and second attack to different slots. Alternate A → B → A on a living enemy. Check the small diamond on usable alternatives, final border, fire at contact, exposure and sound. Repeating A must not refresh the six-second timer. Try a miss and a protected target.
+3. Choose Stormstep. Hit once, stay inside the dotted circle and repeat the same attack. Step over the boundary before the next hit. Verify one discharge and a slow. Repeat while stationary against a different target. Changing target alone, cancelling a cast and incidental splash hits must give no discharge.
+4. Choose Watch chime. Hit twice, let a foe strike, then attack. Check the temporary shield and the displayed counter amount. Repeat with a partial block and wait six seconds before attacking. No stored damage should remain. A dummy must never supply protection against a hostile actor.
+5. Try to change runes in combat or during a trial. The cards must be read-only. Inspect the statistics at the end of a trial. Retry and confirm zero counters. Exit with F6. Check Silver and Iron rank upgrades, F5/F9, a new character, a legacy profile and removal of the equipped rune.
+6. Compare Russian and English at 1280×720 and ultrawide. Look for overlaps with the target portrait, cast bar, status icons and trial warnings. Check that the lightning forks, shield and fire remain distinguishable from incoming attacks. Listen for a single extra sound on the primary hit of an area attack.
+
+## The Bellfounder's Trial (0.1.70)
+
+1. Start a fresh character. Press F7 on safe ground and inspect all three cards in Russian and English. Close the board and reopen via I → Forge → Trials. Silver and Iron should be locked. Take damage in the world and verify that entry stays disabled while threatened.
+2. Enter Copper. Alternate targets using the two rows on the right. Leave the second alive until the bond restores the first. Defeat both inside the new deadline. Verify a partial heal and two new opponents with distinct shields.
+3. Lead both guards into the moving blast. Stand still once to take damage, then use F7 to retry. Sprint clear once the circle locks. Check the floor and minimap together. A double hit should remove both shields, wound both guards and leave them stunned.
+4. Retreat from the centre, watch the countdown adapt to your distance, and jump over the moving edge. Deliberately miss the seal. On the next cycle hold the turquoise seal to its end. Check for a ward, a stunned boss and both plate marks lit. Try the reverse order on another run.
+5. Let the timer expire, die or leave the ring. Each should end the run without ore. On victory check time, damage, mistakes and first payout. Save on the results screen. Retry, then F6 back to the original camera, position and supplies. Load with F9. Verify that the record and ore survived and that replaying Copper cannot pay twice.
+6. Spend the first two ore on the starting weapon. Win Silver and Iron and check 4 and 6 additional ore. Improve a time without losing a previous flawless mark. Switch characters and check that progress belongs to the right character. Confirm F6 outside the trial still starts the two-sentry gate drill.
+
+## Frontier forge (0.1.69)
+
+1. Search a raider with E. Check the ore on the loot receipt. Open I → Forge, select Saltbitten and confirm white for 1 ore. The weapon stays in the bag. Sort and equip it. Compare attack values in C and on the tooltip. Check the extra marker and the new frame colour.
+2. Choose an inaccessible colour. Verify the source hint and disabled action. On a veteran with 30 ore and orange unlocked, select white trousers. Inspect the prices 2, 7, 16 and 30. Choose purple directly. Neither hovering nor switching paths should spend ore.
+3. Check the actual hit and armour values against the preview. On the current purple rank change from Fortitude to Precision for free. Verify the armour point is removed. Save with F5, reload with F9 and switch to another character. No equipment or currency should cross profiles.
+4. Temper three different pieces with Fortitude. Unequip one, then attempt a fourth. Return ore on the stored piece and try again. Check the reset preview, sale protection, buyback price and original quality after a sale.
+5. Try to temper or refund while airborne, fighting or casting. Confirm no resource changes. Repeat in English and Russian at low resolution. Alternate C, I, Trophies and Forge. No click on a closed panel should change equipment.
+
+## Equipment and the Tide Ledger (2026-12-23)
+
+1. Start with a fresh character. Open I and Trophies. Inspect a locked orange piece and an early grey item. Check the sources in English and Russian. Loot a raider, then a different beast. Verify the receipt, bag and trophy ticks. F5/F9 and repeated E must keep a single copy.
+2. Open C and I at the same time. Inspect offensive gloves and a defensive chest. Try two and then three pieces of a set, replace one, and compare all three deltas with live stats after equipping. Check the helmet and cloak visibility settings. Press G repeatedly. It must skip grey weapons and sold pieces.
+3. Sell a trophy at the quartermaster. Check both shelf pages, save, load and buy it back. Confirm the exact original purse. Verify the trophy remains unavailable for a free second claim.
+4. Use the [isolated roster](../START_AND_DEBUG.md#the-tide-ledger). Follow both clue paths, accuse one wrong vendor, leave the arena and retry. Save during a locked fire circle and a blue wave. Check the same timer, shield count and health on load.
+5. Complete both verdicts on different heroes. Verify the legendary pair in C and I, field medicine with Q, the 15 gold deduction and the return trip. Check that notices leave the collection header and close button accessible.
+
 ## Progression and travel (2026-12-23)
 
 1. On a new warrior press N while holding W. Select the last locked row and switch to Learned. Selection must return to an unlocked ability. Dragging a locked skill never replaces a binding. Test 80%, 100% and 120% bar scales and both languages.

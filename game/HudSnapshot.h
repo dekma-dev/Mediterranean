@@ -19,7 +19,7 @@ struct HudActor : presentation::ActorFrame {
   const char* AttackName()const{return attackName;}
   const char* Counterplay()const{return counterplay;}
   float maximum=0;
-  bool enraged=false,interruptible=false,visibleCast=false,protectedActor=false,finisher=false,elite=false;
+  bool enraged=false,interruptible=false,visibleCast=false,protectedActor=false,warded=false,finisher=false,elite=false;
   // Enemy descriptions refer only to static catalog literals.
   const char* name="",*attackName="",*counterplay="";
 };
@@ -42,7 +42,7 @@ public:
   const rpg::ClassInfo& ClassInfo()const{return rpg::DescribeClass(Class());}
   const rpg::CombatStyle& CombatStyleInfo()const{return rpg::ClassCombat(Class());}
   rpg::TalentInfo TalentDefinition(int i)const{return rpg::ClassTalent(Class(),i);}
-  rpg::ItemInfo ItemDefinition(rpg::Item i)const{return rpg::DescribeClassItem(i,Class());}
+  rpg::ItemInfo ItemDefinition(rpg::Item i)const{return Items().Rated(rpg::DescribeClassItem(i,Class()));}
   bool HasTalent(rpg::Talent i)const{return rpg::HasTalent(BuildMask(),i);}
   float BuildBonus(unsigned mask,float rpg::TalentInfo::*stat)const{return rpg::ClassBuildBonus(Class(),mask,stat);}
   rpg::BuildStats PreviewBuild(unsigned mask)const{return rpg::ReadBuildPreview(*this,mask);}

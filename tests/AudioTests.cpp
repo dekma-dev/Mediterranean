@@ -1,5 +1,6 @@
 #include "engine/Audio.h"
 #include "engine/RecordedAudio.h"
+#include "game/CommandExecution.h"
 #include "tests/DashFixture.h"
 #include "tests/HuntFixture.h"
 #include <algorithm>
@@ -76,6 +77,24 @@ void FocusedCombatAudio(){
 }
 int main() {
   RunAcousticsTests();
+  {
+    rpg::Simulation s;
+    rpg::StepEvents hits;hits.count=2;
+    sound::Events sounds;
+    using C=sound::Cue;
+    for(auto cue:{C::Quench,C::ArcaneSurge,C::HammerBrace}) {
+      for(int i=0;i<2;++i) {
+        auto& hit=hits.values[i];
+        hit.kind=rpg::CombatVisualKind::Hit;hit.position=s.Player();hit.ability=0;
+        hit.primary=i==0;
+        hit.discharge=cue==C::Quench?rpg::Rune::Ember:cue==C::ArcaneSurge?rpg::Rune::Storm:rpg::Rune::Bastion;
+      }
+      sounds.Update(s,nullptr,&hits);
+      Require(std::count(sounds.cues.begin(),sounds.cues.begin()+sounds.count,cue)==1,"One rune cue per primary impact");
+      Require(sound::CuePriority(cue)<sound::CuePriority(C::BossPrepare),"Rune mask on boss warning");
+      sounds.Update(s);Require(!Has(sounds,cue),"Rune audio played again without a hit");
+    }
+  }
   {
     using Q=sound::Cue;
     rpg::Simulation s;

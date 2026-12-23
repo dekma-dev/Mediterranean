@@ -1,3 +1,79 @@
+## Foundry runes
+
+Press **F4**, choose **I → Forge → Runes**, or open **Runes** on the F7 board. Earn two ore from any combination of first searches and campaign rewards, or win the Copper bell. The total ever earned counts, so investing ore at the forge does not lock the runes. Out of combat, click **Engrave** to bind one rune. Choose another to replace it, or click the equipped card's button to remove it. Swaps cost nothing.
+
+| Rune | How to use it | Rank I / II / III |
+| --- | --- | --- |
+| Emberbrand | Alternate damaging abilities. A → B → A works. Repeating A will neither advance the chain nor buy more time. The third hit applies three seconds of exposure. | Extra damage equal to 50 / 65 / 80% of heavy strike |
+| Stormstep | Hit once. Step 2.5 metres from that position or attack another enemy. The next valid hit calls lightning and slows the victim for two seconds. | Extra damage equal to 30 / 40 / 50% of heavy strike |
+| Watch chime | Hit twice to raise a six-second ward. Land another attack to return twice the damage the ward absorbed. Any unused protection remains until the ward expires. | Ward equal to 10 / 14 / 18% of maximum health |
+
+Silver unlocks rank II and Iron unlocks rank III for all three runes. The cards show the amounts for your current equipment. Moving a spell between keys also moves its rune hint. Look for the coloured diamond on a ready attack and a bright border for the final hit. The badge below the portrait shows the remaining window. Sequences expire after six seconds without a qualifying step.
+
+Use **F7** to compare builds. The end screen lists discharges, direct extra damage that reached enemies and damage absorbed by the rune. It excludes excess killing damage and later attacks against exposed enemies. The rune stays equipped across saves. Charges, wards and unfinished sequences do not.
+
+## The Bellfounder's Trial
+
+Enter the world and press **F7** on safe ground, or choose **I → Forge → Trials**. Select Copper to start. Winning unlocks Silver, then Iron. The limit for all three waves together is 180, 160 or 140 seconds. Each wave begins with two seconds to read the arena. The outer ring turns red when you get close. Crossing it ends the attempt.
+
+1. **Sworn brothers.** Click the two health bars on the right to switch targets. Weaken both, then kill them within 7.5, 6 or 4.5 seconds of each other. If the bond heals, the fallen brother returns at 45% health.
+2. **The living crucible.** Draw both guards into the moving circle. Wait until it locks in red, then sprint out. Catching both in one blast breaks both shields and wounds both guards. Finish anyone exposed. Repeat for any guard still under a shield.
+3. **Varg the Bellfounder.** Stand several steps from the centre. Press **Space** just before the fire crosses your feet. When the turquoise seal appears, run inside and stay until the countdown ends. A jump and a seal each break one distinct plate. If you miss one, try again on the next cycle. Once both plates are gone, attack during his stun. A successful seal also grants a ward.
+
+In the arena **F7** restarts the same difficulty. **F6** leaves and returns you to the campaign with your original health, supplies and camera. Outside the arena **F6** still opens the gate drill. A trial uses your current build and gear. Beating a difficulty for the first time earns 2, 4 or 6 ore respectively for the [forge](#frontier-forge). Replays can improve your best time and earn a flawless mark. This mark counts mechanic mistakes, so a hit from a normal attack does not disqualify you.
+
+Press **F5** to save the result. Saving inside the arena writes the campaign and earned records. **F9** loads the saved campaign outside the arena. An unfinished run cannot be resumed.
+
+## Equipment and trophies
+
+Press **I** and choose **Trophies**. The number next to the bag counts available pieces. A gold diamond marks an unclaimed reward, a tick means owned, and a coin means sold. Click a piece to inspect its source, progress, class weapon type, price and comparison. Use **>** to jump to another available reward. Use **Collect trophy** to put the selected item into the bag. Right-click the item to equip it. Use **C** and **Try on** to compare several pieces together without changing equipment.
+
+| Colour | Quality | Examples and first sources |
+| --- | --- | --- |
+| Grey | Poor | Search the first fallen raider or beast with **E**. |
+| White | Common | Starting equipment, the third raider and third distinct beast. |
+| Green | Uncommon | The patrol, the anchor, the quartermaster and the wolf hunt. |
+| Blue | Rare | Two frontier chapters, three pack leaders, village defence and four hunting contracts. |
+| Purple | Epic | The Black Sail raid, all six leaders, eight frontier chapters and the drowned quay. |
+| Orange | Legendary | First Light after Korda and Heart of the Tide after Sevran's case. |
+
+Corpse rewards go straight to the bag if they fit. Collect deferred items and campaign rewards under **I → Trophies**. Searching a respawned beast again does not advance the count. A green arrow means an upgrade with no loss to the three displayed combat stats. The comparison includes set bonuses that would be gained or lost. Two pieces activate the first bonus and three activate the second where listed. The orange pair grants +2 basic and +4 heavy damage together.
+
+**G** cycles non-grey weapons in quality order. An unarmed hero draws the best available non-grey weapon. Grey equipment can still be equipped manually. Sort merges potions and orders gear by descending quality. Unequip a piece before selling it. Use the shelf switch under **Buyback** to reach sold trophies.
+
+### Frontier forge
+
+Open **I → Forge** (**Кузня**) out of combat. Select a worn piece in the top row or an item in the bag. Click a colour to see the total ore cost, the required milestone and the projected combat totals with that piece equipped. The diamond marks the current grade. The gold frame marks the preview. Only **Temper** spends ore. A stored piece stays in the bag.
+
+| Target | Ore from previous grade | Unlock any one route |
+| --- | ---: | --- |
+| White | 1 | Available immediately |
+| Green | 2 | Available immediately |
+| Blue | 5 | Complete the patrol or search a pack leader |
+| Purple | 9 | Complete Black Sail, finish eight frontier chapters or search three different leaders |
+| Orange | 14 | Collect Korda's bounty or search all six leaders |
+
+Jumping from grey to orange costs 31 ore. A piece that starts orange accepts a single masterwork for 6 ore. Upgrades retain the original set and class weapon type. **Precision** favours basic strikes, **Momentum** favours heavy hits and **Fortitude** grants one point of armour with further bonuses to heavy hits. Up to three pieces may carry Fortitude, including gear in the bag. Select the current upgraded rank to switch paths for free. Hover **Return ore** to preview a full reset. Confirm to restore the original item before selling it.
+
+Each distinct raider or beast yields 1 ore on the first successful search. Pack leaders yield 3 instead. Each completed hunting contract gives 2 and each frontier chapter gives 1. The patrol gives 2, the anchor 3, Black Sail and the drowned quay 5 each, Salt Cutters and the Tide Ledger 10 each. First victories in [the Bellfounder's Trial](#the-bellfounders-trial) add 2, 4 and 6 ore for Copper, Silver and Iron. The forge uses the character's saved history, including eligible milestones on existing saves. Ore takes no bag space.
+
+## The Tide Ledger
+
+From a build directory containing both executables, run
+
+```powershell
+.\TideLedgerTests.exe --prepare-preview
+.\RPGNative.exe --ledger-preview
+```
+
+Preparation keeps existing files in `ledger-preview`. Brann and Marek begin after the public warning. Iria and Linn begin after the decoy. The separate roster keeps these saves away from normal characters. To start from the campaign, finish [Salt Cutters](#salt-cutters) and take the passage from **F8** at the lighthouse or Dawnwatch.
+
+1. Walk up to the pilot and press **E**. Question the two fishers or inspect both cargo seals. Read the clues in the tracker or **F8**. Match the number of lanterns and the pennant colour. Each distinct false accusation costs 15 gold from the final payment.
+2. Ring the bell. Draw the red pool away from the gold seal. When the red circle stops following you, leave it and stand on the gold seal through the impact. Reflect both bolts.
+3. Enter the blue eye for the incoming wave, then leave the centre before the return wave. Strike while Sevran is exposed. Leaving the court resets the fight and keeps the investigation.
+4. Take the ledger west to the court for 315 gold or east to the fishers for 180 gold and three field doses. Both choices give 375 XP and unlock the legendary chest piece. **Q** consumes a field dose before a regular draught and restores up to 80 health.
+5. Open **I → Trophies** for both pieces of the Crown of Tides. **F8** offers passage home.
+
 ## Salt Cutters
 
 **Quick start from a built game directory** (with CMake tests enabled)

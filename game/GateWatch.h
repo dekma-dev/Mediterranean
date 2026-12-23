@@ -13,13 +13,14 @@
 #include "game/Tollhouse.h"
 #include "game/Anchorage.h"
 #include "game/SaltCutters.h"
+#include "game/TideLedger.h"
 
 namespace rpg {
 // Optional expedition in the ordinary world. Its roster never replaces
 // the current quest, hunt, or the two actors used by the F6 rehearsal.
 enum class WatchOrder { None, Road, Trail, Track, Untrack, Home, North, Trace, Ridge, Hollow, Rejoin, Infirmary, Night,
   Investigate, SealLead, TrackLead, OuterRing, MiddleRing, InnerRing, WestRoad, EastYard, Muster, DivertBow, DivertBlade, JoinWork, Sawmill, MillHome,
-  LampOil, SplitStores, RepairKits, Bearings, WheelTracks, Manifest, Refuge, Thunder, Chart, Ford, Beacon, SaltRoad, Warrant, Medicine, TollRoad, Trial, Informant, BlackSail, Lightship, Publish, Decoy };
+  LampOil, SplitStores, RepairKits, Bearings, WheelTracks, Manifest, Refuge, Thunder, Chart, Ford, Beacon, SaltRoad, Warrant, Medicine, TollRoad, Trial, Informant, BlackSail, Lightship, Publish, Decoy, TidePassage };
 inline bool TurnSeal(WatchOrder o){return o>=WatchOrder::OuterRing && o<=WatchOrder::InnerRing;}
 // The gate ledger unlocks a second encounter on the existing northern road.
 // Positions and timers belong to the simulation. The renderer consumes a copy.
@@ -70,6 +71,7 @@ struct GateWatch {
   Anchorage harbour;
   Lighthouse light;
   SaltCutters cutters;
+  TideLedger inquest;
   unsigned Ambushers() const {
     if(!convoy.Defending())return 0;
     return !convoy.cleared && north.phase==NorthRoad::Phase::Password?1u:2u;

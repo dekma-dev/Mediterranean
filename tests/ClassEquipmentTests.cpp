@@ -41,6 +41,15 @@ void CatalogAndPersistence() {
       Check(s.Items().Worn(GearSlot::Weapon)==tier,"Class weapon could not be equipped");
       const auto outfit=CharacterOutfit::From(s.Items(),id);
       Check(outfit.classId==id && outfit.weapon && outfit.rewardWeapon==(tier==Item::Watchguard),"World/portrait outfit lost class/tier");
+      if(tier==Item::Starter) {
+        Command forge;forge.inventory={InventoryAction::Forge,-1,-1,tier,0,{},Temper::Edge};
+        s.Update(.01f,forge);
+        Check(CharacterOutfit::From(s.Items(),id).rewardWeapon && s.ItemDefinition(tier).quality==Quality::Uncommon &&
+          s.ItemDefinition(tier).name==contextual.name,"Promoted weapon lost its class or appearance");
+        forge.inventory.previous=s.Items().Tempering(tier);forge.inventory.temper=Temper::None;
+        s.Update(.01f,forge);
+        Check(!CharacterOutfit::From(s.Items(),id).rewardWeapon && !s.Items().TotalInvested(),"Refund left a veteran weapon");
+      }
       Command remove;remove.inventory={InventoryAction::Unequip,int(GearSlot::Weapon),-1,tier};s.Update(.01f,remove);
       Check(!CharacterOutfit::From(s.Items(),id).weapon,"Unequipped class weapon remained visible");
       const int gold=s.Gold();Command sell;sell.trade={TradeAction::Sell,tier,s.Items().Find(tier)};s.Update(.01f,sell);

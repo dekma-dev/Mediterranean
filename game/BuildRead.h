@@ -36,6 +36,7 @@ template<class State> const char* ReadTradeStatus(const State& s,const TradeComm
   if(command.action==TradeAction::Sell){
     if(command.source<0 || command.source>=Inventory::capacity || s.Items().Bag()[command.source].item!=command.item)
       return "Select an item in your bag";
+    if(s.Items().Tempering(command.item).steps)return "Recover the ore before selling.";
     return "Available";
   }
   if(command.action!=TradeAction::Buyback)return "Unknown transaction";

@@ -180,9 +180,9 @@ int main() {
   // Even internally balanced gold cannot authorize an unearned item.
   bad=soldGear; at=bad.find("BUYBACK "); bad.replace(at,bad.find('\n',at)-at,"BUYBACK 1 1 0 1 0 0 1 1 0 0 0 0 0");
   at=bad.find("3 -10 140 0 3 122"); bad.replace(at,17,"3 -10 140 0 3 132"); reject(bad);
-  // Reclaim and sell every catalog item repeatedly; unique gear never returns to retail stock.
+  // Reclaim and sell every original catalog item repeatedly; unique gear never returns to retail stock.
   Require(game.Load(armored),"Prepare catalog round trip.");
-  for (int i=0;i<int(Item::Count);++i) {
+  for (int i=0;i<originalItems;++i) {
     const auto item=Item(i); const auto slot=DescribeItem(item).slot;
     if (slot!=GearSlot::None && game.Items().Worn(slot)==item) {
       c={}; c.inventory={InventoryAction::Unequip,int(slot),-1,item}; game.Update(.01f,c);
@@ -198,6 +198,27 @@ int main() {
         "Repeated catalog trades cannot farm gold or duplicate items.");
     }
     Require(copy.Load(game.Save()) && game.Experience()==300,"Every catalog item's transfer must remain save-valid without changing XP.");
+  }
+  // A migrated, fully looted patrol has two unclaimed trophies. Neither can be
+  // claimed again from a merchant shelf, including after an intervening load.
+  Require(game.Load(Veteran()),"Legacy trophy fixture");
+  for(auto item:{Item::Rustedge,Item::MessengerBelt}) {
+    Command claim;claim.inventory={InventoryAction::Claim,-1,-1,item};
+    game.Update(.01f,claim);
+    Require(game.Items().Count(item)==1,"Missed legacy equipment");
+    const int purse=game.Gold();
+    Trade(game,TradeAction::Sell,item,game.Items().Find(item));
+    const auto sold=game.Save();
+    Require(game.Gold()==purse+SellPrice(item) && game.BuybackCount(item)==1 && game.Load(sold) && game.Save()==sold,
+      "Vendor trophy transfer must survive save/load");
+    game.Update(.01f,claim);
+    Require(!game.Items().Count(item) && game.Gold()==purse+SellPrice(item),"Sold trophy reclaimed for free");
+    auto corrupt=sold;
+    const auto at=corrupt.find("RELICS ");
+    corrupt.replace(at,corrupt.find('\n',at)-at,"RELICS -1");
+    Require(!game.Load(corrupt) && game.Save()==sold,"Invalid shelf mask accepted");
+    Trade(game,TradeAction::Buyback,item);
+    Require(game.Items().Count(item)==1 && game.Gold()==purse && copy.Load(game.Save()),"Trophy buyback corrupts holdings");
   }
   // Eligibility applies to sales and buyback as well as fresh purchases.
   Require(game.Load(soldGear),"Prepare trade eligibility scenario.");

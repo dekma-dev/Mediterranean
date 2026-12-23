@@ -148,9 +148,11 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
     EmitVisual(CombatVisualKind::DisciplineReady,player_,height_+1.f,facing_,0,visualElapsed);
   }
   if(shattered)prayer_={};
-  const float permanent=std::min(barrier_,incoming-caught);
+  // Prayer answers first. Consume the timed inscription before permanent armour.
+  const float guardedByRune=rune_.Catch(incoming-caught,player_);
+  const float permanent=std::min(barrier_,std::max(0.f,incoming-caught-guardedByRune));
   barrier_-=permanent;
-  const float absorbed=caught+permanent;
+  const float absorbed=caught+guardedByRune+permanent;
   const bool guarded=class_==ClassId::Warrior && absorbed>0 && discipline_.guard+visualElapsed>0 &&
     -std::cos(incomingFacing-facing_)>=.25f;
   if(guarded) {
@@ -189,7 +191,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   if (Channeling()) { channelRemaining_=0; message_="Damage interrupted stabilization."; }
   if (health_==0) {
-    chain_.Clear();discipline_.Clear();retreatThreat_=0;
+    chain_.Clear();discipline_.Clear();rune_.ClearChain();retreatThreat_=0;
     frostSeconds_=0;
     classResource_=0;prayer_={};barrier_=0;evasion_=0;
     target_=-1; height_=0; velocityY_=0; attackFlash_=0; StopMovement();
@@ -201,11 +203,16 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   if (sparring_ && health_<=1) EndSparring("Yielded");
 }
-bool Simulation::EnterGateDrill() {
-  if(!campaign_) {
-    if(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
+bool Simulation::CanEnterTrial() const {
+    return !campaign_ && !(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
-       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy()) {
+       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.inquest.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy());
+}
+bool Simulation::EnterGateDrill(int tier) {
+  if(campaign_)tier=gate_.bell.tier;
+  if(tier && !trials_.Open(tier))return false;
+  if(!campaign_) {
+    if(!CanEnterTrial()) {
       message_="Leave combat and stand on safe ground to train.";
       return false;
     }
@@ -224,6 +231,14 @@ bool Simulation::EnterGateDrill() {
   visualEventCount_=visualEventsDropped_=0;
   lootReport_={};sparringReportTime_=replayReportTime_=0;
   frontierActive_=false;trackedHunt_=-1;
+  if(tier) {
+    gate_.bell.tier=tier;
+    health_=MaxHealth();
+    player_={IronBell::centre.x,IronBell::centre.z-3.5f};
+    beasts_.clear();
+    BeginBellWave(1);
+    return true;
+  }
   enemies_.assign(2,Enemy{});
   for(unsigned i=0;i<2;++i) {
     auto& e=enemies_[i];
@@ -246,6 +261,7 @@ bool Simulation::LeaveGateDrill() {
   return true;
 }
 void Simulation::AdvanceGateDrill(float dt) {
+  if(gate_.bell.Active()){AdvanceBell(dt);return;}
   using Phase=GateDrill::Phase;
   gate_.time+=dt;
   if(gate_.phase==Phase::Approach && gate_.time+.00002f>=GateDrill::ready) {
@@ -263,6 +279,7 @@ void Simulation::AdvanceGateDrill(float dt) {
 }
 
 void Simulation::StartSparring() {
+  rune_.Reset();
   friendlyTarget_=-1; CancelAttack();
   trainer_=Enemy{}; trainer_.kind=EnemyKind::Trainer; trainer_.id=200;
   trainer_.position=trainer_.home=WorldMap::trainingPost; trainer_.health=trainer_.MaxHealth();
@@ -271,6 +288,7 @@ void Simulation::StartSparring() {
   message_="Sparring: 30 seconds. E stops. Nonlethal; no XP or loot. Potions are consumed normally.";
 }
 void Simulation::EndSparring(const char* result) {
+  rune_.Reset();
   if (attackTarget_==trainer_.id) CancelAttack();
   sparring_=false; trainer_.windup=0; trainer_.path.clear(); target_=-1;
   sparringResult_=result; sparringReportTime_=8;
@@ -278,6 +296,7 @@ void Simulation::EndSparring(const char* result) {
 }
 
 void Simulation::Respawn() {
+  rune_.Reset();
   watch_.alarm=watch_.work=watch_.delay=watch_.north.raising=watch_.convoy.work=0;
   chain_.Clear();discipline_.Clear();retreatThreat_=0;
   if(ReplayActive()) EndReplay(false);
@@ -303,6 +322,7 @@ void Simulation::Respawn() {
 std::string Simulation::Objective() const {
   if(WatchVisible() && watch_.tracking) {
     const auto w=Watch();
+    if(w.inquest.Active())return w.inquest.Order();
     if(w.cutters.Active()) {
       const auto& c=w.cutters;
       using Step=SaltCutters::Stage;
@@ -501,6 +521,7 @@ void Simulation::BeginReplay() {
   campaignEnemies_=enemies_;replayReport_={};replayReportTime_=0;
   expeditionMask_=courtSeals_=0;ritualStage_=0;ritualCharge_=courtChannel_=0;courtChannelSite_=-1;
   frostSeconds_=0;classResource_=0;prayer_={};barrier_=evasion_=0;
+  rune_.Reset();
   PrepareFrontierEnemies(replayChapter_+1);CloseQuestDialogue();
   message_="Veteran rehearsal started. No XP or loot; health, potions and cooldowns are not refunded. Loading leaves the rehearsal.";
 }
@@ -514,6 +535,7 @@ void Simulation::EndReplay(bool victory) {
   if(!ReplayActive()) return;
   replayReport_.victory=victory;replayReportTime_=20;
   RestoreCampaignEncounter();classResource_=0;prayer_={};barrier_=evasion_=recoveryCast_=0;
+  rune_.Reset();
   message_=victory?"Rehearsal complete. Campaign progress retained; no rewards granted.":
     "Rehearsal ended. Campaign progress retained; health and consumables are not refunded.";
 }
@@ -526,6 +548,7 @@ std::string Simulation::InteractionPrompt() const {
     const auto& d=w.wagon;
     const auto& f=w.fever;
     using P=FeverWard::Phase;
+    if(w.cutters.Paid() && w.inquest.here)return w.inquest.Prompt();
     if(w.cutters.nearby && !w.cutters.Paid()) {
       const auto& c=w.cutters;
       using Step=SaltCutters::Stage;

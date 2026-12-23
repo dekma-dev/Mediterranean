@@ -1,5 +1,33 @@
 # Mediterranean Roadmap
 
+## 0.1.71 — Foundry runes
+
+[Foundry runes](START_AND_DEBUG.md#foundry-runes) bring the trial rewards back into ordinary fights. A single character slot gives a choice between alternating attacks, changing position or target, and returning absorbed damage. Compare one loadout with and without the rune using the breakdown after a trial.
+
+The [Allods artifact guide](https://allods.ru/about.php?show=artefacts) and [Blizzard's Siren Isle overview](https://worldofwarcraft.blizzard.com/en-us/news/24165119) informed the progression and free selection of powers. The three rune rules and their artwork are original. The local contact sheet for `pve_loc2.mp4` at 3, 6, 9 and 12 seconds informed the separation of light around the hero from the brighter contact at the target.
+
+Next, compare new players following the hotbar cues with experienced players deliberately moving to trigger Stormstep. Track attacks spent on an intact shield and exposure uptime separately from the direct damage on the result card. Check whether Watch chime is too forgiving with three Fortitude items before changing rank scaling.
+
+## 0.1.70 — The Bellfounder's Trial
+
+[The solo trial](START_AND_DEBUG.md#the-bellfounders-trial) puts the campaign equipment and forge choices to work. Test three skills in sequence, switching targets, placing a blast and timing a jump followed by a defensive move. Keep earned records per character. First clears grant enough ore for a first upgrade and later replays reward mastery through personal times.
+
+Design references include [Allods' Trial of Blood](https://allods.ru/about.php?show=blood) for linked foes and [WoW Proving Grounds](https://worldofwarcraft.blizzard.com/en-us/news/10788364/54-patch-notes-siege-of-orgrimmar) for repeatable solo challenges. Sampled local raid frames from `pve_raid.mp4` around 0, 24 and 64 seconds informed the bright edges, floor warnings and separation from unit frames. The foundry, attacks and timings are original.
+
+Next, compare first attempts and repeat clears on ranged and melee characters. Watch when players switch brothers, whether they understand the blast lock and how often they miss the wave near the centre. Compare Fortitude against damage tempers on Iron before changing the timers or rewards.
+
+## 0.1.69 — Frontier forge
+
+The [forge](START_AND_DEBUG.md#frontier-forge) adds an upgrade path to all 29 pieces. A favourite weapon or earlier set can follow the character to orange. Earn ore through first searches, hunting and campaign progress. Review the time to blue on a fresh hero and compare a fully upgraded early set against the coastal rewards. Check whether three Fortitude pieces trivialize low-damage packs before adjusting the cap.
+
+## 0.1.68 — Equipment progression
+
+[Equipment and trophies](START_AND_DEBUG.md#equipment-and-trophies) now cover all ten slots and six quality grades. Explore how quickly a first character finds an upgrade, how often a player breaks an active set, and whether the three-piece combinations compete with the orange pair. Keep a path through hunting as well as the frontier and coastal campaigns. Revisit weapon and armour silhouettes separately with the asset author. The current pass uses existing class weapons and slot art.
+
+## 0.1.67 — The Tide Ledger
+
+[The Tide Ledger](START_AND_DEBUG.md#the-tide-ledger) follows the capture of Korda. The warning and decoy routes lead to different evidence. Both resolve in a public hearing and a choice of who owns the fishing boats. Test clue readability from a normal walking camera and verify that players learn to move the fire away from the seal before the reflected bolt. Keep the timing, warning geometry, damage and resume state in agreement.
+
 ## 2026-12-23 — Compact skills and field performance
 
 N keeps the world, player, target and both rows of spells in view. The book now separates the quick decision, the complete rules and the talent path. Check whether a new player can find an unbound attack and perform the suggested chain on a dummy. Preserve inspection without casting and use the player's actual key assignments.

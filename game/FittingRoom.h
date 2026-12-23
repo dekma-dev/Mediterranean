@@ -38,18 +38,8 @@ public:
   }
   struct Difference {int strike=0,heavy=0,armor=0;};
   static Difference Compare(const rpg::Inventory& actual,const rpg::Inventory& fitted) {
-    Difference delta;
-    for(int i=0;i<rpg::Inventory::gearCount;++i) {
-      const auto slot=rpg::GearSlot(i);
-      const auto& equipped=rpg::DescribeItem(actual.Worn(slot));
-      const auto& proposed=rpg::DescribeItem(fitted.Worn(slot));
-      if(slot==rpg::GearSlot::Weapon) {
-        delta.strike=int(proposed.strike-equipped.strike);
-        delta.heavy=int(proposed.heavy-equipped.heavy);
-      }
-      delta.armor+=int(proposed.armor-equipped.armor);
-    }
-    return delta;
+    const auto delta=fitted.Stats()-actual.Stats();
+    return {delta.strike,delta.heavy,delta.armor};
   }
   void Demonstrate(bool heavy){attack_=0;heavy_=heavy;zoomGoal_=0;}
   bool Demonstrating()const{return attack_>=0;}

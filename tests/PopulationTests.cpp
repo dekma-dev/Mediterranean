@@ -68,6 +68,28 @@ void Layout() {
   old.replace(at,old.find('\n',at)-at,"-32 -35 100 0 0 0");
   Check(s.Load(old) && s.CanStand(s.Player()),"Old save covered by new farm must migrate to a clear edge");
 }
+void HuntingGear() {
+  Simulation s;Command search;search.collectLoot=true;
+  Check(!s.ForgeResources().earned && s.ForgeResources().limit==Quality::Uncommon,"Fresh forge access");
+  for(int n=1;n<=6;++n) {
+    Kill(s,n*6-1);
+    Check(s.NearbyLoot().ore==3 && s.ForgeResources().earned==(n-1)*3,"Leader paid before search");
+    s.Update(.01f,search);
+    Check(s.LastLoot().ore==3 && s.ForgeResources().earned==n*3,"Missing leader deposit");
+    const auto limit=n==6?Quality::Legendary:n>=3?Quality::Epic:Quality::Rare;
+    Check(s.ForgeResources().limit==limit,"Wrong hunting unlock");
+    Roundtrip(s);
+  }
+  Warp(s,WorldMap::spawn);Tick(s,122);
+  const auto item=Item::ReefGloves;
+  Command smith;smith.inventory={InventoryAction::Forge,s.Items().Find(item),-1,item,0,{},Temper::Edge};
+  s.Update(.01f,smith);
+  Check(s.Items().TotalInvested()==14 && s.ItemDefinition(item).quality==Quality::Legendary,"Hunting path blocked at epic");
+  Roundtrip(s);
+  Kill(s,5);s.Update(.01f,search);
+  Check(!s.LastLoot().ore && s.ForgeResources().earned==18 && s.Items().TotalInvested()==14,"Respawn minted ore");
+  Roundtrip(s);
+}
 void Commissions() {
   Simulation s;
   for(int d=0;d<6;++d) {
@@ -90,7 +112,7 @@ void Commissions() {
     Check(s.HuntReady(d),"Commission objective did not finish");
     const int xp=s.Experience();Talk(s,d,QuestAction::CompleteHunt);
     Check(s.HuntState(d)==2 && s.Gold()==initialGold+huntQuests[d].gold && s.Experience()==xp+huntQuests[d].experience,"Commission reward mismatch");
-    s.Update(.001f,stale);Check(s.Gold()==initialGold+huntQuests[d].gold,"Repeated reward");Roundtrip(s);
+    s.Update(.001f,stale);Check(s.Gold()==initialGold+huntQuests[d].gold && s.ForgeResources().earned==2*(d+1),"Repeated reward");Roundtrip(s);
   }
   Check(s.Gold()==290 && s.Experience()>1200,"Combined commission ledger lost cumulative rewards");
   Warp(s,{3,-10});const auto earned=s.Gold();Command purchase;purchase.purchase=0;s.Update(.01f,purchase);
@@ -240,4 +262,4 @@ void Views() {
   std::ofstream metrics("population-check/workload.txt");metrics<<"CPU update/render/submission, 180 samples after 60 warm-up frames\np50 "<<timings[90]<<" ms\np95 "<<timings[171]<<" ms\nmax "<<timings.back()<<" ms\npeak draws "<<calls<<"\npeak triangles "<<triangles<<'\n';
 }
 }
-int main(){Layout();Commissions();Combat();Counterplay();CreaturePoses();Views();std::cout<<"PASS: populated districts, independent commissions, real beast contacts, persistence and native views.\n";}
+int main(){Layout();HuntingGear();Commissions();Combat();Counterplay();CreaturePoses();Views();std::cout<<"PASS: populated districts, independent commissions, real beast contacts, persistence and native views.\n";}
