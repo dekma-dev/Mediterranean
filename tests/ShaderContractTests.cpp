@@ -33,7 +33,7 @@ void RejectSnippet(const char* source,const char* diagnostic){
 }
 int main()try {
   std::set<std::string> buffers;
-  for(const char* entry:{"VSMain","PSMain","VSWorld","VSShadow","VSHairShadow","PSHairShadow","VSBody","VSBodyShadow","VSHand","VSHandShadow","VSSky","PSSky","PSCloudLight","VSEffect","PSEffect","VSGlow","PSGlowSource","PSGlowHorizontal","PSGlowVertical","PSGlowComposite","PSPressure"})
+  for(const char* entry:{"VSMain","PSMain","PSGround","PSScenery","VSWorld","VSShadow","VSHairShadow","PSHairShadow","VSBody","VSBodyShadow","VSHand","VSHandShadow","VSSky","PSSky","PSCloudLight","VSEffect","PSEffect","VSGlow","PSGlowSource","PSGlowHorizontal","PSGlowVertical","PSGlowComposite","PSPressure"})
     for(auto& name:Compile(sceneShader,entry))buffers.insert(name);
   Check(buffers.size()==shader_contract::Layouts().size(),"Some GPU upload layouts were never reflected");
   Check(resourceCoverage.size()==shader_contract::Resources().size(),"Some texture/sampler/structured resources were never reflected");

@@ -1,4 +1,5 @@
 #include "game/RenderFrame.h"
+#include "engine/SceneTrace.h"
 #include "game/FrontierLook.h"
 #include "engine/Renderer.h"
 #include "game/TerrainSurface.h"
@@ -9,7 +10,7 @@
 #include "game/CrossingView.h"
 #include "game/AfterBellView.h"
 #include "game/FeverWardView.h"
-#include "game/LighthouseView.h"
+#include "game/SaltCuttersView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
 #include "game/ClassEffects.h"
@@ -23,7 +24,13 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   renderer.SetAtmosphereTime(atmosphereTime_);
   const auto& night=scene_.World().watch.night;
   const auto shore=rpg::DrownedQuay::Distance(scene_.Player().position,rpg::DrownedQuay::centre);
-  if(rpg::WorldMap::Offshore(scene_.Player().position))renderer.SetNight(.71f);
+  if(rpg::WorldMap::Offshore(scene_.Player().position)) {
+    const auto& a=scene_.World().watch.cutters;
+    // Dawn breaks as the pilot takes the three runners in tow.
+    const float first=(a.taken || a.faults)?1.f:a.Running()?std::min(1.f,a.clock/4.f):0.f;
+    const float captures=a.taken+(a.settle?1-a.settle/rpg::SaltCutters::recoil:0.f);
+    renderer.SetNight(1.f-.34f*first-.12f*captures);
+  }
   else if(night.Active())renderer.SetNight(std::clamp((33.f-night.distance)/13.f,0.f,1.f));
   else if(const auto d=rpg::Anchorage::Dist(scene_.Player().position,{54,106});d<35.f)
     renderer.SetNight(.64f*std::clamp((35.f-d)/12.f,0.f,1.f));
@@ -54,7 +61,9 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   SustainedEffects::Warnings(renderer,scene_.Warnings());
   for(unsigned i=0;i<scene_.Warnings().count;++i)
     if(warnings_[i])castfx::PrepareEnemy(renderer,scene_.Warnings().rows[i].actor,*warnings_[i]);
+  diagnostics::SceneTrace::Begin(diagnostics::SceneCost::Scenery);
   resources.Draw(renderer,hud_.Map(),time_,scene_.Sparring(),merchant_,keeper_,player,training_,&world_);
+  diagnostics::SceneTrace::Begin(diagnostics::SceneCost::Encounters);
   populationview::Embers(renderer,scene_.Player().position,time_);
   courtview::Draw(renderer,scene_,time_);
   watchview::Draw(renderer,scene_,time_);
@@ -72,6 +81,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   tollview::Draw(renderer,scene_,time_);
   harbourview::Draw(renderer,scene_,time_);
   lightview::Draw(renderer,scene_,time_);
+  reefview::Draw(renderer,scene_,time_);
   expeditionview::Draw(renderer,scene_,time_);
   if(scene_.World().ritualActive) {
     const auto center=rpg::WorldMap::ritualSite;
@@ -117,6 +127,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
         {.15f,.15f,.15f},crystal,angle);
     }
   }
+  diagnostics::SceneTrace::Begin(diagnostics::SceneCost::Actors);
   const auto& enemies=scene_.Combatants();
   for (int i=0;i<static_cast<int>(enemies.size())+int(scene_.Sparring());++i) {
     const auto& enemy=i<int(enemies.size())?enemies[i]:scene_.Trainer();
@@ -193,6 +204,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   castfx::Discipline(renderer,scene_.Player(),sockets_,time_);
   sustained_.Render(renderer,scene_.Player(),time_,facing_);
   effects_.Render(renderer,&sockets_);
+  diagnostics::SceneTrace::Begin(diagnostics::SceneCost::Hud);
   const bool drawInterface=drawInterface_;
   if (drawInterface && !interface_.Draw(renderer,hud_,time_,debug_,camera_.yaw,result,scene_.Feedback()))return false;
   if(!renderer.FrameActive()){result.Reset();return false;}

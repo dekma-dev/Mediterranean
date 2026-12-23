@@ -194,15 +194,19 @@ inline XMMATRIX WristLame(const LimbPose& chain,const XMMATRIX& palm) {
   mount.r[3]=XMVectorSetW(pivot,1);
   return XMMatrixScaling(.1f,.1f,.1f)*mount;
 }
-inline XMMATRIX Bracer(const LimbPose& chain,const XMMATRIX& palm,float fit,float end) {
-  const auto wrist=XMLoadFloat3(&chain.end),elbow=XMLoadFloat3(&chain.joint);
-  const auto up=XMVector3Normalize(elbow-wrist);
-  const auto hinge=Hinge(chain,true);
+// The straps and the forearm under them share one roll reference.
+// Axes here point towards the elbow, opposite the skin's bind axes.
+inline XMVECTOR ForearmRight(FXMVECTOR hinge,FXMVECTOR up,const XMMATRIX& palm) {
   // Transport the shell with the elbow plane. Only part of pronation
   // reaches the straps. This bounded sine stays continuous when a weapon
   // passes through vertical or the palm turns past a half rotation.
   const float twist=.38f*XMVectorGetX(XMVector3Dot(palm.r[2],hinge));
-  const auto right=hinge*std::cos(twist)-XMVector3Cross(hinge,up)*std::sin(twist);
+  return hinge*std::cos(twist)-XMVector3Cross(hinge,up)*std::sin(twist);
+}
+inline XMMATRIX Bracer(const LimbPose& chain,const XMMATRIX& palm,float fit,float end) {
+  const auto wrist=XMLoadFloat3(&chain.end),elbow=XMLoadFloat3(&chain.joint);
+  const auto up=XMVector3Normalize(elbow-wrist);
+  const auto right=ForearmRight(Hinge(chain,true),up,palm);
   constexpr float start=.035f;
   return Shell(right,up,XMVectorLerp(wrist,elbow,(start+end)*.5f),
                .145f*fit,(end-start)*CharacterPose::forearm,.145f*fit,0);

@@ -1,8 +1,15 @@
 #include "game/Game.h"
+#include "engine/Engine.h"
+#include "engine/Audio.h"
+#include "game/MapArtwork.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <vector>
 #include "tests/EmberFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
-#include "tests/LighthouseFixture.h"
+#include "tests/SaltCuttersFixture.h"
 #include <fstream>
 #include <iterator>
 #include "engine/Renderer.h"
@@ -14,6 +21,18 @@
 #include <stdexcept>
 #include <limits>
 
+struct ExecutionTestAccess {
+ static int Session(Engine& e,const Engine::Playback& playback) {
+   e.audio_=std::make_unique<Audio>();
+   if(!e.audio_->Initialize(true))throw std::runtime_error("Muted XAudio2 mixer unavailable");
+   e.game_->SetAudioAvailable(true);
+   const auto result=e.RunLoop(playback);
+   if(!e.audio_->Stats().submitted || e.audio_->Stats().rejected || e.audio_->SpatialUpdateErrors())
+     throw std::runtime_error("Audio delivery during travel");
+   if(!e.renderer_->ValidateDebugMessages())throw std::runtime_error("Travel graphics validation");
+   return result;
+ }
+};
 namespace {
 void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 struct Driver {
@@ -24,6 +43,205 @@ struct Driver {
  void Button(int key,bool held){frame.down[key]=held;Step();}
  void Point(LONG x,LONG y){frame.client={x,y};frame.screen=frame.client;}
 };
+constexpr std::array<rpg::Vec2,4> destinations{{{-68,74},{53,100},{73,-91},{-111,111}}};
+
+// Wall-clock counterpart to the fixed-tick trip below. No foreground window,
+// user input, live save or audible output. Keep engine pacing, message
+// dispatch, render admission, audio mixing and the regular session report.
+void ProvinceSession(bool repeatMarsh=false) {
+ Engine e;
+ Check(e.Initialize(GetModuleHandleW(nullptr),1920,1080,false,false),"Session startup");
+ e.ProfileSession(repeatMarsh?L"mirestead-session.txt":L"province-session.txt");
+ std::string initial;
+ size_t leg=0,next=0;
+ std::vector<rpg::Vec2> route;
+ double elapsed=0,arrived=-1;
+ int frames=0;
+ const auto play=[&](Game& game,Input::Frame& frame,double dt) {
+   const auto& s=game.State();
+   if(arrived>=0 && elapsed-arrived>=3) {
+     const auto p=s.Player();
+     std::cout<<"Reached "<<p.x<<","<<p.z<<" at "<<arrived<<" s, "<<frames<<" frames total"<<std::endl;
+     if(++leg==destinations.size())return false;
+     route.clear();elapsed=0;arrived=-1;frames=0;next=0;
+   }
+   if(route.empty()) {
+     if(initial.empty())initial=s.Save();
+     Check(game.RestoreSnapshot(initial),"Session reset");
+     route=s.Map().FindPath(s.Player(),repeatMarsh?destinations.back():destinations[leg],.45f);
+     Check(!route.empty(),"Missing session route");
+   }
+   Check(elapsed<45 && ++frames<6000,"Trip did not reach the destination");
+   const auto p=s.Player();
+   while(next<route.size() && std::hypot(p.x-route[next].x,p.z-route[next].z)<.60f)++next;
+   if(next<route.size()) {
+     const auto goal=route[next];
+     game.SetCameraOrbit(std::atan2(goal.x-p.x,goal.z-p.z),.38f+std::sin(float(elapsed)*.54f)*.14f,10);
+   } else {
+     if(arrived<0)arrived=elapsed;
+     game.SetCameraOrbit(float(elapsed)*1.32f,.36f,10);
+   }
+   frame.focused=frame.relativeMouse=true;
+   frame.width=1920;frame.height=1080;frame.client=frame.screen={945,450};
+   auto& keys=frame.down;
+   keys['W']=elapsed>.4 && next<route.size();keys[VK_SHIFT]=true;
+   const auto tick=[&](double at,double period=60.) {
+     return elapsed+dt>=at && (elapsed<at || int((elapsed+dt-at)/period)>int((elapsed-at)/period));
+   };
+   keys[VK_TAB]=tick(.55,2);keys['1']=tick(.8,.62);keys[VK_SPACE]=tick(1.3,2.4);
+   keys['Q']=s.Health()<65 && tick(.7,.5);keys['N']=tick(5) || tick(8);
+   elapsed+=dt;
+   return true;
+ };
+ Check(ExecutionTestAccess::Session(e,play)==0 && leg==destinations.size(),"Incomplete engine playback");
+}
+// Opt-in hardware run. Use real input, simulation, map guidance and both
+// action rows. Measure DX11 Present separately from Game::Update. Never
+// assert a machine-specific frame rate or generate captures during timing.
+void ProvinceWalk() {
+ using Clock=std::chrono::steady_clock;
+ const auto elapsed=[](auto start) {return std::chrono::duration<double,std::milli>(Clock::now()-start).count();};
+ Win32Window window;Renderer renderer;Driver d;
+ Check(window.Create(GetModuleHandleW(nullptr),1920,1080,L"Province route",false) &&
+   renderer.Initialize(window.GetHandle(),1920,1080),"Route renderer");
+ const auto& s=d.game->State();
+ Check(PrepareMapArtwork(renderer,s.Map()),"Prepare province map");
+ const auto startState=s.Save();
+ std::cout<<renderer.AdapterDiagnostics()<<"1920 x 1080, VSync on, 60 Hz simulation\n";
+ constexpr int frames=1500;
+ for(auto goal:destinations) {
+   Check(d.game->RestoreSnapshot(startState),"Reset test character");
+   d.game->OpenPanel(ui::Panel::None);
+   const auto route=s.Map().FindPath(s.Player(),goal,.45f);
+   Check(!route.empty(),"No route to province");
+   std::size_t next=0;int arrived=-1,slow=0,stalled=0;
+   std::array<std::vector<double>,5> columns;
+   for(auto& samples:columns)samples.reserve(frames);
+   rpg::Vec2 worstAt{};double peak=0;
+   for(int i=-15;i<frames;++i) {
+     const auto start=Clock::now();
+     const auto p=s.Player();
+     if(next<route.size() && std::hypot(p.x-route[next].x,p.z-route[next].z)<.60f)++next;
+     if(next<route.size()) {
+       const auto target=route[next];
+       d.game->SetCameraOrbit(std::atan2(target.x-p.x,target.z-p.z),.38f+std::sin(i*.009f)*.14f,10);
+     } else {
+       if(arrived<0)arrived=i;
+       d.game->SetCameraOrbit(i*.022f,.36f,10);
+     }
+     auto& keys=d.frame.down;
+     keys['W']=i>=0 && next<route.size();keys[VK_SHIFT]=true;keys[VK_SPACE]=i%140==32;
+     keys[VK_TAB]=i%120==1;keys['1']=i%35==17;keys['Q']=s.Health()<65 && i%30==3;
+     keys['N']=i==350 || i==550;
+     d.Step();(void)d.game->TakeAudioFrame(1.f/60);
+     const double update=elapsed(start);
+     Check(renderer.BeginFrame(),"Begin route frame");
+     const double begin=elapsed(start);
+     d.game->Render(renderer);
+     const double draw=elapsed(start);
+     Check(renderer.EndFrame(true),"Present route frame");
+     const double total=elapsed(start);
+     if(i<0)continue;
+     const double times[]{update,begin-update,draw-begin,total-draw,total};
+     for(std::size_t j=0;j<columns.size();++j)columns[j].push_back(times[j]);
+     if(total>peak){peak=total;worstAt=p;}
+     slow+=total>1000./30;stalled+=total>=100;
+   }
+   std::cout<<"Goal "<<goal.x<<","<<goal.z<<" reached at frame "<<arrived
+     <<", median/p95/p99 ms (update, begin, draw, present, total)";
+   for(auto& samples:columns) {
+     std::sort(samples.begin(),samples.end());
+     std::cout<<"  "<<samples[frames/2]<<"/"<<samples[frames*95/100]<<"/"<<samples[frames*99/100];
+   }
+   std::cout<<"  max "<<peak<<" at "<<worstAt.x<<","<<worstAt.z
+     <<", over 33.33 ms "<<slow<<", at least 100 ms "<<stalled<<std::endl;
+   Check(arrived>=0,"Travel stopped before destination");
+ }
+ Check(renderer.ValidateDebugMessages(),"Route render validation");
+}
+void BookInput(Renderer& renderer,const std::filesystem::path& output) {
+ Driver d;
+ const auto& uiState=d.game->HudInterface();
+ const auto& player=d.game->State();
+ const unsigned learned=player.BuildMask();
+ const auto render=[&](const wchar_t* capture=nullptr) {
+   Check(renderer.BeginFrame(),"Book frame");
+   d.game->Render(renderer);
+   if(capture)Check(renderer.Capture((output/capture).wstring()),"Book capture");
+   Check(renderer.EndFrame(false),"Book presentation");
+ };
+ const auto click=[&](int x,int y) {
+   d.Point(x,y);render();
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+   Check(!d.game->WantsMouseLook(),"Book click acquired camera");
+ };
+ d.Button('N',true);d.Button('N',false);
+ Check(uiState.EditingSpells(),"N must open the book");
+ const float distance=d.game->CameraRange();
+ d.Point(188,311);render();d.Step(1.f/60,-1);
+ Check(uiState.selectedSpell==13 && std::abs(distance-d.game->CameraRange())<.01f,"Book wheel zoomed camera or skipped unlock");
+ click(117,391);
+ Check(uiState.selectedSpell==11,"Locked spell inspection");
+ render(L"book-future.png");
+ click(462,500);
+ Check(uiState.spellDetails && uiState.selectedSpell==11,"Locked spell notes");
+ render(L"book-future-notes.png");click(462,500);
+ click(61,510);Check(uiState.selectedSpell==0,"First book page");
+ click(286,510);Check(uiState.selectedSpell==13,"Second book page");
+ click(117,155);
+ Check(uiState.spellFilter==ui::SpellFilter::Learned && uiState.selectedSpell==0,"Book filter did not replace a hidden selection");
+ click(60,155);click(480,503);
+ Check(uiState.spellDetails,"Failed to open spell mechanics");
+ render(L"book-mechanics.png");
+ click(258,430);
+ Check(uiState.selectedSpell==1 && uiState.spellDetails,"Inspect heavy attack reserve");
+ render(L"book-heavy.png");
+ click(174,433);
+ Check(uiState.selectedSpell==12 && uiState.spellDetails && player.Cooldown(12)==0 && !player.Attacking(),
+       "Inspecting a sequence step must not cast or close the page");
+ click(90,430);
+ Check(uiState.selectedSpell==0 && uiState.spellDetails,"Return to opener from the chain");
+ click(465,336);
+ Check(uiState.selectedSpell<0 && uiState.selectedTalent==0,"Spell to talent navigation");
+ click(514,606);click(208,525);
+ Check(uiState.planningBuild && uiState.selectedTalent==int(rpg::Talent::Overwhelming),"Draft final talent");
+ render(L"book-path.png");click(995,562);
+ Check(uiState.previewBuild==int(rpg::PreviewTalentPath(learned,rpg::Talent::Overwhelming).mask) &&
+       player.BuildMask()==learned,"Draft path spent a live talent or omitted an ancestor");
+ click(208,210);click(995,562);
+ Check(uiState.previewBuild==0 && player.BuildMask()==learned,"Removing root left descendants");
+ click(514,606);click(219,115);click(465,504);
+ Check(!uiState.spellDetails && uiState.EditingSpells(),"Book return lost selection");
+ d.Point(750,404);d.Step();render(L"book-world.png");
+ d.Button(VK_TAB,true);d.Button(VK_TAB,false);render(L"book-target.png");
+ d.Button(VK_F3,true);d.Button(VK_F3,false);
+ Check(d.game->ShowingMetrics() && uiState.EditingSpells(),"Metrics with active spellbook");
+ render(L"book-metrics.png");
+ d.Button(VK_F3,true);d.Button(VK_F3,false);
+ // Remove two starter spells and reassign in a single pass through Missing.
+ // The third slot may already be missing from the local bar settings.
+ const int beforeHp=player.Health();
+ const auto school=player.Class();
+ const auto clearSpell=[&](int spell,int row) {
+   click(135,row);
+   for(int i=0;i<ui::Interface::hotbarSlots && uiState.IsBound(spell,school);++i)click(483,459);
+   Check(!uiState.IsBound(spell,school),"Remove did not free a binding");
+ };
+ clearSpell(0,194);clearSpell(1,235);
+ click(209,155);
+ Check(uiState.spellFilter==ui::SpellFilter::Missing,"Missing page");
+ d.Point(293,193);d.Step();render(L"book-assign.png");click(293,193);
+ Check(uiState.IsBound(0,school) && uiState.selectedSpell==1 && uiState.spellFilter==ui::SpellFilter::Missing,
+   "Quick assignment hid the next unbound spell");
+ click(483,459);
+ Check(uiState.IsBound(1,school) && uiState.spellFilter==ui::SpellFilter::Missing && player.Health()==beforeHp &&
+       player.Cooldown(0)==0 && player.Cooldown(1)==0,"Book cast while binding");
+ click(60,155);
+ const auto start=player.Player();
+ d.Button('W',true);for(int i=0;i<16;++i)d.Step();d.Button('W',false);
+ Check(std::hypot(player.Player().x-start.x,player.Player().z-start.z)>.1f,"Book stopped world movement");
+ Check(renderer.ValidateDebugMessages(),"Book render validation");
+}
 void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
  using N=rpg::NorthRoad;
  Driver d;
@@ -311,6 +529,53 @@ void NorthInput(Renderer& renderer,const std::filesystem::path& output) {
  Check(s.Watch().light.Paid() && s.Watch().light.orders==rpg::Lighthouse::Orders::Decoy,"Decoy click");
  d.Settle();click(194,503,L"light-home.png");
  Check(s.Watch().atVillage && s.Watch().light.Paid(),"Return from lighthouse");
+}
+void ReefInput(Renderer& renderer,const std::filesystem::path& output) {
+ using namespace salttest;
+ Driver d;
+ const auto& live=d.game->State();
+ Simulation s;
+ const auto shot=[&](const wchar_t* file) {
+   Check(renderer.BeginFrame(),"Reef frame");
+   d.game->Render(renderer);
+   Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Reef capture");
+ };
+ const auto next=[&](auto ready) {
+   for(int i=0;i<7800 && !ready(s.Watch().cutters);++i)s.Update(1.f/120,ActionAtReef(s));
+   Check(ready(s.Watch().cutters) && d.game->RestoreSnapshot(s.Save()),"Reef checkpoint");
+   d.Step();
+ };
+ Check(s.Load(Charts(false)),"No published chart");
+ next([](const Reef& a){return a.Offer() && a.here;});
+ d.Button('E',true);d.Button('E',false);
+ Check(live.Watch().cutters.Running() && s.Load(live.Save()),"Pursuit input");
+ next([](const Reef& a){return a.CanFire() && a.here && a.Aligned() && std::abs(a.Lead())<1.3f;});
+ shot(L"reef-sight.png");
+ d.Button('E',true);d.Button('E',false);
+ Check(live.Watch().cutters.ball>0,"No chain shot");
+ for(int i=0;i<12;++i)d.Step();
+ shot(L"reef-shot.png");
+ for(int i=0;i<33;++i)d.Step();
+ Check(live.Watch().cutters.settle>0 && s.Load(live.Save()),"Missed led shot");
+ shot(L"reef-capture.png");
+ next([](const Reef& a){return a.Running() && a.Flagship() && a.here && !a.foremast && a.Aligned();});
+ shot(L"reef-flagship.png");
+ next([](const Reef& a){return a.Running() && a.foremast && a.clock>0 && !a.cooldown;});
+ shot(L"reef-mainmast.png");
+ next([](const Reef& a){return a.Fighting() && a.eta<.42f;});
+ d.Point(1104,237);shot(L"reef-chain.png");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(live.TargetActor() && live.TargetActor()->id==Reef::skipper,"Skipper tracker target");
+ d.Button(VK_SPACE,true);d.Button(VK_SPACE,false);
+ for(int i=0;i<13;++i)d.Step();
+ shot(L"reef-jump.png");
+ for(int i=0;i<14;++i)d.Step();
+ Check(live.Watch().cutters.plates==1,"Native jump over cable");
+ Check(s.Load(Charts(true)),"No decoy");
+ next([](const Reef& a){return a.Running() && a.Snare() && a.clock>3.4f;});
+ shot(L"reef-boom.png");
+ d.Button(VK_F8,true);d.Button(VK_F8,false);shot(L"reef-orders.png");
+ Check(renderer.ValidateDebugMessages(),"Reef render validation");
 }
 void WatchInput(Renderer& renderer) {
  Driver d;
@@ -620,10 +885,13 @@ void NativePicking(Renderer& renderer,const std::filesystem::path& output){
 }
 }
 int main(int argc,char** argv){try{
+ if(argc==2 && std::string(argv[1])=="--mirestead-session"){ProvinceSession(true);return 0;}
+ if(argc==2 && std::string(argv[1])=="--province-session"){ProvinceSession();return 0;}
+ if(argc==2 && std::string(argv[1])=="--province-walk"){ProvinceWalk();return 0;}
  MageInput();ScoutInput();PrayerInput();FreeLook();ButtonHandoffs();Cancellations();ObstructedTravel();
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- NorthInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
+ BookInput(renderer,output);NorthInput(renderer,output);ReefInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -11,8 +11,16 @@ inline float TravelHeading(const std::array<float,4>& weights,float run) {
   const float lateral=weights[3]-weights[2];
   const float longitudinal=weights[0]+weights[1];
   const float amount=std::clamp(longitudinal+std::abs(lateral),0.f,1.f);
-  return std::clamp(std::atan2(lateral,longitudinal),-1.18f,1.18f)*
-    (.55f+.45f*std::clamp(run,0.f,1.f))*amount;
+  // At a sidelong jog the pelvis needs the running lanes before the
+  // forward sprint blend is complete. Open only a predominantly lateral
+  // stride. Ordinary diagonal travel retains the original heading.
+  const float angle=std::atan2(lateral,longitudinal);
+  const auto ramp=[](float x) {x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
+  const float side=ramp((std::abs(angle)-.64f)/.70f);
+  const float opening=ramp(run/.55f);
+  const float limit=1.18f+.15f*side*opening;
+  const float drive=run+side*(opening-run);
+  return std::clamp(angle,-limit,limit)*(.55f+.45f*std::clamp(drive,0.f,1.f))*amount;
 }
 struct GaitTiming { float stride,stance,period,swing,reach,run; };
 inline GaitTiming TravelGait(float speed) {

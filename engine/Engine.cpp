@@ -19,6 +19,7 @@
 #include "engine/Renderer.h"
 #include "engine/Audio.h"
 #include "game/Game.h"
+#include "game/MapArtwork.h"
 #include "game/CharacterView.h"
 #include "platform/Win32Window.h"
 #include "platform/MessagePump.h"
@@ -63,6 +64,12 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   if(!loading(ui::LoadingStage::World)) return false;
   game_ = std::make_unique<Game>();
   game_->Initialize();
+  // Surveying the province samples every terrain texel. Finish it while the
+  // world loading screen is visible, before the first interactive frame.
+  if(!PrepareMapArtwork(*renderer_,game_->State().Map(),loadingPump)) {
+    if(!loadingCancelled_)error_=renderer_->Error();
+    return false;
+  }
   if(!snapshot.empty() && !game_->RestoreSnapshot(snapshot)) {
     error_=L"Saved progress could not be loaded. The save has been kept. Restore a valid save and try again.";
     return false;
@@ -524,7 +531,10 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
   return true;
 }
 
-int Engine::Run() {
+int Engine::Run() { return RunLoop({}); }
+
+int Engine::RunLoop(const Playback& playback) {
+  if(playback && IsWindowVisible(window_->GetHandle()))return 1;
   LARGE_INTEGER frequency = {};
   if(!QueryPerformanceFrequency(&frequency) || frequency.QuadPart<=0){error_=L"High-resolution frame clock is unavailable.";return 1;}
   frameClock_=execution::FrameClock(frequency.QuadPart);
@@ -546,12 +556,13 @@ int Engine::Run() {
       game_->CancelUiGesture();
       input_.CancelGestures();
     }
-    const bool active=!IsIconic(window_->GetHandle()) && GetForegroundWindow()==window_->GetHandle();
+    const bool active=playback || (!IsIconic(window_->GetHandle()) && GetForegroundWindow()==window_->GetHandle());
     const bool interrupted=window_->ConsumeClockInterruption() || resetFrameClock_;
     resetFrameClock_=false;
     LARGE_INTEGER now{};QueryPerformanceCounter(&now);
     if (!active) {
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,false);pacing.Reset();
       if(!suspended){
@@ -567,6 +578,7 @@ int Engine::Run() {
     const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:execution::FramePacing::gameplayHz;
     if(interrupted || resumed){
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,true,true);pacing.Reset();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
@@ -589,18 +601,27 @@ int Engine::Run() {
     const auto step=frameClock_.Sample(now.QuadPart,true);
     if(step.resynchronized){
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
       window_->ConsumeWheel();window_->ConsumeKeys();window_->ConsumeText();window_->ConsumeMouseMotion();
-      input_.Update(window_->GetHandle()); // Baseline held state; no synthetic presses.
+      if(playback)input_.Update(Input::Frame{});
+      else input_.Update(window_->GetHandle()); // Baseline held state; no synthetic presses.
       pacing.Admit(now.QuadPart);
       continue;
     }
     if(step.seconds<=0)continue; // Do not consume an edge on a zero-time update.
     inputSampleTime_=profile_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
     inputDeadlineLateness_=pacing.Lateness(now.QuadPart)*1000;
-    const auto mouse=window_->ConsumeMouseMotion();
-    input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
+    renderer_->WorldTiming().Admit(step.wallSeconds*1000,pendingCapacityMilliseconds_);
+    if(playback) {
+      Input::Frame frame;
+      if(!playback(*game_,frame,step.seconds))break;
+      input_.Update(frame);
+    } else {
+      const auto mouse=window_->ConsumeMouseMotion();
+      input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
+    }
     if(profile_)profile_->Begin(step.wallSeconds*1000);
     Tick(step.seconds);
     pendingCapacityMilliseconds_=0;inputSampleTime_={};
@@ -657,6 +678,10 @@ bool Engine::TryRecoverGraphics() {
   if(!renderer_->Initialize(window_->GetHandle(),std::max(1L,client.right),std::max(1L,client.bottom),nullptr,loadingPump)) {
     error_+=L"\nGraphics reconstruction failed: "+renderer_->Error();return false;
   }
+  if(!PrepareMapArtwork(*renderer_,game_->State().Map(),loadingPump)) {
+    if(!loadingCancelled_)error_+=L"\nMap reconstruction failed: "+renderer_->Error();
+    return false;
+  }
   ++graphicsRecoveries_;resetFrameClock_=true;error_.clear();
   OutputDebugStringW(L"Graphics restored; existing game session retained.\n");
   return true;
@@ -689,9 +714,13 @@ bool Engine::PrepareFrame() {
 void Engine::Tick(double deltaSeconds) {
   if (!renderer_) return;
   using Clock=std::chrono::steady_clock;
-  auto stamp=profile_?Clock::now():Clock::time_point{};
+  auto stamp=Clock::now();
   diagnostics::SessionPerformance::Phases phases{};
-  const auto mark=[&](unsigned index){if(profile_){const auto now=Clock::now();phases[index]=std::chrono::duration<double,std::milli>(now-stamp).count();stamp=now;}};
+  const auto mark=[&](unsigned index) {
+    const auto now=Clock::now();
+    phases[index]=std::chrono::duration<double,std::milli>(now-stamp).count();
+    stamp=now;
+  };
 
   RECT client{};
   GetClientRect(window_->GetHandle(), &client);
@@ -701,6 +730,7 @@ void Engine::Tick(double deltaSeconds) {
     return;
   }
   const bool wasChoosing=game_->ChoosingCharacter();
+  const auto beforeSearches=profile_?game_->HudInterface().Navigation().Searches():0u;
   game_->Update(deltaSeconds, input_, window_->ConsumeWheel());
   const auto& audioFrame=game_->TakeAudioFrame(float(deltaSeconds));
   mark(0);
@@ -722,14 +752,53 @@ void Engine::Tick(double deltaSeconds) {
   if (game_->QuitRequested()) { window_->SetMouseLook(false); running_=false; return; }
   if (!window_->SetMouseLook(game_->MouseLookButtons())) game_->CancelUiGesture();
 
+  renderer_->MeasureGpuPasses((profile_ || game_->ShowingMetrics()) && !game_->ChoosingCharacter());
   if(!renderer_->BeginFrame()) {HandleGraphicsFailure();return;}
   mark(2);
+  for(std::size_t i=0;i<renderer_->GpuReadyCount();++i) {
+    const auto& sample=renderer_->GpuReady()[i];
+    renderer_->WorldTiming().Resolve(sample);
+    if(profile_)profile_->RecordGpu(sample);
+  }
   if(wasChoosing && !game_->ChoosingCharacter()) {
     ui::RenderLoading(*renderer_,ui::LoadingStage::Entering);
-    if(!renderer_->EndFrame(false)) HandleGraphicsFailure();
+    if(!renderer_->EndFrame(false)) {HandleGraphicsFailure();return;}
+    // Publish the initial world and its actual HUD while the entrance screen
+    // covers the cold scenery/skin uploads. Do not advance actors a second
+    // time or charge the player for that delay on the next simulation tick.
+    if(!renderer_->BeginFrame()) {HandleGraphicsFailure();return;}
+    game_->Render(*renderer_);
+    if(!renderer_->EndFrame()) {HandleGraphicsFailure();return;}
+    resetFrameClock_=true;
     return;
   }
-  game_->Render(*renderer_);
+  diagnostics::SceneCost sceneCost;
+  if(profile_ && !game_->ChoosingCharacter()) {
+    // Only sample OS counters during explicit session profiling. Per-thread
+    // CPU distinguishes a long computation from time blocked or descheduled.
+    const auto counters=[] {
+      struct Reading {long long ticks=-1,faults=-1,bytes=-1;} value;
+      FILETIME start{},end{},kernel{},user{};
+      if(GetThreadTimes(GetCurrentThread(),&start,&end,&kernel,&user)) {
+        const auto ticks=[](FILETIME t){return (static_cast<long long>(t.dwHighDateTime)<<32)+t.dwLowDateTime;};
+        value.ticks=ticks(kernel)+ticks(user);
+      }
+      PROCESS_MEMORY_COUNTERS memory{};
+      if(GetProcessMemoryInfo(GetCurrentProcess(),&memory,sizeof(memory)))value.faults=memory.PageFaultCount;
+      IO_COUNTERS io{};
+      if(GetProcessIoCounters(GetCurrentProcess(),&io))value.bytes=static_cast<long long>(io.ReadTransferCount);
+      return value;
+    };
+    const auto before=counters();
+    {
+      diagnostics::SceneTrace trace(sceneCost);
+      game_->Render(*renderer_);
+    }
+    const auto after=counters();
+    if(before.ticks>=0 && after.ticks>=before.ticks)sceneCost.threadMs=double(after.ticks-before.ticks)*.0001;
+    if(before.faults>=0 && after.faults>=before.faults)sceneCost.faults=after.faults-before.faults;
+    if(before.bytes>=0 && after.bytes>=before.bytes)sceneCost.readBytes=after.bytes-before.bytes;
+  } else game_->Render(*renderer_);
   const double sampleToRender=profile_ && inputSampleTime_!=Clock::time_point{}?
     std::chrono::duration<double,std::milli>(Clock::now()-inputSampleTime_).count():0;
   mark(3);
@@ -738,7 +807,21 @@ void Engine::Tick(double deltaSeconds) {
     return;
   }
   mark(4);
-  if(profile_)profile_->Finish(phases,game_->ChoosingCharacter());
+  if(game_->ChoosingCharacter())renderer_->WorldTiming().Interrupt();
+  else {
+    const auto p=game_->State().Player();
+    renderer_->WorldTiming().Submitted(p.x,p.z,phases,renderer_->GpuFrame());
+  }
+  if(profile_) {
+    if(game_->ChoosingCharacter())profile_->Finish(phases,true);
+    else {
+      const auto p=game_->State().Player();
+      const auto searches=game_->HudInterface().Navigation().Searches();
+      profile_->FinishWorld(phases,game_->State().Map().AreaName(p),p.x,p.z,
+        searches>=beforeSearches?searches-beforeSearches:searches,renderer_->DrawCalls(),sceneCost);
+      profile_->TagWorldGpu(renderer_->GpuFrame());
+    }
+  }
   if(profile_ && inputSampleTime_!=Clock::time_point{})profile_->RecordPresentation({pendingCapacityMilliseconds_,sampleToRender,
     std::chrono::duration<double,std::milli>(Clock::now()-inputSampleTime_).count(),inputDeadlineLateness_},game_->ChoosingCharacter());
 }

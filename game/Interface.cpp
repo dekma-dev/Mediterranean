@@ -52,6 +52,68 @@ std::string Seconds(float value) {
 std::string Number(float value) {
  std::ostringstream text; text<<std::setprecision(4)<<value; return text.str();
 }
+// The first read explains intent. Authoritative numbers and conditional
+// effects are still drawn from the live spell, not stored in these prompts.
+const char* SpellTactic(rpg::ClassId school,int id) {
+ using C=rpg::ClassId;
+ if(!rpg::AdvancedClass(school) || id<0 || id>14 || (id>=4 && id<=7))return nullptr;
+ static constexpr const char* tips[4][11]={
+  { // Warrior — foundation 0–3, then advanced 8–14
+   "A quick strike starts a chain. Follow it with a reverse cut.",
+   "Stop a wind-up with a heavy hit. A full Rage bar empowers it.",
+   "Rush to the enemy. A wall can cut the charge short.",
+   "Block a frontal blow with your shield, then counter with a basic attack.",
+   "Sweep the arc in front of you. Each hit adds protection.",
+   "Stun the enemy and expose them to follow-up hits.",
+   "Stop a cast to gain extra protection and Rage.",
+   "Spend all Rage to strike nearby enemies. Exposed foes take more damage.",
+   "Alternate with Strike on one target for a chain and a small guard.",
+   "Use after a basic attack to extend the chain and expose the foe.",
+   "Finish a chain to strengthen both the blow and the ward."
+  },
+  { // Mage — foundation 0–3, then advanced 8–14
+   "Alternate fire with ice needles against the same target.",
+   "Build Embers before releasing a heavy spell. Watch the cast bar.",
+   "Step back from danger while keeping the enemy in sight.",
+   "Raise a frost ward that slows attackers when struck.",
+   "Freeze a group and leave a slowing field under it.",
+   "Hit the target and nearby enemies. Keep still until release.",
+   "Cast on the move. Interrupt a spell for an extra Ember.",
+   "Slow or root foes first, then spend all Embers to scorch the area.",
+   "Slow a foe and alternate with fire to extend your chain.",
+   "Cast after a basic spell to build a chain and gain an Ember.",
+   "Finish on a slowed or rooted foe to deal extra damage."
+  },
+  { // Scout — foundation 0–3, then advanced 8–14
+   "Start a chain with a quick shot. Follow with Twin shot.",
+   "Build Focus and hold your ground until the string releases.",
+   "Retreat diagonally with A or D and queue a shot as you land.",
+   "Dodge the next hit. The second one will still land.",
+   "Fire a fan of arrows while moving to slow enemies ahead.",
+   "Line up enemies behind a rooted target for a piercing shot.",
+   "Interrupt a cast on the move to gain Focus and expose the foe.",
+   "Spend full Focus. Keep more than six metres away at impact.",
+   "Alternate your two basic shots on the same enemy.",
+   "Root an enemy after a basic shot and extend the chain.",
+   "End a chain on the move to refresh your retreat."
+  },
+  { // Priest — foundation 0–3, then advanced 8–14
+   "Open with Radiance. Alternate with Votive spark on the same foe.",
+   "Build Faith, then deliver an empowered blow.",
+   "Step back without turning away from the enemy.",
+   "Stand still to heal. Press again at a quarter mark for a brief shield.",
+   "Expose nearby enemies and gain one ward for the cast.",
+   "Consume exposure for extra damage and heal on contact.",
+   "Interrupt a vulnerable cast to gain a ward.",
+   "Spend full Faith for a shared blast, self-healing and a ward.",
+   "Cast on the move and alternate with Radiance to build a chain.",
+   "Follow a basic spell to extend the chain, expose and gain a ward.",
+   "Finish a chain for healing and a ward. Each step strengthens both."
+  }
+ };
+ const int row=school==C::Warrior?0:school==C::Mage?1:school==C::Scout?2:3;
+ return tips[row][id<4?id:id-4];
+}
 std::string SpellEffect(const HudSnapshot& s,int ability) {
  if(ability>=8) {
    return Number((ability==12?s.StrikeDamage():s.HeavyDamage())*rpg::AdvancedDamageMultiplier(s.Class(),ability))+" base damage / level "+std::to_string(rpg::SpellLevel(ability));
@@ -65,7 +127,10 @@ std::string SpellEffect(const HudSnapshot& s,int ability) {
  if (ability==2) return s.RetreatMobility()?Number(s.CombatStyleInfo().retreatDistance)+" m backward escape / no target required":"5 m acquisition / 1.5 m stopping distance";
  if(s.Class()==rpg::ClassId::Scout) return "Evade the next hit within 3 seconds"+
    (s.RecoveryWard()>0?" / "+Number(s.RecoveryWard())+" barrier":std::string{});
- if(!rpg::ClassHealer(s.Class())) return Number(s.RecoveryWard())+" barrier / "+Number(rpg::ClassRecoveryCost(s.Class()))+" health cost";
+ if(!rpg::ClassHealer(s.Class())) {
+   const auto cost=rpg::ClassRecoveryCost(s.Class());
+   return Number(s.RecoveryWard())+" barrier"+(cost>0?" / "+Number(cost)+" health cost":std::string{});
+ }
  return "Up to "+Number(s.MendHealingNow())+" healing"+
    (s.HasTalent(rpg::Talent::Mercy)?" / "+Number(s.MendHealing()+20)+" at low HP":"")+
    (rpg::ClassRecoveryBarrier(s.Class())>0?" / "+Number(rpg::ClassRecoveryBarrier(s.Class()))+" ward":"");
@@ -92,6 +157,15 @@ template<class State> std::string TalentEffect(const State& s,int index) {
  if(index>=9) return info.effect;
  return index==6?"Heavy: +25% finishing damage":rpg::ClassHealer(s.Class())?"Healing: +20 at low health":"Barrier: +10 at low health";
 }
+std::array<float,10> BuildValues(const HudSnapshot& s,unsigned mask) {
+ const auto stats=s.PreviewBuild(mask);
+ const float recovery=rpg::ClassHealer(s.Class())?stats.mend:rpg::ClassRecoveryBarrier(s.Class())+
+   (stats.mend-s.ClassInfo().healing)*.5f+
+   (rpg::HasTalent(mask,rpg::Talent::Mercy) && s.Health()<=stats.health*.35f?10.f:0.f)+
+   (rpg::HasTalent(mask,rpg::Talent::Overflow)?12.f:0.f);
+ return {stats.health,stats.strike,stats.heavy,stats.armor,recovery,stats.dashCooldown,
+   stats.mendCooldown,stats.basicCooldown,stats.heavyCooldown,stats.recoveryCast};
+}
 Color IconUv(int tile) {
  // Authored atlas cell edges, inset three source pixels to exclude separators.
  // The last painted row is taller; explicit UVs keep every object intact.
@@ -116,6 +190,13 @@ struct Canvas {
   skin::Panel(a.x,a.y,a.w,a.h,corner,[&](float x,float y,float w,float h,float u,float v,float uu,float vv) {
    Art({x,y,w,h},Renderer::UiArt::Frame,{u,v,uu,vv},tint);
   },center);
+ }
+ // Use an outline for overlays. Frame also paints the opaque interior.
+ void Outline(Rect a,Color color,float width=1) {
+   RectFill({a.x,a.y,a.w,width},color);
+   RectFill({a.x,a.y+a.h-width,a.w,width},color);
+   RectFill({a.x,a.y+width,width,a.h-width*2},color);
+   RectFill({a.x+a.w-width,a.y+width,width,a.h-width*2},color);
  }
  void Frame(Rect a,Color fill=dark,Color line=border) {
   RectFill({a.x+2,a.y+3,a.w,a.h},{0,0,0,.5f});
@@ -303,10 +384,24 @@ struct Canvas {
  // Painted armor crest with a live level/threat medallion.
  void Portrait(float x,float y,const HudSnapshot& s,const HudActor* enemy=nullptr,int friendly=-1) {
   Skin({x-29,y-29,58,59},17);
-  Gradient({x-24,y-24,48,47},{.16f,.20f,.22f,1},{.025f,.035f,.045f,1});
+  // Align the opaque backing and the D3D viewport to the same physical
+  // pixels. A fractional viewport can rasterize a sliver outside the HUD
+  // triangle's top-left fill rule on targets at non-integer UI scales.
   const auto p=P(x-24,y-24);
+  const float left=std::round(p.x*r.Width())/r.Width(),top=std::round(p.y*r.Height())/r.Height();
+  const float width=std::round(48*layout.scale)/r.Width(),height=std::round(47*layout.scale)/r.Height();
+  r.DrawHudGradient(left,top,width,height,{.16f,.20f,.22f,1},{.025f,.035f,.045f,1});
   const float modelScale=!enemy && friendly<0?visual::ModelScale(CharacterOutfit::From(s.Items(),s.Class(),s.Look()).model):1.f;
-  if(r.BeginPortrait(p.x,p.y,48*layout.scale/r.Width(),47*layout.scale/r.Height(),enemy && enemy->Beast()?.65f:1.f,false,modelScale)) {
+  PortraitIdentity identity;
+  identity.school=int(s.Class());identity.friendly=friendly;
+  if(enemy) {
+    identity.enemy=int(enemy->kind);identity.costume=int(presentation::FrontierLook(*enemy));
+  } else if(friendly<0) {
+    identity.appearance=s.Look();
+    for(int i=0;i<rpg::Inventory::gearCount;++i)identity.gear[i]=s.Items().Worn(rpg::GearSlot(i));
+  }
+  r.DrawHudPortrait(left,top,width,height,
+    enemy && enemy->Beast()?.65f:1.f,modelScale,identity,[&] {
    if(enemy && enemy->kind==rpg::EnemyKind::Dummy) {
     r.DrawMesh(visual::Mesh::Sphere,{0,1.9f,0},{.4f,.45f,.35f},{.61f,.49f,.28f,1},visual::Material::Cloth);
     r.DrawMesh(visual::Mesh::Torso,{0,1.3f,0},{.85f,.75f,.4f},{.6f,.49f,.29f,1},visual::Material::Cloth);
@@ -324,8 +419,7 @@ struct Canvas {
     } else if(enemy) {outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};}
     DrawCharacter(r,{0,0},0,0,{s.ClassInfo().color[0],s.ClassInfo().color[1],s.ClassInfo().color[2],1},0,0,outfit,animation::Idle(0));
    }
-   r.EndPortrait();
-  }
+  });
   Oval(x,y+25,12,10,{.07f,.055f,.035f,1}); Ring(x,y+25,10,gold);
   Center(x-11,y+17,22,friendly>=0?"+":enemy?enemy->kind==rpg::EnemyKind::Dummy?"T":"!":std::to_string(s.Level()),12);
  }
@@ -471,7 +565,134 @@ void TalentIcon(Canvas& c,Rect rect,int index,float alpha=1,rpg::ClassId id=rpg:
 }
 Point MapPoint(Rect a,rpg::Vec2 p) { const float depth=rpg::WorldMap::atlasDepth,span=depth*a.w/a.h;
  return {a.x+(p.x+span*.5f)/span*a.w,a.y+(.5f-p.z/depth)*a.h}; }
+// The offshore station sits right under the rim of the province survey.
+// A harbour plan keeps the whole walkable platform and both approaches in sight.
+const char* ReefOrders(const rpg::SaltCutters& a) {
+ using P=rpg::SaltCutters::Stage;
+ if(a.Offer())return a.ambush?
+   "The runners trust the false light. Meet the pilot at the wheel and rig a boom across the reef.":
+   "The fishing boats are clear. Start the pursuit at the north wheel before the runners scatter.";
+ if(a.stage==P::Rig)return a.rig?"One end fast. Cross to the other gun.":"The false light bought us time. Fasten the boom at both guns.";
+ if(a.stage==P::Ready)return "Signal the pilot from the north wheel. Captured boats stay in tow.";
+ if(a.Running() && a.Flagship())return a.foremast?"Foremast down! Reload and lead the second mast.":
+   "Korda flies two sails. Cut the foremast, then fire again at the mainmast.";
+ if(a.Running())return a.Snare()?"Here they come. The boom will catch the first boat.":
+   "Follow the gold lantern. The white notch predicts the mast at impact. Press E inside the green band.";
+ if(a.stage==P::Board)return "Korda is coming ashore. Ring the boarding bell.";
+ if(a.Fighting())return a.Shield()?"Jump the chain twice to tear off Korda's armour.":"Jump to stun Korda. Attack while the crew holds him.";
+ if(a.stage==P::Report)return "Korda has fallen. Meet the pilot at the chart table.";
+ return "The pilots have the channel back. The last hold carried a sealed tide ledger.";
+}
+
+void ReefSight(Canvas& c,const rpg::SaltCutters& a) {
+ using R=rpg::SaltCutters;
+ constexpr Color jade{.38f,.97f,.73f,1},steel{.18f,.23f,.27f,1};
+ c.Frame({456,510,368,51},{.026f,.044f,.057f,.94f},border);
+ c.RectFill({473,541,334,8},steel);
+ if(a.Running()) {
+   const bool green=a.CanFire() && a.Aligned() && a.here;
+   const auto title=a.settle?"Cutter secured":a.Snare()?"Boom under tension":!a.here?
+     (a.Side()?"Move to the east gun":"Move to the west gun"):a.ball?"Chain shot away!":a.cooldown?"Reloading":
+     green?"E   FIRE CHAIN SHOT":"Lead the mast";
+   c.Center(460,514,360,title,15,green?jade:gold);
+   if(a.Snare() || a.settle) {
+     c.RectFill({473,541,334*std::clamp(a.clock/a.Window(),0.f,1.f),8},jade);
+   } else {
+     const float k=166/(15.f+(a.Flagship()?R::spacing:0.f));
+     c.RectFill({640-k*a.AimWidth(),541,2*k*a.AimWidth(),8},green?jade:Color{.16f,.51f,.37f,1});
+     for(int i=-5;i<=5;++i)c.Line(640+i*k*3,541,640+i*k*3,545,1,muted);
+     float lead=640+k*a.Lead();
+     c.RectFill({lead-2,537,4,16},ink);
+   }
+ } else {
+   const float eta=a.eta<0?a.eta+a.Period():a.eta;
+   const bool resolved=a.crossing!=R::Crossing::Waiting;
+   c.Center(460,514,360,resolved?(a.crossing==R::Crossing::Cleared?"Korda caught":"Chain hit"):
+     a.JumpNow()?"SPACE   JUMP THE CHAIN":"Incoming chain",15,a.JumpNow()?jade:gold);
+   if(!resolved) {
+     c.RectFill({473,541,334*std::clamp(1-eta/4.f,0.f,1.f),8},a.JumpNow()?jade:gold);
+     c.Line(763,537,763,553,2,ink);
+   }
+ }
+}
+
+void StationPlan(Canvas& c,const HudSnapshot& sim,Rect a,bool waypoint,rpg::Vec2 pin,const NavigationRoute& route) {
+ using L=rpg::Lighthouse;
+ const auto& job=sim.Watch().light;
+ const auto centre=rpg::WorldMap::station;
+ const float x=a.x+a.w*.5f,y=a.y+a.h*.5f,k=a.w/55.f;
+ const auto pos=[&](rpg::Vec2 p){return Point{x+(p.x-centre.x)*k,y-(p.z-centre.z)*k};};
+ constexpr Color aqua{.35f,.86f,1,1},brass{.82f,.61f,.28f,1},umber{.16f,.119f,.08f,1},sea{.12f,.22f,.241f,1},paper{.67f,.52f,.31f,1};
+ c.Oval(x,y,a.w*.5f,a.h*.5f,sea);
+ for(int i=0;i<10;++i) {
+   for(float sign:{-1.f,1.f}) {
+     float z=y+(i-4.5f)*10.f;
+     float len=std::sqrt(a.w*a.w*.25f-(z-y)*(z-y))-53;
+     c.Line(x+sign*51,z,x+sign*(51+len*.91f),z,1,{.31f,.454f,.43f,.61f});
+   }
+ }
+ const float w=rpg::WorldMap::extent.x*k,h=rpg::WorldMap::extent.z*k;
+ c.Frame({x-w-2,y-h-2,2*w+4,2*h+4},umber,brass);
+ c.Gradient({x-w,y-h,2*w,2*h},paper,{.43f,.34f,.21f,1});
+ for(int i=1;i<8;++i){
+   c.Line(x-w,y-h+i*h*.25f,x+w,y-h+i*h*.25f,.75f,{.27f,.2f,.14f,.44f});
+   c.Line(x-w+i*w*.25f,y-h,x-w+i*w*.25f,y+h,.75f,{.27f,.2f,.14f,.44f});
+ }
+ const auto tower=pos(L::tower),store=pos({40,151}),arena=pos(L::centre);
+ c.Oval(tower.x,tower.y,9,9,umber);
+ c.Ring(tower.x,tower.y,6,brass,1.6f);
+ c.Frame({store.x-6,store.y-5,12,10},umber,brass);
+ c.Ring(arena.x,arena.y,L::radius*k,umber,1.2f);
+ auto mark=[&](rpg::Vec2 q,Color tint,float size){
+   auto p=pos(q);
+   c.Oval(p.x,p.y,size+1,size+1,umber);
+   c.Oval(p.x,p.y,size,size,tint);
+ };
+ const auto& reef=sim.Watch().cutters;
+ if(job.Paid() && !reef.Paid()) {
+   for(auto gun:rpg::SaltCutters::guns)mark(gun,brass,2.8f);
+   if(reef.Running())mark(reef.Hull(),{1,.34f,.14f,1},3);
+   if(reef.Fighting()) {
+     const auto cable=pos({51,reef.Line()});
+     c.Line(x-w,cable.y,x+w,cable.y,1.5f,reef.JumpNow()?aqua:gold);
+   } else if(!waypoint && (reef.Offer() || reef.Busy() || sim.Watch().tracking)) {
+     const auto p=pos(reef.goal);c.Ring(p.x,p.y,5.6f,gold,1.7f);
+   }
+ }
+ if(job.Guiding()) {
+   float bx=x+std::tan(job.Beam())*48;
+   c.Line(tower.x,tower.y,bx,y-52,1.75f,job.Aligned()?aqua:gold);
+ }
+ for(auto contact:L::crew)mark(contact,brass,2.25f);
+ mark(L::wheel,gold,2.6f);
+ if(job.stage>=L::Stage::Papers)mark(L::table,aqua,2.7f);
+ if(job.Fighting()) {
+   for(const auto& e:sim.Combatants())if(e.id==L::clerk)mark(e.position,{.94f,.215f,.12f,1},3.3f);
+   const auto safe=pos(job.Safe());
+   c.Ring(safe.x,safe.y,L::rune*k,gold,2);
+ } else if(route.Status()==NavigationRoute::State::Travelling) {
+   auto previous=pos(sim.Player());
+   for(const auto point:route.Points()){
+     const auto next=pos(point);
+     c.Line(previous.x,previous.y,next.x,next.y,1.1f,waypoint?aqua:gold);
+     previous=next;
+   }
+ }
+ if(waypoint && sim.CanStand(pin) && rpg::WorldMap::Offshore(pin))mark(pin,aqua,3.2f);
+ else if(job.Active() && sim.Watch().tracking && !job.Fighting()){
+   const auto p=pos(job.goal);
+   c.Ring(p.x,p.y,5.3f,gold,1.65f);
+ }
+ const auto me=pos(sim.Player());
+ const float angle=sim.Facing();
+ auto arrow=[&](float i,float j){return Point{me.x+std::cos(angle)*i-std::sin(angle)*j,me.y+std::sin(angle)*i+std::cos(angle)*j};};
+ c.Oval(me.x,me.y,6,6,umber);
+ c.Triangle(arrow(0,-6),arrow(-3.5f,4),arrow(3.5f,4),{.72f,.93f,1,1});
+}
 void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rpg::Vec2 pin,const NavigationRoute& route) {
+ if(compact && rpg::WorldMap::Offshore(sim.Player())) {
+   StationPlan(c,sim,a,waypoint,pin,route);return;
+ }
  if (compact) {
   const auto p=c.P(a.x,a.y);
   c.r.DrawRoundMapArtwork(p.x,p.y,a.w*c.layout.scale/c.r.Width(),a.h*c.layout.scale/c.r.Height());
@@ -577,6 +798,8 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
        const auto& customs=sim.Watch().toll;
        const auto& ship=sim.Watch().harbour;
        const auto& light=sim.Watch().light;
+       const auto& reef=sim.Watch().cutters;
+       if(reef.Active())marker(reef.goal,gold,size+1);
        if(light.Active())marker(light.goal,gold,size+1);
        if(ship.Active()) {
          using H=rpg::Anchorage;
@@ -1437,9 +1660,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    layoutResult.regions.push_back({rect,{Action::InspectStatus,int(statusTips.size())},false});
    statusTips.push_back({name,description,value});
  };
- layoutResult.school=s.Class();
+ layoutResult.school=s.Class();layoutResult.level=s.Level();
  layoutResult.state=StateKey(); layoutResult.width=float(renderer.Width()); layoutResult.height=float(renderer.Height());
- if (!renderer.HasMapArtwork() && !renderer.SetMapArtwork(BuildMapArtwork(s.Map()),512)) return false;
+ // Isolated previews may have no Engine loading phase.
+ if (!PrepareMapArtwork(renderer,s.Map()))return false;
  // Collect projected bodies first. Near bodies win overlapping picks; visible
  // nameplates are then packed separately and retain the actor's stable identity.
  struct WorldTarget { rpg::EntityId id; Rect body; const char* name; const HudActor* actor; float depth; bool friendly,selected; };
@@ -1484,6 +1708,42 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  });
  for(std::size_t i=0;i<worldCount;++i) layoutResult.regions.push_back({worldTargets[i].body,{Action::SelectActor,int(worldTargets[i].id)},true});
  const bool combatLayout=!HasPanels();
+ const bool editingSpells=EditingSpells();
+ const auto drawMetrics=[&] {
+  const auto& timing=renderer.WorldTiming();
+  const auto ms=[](double value){return Number(float(std::round(value*10)*.1));};
+  const auto label=[](const char* value){return localization::Translate(value);};
+  const auto unit=label(" ms");
+  const float x=editingSpells?712.f:24.f;
+  const auto& gpu=timing.HitchGpu();
+  const auto line=[&](float y,const std::string& text,float size,Color color) {
+    c.FitText(x+14,y,345,text,size,color,true);
+  };
+  c.Frame({x,112,374,timing.Hitches()?(gpu.detailed?270.f:244.f):146.f});
+  line(122,ms(timing.Fps())+" "+label("FPS")+"     "+label("Peak frame")+" "+ms(timing.Peak())+unit,16,gold);
+  line(149,label("Draw calls")+" "+std::to_string(renderer.LastDrawCalls())+"   GPU "+ms(renderer.GpuMilliseconds())+unit,13,ink);
+  line(169,label("Geometry")+" "+std::to_string(renderer.MeshBytes()/1024)+label(" KiB   F2 HUD   F3"),13,muted);
+  const auto& detail=renderer.LastBodyLodCounts();
+  line(189,label("Bodies near / mid / far")+"   "+std::to_string(detail[0])+" / "+std::to_string(detail[1])+" / "+std::to_string(detail[2]),13,muted);
+  const auto& parts=renderer.LastAttachmentLodCounts();
+  line(209,label("Parts simplified / omitted")+"   "+std::to_string(parts[0])+" / "+std::to_string(parts[1]),13,muted);
+  line(229,label("Slow frames")+" (50"+unit+"+)   "+std::to_string(timing.Hitches()),14,ink);
+  if(timing.Hitches()) {
+    const auto& h=timing.LastHitch();
+    line(253,label("Last slow frame")+"   "+ms(h.interval)+unit+"   ("+ms(h.x)+", "+ms(h.z)+")",15,gold);
+    line(278,label("Update / sound / draw")+"   "+ms(h.update)+" / "+ms(h.audio)+" / "+ms(h.draw)+unit,14,ink);
+    line(302,label("Present / GPU wait")+"   "+ms(h.present)+" / "+ms(h.capacity)+unit,14,ink);
+    line(326,label("GPU on this frame")+"   "+(gpu.frame?ms(gpu.milliseconds)+unit:"..."),14,gold);
+    if(gpu.detailed) {
+      const auto& pass=gpu.passes;
+      line(350,label("Shadows / opaque / sky / effects and HUD")+"   "+ms(pass[1]+pass[2])+" / "+ms(pass[3])+" / "+ms(pass[4])+" / "+ms(pass[5])+unit,13,ink);
+    }
+  }
+ };
+ if(editingSpells) {
+   const auto window=buildlayout::BookWindow;
+   plates.Reserve(window.x,window.y-9,window.w,window.h+9);
+ }
  const bool drill=combatLayout && practice_.Visible(s) && !ReadWorldInteraction(s).Active() && worldInteraction_.Opacity()<=0;
  const int drillSlot=drill?PracticeSlot(s.Class()):-1;
  if(drill) {
@@ -1491,11 +1751,11 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    plates.Reserve(panelArea.x,panelArea.y,panelArea.w,panelArea.h);
  }
  const auto interactionPrompt=s.InteractionPrompt();
- const bool showInteractionPrompt=panel==Panel::None && !s.Watch().night.Active() && s.Health()>0 && !interactionPrompt.empty() &&
+ const bool showInteractionPrompt=panel==Panel::None && !s.Watch().cutters.Busy() && !s.Watch().night.Active() && s.Health()>0 && !interactionPrompt.empty() &&
    (!nearbyCombat || s.Watch().wagon.atNet || s.Watch().defence.CanFire() || s.Watch().vigil.CanCounter() || s.Watch().vigil.CanRepair()) &&
    !s.Attacking() && !s.CastingRecovery();
  const auto quests=ReadQuestTracking(s);
- const bool showTracker=!inventoryOpen || panel!=Panel::None;
+ const bool showTracker=panel!=Panel::Build && (!inventoryOpen || panel!=Panel::None);
  const float questTextHeight=std::min(120.f,float(c.Lines(231,s.Objective(),13).size())*17);
  unsigned otherQuests=0;for(unsigned i=0;i<quests.count;++i)otherQuests+=!quests.entries[i].selected;
  const auto& northern=s.Watch().north;
@@ -1512,6 +1772,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& toll=s.Watch().toll;
  const auto& harbour=s.Watch().harbour;
  const auto& lamp=s.Watch().light;
+ const auto& cutters=s.Watch().cutters;
+ const bool showCutters=lamp.Paid() && !cutters.Paid() && combatLayout && s.Health()>0 &&
+   (cutters.Busy() || s.Watch().tracking || (cutters.Offer() && cutters.nearby));
+ // The island has no walking connection. Keep the HUD and atlas in sync
+ // when the first mainland objective takes over after the final signal.
+ const char* routeHint="No walkable route";
+ if(navigation_.Status()==NavigationRoute::State::Unreachable && harbour.Paid() && !lamp.Busy() && !cutters.Busy()) {
+   const bool toIsland=rpg::WorldMap::Offshore(navigation_.Destination());
+   if(lamp.nearby && !toIsland)routeHint="F8   Return to Dawnwatch";
+   else if(!lamp.nearby && toIsland && (harbour.nearby || toll.nearby || mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart))
+     routeHint="F8   BOAT TO THE LIGHTHOUSE";
+ }
  const bool showLight=harbour.Paid() && !lamp.Paid() && combatLayout && s.Health()>0 &&
    (lamp.Busy() || s.Watch().tracking || (lamp.Offer() && (harbour.nearby || toll.nearby || mill.atLea || s.Watch().atVillage || s.Watch().convoy.atCart)));
  const bool showShip=toll.Paid() && !harbour.Paid() && combatLayout && s.Health()>0 &&
@@ -1539,7 +1811,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const bool showConvoy=!night.Active() && combatLayout && s.Health()>0 && ((convoy.Active() && (s.Watch().tracking || convoy.distance<=14)) || (convoy.Paid() && convoy.atCart));
  const bool showNorth=!night.Active() && !showConvoy && combatLayout && northern.Started() && (northern.atRoad || s.Watch().tracking) && s.Health()>0;
  const bool showWatchReceipt=!showNorth && !northern.paid && combatLayout && s.Watch().Paid() && s.Watch().atPass && s.Health()>0;
- const Rect tracker{1016,194,250,(showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
+ const Rect tracker{1016,194,250,(showCutters || showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
  const bool showQuestNotices=combatLayout && !s.Gate().Active() && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
  unsigned noticeCount=0;
  if(showQuestNotices)for(const auto& n:questActivity_.Notices())if(n.remaining>0)++noticeCount;
@@ -1559,7 +1831,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    if(actor.kind==rpg::EnemyKind::Boar)return Color{1,.62f,.20f,1};
    return actor.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
  };
- const auto anchors=CombatHudAnchors(!combatLayout);
+ const auto anchors=editingSpells?CombatHudLayout{{16,562},{738,23}}:CombatHudAnchors(!combatLayout);
  plates.Reserve(anchors.player.x-3,anchors.player.y,246,70);
  if(s.TargetActor() || s.FriendlyTarget()>=0) plates.Reserve(anchors.target.x,anchors.target.y,257,70);
  const auto mapBounds=mapTransform.Map(Rect{1090,3,176,178});
@@ -1583,7 +1855,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& care=s.Care();
  const bool showSignal=showFever && fever.Fighting() && !incoming.count && !noticeCount && counterAlpha<=0;
  const bool showBreaker=showQuay && quay.Fighting() && !(quay.contacts&1) && !incoming.count && !noticeCount && counterAlpha<=0;
- const bool showHunt=!lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+ const bool showHunt=!cutters.Busy() && !lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
    counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
    (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
  const Rect pursuitBoard{463,boardTop,290,45};
@@ -2092,6 +2364,39 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.FitText(462,191,360,finished?"F7   Retry     /     F6   Return":"Use the arch for cover or interrupt the lance.",14,ink);
     layoutResult.regions.push_back({badge,{},false});
   }
+ } else if(showTracker && showCutters) {
+  using R=rpg::SaltCutters;
+  const auto& a=cutters;
+  constexpr Color jade{.38f,.97f,.73f,1},sea{.091f,.162f,.196f,.98f};
+  c.Gradient(tracker,sea,{.026f,.036f,.052f,.96f});
+  c.Line(1016,194,1266,194,1,gold);
+  layoutResult.regions.push_back({tracker,{},false});
+  c.FitText(1027,202,174,"SALT CUTTERS",16,gold);
+  c.Center(1201,202,56,!a.nearby?"F8":a.Fighting()?std::to_string(a.plates)+" / 2":std::to_string(int(std::ceil(a.distance)))+" m",13,jade);
+  if(a.Fighting()) {
+    for(const auto& e:s.Combatants())if(e.id==R::skipper && e.health>0) {
+      const Rect row{1022,224,238,32};
+      if(row.Contains(drawMouseX,drawMouseY) || (s.TargetActor() && s.TargetActor()->id==e.id))c.RectFill(row,{.38f,.2f,.1f,.8f});
+      c.FitText(1027,226,162,e.Name(),14,ink);
+      c.FitText(1194,226,61,std::to_string(int(std::ceil(e.health)))+" HP",12,ink);
+      c.RectFill({1027,248,225,4},border);
+      c.RectFill({1027,248,225*e.health/e.MaxHealth(),4},a.Shield()?jade:Color{1,.35f,.19f,1});
+      layoutResult.regions.push_back({row,{Action::WatchTarget,int(e.id)},true});
+    }
+    c.FitText(1027,267,218,a.Shield()?"Armour clasps":"Exposed",15,a.Shield()?gold:jade);
+  } else {
+    c.FitText(1027,231,222,a.Running() && a.Flagship()?(a.foremast?"Mainmast   2 / 2":"Foremast   1 / 2"):a.ambush?"Reef ambush":"Open pursuit",15,jade);
+    if(a.stage==R::Stage::Rig || a.Running()) {
+      for(unsigned i=0;i<2;++i) {
+        const bool lit=a.Running()?a.Side()==i:!(a.rig&(1u<<i));
+        c.Frame({1027+115.f*i,257,108,28},lit?sea:dark,lit?gold:border);
+        c.Center(1027+115.f*i,261,108,i?"East gun":"West gun",14,lit?gold:muted);
+      }
+    } else c.FitText(1027,264,218,"F8   Sailing orders",14,ink);
+  }
+  c.Wrap(1027,296,225,a.nearby?ReefOrders(a):"F8   BOAT TO THE LIGHTHOUSE",14,ink,5);
+  if(!a.Fighting())for(unsigned i=0;i<3;++i)c.RectFill({1027+76.f*i,400,71,4},i<a.taken?jade:i==a.taken?gold:border);
+  if(a.Busy() && panel==Panel::None)ReefSight(c,a);
  } else if(showTracker && showLight) {
   using L=rpg::Lighthouse;
   using P=L::Stage;
@@ -2145,15 +2450,15 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     }
     c.Wrap(1027,314,222,"Press E when the beam crosses the marked buoy. Guide the ship through three turns.",14,ink,5);
     if(panel==Panel::None) {
-      c.Frame({445,110,390,52},{.028f,.05f,.07f,.91f},border);
-      c.Center(451,113,378,moving?"Pilot turning":a.Aligned()?"E   FLASH NOW":"Follow the beam",14,hue);
-      c.RectFill({461,139,358,12},back);
-      if(moving)c.RectFill({461,139,358*a.voyage/L::transit,12},cold);
+      c.Frame({445,519,390,52},{.028f,.05f,.07f,.91f},border);
+      c.Center(451,522,378,moving?"Pilot turning":a.Aligned()?"E   FLASH NOW":"Follow the beam",14,hue);
+      c.RectFill({461,548,358,12},back);
+      if(moving)c.RectFill({461,548,358*a.voyage/L::transit,12},cold);
       else {
         const float scale=179/L::arc;
-        for(int j=-8;j<=8;++j)c.Line(640+22.f*j,139,640+22.f*j,144,1,muted);
-        c.RectFill({640+scale*(a.Bearing()-L::aperture),139,2*scale*L::aperture,12},a.Aligned()?cold:gold);
-        c.RectFill({638+scale*a.Beam(),134,4,22},a.latch>0?danger:Color{1,1,1,1});
+        for(int j=-8;j<=8;++j)c.Line(640+22.f*j,548,640+22.f*j,553,1,muted);
+        c.RectFill({640+scale*(a.Bearing()-L::aperture),548,2*scale*L::aperture,12},a.Aligned()?cold:gold);
+        c.RectFill({638+scale*a.Beam(),543,4,22},a.latch>0?danger:Color{1,1,1,1});
       }
     }
   } else {
@@ -3026,7 +3331,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    } else c.Diamond(1040,footer+15,4,4,tint);
    c.FitText(1058,footer,196,hasWaypoint?"Route to waypoint":"Route to objective",11,tint);
    c.FitText(1058,footer+16,196,navigation_.Status()==NavigationRoute::State::Arrived?"Destination reached":
-     navigation_.Status()==NavigationRoute::State::Unreachable?"No walkable route":
+     navigation_.Status()==NavigationRoute::State::Unreachable?routeHint:
      std::to_string(int(std::ceil(navigation_.Distance())))+" m on foot",12,ink);
   }
  }
@@ -3063,6 +3368,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  }
  c.Skin({0,704,1280,16},7,{.65f,.64f,.57f,1});
  const float xp=s.Level()==rpg::levelCap?1.f:float(s.Experience()-s.LevelStartExperience())/(s.NextLevelExperience()-s.LevelStartExperience());
+ const bool canPlace=editingSpells && s.Level()>=rpg::SpellLevel(selectedSpell) && FreeBinding(selectedSpell,s.Class())>=0;
+ int pointedSpell=-1,offerSlot=-1,offerSpell=-1;
  const auto drawHotbars=[&]() {
  HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,actionTransform);
  // Gaps and ornament belong to the dock too: dropping between two cells
@@ -3124,8 +3431,27 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const float keyWidth=slotIndex<10?14.f:42.f;
   c.Gradient({x+3,y+2,keyWidth,13},{.015f,.014f,.012f,.94f},{.04f,.03f,.02f,.65f});
   c.Text(x+5,y+1,BindingLabel(slotIndex),slotIndex<10?13.f:11.f,{1,.94f,.76f,1});
+  if(editingSpells && !dragging_) {
+    if(rpg::ValidSpell(i) && s.Level()<rpg::SpellLevel(i)) {
+      c.Gradient({x+3,y+29,48,18},{.03f,.02f,.01f,.77f},{.03f,.02f,.01f,.95f});
+      c.Center(x+4,y+31,46,"Level "+std::to_string(rpg::SpellLevel(i)),12,ink);
+    }
+    if(i>=0 && i==pointedSpell) {
+      c.Outline({x+1,y+1,52,49},{.40f,.93f,.83f,1},2);
+      c.Line(x+6,y+48,x+48,y+48,2,{.65f,1,.91f,1});
+    } else if(i<0 && slotIndex==offerSlot && offerSpell>=0) {
+      AbilityArtwork(c,{x+10,y+14,34,34},offerSpell,s.Class(),.69f);
+      c.Outline({x+1,y+1,52,49},gold,1.6f);
+    } else if(i==selectedSpell) {
+      c.Outline({x+1,y+1,52,49},gold,2);
+      c.Line(x+4,y+48,x+50,y+48,2,gold);
+    } else if(i<0 && canPlace) {
+      c.Center(x+2,y+13,50,"+",21,hover?gold:muted);
+      if(hover)c.Outline(rect,gold,2);
+    }
+  }
   if(dragging_ && dragSpell_>=0 && hover) {
-    c.Frame({x+1,y+1,52,49},{0,0,0,0},{.95f,.79f,.41f,1});
+    c.Outline({x+1,y+1,52,49},{.95f,.79f,.41f,1},2);
     c.Line(x+5,y+48,x+49,y+48,2,{1,.91f,.68f,1});
   }
   if(slotIndex==drillSlot && !dragging_) {
@@ -3150,11 +3476,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Line(x+2,y+2,x+2,y+49,2,glow);c.Line(x+52,y+2,x+52,y+49,2,glow);
     if(s.ChainReady(i))c.Center(x+34,y+33,18,std::to_string(s.ChainSteps()),11,gold);
   }
-  layoutResult.regions.push_back({rect,{Action::Hotbar,slotIndex},ready || (!CapturesMovement() && s.CanBufferAttack(i))});
+  layoutResult.regions.push_back({rect,{Action::Hotbar,slotIndex},editingSpells?(i>=0 || canPlace):
+    ready || (!CapturesMovement() && s.CanBufferAttack(i))});
 
  }
  };
- drawHotbars();
+ if(!editingSpells)drawHotbars();
  {
  HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
  if(drill) {
@@ -3408,7 +3735,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   } else c.FitText(x+14,y+96,w-28,shown.blocked?"Unclaimed spoils remain":shown.gold || shown.potions?"Stored in your bag and purse":"No additional spoils",11,lootTint(muted));
  }
  c.Text(22,695,"WASD Move   LMB View   RMB Turn   F11 Display",11,muted);
- if (!characterOpen && panel!=Panel::Quest) c.Wrap(22,614,std::min(385.f,actionTransform.X(328)-34),s.Message(),14,ink,3);
+ if (!characterOpen && panel!=Panel::Quest && panel!=Panel::Build) c.Wrap(22,614,std::min(385.f,actionTransform.X(328)-34),s.Message(),14,ink,3);
  if (panel==Panel::None && s.Health()>0) {
   if (showInteractionPrompt) {
    const float w=std::min(510.f,c.Width(interactionPrompt,14)+30);
@@ -3639,30 +3966,45 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   if(harbour.Paid() && !lamp.Offer() && (lamp.nearby || harbour.nearby || toll.nearby || w.atVillage || w.convoy.atCart || mill.atLea)) {
     using L=rpg::Lighthouse;
     using P=L::Stage;
-    const auto& a=lamp;
     const bool ready=s.CanTakeCoach();
-    const bool choose=a.stage==P::Papers && a.here;
-    constexpr Color quill{.18f,.09f,.037f,1};
-    c.Banner({44,103,378,42},"THE GLASS LIGHT",20);
-    c.Center(29,153,423,a.Paid()?"Orders sent":a.stage==P::Papers?"Two charts, one channel":a.stage>=P::Landing?
-      "The chart forger":a.stage>=P::Ready?"Relief ship":a.witness?"Orsen's testimony":"Court cargo seal",15,gold);
-    c.Parchment({32,180,416,148});
-    const char* body=a.Paid()?(a.orders==L::Orders::Decoy?
-      "The fleet sails in secret. The false signal lures the salt cutters to the reef.":"The fleet has the true chart. The salt cutters will flee at dawn."):
-      a.stage==P::Papers?"Veyr moved the channel on paper. Publish the true chart and warn every ship, or send it privately and lure the smugglers out with the false signal.":
-      a.stage>=P::Landing?"Veyr falsified the charts! Catch the light inside the gold circle twice to break his mirrors.":
-      a.stage>=P::Ready?"Press E when the beam crosses the marked buoy. Guide the ship through three turns.":
-      a.witness?"Orsen entrusted a spare lens to one relief keeper. Match the lamp count at the eastern posts and fit the lens on the east face of the tower.":
-      "The court seal opens the western store. Take the missing lens, fit it on the west face and take the wheel above the shoals.";
-    c.Wrap(47,190,386,body,14,quill,5);
-    c.Line(46,289,432,289,1,quill);
-    c.FitText(47,296,202,a.Paid()?"Reward received":"Save the ship",14,quill);
-    c.FitText(251,296,179,"310 XP   /   "+std::to_string(a.Reward())+" gold",14,quill);
-    const bool count=a.stage==P::Search && a.witness;
-    c.FitText(43,343,252,count?"Lamp count":"Buoys passed",15,gold);
-    c.Center(324,343,96,count?std::to_string(a.signal+1):std::to_string(a.moored)+" / 3",15,ink);
-    c.FitText(43,376,390,a.stage==P::Papers && !choose?"Open F8 at the chart table. Choose the fleet signal.":
-      a.Paid()?"Passage secured":"Missed signals and pulses cost twelve gold each, up to thirty-six.",13,muted);
+    const bool choose=lamp.stage==P::Papers && lamp.here;
+    if(lamp.Paid()) {
+      const auto& a=w.cutters;
+      constexpr Color quill{.18f,.09f,.037f,1};
+      c.Banner({44,103,378,42},"SALT CUTTERS",20);
+      c.Center(29,153,423,a.ambush?"Reef ambush":"Open pursuit",15,gold);
+      c.Parchment({32,180,416,148});
+      c.Wrap(47,190,386,ReefOrders(a),14,quill,5);
+      c.Line(46,289,432,289,1,quill);
+      c.FitText(47,296,202,a.Paid()?"Reward received":"Bounty",14,quill);
+      c.FitText(251,296,179,"340 XP   /   "+std::to_string(a.Reward())+" gold",14,quill);
+      c.FitText(43,343,252,"Captured cutters",15,gold);
+      c.Center(324,343,96,std::to_string(a.taken)+" / 3",15,ink);
+      c.FitText(43,376,390,a.Paid()?"Passage secured":"Lost passes and trips cost ten gold each, up to forty.",13,muted);
+      if(a.Active())button({37,411,402,31},w.tracking?"Track other quests":"Track the cutters",Action::WatchOrder,int(w.tracking?O::Untrack:O::Trace));
+    } else {
+      const auto& a=lamp;
+      constexpr Color quill{.18f,.09f,.037f,1};
+      c.Banner({44,103,378,42},"THE GLASS LIGHT",20);
+      c.Center(29,153,423,a.stage==P::Papers?"Two charts, one channel":a.stage>=P::Landing?
+        "The chart forger":a.stage>=P::Ready?"Relief ship":a.witness?"Orsen's testimony":"Court cargo seal",15,gold);
+      c.Parchment({32,180,416,148});
+      const char* body=a.stage==P::Papers?"Veyr moved the channel on paper. Publish the true chart and warn every ship, or send it privately and lure the smugglers out with the false signal.":
+        a.stage>=P::Landing?"Veyr falsified the charts! Catch the light inside the gold circle twice to break his mirrors.":
+        a.stage>=P::Ready?"Press E when the beam crosses the marked buoy. Guide the ship through three turns.":
+        a.witness?"Orsen entrusted a spare lens to one relief keeper. Match the lamp count at the eastern posts and fit the lens on the east face of the tower.":
+        "The court seal opens the western store. Take the missing lens, fit it on the west face and take the wheel above the shoals.";
+      c.Wrap(47,190,386,body,14,quill,5);
+      c.Line(46,289,432,289,1,quill);
+      c.FitText(47,296,202,"Save the ship",14,quill);
+      c.FitText(251,296,179,"310 XP   /   "+std::to_string(a.Reward())+" gold",14,quill);
+      const bool count=a.stage==P::Search && a.witness;
+      c.FitText(43,343,252,count?"Lamp count":"Buoys passed",15,gold);
+      c.Center(324,343,96,count?std::to_string(a.signal+1):std::to_string(a.moored)+" / 3",15,ink);
+      c.FitText(43,376,390,a.stage==P::Papers && !choose?"Open F8 at the chart table. Choose the fleet signal.":
+        "Missed signals and pulses cost twelve gold each, up to thirty-six.",13,muted);
+    }
+    const auto& a=lamp;
     if(choose) {
       button({37,411,402,31},"Publish the chart",Action::WatchOrder,int(O::Publish),ready);
       button({37,450,402,31},"Send the decoy signal",Action::WatchOrder,int(O::Decoy),ready);
@@ -4415,13 +4757,43 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   }
   if (panel==Panel::Build) {
    layoutResult.selectedTalent=std::clamp(layoutResult.selectedTalent,0,int(rpg::Talent::Count)-1);
-   blockWindow(WindowBounds(Panel::Build)); c.Banner({123,43,1003,39},"Champion build",23);
-   close({1146,61,27,27},Panel::Build);
-   c.FitText(124,108,292,"Level "+std::to_string(s.Level())+"  /  "+s.ClassName(),16,ink);
-   c.Frame({850,102,306,32},{.07f,.16f,.13f,1},s.TalentPoints()>0?gold:border);
-   c.Center(850,109,306,std::to_string(s.TalentPoints())+" talent point"+(s.TalentPoints()==1?"":"s")+" available",15,gold);
-   button({594,102,218,32},loadoutsPage?"Talents & spellbook":planningBuild?"Review draft":"Saved builds",Action::BuildPage);
-   if(!loadoutsPage) button({428,106,154,24},planningBuild?"Discard draft":"Plan a build",Action::PlanBuild);
+   if(editingSpells) {
+     blockWindow(buildlayout::BookWindow);
+     c.Banner({46,37,506,39},"Champion build",22);
+     close(buildlayout::BookClose,Panel::Build);
+   } else {
+     renderer.DrawHudRect(0,0,1,1,{.023f,.016f,.011f,.28f});
+     blockWindow(WindowBounds(Panel::Build));c.Banner({123,43,1003,39},"Champion build",23);
+     close({1146,61,27,27},Panel::Build);
+   }
+   const bool book=rpg::ValidSpell(selectedSpell) && !confirmTalentReset;
+   const auto tab=[&](Rect a,const char* title,bool active,Action action,int value=0) {
+     const bool hover=a.Contains(drawMouseX,drawMouseY);
+     c.Button(a,true,active || hover,active);
+     if(active) {
+       c.Gradient({a.x+7, a.y+6,a.w-14,a.h-12},{.16f,.39f,.33f,.92f},{.034f,.14f,.12f,.95f});
+       c.Diamond(a.x+24,a.y+20,4,6,gold);
+       if(action!=Action::SelectTalent || planningBuild || s.TalentPoints()==0)c.Diamond(a.x+a.w-24,a.y+20,4,6,gold);
+     }
+     c.Center(a.x+9,a.y+9,a.w-18,title,18,active?gold:hover?ink:muted);
+     layoutResult.regions.push_back({a,{action,value},true});
+   };
+   const auto sectionTab=[&](int i,Rect full) {return editingSpells?buildlayout::CompactTabs[i]:full;};
+   tab(sectionTab(0,buildlayout::BookTab),"Spellbook",!loadoutsPage && book,Action::Spellbook);
+   tab(sectionTab(1,buildlayout::TreeTab),planningBuild?"Draft talents":"Talents",!loadoutsPage && !book,Action::SelectTalent,layoutResult.selectedTalent);
+   tab(sectionTab(2,buildlayout::SetsTab),planningBuild?"Review draft":"Saved builds",loadoutsPage,Action::BuildPage);
+   if(s.TalentPoints()>0 && !planningBuild) {
+     const auto tree=sectionTab(1,buildlayout::TreeTab);
+     c.Frame({tree.x+tree.w-45,tree.y+7,29,26},dark,gold);
+     c.Center(tree.x+tree.w-45,tree.y+10,29,std::to_string(s.TalentPoints()),15,gold);
+   }
+   if(!editingSpells) {
+     c.Center(850,98,306,s.ClassName(),17,ink);
+     c.Center(850,120,306,"Level "+std::to_string(s.Level()),13,muted);
+   }
+   const char* labels[]={"Maximum health","Basic damage","Heavy damage","Damage reduction",
+     rpg::ClassHealer(s.Class())?"Self healing":"Barrier capacity","Mobility cooldown",
+     "Recovery cooldown","Basic cooldown","Heavy cooldown","Recovery cast"};
    if (loadoutsPage) {
     const auto name=[&s](int mask) -> std::string {
      if (mask<0) return "Empty slot";
@@ -4455,27 +4827,28 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      button({124+(i%2)*172.f,502+(i/2)*34.f,160,29},rpg::ClassPresetName(s.Class(),i),Action::SelectBuildPreset,i);
     button({124,608,336,25},"Edit preview on talent tree",Action::EditBuild);
     c.Frame({488,150,668,454},{.035f,.08f,.075f,1});
-    c.Text(512,166,"BUILD PREVIEW",12,gold);
-    c.Text(512,188,name(previewBuild),19,ink);
+    c.Text(512,166,"BUILD PREVIEW",13,gold);
+    c.FitText(512,188,616,name(previewBuild),19,ink);
     const unsigned mask=previewBuild<0?s.BuildMask():unsigned(previewBuild);
     const int cost=rpg::TalentCount(mask),earned=s.EarnedPoints();
     c.Text(512,220,cost>earned?"Requires "+std::to_string(cost)+" points / "+std::to_string(earned)+" earned":
       std::to_string(cost)+" of "+std::to_string(earned)+" earned points / "+std::to_string(earned-cost)+" unspent",12,muted);
     c.Text(796,249,"CURRENT",11,muted); c.Text(925,249,"PREVIEW",11,gold); c.Text(1060,249,"CHANGE",11,muted);
-    const auto live=s.PreviewBuild(s.BuildMask()),proposed=s.PreviewBuild(mask);
-    const float proposedWard=rpg::ClassRecoveryBarrier(s.Class())+
-      (proposed.mend-s.ClassInfo().healing)*.5f+
-      (rpg::HasTalent(mask,rpg::Talent::Mercy) && s.Health()<=proposed.health*.35f?10.f:0.f)+
-      (rpg::HasTalent(mask,rpg::Talent::Overflow)?12.f:0.f);
-    const char* labels[]={"Maximum health","Basic damage","Heavy damage","Damage reduction",rpg::ClassHealer(s.Class())?"Self healing":"Barrier capacity","Mobility cooldown","Recovery cooldown","Basic cooldown","Heavy cooldown","Recovery cast"};
-    const float current[]={live.health,live.strike,live.heavy,live.armor,rpg::ClassHealer(s.Class())?live.mend:s.RecoveryWard(),live.dashCooldown,live.mendCooldown,live.basicCooldown,live.heavyCooldown,live.recoveryCast};
-    const float next[]={proposed.health,proposed.strike,proposed.heavy,proposed.armor,rpg::ClassHealer(s.Class())?proposed.mend:proposedWard,proposed.dashCooldown,proposed.mendCooldown,proposed.basicCooldown,proposed.heavyCooldown,proposed.recoveryCast};
+    const auto proposed=s.PreviewBuild(mask);
+    const auto current=BuildValues(s,s.BuildMask()),next=BuildValues(s,mask);
+    int changes=0;
+    for(int i=0;i<10;++i)if(next[i]!=current[i])++changes;
+    const float stride=std::min(33.f,175.f/(changes?changes:5));
+    const float font=std::min(16.f,stride-4);
+    int line=0;
     for (int i=0;i<10;++i) {
-     const float y=273+i*17.5f,delta=next[i]-current[i]; const std::string unit=i>=5?"s":"";
-     if (i%2==0) c.RectFill({505,y-2,632,17.5f},{.075f,.125f,.11f,1});
-     c.Text(512,y,labels[i],13,ink); c.Text(810,y,Number(current[i])+unit,13,muted);
-     c.Text(940,y,Number(next[i])+unit,13,gold);
-     c.Text(1071,y,delta==0?"--":std::string(delta>0?"+":"")+Number(delta)+unit,13,
+     const float delta=next[i]-current[i];
+     if(changes?delta==0:i>=5)continue;
+     const float y=273+line*stride; const std::string unit=i>=5?"s":"";
+     if (line++%2==0) c.RectFill({505,y-2,632,stride},{.075f,.125f,.11f,1});
+     c.FitText(512,y,270,labels[i],font,ink); c.Text(810,y,Number(current[i])+unit,font,muted);
+     c.Text(940,y,Number(next[i])+unit,font,gold);
+     c.Text(1071,y,delta==0?"--":std::string(delta>0?"+":"")+Number(delta)+unit,font,
        delta==0?muted:((i>=5?delta<0:delta>0)?Color{.57f,.83f,.45f,1}:Color{.94f,.55f,.40f,1}));
     }
     const std::string conditional=rpg::HasTalent(mask,rpg::Talent::Executioner)?
@@ -4504,37 +4877,150 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     c.Wrap(488,612,668,s.Message(),11,muted,2);
     return finish();
    }
-   c.Frame(buildlayout::Spells,{.15f,.075f,.045f,1});
-   c.Center(132,160,176,"SPELLS",14,gold);
-   const int spellCount=rpg::AdvancedClass(s.Class())?14:7;
-   for(int card=0;card<spellCount;++card) {
-    const int i=card>=4?card+1:card;
-    const Rect spellSlot=buildlayout::Spell(card,spellCount);
-    const bool hovered=spellSlot.Contains(drawMouseX,drawMouseY);
-    c.Inset(spellSlot,hovered?1.f:0.f,selectedSpell==i);
-    const float icon=spellCount>11?18.f:spellCount>9?23.f:29.f;
-    const Rect art{spellSlot.x+4,spellSlot.y+4,icon,icon};
-    c.Frame({art.x-2,art.y-2,art.w+4,art.h+4});
-    AbilityArtwork(c,art,i,s.Class());
-    const float remaining=s.Cooldown(i);
-    if(remaining>0) c.CooldownSweep(art,std::clamp(remaining/s.AbilityCooldown(i),0.f,1.f));
-    c.Paragraph({spellSlot.x+36,spellSlot.y+1,136,spellCount>9?16.f:21.f},s.Spell(i).name,spellCount>9?11.f:13.f,ink,1);
-    std::string bindings;
-    for(int binding=0;binding<hotbarSlots;++binding) if(HotbarSpell(binding,s.Class())==i) {if(!bindings.empty()) bindings+="/";bindings+=BindingLabel(binding);}
-    c.FitText(spellSlot.x+36,spellSlot.y+(spellCount>11?13:spellCount>9?18:23),136,(bindings.empty()?"Unbound":"Key "+bindings)+
-      (s.Level()<rpg::SpellLevel(i)?" / Lv "+std::to_string(rpg::SpellLevel(i)):remaining>0?" / "+Seconds(remaining)+"s remaining":""),10,remaining>0?gold:muted);
-    if(hovered)
-      c.Line(spellSlot.x+4,spellSlot.y+spellSlot.h-2,spellSlot.x+spellSlot.w-4,spellSlot.y+spellSlot.h-2,1,gold);
-    layoutResult.regions.push_back({spellSlot,{Action::SelectSpell,i},true});
-   }
-   c.Paragraph({132,551,176,17},"Drag to an action row",11,muted,1);
    const auto& branches=s.ClassInfo().branches;
-   const Color branchColors[]={{.83f,.54f,.31f,1},{.40f,.64f,.83f,1},{.45f,.77f,.57f,1}};
+   const Color branchColors[]={{.95f,.67f,.37f,1},{.51f,.77f,.97f,1},{.53f,.88f,.73f,1}};
    const unsigned shownBuild=planningBuild && previewBuild>=0?unsigned(previewBuild):s.BuildMask();
+   if(book) {
+    c.Frame(buildlayout::Spells,{.075f,.06f,.045f,1});
+    if(spellDetails) {
+      const auto& current=s.Spell(selectedSpell);
+      const bool link=rpg::AdvancedClass(s.Class()) && (selectedSpell==0 || selectedSpell==1 ||
+        selectedSpell==5 || selectedSpell==7 || selectedSpell==12 || selectedSpell==13 || selectedSpell==14);
+      c.Center(45,151,262,"Spell notes",18,gold);
+      c.Line(53,178,298,178,1,border);
+      c.Diamond(175,178,4,5,gold);
+      if(selectedSpell==1) {
+        // The exact benefit is class-specific. Keep changing resource values
+        // out of the description so they never reflow the reader's text.
+        c.Paragraph({48,190,254,101},current.description,16,ink,2);
+        c.Inset({46,296,257,73});
+        c.Center(51,299,247,localization::Translate(style.resource)+"   "+std::to_string(s.ClassResource())+" / "+
+          std::to_string(style.capacity),15,s.EmpoweredReady()?gold:muted,true);
+        c.Paragraph({55,318,239,47},style.payoff,14,ink,1);
+      } else c.Paragraph({48,192,254,link?171.f:232.f},current.description,16,ink,3);
+      if(link) {
+        const auto sequence=ComboPractice::Example(selectedSpell);
+        c.Line(53,376,298,376,1,border);
+        c.Center(46,384,258,"Try this sequence",16,gold);
+        for(int step=0;step<3;++step) {
+          const int id=sequence[step];
+          const float x=63+86.f*step;
+          int key=-1;
+          for(int k=0;k<hotbarSlots;++k)if(HotbarSpell(k,s.Class())==id){key=k;break;}
+          const bool locked=s.Level()<rpg::SpellLevel(id);
+          const Rect tile{x,408,53,48};
+          const bool over=tile.Contains(drawMouseX,drawMouseY);
+          c.Frame(tile,dark,id==selectedSpell || over?gold:border);
+          AbilityArtwork(c,{x+6,411,41,41},id,s.Class(),locked?.52f:1);
+          c.Center(x-10,458,73,locked?"Level "+std::to_string(rpg::SpellLevel(id)):key<0?"Unbound":BindingLabel(key),13,locked?muted:ink);
+          if(step<2)c.Center(x+55,421,29,">",18,muted);
+          if(over)pointedSpell=id;
+          layoutResult.regions.push_back({tile,{Action::InspectChain,id},true});
+        }
+        c.Paragraph({48,480,254,38},"Hit the same target within five seconds of each contact.",14,muted,2);
+      } else {
+        c.Line(53,441,298,441,1,border);
+        c.Center(47,454,256,s.ClassName(),17,ink);
+        c.Center(47,482,256,"Level "+std::to_string(s.Level()),15,muted);
+      }
+    } else {
+    const auto list=ListedSpells(s.Class(),s.Level());
+    const int firstCard=list.PageStart(selectedSpell);
+    const int lastCard=std::min(firstCard+buildlayout::rows,list.count);
+    const int missing=ListedSpells(s.Class(),s.Level(),SpellFilter::Missing).count;
+    const auto filter=[&](SpellFilter id,const char* label) {
+      const auto area=buildlayout::Filter(id);
+      const bool active=spellFilter==id,hover=area.Contains(drawMouseX,drawMouseY);
+      const bool badge=id==SpellFilter::Missing && missing;
+      c.Button(area,true,hover || active,active);
+      if(active)c.Gradient({area.x+4,area.y+4,area.w-8,area.h-8},{.14f,.36f,.31f,.95f},{.04f,.16f,.14f,.93f});
+      c.Center(area.x+4,area.y+6,area.w-(badge?31:8),label,14,active?gold:hover || badge?ink:muted);
+      if(badge) {
+        c.Inset({area.x+area.w-26,area.y+5,21,21},1);
+        c.Center(area.x+area.w-26,area.y+6,21,std::to_string(missing),14,gold,true);
+      }
+      layoutResult.regions.push_back({area,{Action::FilterSpells,int(id)},true});
+    };
+    filter(SpellFilter::All,"All skills");
+    filter(SpellFilter::Learned,"Learned skills");
+    filter(SpellFilter::Missing,"Missing from bar");
+    // Crossing a row and its matching key works in both directions even
+    // when the action bar scale differs from the book's canvas scale.
+    for(int k=0;k<hotbarSlots && !dragging_;++k) {
+      const Rect key{350+(k%10)*58.f,k<10?653.f:597.f,54,51};
+      if(actionTransform.Map(key).Contains(drawMouseX,drawMouseY)) {
+        pointedSpell=HotbarSpell(k,s.Class());
+        if(pointedSpell<0 && canPlace){offerSlot=k;offerSpell=selectedSpell;}
+        break;
+      }
+    }
+    for(int card=firstCard;card<lastCard;++card) {
+      const auto row=buildlayout::Spell(card);
+      const int id=list.ids[card];
+      const bool hover=!dragging_ && row.Contains(drawMouseX,drawMouseY),chosen=id==selectedSpell;
+      const bool locked=s.Level()<rpg::SpellLevel(id);
+      if(hover)pointedSpell=id;
+      const bool lit=id==pointedSpell;
+      if(chosen || lit) {
+        c.Gradient(row,{.12f,.36f,.30f,chosen?.92f:.60f},{.035f,.18f,.15f,.24f});
+        c.Line(row.x+1,row.y+1,row.x+1,row.y+row.h-1,2,chosen?gold:ink);
+      } else if(card%2)c.RectFill(row,{.015f,.012f,.01f,.24f});
+      const Rect art{row.x+6,row.y+3,33,33};
+      c.Frame({art.x-2,art.y-2,37,37},dark,chosen || lit?gold:locked?dark:border);
+      AbilityArtwork(c,art,id,s.Class(),locked?.46f:1.f);
+      const float remaining=s.Cooldown(id);
+      if(remaining>0) {
+        c.CooldownSweep(art,std::clamp(remaining/std::max(.01f,s.AbilityCooldown(id)),0.f,1.f));
+        c.Center(art.x,art.y+8,art.w,Seconds(remaining),15,gold);
+      }
+      c.FitText(row.x+46,row.y+10,169,s.Spell(id).name,16,chosen?gold:locked?muted:ink);
+      layoutResult.regions.push_back({row,{Action::SelectSpell,id},!locked});
+      int first=-1,extra=0;
+      for(int k=0;k<hotbarSlots;++k)if(HotbarSpell(k,s.Class())==id) {
+        if(first<0)first=k;else ++extra;
+      }
+      if(locked) {
+        c.Center(row.x+217,row.y+12,61,"Level "+std::to_string(rpg::SpellLevel(id)),13,muted);
+      } else if(first>=0) {
+        c.Inset({row.x+220,row.y+8,57,24},lit?1.f:0.f);
+        c.Center(row.x+220,row.y+11,57,BindingLabel(first)+(extra?" +"+std::to_string(extra):""),14,lit?ink:gold,true);
+      } else if(const int freeKey=FreeBinding(id,s.Class());freeKey>=0) {
+        const auto badge=buildlayout::QuickBind(row);
+        const bool over=badge.Contains(drawMouseX,drawMouseY);
+        if(over) {offerSlot=freeKey;offerSpell=id;}
+        c.Button(badge,true,over,true);
+        c.Center(badge.x,badge.y+2,badge.w,"+",21,over?ink:gold);
+        layoutResult.regions.push_back({badge,{Action::BindSpell,id},true});
+      }
+    }
+    if(!list.count) {
+      c.Diamond(175,261,6,9,gold);
+      c.Center(44,287,262,"Every learned spell has a key.",17,ink);
+      button({70,335,210,36},"Show all skills",Action::FilterSpells,int(SpellFilter::All));
+    } else if(list.count>buildlayout::rows) {
+      const int back=list.Turn(selectedSpell,-1),forward=list.Turn(selectedSpell,1);
+      button(buildlayout::Previous,"<",Action::TurnBook,back,back>=0);
+      button(buildlayout::Next,">",Action::TurnBook,forward,forward>=0);
+      c.Center(86,499,178,std::to_string(firstCard+1)+" - "+std::to_string(lastCard)+"  /  "+std::to_string(list.count),15,ink,true);
+    } else c.Center(41,499,272,"Drag to a key. Right-click to clear.",13,muted);
+    }
+   } else {
+   const auto focus=rpg::Talent(layoutResult.selectedTalent);
+   const auto required=s.TalentDefinition(layoutResult.selectedTalent).prerequisite;
+   const auto highlight=rpg::PreviewTalentPath(shownBuild,focus);
    for (int branch=0;branch<3;++branch) {
     const auto field=buildlayout::Field(branch);
     c.Frame(field,{.17f,.085f,.055f,1});
-    c.Center(field.x+10,160,field.w-20,branches[branch],15,branchColors[branch]);
+    auto stripe=branchColors[branch];stripe.w=.16f;
+    c.Gradient({field.x+7,field.y+7,field.w-14,31},stripe,{.04f,.03f,.02f,.1f});
+    int learnedHere=0,totalHere=0;
+    for(int i=branch;i<int(rpg::Talent::Count);i+=3) {
+      ++totalHere;
+      if(rpg::HasTalent(shownBuild,rpg::Talent(i)))++learnedHere;
+    }
+    c.Center(field.x+12,156,field.w-70,branches[branch],17,branchColors[branch]);
+    c.Inset({field.x+field.w-56,156,43,21});
+    c.Center(field.x+field.w-56,158,43,std::to_string(learnedHere)+"/"+std::to_string(totalHere),13,ink);
     // Route actual prerequisites through the narrow gutter, behind the nodes.
     // Specializations and mastery both descend from the foundation.
     for(int i=branch;i<int(rpg::Talent::Count);i+=3) {
@@ -4546,30 +5032,39 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Line(field.x+8,from.y+27,field.x+8,to.y+27,1,wire);
      c.Line(field.x+8,to.y+27,to.x,to.y+27,1,wire);
     }
+    if(!confirmTalentReset && layoutResult.selectedTalent%3==branch && rpg::ValidTalent(required)) {
+      const auto from=buildlayout::Talent(int(required)),to=buildlayout::Talent(int(focus));
+      const auto wire=rpg::HasTalent(shownBuild,required)?branchColors[branch]:gold;
+      c.Line(from.x,from.y+27,field.x+8,from.y+27,2,wire);
+      c.Line(field.x+8,from.y+27,field.x+8,to.y+27,2,wire);
+      c.Line(field.x+8,to.y+27,to.x,to.y+27,2,wire);
+    }
    }
    for (int i=0;i<int(rpg::Talent::Count);++i) {
     const auto talent=rpg::Talent(i); const auto& info=s.TalentDefinition(i);
     const bool learned=planningBuild?rpg::HasTalent(unsigned(std::max(0,previewBuild)),talent):s.HasTalent(talent);
-    unsigned trial=unsigned(std::max(0,previewBuild));
-    const bool available=planningBuild?rpg::TogglePlannedTalent(trial,talent):std::string(s.TalentStatus(talent))=="Ready to learn";
+    const bool available=planningBuild?rpg::PreviewTalentPath(shownBuild,talent).fits:std::string(s.TalentStatus(talent))=="Ready to learn";
+    const bool onPath=planningBuild && !confirmTalentReset && rpg::HasTalent(highlight.changed,talent);
     const Rect rect=buildlayout::Talent(i);
     const bool hovered=rect.Contains(drawMouseX,drawMouseY),selectedNode=selectedSpell<0 && !confirmTalentReset && i==layoutResult.selectedTalent;
     const Color accent=learned?Color{.57f,.83f,.45f,1}:available?gold:border;
     c.Inset(rect,hovered?1.f:0.f,selectedNode);
-    c.Frame({rect.x+4,rect.y+4,33,35},dark,accent);
-    TalentIcon(c,{rect.x+7,rect.y+7,27,29},i,learned || available?1.f:.45f,s.Class());
-    c.RectFill({rect.x+23,rect.y+25,13,14},{.015f,.018f,.02f,.95f});
-    c.Center(rect.x+23,rect.y+25,13,std::to_string(info.level),10,ink);
-    c.Paragraph({rect.x+42,rect.y+6,96,29},info.name,13,learned || available?ink:muted,1);
-    const char* state=learned?(planningBuild?"IN DRAFT":"LEARNED"):available?"AVAILABLE / 1 POINT":
-      !planningBuild && s.Level()<info.level?"LEVEL LOCKED":info.prerequisite!=rpg::Talent::Count &&
-      !(planningBuild?rpg::HasTalent(unsigned(std::max(0,previewBuild)),info.prerequisite):s.HasTalent(info.prerequisite))?"Requires parent":
-      planningBuild?"DRAFT LIMIT":"UNAVAILABLE";
-    c.FitText(rect.x+5,rect.y+40,132,state,10,learned || available?accent:muted);
-    if(hovered) c.Line(rect.x+4,rect.y+rect.h-1,rect.x+rect.w-4,rect.y+rect.h-1,1,gold);
+    if(onPath)c.Gradient(rect,{.11f,.35f,.32f,.85f},{.05f,.15f,.13f,.46f});
+    if(selectedNode || hovered)c.Gradient(rect,{.8f,.55f,.17f,selectedNode?.22f:.1f},{.42f,.28f,.07f,.04f});
+    c.Frame({rect.x+5,rect.y+5,44,44},dark,accent);
+    TalentIcon(c,{rect.x+8,rect.y+8,38,38},i,learned || available?1.f:.53f,s.Class());
+    if(!confirmTalentReset && required==talent)c.Outline({rect.x+5,rect.y+5,44,44},learned?accent:gold,2);
+    const std::string state=onPath?(learned?"Leaves the draft":"Required for this path"):
+      planningBuild?(learned?"IN DRAFT":""):learned?"LEARNED":available?"Ready to learn":
+      !planningBuild && s.Level()<info.level?"Level "+std::to_string(info.level):
+      info.prerequisite!=rpg::Talent::Count && !rpg::HasTalent(shownBuild,info.prerequisite)?"Requires parent":"";
+    c.FitText(rect.x+56,rect.y+(state.empty()?17.f:6.f),141,info.name,15,selectedNode?gold:learned || available?ink:muted);
+    if(!state.empty())c.FitText(rect.x+56,rect.y+30,141,state,12,learned || available?accent:muted);
+    if(learned || onPath || (!planningBuild && available))c.Diamond(rect.x-9,rect.y+27,4,4,accent);
     layoutResult.regions.push_back({rect,{Action::SelectTalent,i},true});
    }
-   c.Frame({850,150,306,454},{.035f,.08f,.075f,1});
+   }
+   c.Frame(book?buildlayout::Information:Rect{850,150,306,454},{.035f,.08f,.075f,1});
    if (confirmTalentReset) {
     c.Wrap(874,173,258,"Reset your talents?",22,gold,2);
     c.Paragraph({874,240,258,92},"Refund all spent points for free. Your spells return to their foundation power.",15,ink);
@@ -4580,40 +5075,90 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     button({874,563,258,28},"Keep current build",Action::CancelTalentReset);
    } else if (rpg::ValidSpell(selectedSpell)) {
     const auto& spell=s.Spell(selectedSpell);
-    AbilityArtwork(c,{874,166,48,48},selectedSpell,s.Class());
-    c.FitText(937,175,195,selectedSpell>=8?"ADVANCED DISCIPLINE":selectedSpell==7?"SETUP SPELL":selectedSpell==6?"SIGNATURE SPELL":selectedSpell==5?"CLASS TECHNIQUE":"FOUNDATION SPELL",13,gold);
-    c.Paragraph({937,195,195,27},"Drag the card to bind / level "+std::to_string(rpg::SpellLevel(selectedSpell)),11,muted,2);
-    c.FitText(874,231,258,spell.name,22,ink);
-    c.Paragraph({874,264,258,35},SpellEffect(s,selectedSpell),14,gold,2);
-    c.Paragraph({874,305,258,98},selectedSpell==1?std::string(style.resource)+": "+std::to_string(style.capacity)+
-      " basic hits fill the reserve. "+style.payoff:spell.description,selectedSpell>=12?11.f:13.f,muted,2);
-    c.FitText(874,413,258,"Cooldown "+Number(s.AbilityCooldown(selectedSpell))+"s / "+
-      (spell.range>0?Number(spell.range)+" m":"self"),13,ink);
-    c.FitText(874,435,258,(selectedSpell<2 || selectedSpell>=5)?"Contact "+Number(spell.contact)+"s / recovery "+Number(spell.recovery)+"s":
-      selectedSpell==2?Number(s.RetreatMobility()?style.retreatDistance:3.5f)+" m travel / "+Number(s.MobilityDuration())+"s burst":
-      (spell.contact>0?Number(spell.contact)+"s stationary preparation":"Instant defense"),12,muted);
-    c.Paragraph({874,455,258,25},s.Class()==rpg::ClassId::Mage && s.NormallySteadyAttack(selectedSpell) && !s.SteadyAttack(selectedSpell)?
-      "Confluence allows movement":selectedSpell==1 && style.steadyHeavy?"Stand still until release":spell.targeting,12,muted,1);
-    c.Text(874,483,"RELATED TALENTS",11,gold);
-    for(int i=0;i<3;++i) if (rpg::ValidTalent(spell.upgrades[i])) {
-     const auto talent=spell.upgrades[i];
-     button({874,503+i*30.f,258,26},std::string(s.HasTalent(talent)?"* ":"")+s.TalentDefinition(int(talent)).name,
-       Action::SelectTalent,int(talent));
+    c.Frame({346,149,57,57},dark,gold);
+    AbilityArtwork(c,{350,153,49,49},selectedSpell,s.Class());
+    c.FitText(412,154,165,spell.name,19,gold);
+    std::string binding;
+    int firstKey=-1;
+    for(int k=0;k<hotbarSlots;++k)if(HotbarSpell(k,s.Class())==selectedSpell) {
+      if(firstKey<0)firstKey=k;
+      if(!binding.empty())binding+=" / ";
+      binding+=BindingLabel(k);
     }
+    const int level=rpg::SpellLevel(selectedSpell);
+    c.FitText(412,181,165,s.Level()<level?"Requires level "+std::to_string(level):
+      binding.empty()?"Unbound":"Key "+binding,14,muted);
+    c.Line(349,216,574,216,1,border);
+    c.Diamond(462,216,3,4,gold);
+    if(!spellDetails) {
+      const auto* advice=SpellTactic(s.Class(),selectedSpell);
+      const auto effect=selectedSpell>=8?
+        Number((selectedSpell==12?s.StrikeDamage():s.HeavyDamage())*rpg::AdvancedDamageMultiplier(s.Class(),selectedSpell))+" base damage":
+        SpellEffect(s,selectedSpell);
+      c.Paragraph({348,230,230,44},effect,17,ink,2);
+      c.Paragraph({348,275,230,92},advice?advice:spell.description,16,muted,3);
+      c.Inset({348,375,110,55});c.Inset({466,375,110,55});
+      c.Center(350,379,106,"Cooldown",14,muted);
+      c.Center(350,399,106,Number(s.AbilityCooldown(selectedSpell))+"s",18,gold);
+      c.Center(468,379,106,"Range",14,muted);
+      c.Center(468,399,106,spell.range>0?Number(spell.range)+" m":"self",18,ink);
+    } else {
+      c.Paragraph({348,222,230,36},s.Class()==rpg::ClassId::Mage && s.NormallySteadyAttack(selectedSpell) && !s.SteadyAttack(selectedSpell)?
+        "Confluence allows movement":selectedSpell==1 && style.steadyHeavy?"Stand still until release":spell.targeting,15,ink,2);
+      c.Paragraph({348,258,230,39},(selectedSpell<2 || selectedSpell>=5)?"Contact "+Number(spell.contact)+"s / recovery "+Number(spell.recovery)+"s":
+        selectedSpell==2?Number(s.RetreatMobility()?style.retreatDistance:3.5f)+" m travel / "+Number(s.MobilityDuration())+"s burst":
+        (spell.contact>0?Number(spell.contact)+"s stationary preparation":"Instant defense"),14,muted,2);
+      c.Center(348,298,230,rpg::ValidTalent(spell.upgrades[0])?"RELATED TALENTS":"No related talents",14,gold);
+      for(int i=0;i<3;++i)if(rpg::ValidTalent(spell.upgrades[i])) {
+        const auto talent=spell.upgrades[i];
+        button(buildlayout::Related(i),std::string(s.HasTalent(talent)?"* ":"")+s.TalentDefinition(int(talent)).name,
+          Action::SelectTalent,int(talent));
+      }
+    }
+    if(s.Level()<level) {
+      c.Center(348,450,230,"Unlocks automatically",15,muted);
+    } else if(canPlace) {
+      const int freeKey=FreeBinding(selectedSpell,s.Class());
+      if(buildlayout::Bind.Contains(drawMouseX,drawMouseY)){offerSlot=freeKey;offerSpell=selectedSpell;}
+      button(buildlayout::Bind,localization::Translate("Add to bar")+"   ["+BindingLabel(freeKey)+"]",Action::BindSpell,selectedSpell);
+    } else if(firstKey>=0) {
+      button(buildlayout::Bind,localization::Translate("Remove from bar")+"   ["+BindingLabel(firstKey)+"]",Action::UnbindSpell,firstKey);
+    } else c.Center(348,451,230,"Drag onto a key to replace it",14,muted);
+    button(buildlayout::Details,spellDetails?"Back to skills":"Spell details and talents",Action::SpellDetails);
    } else {
    const auto talent=rpg::Talent(layoutResult.selectedTalent); const auto& info=s.TalentDefinition(layoutResult.selectedTalent);
    const bool learned=planningBuild?rpg::HasTalent(unsigned(std::max(0,previewBuild)),talent):s.HasTalent(talent);
-   unsigned trial=unsigned(std::max(0,previewBuild));
-   const bool editable=planningBuild && rpg::TogglePlannedTalent(trial,talent);
-   const std::string status=planningBuild?(editable?(learned?"Remove this path and dependent nodes":"Add to draft / no live changes"):"Needs prerequisite or a free draft point"):s.TalentStatus(talent);
+   const auto path=rpg::PreviewTalentPath(shownBuild,talent);
+   const bool editable=planningBuild && path.fits;
+   const std::string status=planningBuild?(editable?"Live talents are unchanged.":"Over the five-point limit"):s.TalentStatus(talent);
    TalentIcon(c,{874,166,48,52},layoutResult.selectedTalent,1,s.Class());
    c.FitText(937,175,195,branches[layoutResult.selectedTalent%3],14,branchColors[layoutResult.selectedTalent%3]);
    c.FitText(937,199,195,layoutResult.selectedTalent>=9?"Advanced discipline":layoutResult.selectedTalent<3?"Foundation talent":layoutResult.selectedTalent<6?"Specialization / option A":"Specialization / option B",11,muted);
    c.Paragraph({874,232,258,44},info.name,20,gold,2);
    c.Paragraph({874,283,258,34},TalentEffect(s,layoutResult.selectedTalent),15,ink,2);
-   c.Paragraph({874,326,258,91},info.description,14,muted,3);
+   const bool compare=path.fits && (planningBuild || (!learned && path.points==1));
+   const auto current=BuildValues(s,shownBuild),plannedValues=compare?BuildValues(s,path.mask):current;
+   int changes=0;
+   for(int i=0;i<10;++i)if(current[i]!=plannedValues[i])++changes;
+   if(changes) {
+     c.FitText(874,324,258,planningBuild?(learned?"After removal":"After this path"):"After learning",14,gold);
+     const float stride=std::min(24.f,76.f/changes);
+     const float font=std::min(15.f,stride-1);
+     int line=0;
+     for(int i=0;i<10;++i)if(current[i]!=plannedValues[i]) {
+       const float y=343+stride*line++;
+       const std::string unit=i>=5?"s":"";
+       c.FitText(874,y,147,labels[i],font,muted);
+       c.Center(1022,y,42,Number(current[i])+unit,font,ink);
+       c.Center(1065,y,16,">",font,muted);
+       c.Center(1082,y,50,Number(plannedValues[i])+unit,font,gold);
+     }
+   } else c.Paragraph({874,326,258,91},info.description,14,muted,3);
    c.Line(874,423,1132,423,1,border);
-   c.Text(874,436,"Requires level "+std::to_string(info.level),13,ink);
+   if(planningBuild) {
+     c.FitText(874,432,210,learned?"Points returned":"Path cost",15,ink);
+     c.Center(1086,430,44,std::to_string(path.points),18,path.fits?gold:Color{1,.5f,.35f,1});
+   } else c.Text(874,436,"Requires level "+std::to_string(info.level),13,ink);
    if(info.prerequisite==rpg::Talent::Count) c.FitText(874,460,258,"No prerequisite / foundation talent",12,muted);
    else {
     const Rect prerequisite{874,456,258,30};
@@ -4624,19 +5169,28 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     layoutResult.regions.push_back({prerequisite,{Action::SelectTalent,int(info.prerequisite)},true});
    }
    c.Paragraph({874,493,258,43},status,13,learned?Color{.57f,.83f,.45f,1}:gold,2);
-   button({874,546,258,37},planningBuild?(learned?"Remove from draft":"Add to draft"):learned?"Learned":"Learn / 1 point",
+   button({874,546,258,37},planningBuild?(learned?(path.points>1?"Remove branch":"Remove from draft"):
+     (path.points>1?"Add path to draft":"Add to draft")):learned?"Learned":"Learn / 1 point",
      planningBuild?Action::DraftTalent:Action::LearnTalent,layoutResult.selectedTalent,planningBuild?editable:status=="Ready to learn");
    }
-   c.FitText(148,574,664,"Select a node to inspect its effect and prerequisites.",11,muted);
-   c.Frame({148,589,480,8}); c.RectFill({151,592,474*xp,2},gold);
-   button({666,590,146,28},planningBuild?"Clear draft":"Reset talents",planningBuild?Action::DraftTalent:Action::ConfirmTalentReset,planningBuild?-1:0,
-     planningBuild?previewBuild>0:std::string(s.TalentResetStatus())=="Ready to reset" && !confirmTalentReset);
-   c.Text(148,607,s.Level()==rpg::levelCap?"Level cap reached  /  "+std::to_string(s.EarnedPoints())+" points earned":
-     std::to_string(s.Experience())+" XP  /  "+std::to_string(s.NextLevelExperience())+" for next level",12,muted);
-   c.FitText(148,623,984,planningBuild?"DRAFT: "+std::to_string(rpg::TalentCount(unsigned(std::max(0,previewBuild))))+" / 5 points. Review draft to apply or save. Live talents are unchanged.":
-     "N or X closes. Choices are saved with F5. The world remains active.",12,muted);
+   if(!book) {
+    const int points=planningBuild?int(rpg::TalentCount(shownBuild)):s.TalentPoints();
+    c.FitText(138,588,272,planningBuild?"Draft points "+std::to_string(points)+" / 5":
+      std::to_string(points)+" talent point"+(points==1?"":"s")+" available",15,gold);
+    if(!planningBuild){
+      c.RectFill({138,612,265,5},dark);
+      c.RectFill({138,612,265*xp,5},gold);
+      c.FitText(138,619,270,s.Level()==rpg::levelCap?"Level cap reached":
+        std::to_string(s.Experience())+" XP  /  "+std::to_string(s.NextLevelExperience())+" for next level",11,muted);
+    } else c.FitText(138,612,271,"Live talents are unchanged.",13,muted);
+    button(buildlayout::Plan,planningBuild?"Discard draft":"Plan a build",Action::PlanBuild);
+    button({647,589,185,34},planningBuild?"Clear draft":"Reset talents",planningBuild?Action::DraftTalent:Action::ConfirmTalentReset,planningBuild?-1:0,
+      planningBuild?previewBuild>0:std::string(s.TalentResetStatus())=="Ready to reset" && !confirmTalentReset);
+   }
+   if(book)drawHotbars();
+   if(book && debug)drawMetrics();
    if(dragging_ && dragSpell_>=0) {
-    drawHotbars();
+    if(!book)drawHotbars();
     c.Frame({drawMouseX-23,drawMouseY-23,46,46},dark,gold);
     AbilityArtwork(c,{drawMouseX-20,drawMouseY-20,40,40},dragSpell_,s.Class());
    }
@@ -4683,7 +5237,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const auto bearing=navigation_.Status()==NavigationRoute::State::None?s.Player():navigation_.Destination();
    c.FitText(840,509,272,s.Map().AreaName(bearing),16,ink);
    c.FitText(840,533,272,navigation_.Status()==NavigationRoute::State::Arrived?"Destination reached":
-     navigation_.Status()==NavigationRoute::State::Unreachable?"No walkable route":
+     navigation_.Status()==NavigationRoute::State::Unreachable?routeHint:
      navigation_.Status()==NavigationRoute::State::Travelling?std::to_string(int(std::ceil(navigation_.Distance())))+" m on foot":
      "Click ground to mark / right-click to clear",11,muted);
    if (hasWaypoint) button({833,562,286,39},"Clear waypoint",Action::ClearWaypoint);
@@ -4875,14 +5429,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Center(460,336,510,"Press Enter to recover with your progress intact.",17);
   c.Center(460,374,510,"Quests, equipment and collected loot are retained.",14,muted);
  }
- if (debug) {
-  c.Frame({24,102,360,94}); c.Text(35,110,"Draws "+std::to_string(renderer.LastDrawCalls())+"   GPU "+std::to_string(renderer.GpuMilliseconds()).substr(0,5)+" ms",15);
-  c.Text(35,133,"Meshes "+std::to_string(renderer.MeshBytes()/1024)+" KiB   F2 HUD   F3 metrics",12,muted);
-  const auto& detail=renderer.LastBodyLodCounts();
-  c.Text(35,151,"Body detail: "+std::to_string(detail[0])+" near / "+std::to_string(detail[1])+" mid / "+std::to_string(detail[2])+" far",12,muted);
-  const auto& parts=renderer.LastAttachmentLodCounts();
-  c.Text(35,169,"Parts: "+std::to_string(parts[0])+" simplified / "+std::to_string(parts[1])+" omitted",12,muted);
- }
+ if(debug)drawMetrics();
  return finish();
 }
 }

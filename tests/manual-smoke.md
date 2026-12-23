@@ -1,3 +1,51 @@
+## Progression and travel (2026-12-23)
+
+1. On a new warrior press N while holding W. Select the last locked row and switch to Learned. Selection must return to an unlocked ability. Dragging a locked skill never replaces a binding. Test 80%, 100% and 120% bar scales and both languages.
+2. Right-click key 2, choose Missing from bar and assign the missing skill to a free Ctrl slot. Verify both bindings and the cooldown after closing the book. Open the mechanics page, follow a talent link and return to the same spell.
+3. With a blank draft choose the last weapon node. Check four highlighted ranks, a cost of four and the damage and cooldown comparisons. Add the path. A second full path must be blocked. Removing the first root clears the dependent ranks. Close without applying and verify the live build remains unchanged.
+4. At 960 × 600, 1366 × 768 and native fullscreen, alternate friendly, dummy and beast targets during movement. Change the helmet and return from character selection with a different appearance. Check the portrait edges, level medallion, moving health bars and active cast notifications after each change.
+5. Follow the [province routes](../START_AND_DEBUG.md#spellbook-and-travel-checks) with F3. Compare frame peaks against the village. Leave the game in the background for several seconds, then return. The inactive gap must not count as a hitch.
+
+## Salt Cutters (2026-12-23)
+
+1. Use the [isolated roster](../START_AND_DEBUG.md#salt-cutters). Load a character at the chart table, publish the chart and start from the wheel. Check the other choice with a second character. Rig the east end first and the west end first on separate runs. Confirm one capture without firing only on the decoy route.
+2. Check the world lantern, minimap, lead bar and F8 orders at the opposite gun. Shoot early, try to shoot again immediately, miss a pass and watch the pilot turn the boat. Move south and resume. Check the mast, tow lines, moving cloth, recoil and dawn light from both batteries.
+3. Save during flight and again after the flagship loses its foremast. Reload each time. Check that the sight, selected mast and cooldown agree. Finish the last boat, leave the island and return to the boarding bell.
+4. Select Korda through the tracker and through the world. Take a chain hit, then jump through the sweep and reload in midair. Check one clasp per clear jump, shielding, stun and ordinary attack damage. Repeat after retreat or defeat. Compare Russian and English captions at small and widescreen sizes.
+5. Claim payment twice, save, load and return to Dawnwatch. Check the exact balance, unchanged original campaign profiles and absence of duplicate rewards.
+
+## Compact skills and field hitches (2026-12-23)
+
+1. Open N while moving and with an enemy targeted. Keep the character, health, target and both action rows visible. Use F3 at the same time. Check the controls at 960 × 600 and 1920 × 1080. Hover a + button and compare the ghost in the dock with the spell on that row.
+2. Scroll through **Все**. A wheel step over the list changes the eight-row page without zooming. Pick the last future skill and open **Описание и вехи**. Read the conditions before the unlock level. Verify that it cannot be assigned.
+3. On a warrior, scout, mage and priest, follow the three icons in the example. Inspect a step, bind an unassigned step and verify the indicated key changes. Inspection must leave health, target and cooldowns alone. Use the sequence on a single dummy with less than five seconds between contacts.
+4. Remove two abilities, open **Нет на панели**, then restore them without reopening the filter. Check the next missing ability and the count after each click. At zero missing, return to the full list. For duplicate assignments confirm that removing one key leaves the other one intact.
+5. Open F3 before leaving town. On a long frame, compare the coordinate and individual CPU times with the area in a session report. Only the matching GPU observation may fill in the lower rows. A missing reading must never reuse the preceding hitch. Alt-Tab should reset the display.
+
+6. Compare `CameraControlsTests.exe --mirestead-session` with the northwest leg of `--province-session`. Check for a stall near (−91.7, 90.3) and match the frame ID across the interval, location and scene tables. A first frame at (0, −10) is a separate cold-start case. Do not treat a page fault count alone as proof of a disk read.
+
+## Spellbook and province travel (2026-12-23)
+
+1. At 80%, 100% and 120% bar scale, check both rows under the book. Click the current attack, a potion and a second attack. Their icons must stay visible, the selection border must follow the spell, and neither attacks nor potion use should fire. Confirm normal mouse attacks after closing N.
+2. Inspect a level-locked tile and try clicking and dragging it to a free key. No binding should change. Repeat with an available, unbound spell. Confirm that + uses the first empty key and clicking an empty slot uses that exact key. Try a full bar, duplicate keys, cancelling mid-drag and an empty missing list.
+3. On the talent page, compare each discipline counter to the actual learned nodes. Select a child and inspect its highlighted prerequisite in both active and draft mode.
+4. With `--profile-session province.txt`, enter the world, travel between two districts and fight a pack. Interrupt with Alt-Tab. Exit normally. Compare district totals, coordinates and search counts to the slow frame IDs. Loading time and inactive gaps must stay out of the totals.
+
+### Related checks
+
+1. Open N on a new character and on a veteran at 960 × 600, 1280 × 720 and ultrawide. Check both languages. Inspect a spell, choose a related talent and follow its parent. Moving with W must continue. No point or cooldown should be spent by inspection.
+2. Remove a spell from a primary key. Open the missing spells filter. Check the empty state, a locked spell and an unlocked spell. Press + and verify the first free key, including Ctrl slots. Fill all twenty keys and confirm the button disappears. Drag onto the upper row to replace a specific binding. Save and reload.
+3. Learn a foundation, open the planner, change the draft, compare the changed stats and switch tabs during a confirmation. Verify that only explicit confirmation can spend, store, reset or replace the build.
+4. Run from the northern pier towards the quarry and turn back round obstacles with a distant mainland objective. Repeat on the southern roads. Track F3 and compare the same route in Debug and Release. Test the island separately and verify that walking guidance never crosses the channel.
+
+## The Glass Light (2026-12-23)
+
+1. Load a paid Black Sail save without a LIGHT record. Board the boat with F8. Confirm the two profiles on page four have different destinations. Try a wrong keeper. Check the count on the correct post and install the lens on the appropriate side.
+2. Check the edges and the route around the tower. Approach the chart table and wheel from the south. Inspect the local minimap in all four corners, the province atlas, mainland waypoints and camera rotation. No route may cross the channel on foot.
+3. Try a mistimed flash and tap again during lockout. Check that only one penalty applies. Save during a turn, reload and compare vessel heading, buoy, needle and timer. Walk away and resume at the last completed turn. The ship should clear each fixed buoy.
+4. At the bell, click Veyr in the tracker. Let one pulse hit, then catch one and reload. Compare mirror count and health. Move across the radius on the final fraction of a pulse. Check both sweep directions. Leave the arena, retry, die and retry again. The ship should stay in port.
+5. Try both orders from separate snapshots at the eastern table. Inspect the matching flare, pennant and reply launch. Revisit after saving and after a trip home. The signal persists without replaying the flares or paying twice. Repeat with Russian and English text.
+
 ## Black Sail (2026-12-22)
 
 1. Load a pre-anchorage save after the arrest. Verify F8 at the tollhouse, Dawnwatch and the infirmary. Check the third and fourth pages of ConvoyPlay. Confirm the ledger route and password route lead to different contacts.

@@ -24,6 +24,7 @@ void Simulation::DescribeLight(GateWatch& w)const {
   }
   l.distance=L::Dist(player_,l.goal);
   l.here=l.nearby && l.distance<=L::reach && HasLineOfSight(player_,l.goal);
+  if(l.stage==S::Search && l.witness && l.Contact(player_)!=l.signal)l.here=false;
 }
 
 void Simulation::OrderLight(WatchOrder order) {
@@ -35,7 +36,7 @@ void Simulation::OrderLight(WatchOrder order) {
     if(l.Offer())l.stage=S::Search;
     player_=L::pier;facing_=0;StopMovement();frostSeconds_=0;
     target_=friendlyTarget_=-1;feedback_.clear();lootReport_={};
-    if(!l.Paid()){watch_.tracking=true;trackedHunt_=-1;}
+    if(!l.Paid() || watch_.cutters.Active()){watch_.tracking=true;trackedHunt_=-1;}
     message_=l.stage!=S::Search?"The gunners land you at the lighthouse.":
       v.light.witness?"Orsen named a relief crew. Count the lamps above each post.":"The keeper was taken. Use the court seal on his store west of the tower.";
     return;
@@ -43,7 +44,7 @@ void Simulation::OrderLight(WatchOrder order) {
   if(l.stage!=S::Papers || !v.light.here || (order!=WatchOrder::Publish && order!=WatchOrder::Decoy))return;
   const int level=Level();
   l.orders=order==WatchOrder::Publish?L::Orders::Publish:L::Orders::Decoy;
-  l.stage=S::Paid;watch_.tracking=false;gold_+=l.Reward();
+  l.stage=S::Paid;l.flash=1;watch_.tracking=false;gold_+=l.Reward();
   Emit(FeedbackKind::Experience,player_,L::xp);RestoreForLevel(level);
   EmitVisual(K::WatchPaid,L::book,1.5f,0);
   message_=l.orders==L::Orders::Publish?"The fleet has the true chart. The salt cutters will flee at dawn.":
@@ -135,7 +136,7 @@ void Simulation::AdvanceLens(float dt,float tail,Vec2 hero) {
 
 void Simulation::AdvanceLight(float dt) {
   auto& l=watch_.light;
-  l.flash=std::max(0.f,l.flash-dt*1.5f);
+  l.flash=std::max(0.f,l.flash-dt*(l.Paid()?.2f:1.5f));
   if(l.Guiding()) {
     if(health_<=0 || L::Dist(player_,L::console)>L::reach+.1f) {
       l.stage=S::Ready;l.clock=l.latch=l.voyage=0;
@@ -185,6 +186,10 @@ bool Simulation::LoadLight(std::istream& in) {
      (l.stage<S::Ready && (l.moored || l.faults)) || (!l.Fighting() && (l.shards || l.pulses)) ||
      (!l.Guiding() && (l.latch || l.voyage)))return false;
   if(l.Fighting())return health_>0 && L::Dist(player_,L::centre)<=L::radius && l.Remaining()>0;
+  if(l.Guiding() && l.voyage>0) {
+    const float atLock=-L::arc*std::cos(2*L::pi*l.clock/L::cycle);
+    if(std::abs(atLock-l.Bearing())>L::aperture+.00001f)return false;
+  }
   if(l.Guiding())return health_>0 && L::Dist(player_,L::console)<=L::reach+.1f && l.clock<L::cycle &&
     l.latch>=0 && l.latch<=.58f && l.voyage>=0 && l.voyage<L::transit && !(l.voyage && l.latch);
   return l.clock==0;

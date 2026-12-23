@@ -294,11 +294,11 @@ void Captures(const std::filesystem::path& root,const std::string& levelTen) {
  Simulation master;Check(master.Load(levelTen),"Mastery render fixture");
  for(const auto size:{std::pair{960,600},std::pair{1280,720},std::pair{2560,1080}}) {
   Check(renderer.Resize(size.first,size.second),"Mastery resize");
-  ui::Interface book;book.SetOnly(ui::Panel::Build);book.talentPage=1;book.selectedTalent=15;
+  ui::Interface book;book.SetOnly(ui::Panel::Build);book.selectedSpell=-1;book.selectedTalent=15;
   renderer.BeginFrame();book.Render(renderer,master,1,false);
   Check(renderer.Capture((root/("mastery-"+std::to_string(size.first)+".png")).wstring()) && renderer.EndFrame(false),"Mastery UI capture");
   const ui::Layout layout(float(size.first),float(size.second));
-  const auto hit=book.Pointer(layout.x+360*layout.scale,layout.y+515*layout.scale,float(size.first),float(size.second),true,false);
+  const auto hit=book.Pointer(layout.x+232*layout.scale,layout.y+515*layout.scale,float(size.first),float(size.second),true,false);
   Check(hit.action==ui::Action::SelectTalent && hit.value==15,"Mastery node hit routing");
  }
  Check(renderer.Resize(1280,720),"Restore capture size");

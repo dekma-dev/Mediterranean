@@ -192,6 +192,7 @@ bool Renderer::Resize(int width, int height) {
   return Check(E_INVALIDARG,L"Resize renderer dimensions");
  if (width<=0 || height<=0 || (width==width_ && height==height_)) return true;
  bindings_.Clear();
+ portraits_={};
  target_.Reset();depth_.Reset();effectDepthView_.Reset();effectDepthResource_.Reset();
  pressureView_.Reset();pressureCopy_.Reset();pressureCount_=pressureSubmitted_=pressurePasses_=0;
  for(auto& view:glowViews_)view.Reset();for(auto& target:glowTargets_)target.Reset();glowWidth_=glowHeight_=0;
@@ -239,6 +240,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
    !Check(device_->CreateVertexShader(compiled_scene::VSHairShadow.GetBufferPointer(),compiled_scene::VSHairShadow.GetBufferSize(),nullptr,hairShadowVertex_.GetAddressOf()),L"Create hair shadow vertex shader") ||
    !Check(device_->CreatePixelShader(compiled_scene::PSHairShadow.GetBufferPointer(),compiled_scene::PSHairShadow.GetBufferSize(),nullptr,hairShadowPixel_.GetAddressOf()),L"Create hair coverage shader") ||
    !Check(device_->CreateVertexShader(sky->GetBufferPointer(),sky->GetBufferSize(),nullptr,skyShader_.GetAddressOf()),L"Create sky shader") ||
+   !Check(device_->CreatePixelShader(compiled_scene::PSGround.data,compiled_scene::PSGround.size,nullptr,groundPixel_.GetAddressOf()),L"Create surface shader") ||
+   !Check(device_->CreatePixelShader(compiled_scene::PSScenery.data,compiled_scene::PSScenery.size,nullptr,sceneryPixel_.GetAddressOf()),L"Create surface shader") ||
    !Check(device_->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,pixelShader_.GetAddressOf()),L"Create surface shader") ||
    !Check(device_->CreatePixelShader(skyPs->GetBufferPointer(),skyPs->GetBufferSize(),nullptr,skyPixel_.GetAddressOf()),L"Create sky pixel shader")) return false;
  auto elements=shader::InputElements(shader::VertexStream::Basic);
@@ -360,9 +363,10 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  if (!Check(device_->CreateBuffer(&b,nullptr,handConstants_.GetAddressOf()),L"Create hand palettes")) return false;
  b.ByteWidth=16380*sizeof(Vertex); b.Usage=D3D11_USAGE_DYNAMIC; b.BindFlags=D3D11_BIND_VERTEX_BUFFER; b.CPUAccessFlags=D3D11_CPU_ACCESS_WRITE;
  if (!Check(device_->CreateBuffer(&b,nullptr,hudVertices_.GetAddressOf()),L"Create HUD buffer")) return false;
- b.ByteWidth=maxInstances*sizeof(Instance);
+ instanceCapacity_=initialWorldInstances;
+ b.ByteWidth=instanceCapacity_*sizeof(Instance);
  if (!Check(device_->CreateBuffer(&b,nullptr,instances_.GetAddressOf()),L"Create bounded instance buffer")) return false;
- instanceScratch_.reserve(maxInstances); hud_.reserve(16380); effects_.reserve(maxEffectVertices); groundMarks_.reserve(3600);
+ instanceScratch_.reserve(instanceCapacity_); hud_.reserve(16380); effects_.reserve(maxEffectVertices); groundMarks_.reserve(3600);
  cloudSprites_.reserve(96);cloudVertices_.reserve(96*6);
  D3D11_RASTERIZER_DESC r{}; r.FillMode=D3D11_FILL_SOLID; r.CullMode=D3D11_CULL_BACK; r.DepthClipEnable=TRUE;
  if (!Check(device_->CreateRasterizerState(&r,rasterizer_.GetAddressOf()),L"Create rasterizer")) return false;
@@ -534,7 +538,7 @@ bool Renderer::BeginFrame() {
  shadowCacheStats_={};
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
  triangles_=0;
- gpuTimer_.Begin(context_.Get());
+ gpuTimer_.Begin(context_.Get(),measureGpuPasses_);
  hud_.clear();
  effects_.clear(); groundMarks_.clear();cloudSprites_.clear();cloudVertices_.clear(); effectVertices_=0;
  spellVolumeCount_=0;spellVolumeCoverage_=0;
@@ -1177,6 +1181,11 @@ bool Renderer::FlushWorld() {
     else passes[pass][used++]={mesh,start,count};
    }
   }
+  if(end>instanceScratch_.capacity()) {
+   unsigned room=instanceCapacity_;
+   while(room<end)room=std::min(maxInstances,room*2);
+   instanceScratch_.reserve(room);
+  }
   instanceScratch_.resize(end);
   if(!portrait_)staticShadowFlags_.resize(end);
   // Stable counting scatter preserves the old mask/mesh draw order in one scan.
@@ -1218,6 +1227,19 @@ bool Renderer::FlushWorld() {
  context_->PSSetConstantBuffers(shader::slot::lights,1,combatLightConstants_.GetAddressOf());
  if (!portrait_ && batchCounts[colorPass]) PrepareCloudLight();
  if (!instanceScratch_.empty()) {
+  if(instanceScratch_.size()>instanceCapacity_) {
+   // The visibility checks above run before allocation. Grow just once
+   // after all mesh batches have been counted, without dropping a caster.
+   unsigned next=instanceCapacity_;
+   while(next<instanceScratch_.size())next=std::min(maxInstances,next*2);
+   D3D11_BUFFER_DESC desc{};
+   instances_->GetDesc(&desc);
+   desc.ByteWidth=next*sizeof(Instance);
+   ComPtr<ID3D11Buffer> expanded;
+   if(!Check(device_->CreateBuffer(&desc,nullptr,expanded.GetAddressOf()),L"Grow scene instance buffer"))return false;
+   instances_=std::move(expanded);
+   instanceCapacity_=next;
+  }
   D3D11_MAPPED_SUBRESOURCE mapped{};
   if (!Check(context_->Map(instances_.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped),L"Upload scene instances")) return false;
   std::memcpy(mapped.pData,instanceScratch_.data(),instanceScratch_.size()*sizeof(Instance));
@@ -1254,6 +1276,7 @@ bool Renderer::FlushWorld() {
  context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
  context_->OMSetDepthStencilState(depthOn_.Get(),0);
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
+ if(!portrait_)gpuTimer_.Mark(context_.Get(),GpuBoundary::Setup);
  for (unsigned pass=firstPass;pass<passCount;++pass) {
   const bool shadowPass=pass<colorPass;
   if (shadowPass) {
@@ -1294,6 +1317,7 @@ bool Renderer::FlushWorld() {
   if(!FrameActive())return false;
   const auto draw=[&](const auto& batches,unsigned count,bool strands=false){
   unsigned skinActive=~0u;
+  ID3D11PixelShader* lastPixel=nullptr;
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
    const auto& mesh=meshes_[batch.mesh];
@@ -1310,8 +1334,22 @@ bool Renderer::FlushWorld() {
     context_->IASetInputLayout(skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get());
     context_->VSSetShader(skin==3?hairShadowVertex_.Get():skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):
       skin==1?(shadowPass?bodyShadowShader_.Get():bodyShader_.Get()):(shadowPass?shadowShader_.Get():worldShader_.Get()),nullptr,0);
-    context_->PSSetShader(shadowPass?(skin==3?hairShadowPixel_.Get():nullptr):pixelShader_.Get(),nullptr,0);
     skinActive=skin;
+   }
+   auto* pixel=shadowPass?(skin==3?hairShadowPixel_.Get():nullptr):pixelShader_.Get();
+   if(specializedSurfaces_ && !portrait_ && !shadowPass && !skin) {
+     // One mesh can host multiple materials and character attachments.
+     // The shader variant must agree with every instance in the draw.
+     bool rigid=true,ground=true;
+     for(UINT k=0;k<batch.count;++k) {
+       const auto& tag=instanceScratch_[batch.first+k].surface;
+       if(tag.w!=0 || tag.z==-31 || tag.x>float(visual::Material::Count)){rigid=false;break;}
+       if(tag.x!=float(visual::Material::Ground) || tag.z!=0)ground=false;
+     }
+     if(rigid)pixel=ground?groundPixel_.Get():sceneryPixel_.Get();
+   }
+   if(!b || pixel!=lastPixel) {
+     context_->PSSetShader(pixel,nullptr,0);lastPixel=pixel;
    }
    context_->DrawIndexedInstanced(mesh.count,batch.count,mesh.start,0,batch.first);
    ++drawCalls_; triangles_+=mesh.count/3*batch.count;
@@ -1340,6 +1378,8 @@ bool Renderer::FlushWorld() {
    draw(passes[pass],batchCounts[pass]);
    if(stage)(shadowPass?stageDraws_.shadow:stageDraws_.color)+=batchCounts[pass];
   }
+  if(!portrait_)gpuTimer_.Mark(context_.Get(),pass==0?GpuBoundary::FarShadow:
+    pass==1?GpuBoundary::NearShadow:GpuBoundary::Opaque);
   // The opaque core has established depth for skin, headgear and dense hair.
   // Blend only the fine edges of the visible groom and brows, with depth read
   // only, so a translucent strand cannot punch a hole in a lock behind it.
@@ -1360,6 +1400,7 @@ bool Renderer::FlushWorld() {
  bodyCount_=handCount_=creatorCount_=0;
  attachmentBody_=255;
  DrawSky();
+ if(!portrait_)gpuTimer_.Mark(context_.Get(),GpuBoundary::Sky);
  return true;
 }
 void Renderer::EffectQuad(XMFLOAT3 a,XMFLOAT3 b,XMFLOAT3 c,XMFLOAT3 d,XMFLOAT4 color,float startAlpha,float endAlpha,float radial) {
@@ -1637,8 +1678,57 @@ bool Renderer::FlushHud() {
  }
  hud_.clear(); return true;
 }
+bool Renderer::DrawHudPortrait(float x,float y,float width,float height,float closeup,float scale,
+                               const ui::PortraitIdentity& identity,const std::function<void()>& submit) {
+ // The backdrop and portrait share a rectangle. Copy just those pixel centres,
+ // before the level gem or other live overlays are submitted. Never read back
+ // to the CPU or keep a reference to a swap-chain buffer across a resize.
+ const auto render=[&] {
+   if(!BeginPortrait(x,y,width,height,closeup,false,scale))return false;
+   submit();
+   return EndPortrait();
+ };
+ if(!FrameActive() || portrait_ || !(x>=0 && y>=0 && width>0 && height>0 &&
+    x+width<=1 && y+height<=1 && width*width_<=256 && height*height_<=256))return render();
+ const auto edge=[](float value){return UINT(std::round(value));};
+ const UINT left=edge(x*width_),top=edge(y*height_);
+ const UINT right=left+edge(width*width_),bottom=top+edge(height*height_);
+ if(right<=left || bottom<=top || right>UINT(width_) || bottom>UINT(height_))return render();
+ const UINT w=right-left,h=bottom-top;
+ auto& tile=portraits_[identity.Player()?0:1];
+ const std::array<float,6> view{x,y,width,height,closeup,scale};
+ const bool reuse=tile.texture && tile.viewport==view && tile.identity==identity;
+ if(reuse) {
+   if(!FlushHud()){frameFailed_=true;return false;}
+ } else {
+   if(!render())return false;
+   if(!tile.texture || tile.width!=w || tile.height!=h) {
+     D3D11_TEXTURE2D_DESC desc{};
+     desc.Width=w;desc.Height=h;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
+     desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.Usage=D3D11_USAGE_DEFAULT;
+     ComPtr<ID3D11Texture2D> next;
+     if(FAILED(device_->CreateTexture2D(&desc,nullptr,next.GetAddressOf())))return true;
+     tile.texture=std::move(next);tile.width=w;tile.height=h;
+   }
+ }
+ ComPtr<ID3D11Resource> back;
+ target_->GetResource(back.GetAddressOf());
+ if(!BindTargets(0,nullptr,nullptr))return false;
+ if(reuse) {
+   context_->CopySubresourceRegion(back.Get(),0,left,top,0,tile.texture.Get(),0,nullptr);
+   ++portraitHits_;
+ } else {
+   const D3D11_BOX box{left,top,0,right,bottom,1};
+   context_->CopySubresourceRegion(tile.texture.Get(),0,0,0,0,back.Get(),0,&box);
+   tile.viewport=view;tile.identity=identity;
+ }
+ return BindTargets(1,target_.GetAddressOf(),depth_.Get());
+}
 bool Renderer::BeginPortrait(float x,float y,float width,float height,float closeup,bool effects,float subjectScale,
                              const visual::StageLighting* stage) {
+ // A previous HUD portrait may already have aborted scene submission.
+ // Preserve its diagnostic and let EndFrame discard the failed frame.
+ if(frameFailed_)return false;
  if(!FrameActive() || portrait_)return Check(E_UNEXPECTED,L"Begin portrait outside active frame");
  if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || !std::isfinite(subjectScale) || !std::isfinite(closeup) || (stage && !stage->Valid()) || subjectScale<=0 || width<=0 || height<=0)
   return Check(E_INVALIDARG,L"Invalid portrait viewport");
@@ -1680,6 +1770,9 @@ bool Renderer::EndPortrait() {
  return success;
 }
 bool Renderer::EndFrame(bool vsync) {
+ // A failure in the final flush needs the same queue fence and cleanup
+ // as a failure while drawing the HUD. Never present a partial world.
+ if(FrameActive() && !portrait_ && !FlushHud())frameFailed_=true;
  if(frameFailed_) {
   if(frameActive_ && SUCCEEDED(failureCode_)) {
    gpuTimer_.End(context_.Get());
@@ -1688,7 +1781,6 @@ bool Renderer::EndFrame(bool vsync) {
   frameActive_=false;return false;
  }
  if(!FrameActive() || portrait_)return Check(E_UNEXPECTED,L"End frame outside active world frame");
- if (!FlushHud() || frameFailed_) return false;
  lastDrawCalls_=drawCalls_;
  lastBodyLodCounts_=bodyLodCounts_;
  lastAttachmentLodCounts_=attachmentLodCounts_;
@@ -1699,7 +1791,8 @@ bool Renderer::EndFrame(bool vsync) {
 }
 
 bool Renderer::CapturePixels(std::vector<std::uint8_t>& pixels) {
- if(!ready_ || frameFailed_)return Check(E_UNEXPECTED,L"Capture unavailable renderer");
+ if(frameFailed_)return false;
+ if(!ready_)return Check(E_UNEXPECTED,L"Capture unavailable renderer");
  if (frameActive_ && !FlushHud()) return false;
  ComPtr<ID3D11Texture2D> back,staging;
  if (!Check(swapChain_->GetBuffer(0,IID_PPV_ARGS(back.GetAddressOf())),L"Get capture buffer")) return false;

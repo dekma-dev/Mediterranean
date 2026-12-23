@@ -498,16 +498,30 @@ int main() {
   std::cout<<"Dense shadow scene rendered: "<<denseFrame<<'\n';
   Check(denseFrame,"A supported scene must not overflow merely because objects appear in both shadow maps.");
   // Sharing uploaded instances must preserve a hard scene bound, including its exact
-  // edge. Keep overflow last: a rejected frame is not submitted for presentation.
-  for (const unsigned count : {Renderer::maxWorldInstances,Renderer::maxWorldInstances+1}) {
+  // edge. A rejected upload must not poison the next frame or a portrait.
+  for (const unsigned count : {Renderer::initialWorldInstances+1,Renderer::maxWorldInstances,Renderer::maxWorldInstances+1}) {
     renderer.BeginFrame(); renderer.SetCamera({3,4,5},{0,0,0});
     for (int i=0;i<int(count);++i)
-      renderer.DrawMesh(M::Box,{(i%64-32)*.025f,.5f,(i/64-32)*.025f},{.02f,.5f,.02f},white,S::Plain);
+      renderer.DrawMesh(M::Box,{(i%64-32)*.025f,.5f,((i/64)%64-32)*.025f},{.02f,.5f,.02f},white,S::Plain);
     const bool rendered=renderer.EndFrame(false);
-    Check(rendered==(count==Renderer::maxWorldInstances),"The scene instance budget must accept its boundary and reject overflow.");
+    Check(rendered==(count<=Renderer::maxWorldInstances),"The scene instance budget must accept its boundary and reject overflow.");
+    if(rendered)Check(renderer.WorldInstanceCapacity()>=count && renderer.WorldInstanceCapacity()<=Renderer::maxWorldInstances,
+      "Instance storage must cover the submission without exceeding the hard bound.");
     if (!rendered) Check(renderer.Error()==L"Scene exceeded the "+std::to_wstring(Renderer::maxWorldInstances)+L" visible-instance budget.",
       "An over-budget scene must report the actual capacity error.");
   }
+  Check(renderer.BeginFrame(),"Rejected upload stranded the active frame.");
+  renderer.SetCamera({3,4,5},{0,0,0});
+  for(unsigned i=0;i<=Renderer::maxWorldInstances;++i)
+    renderer.DrawMesh(M::Box,{0,.5f,0},{.02f,.5f,.02f},white,S::Plain);
+  Check(!renderer.BeginPortrait(0,0,.1f,.1f),"Portrait swallowed an over-budget scene.");
+  const auto fault=renderer.Error();
+  Check(!renderer.BeginPortrait(0,0,.1f,.1f) && renderer.Error()==fault && !renderer.EndFrame(false),
+    "A second portrait masked the world upload failure.");
+  Check(renderer.BeginFrame(),"Renderer did not recover after discarding both portraits.");
+  renderer.SetCamera({3,4,5},{0,0,0});
+  renderer.DrawMesh(M::Box,{0,.5f,0},{1,1,1},white,S::Plain);
+  Check(renderer.EndFrame(false),"Small frame after overflow");
   Require(renderer.ValidateDebugMessages(),"Queue regressions emitted a DirectX warning/error.");
   std::cout<<(failures?"FAILED: ":"PASS: ")<<"GPU shadow contact, materials, slopes, moving/offscreen casters, clearing, resize and preview isolation.\n";
   CoUninitialize(); return failures?1:0;

@@ -15,8 +15,9 @@ namespace ui {
 enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
 enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch };
-enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget };
+enum class SpellFilter { All, Learned, Missing };
+enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,Spellbook,FilterSpells,BindSpell,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -46,6 +47,7 @@ struct HudLayout {
   std::uint64_t source=0,revision=0,publication=0,state=0;
   float width=0,height=0;
   rpg::ClassId school=rpg::ClassId::Warrior;
+  int level=1;
   Item selected=Item::None;
   int selectedBag=-1,selectedTalent=0,questPage=0,questTextKey=-1;
   bool reconcile=false;
@@ -86,12 +88,16 @@ public:
   void SetOnly(Panel next);
   void Close(Panel next);
   bool IsOpen(Panel next) const;
+  bool EditingSpells() const {
+    return panel==Panel::Build && !loadoutsPage && !confirmTalentReset && rpg::ValidSpell(selectedSpell);
+  }
   bool HasPanels() const { return panel!=Panel::None || characterOpen || inventoryOpen; }
   std::uint64_t StateKey() const {
     const std::uint64_t view=(unsigned(panel)*4+unsigned(characterOpen)*2+unsigned(inventoryOpen))*32+
       unsigned(selectedSpell+1)*2+unsigned(confirmTalentReset);
-    return (((((view*2+unsigned(loadoutsPage))*3+unsigned(pendingBuild.action))*262145+
-      unsigned(previewBuild+1))*4+unsigned(selectedLoadout+1))*2+unsigned(talentPage))*2+unsigned(planningBuild);
+    const auto page=(((view*2+unsigned(loadoutsPage))*3+unsigned(pendingBuild.action))*262145+
+      unsigned(previewBuild+1))*4+unsigned(selectedLoadout+1);
+    return ((page*3+unsigned(spellFilter))*2+unsigned(spellDetails))*2+unsigned(planningBuild);
   }
   void CancelBuildConfirmation() {
     if (confirmTalentReset || pendingBuild.action!=rpg::BuildAction::None) InvalidateHitRegions();
@@ -173,8 +179,40 @@ public:
   Panel panel=Panel::None;
   bool characterOpen=false,inventoryOpen=false;
   int selectedTalent=0;
-  int talentPage=0;
-  int selectedSpell=-1;
+  SpellFilter spellFilter=SpellFilter::All;
+  bool spellDetails=false;
+  struct SpellList {
+    std::array<int,14> ids{};
+    int count=0;
+    int Index(int id) const {
+      for(int i=0;i<count;++i)if(ids[i]==id)return i;
+      return -1;
+    }
+    bool Contains(int id) const {return Index(id)>=0;}
+    int PageStart(int selected) const;
+    int Turn(int selected,int direction) const;
+  };
+  SpellList ListedSpells(rpg::ClassId school,int level,SpellFilter filter) const;
+  SpellList ListedSpells(rpg::ClassId school,int level) const {return ListedSpells(school,level,spellFilter);}
+  void PlaceSpell(int spell,int slot,rpg::ClassId school,int level);
+  void RemoveBinding(int slot,rpg::ClassId school,int level);
+  void FilterBook(SpellFilter filter,rpg::ClassId school,int level);
+  int selectedSpell=0,lastSpell=0;
+  // Manual drag still supports duplicates and replacing a chosen binding.
+  bool IsBound(int spell,rpg::ClassId id) const {
+    for(int i=0;i<hotbarSlots;++i)if(HotbarSpell(i,id)==spell)return true;
+    return false;
+  }
+  int FreeBinding(int spell,rpg::ClassId id) const {
+    if(!rpg::ValidSpell(spell) || !rpg::ValidClass(id) || (spell>7 && !rpg::AdvancedClass(id)))return -1;
+    int first=-1;
+    for(int i=0;i<hotbarSlots;++i) {
+      const int bound=HotbarSpell(i,id);
+      if(bound==spell)return -1;
+      if(first<0 && bound<0)first=i;
+    }
+    return first;
+  }
   bool confirmTalentReset=false;
   bool loadoutsPage=false;
   bool planningBuild=false;
@@ -216,6 +254,7 @@ private:
     } return bars;
   }();
   rpg::ClassId renderedClass_=rpg::ClassId::Warrior;
+  int renderedLevel_=1;
   int dragSpell_=-1,dragHotbar_=-1;
   bool pointerHeld_=false;
   float hoverTime_=0,lastRenderTime_=0;

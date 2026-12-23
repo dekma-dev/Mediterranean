@@ -194,9 +194,13 @@ bool Game::RestoreSnapshot(const std::string& snapshot) {
   const auto watch=simulation_.Watch();
   if(watch.defence.Secured()) {
     const auto& job=watch.after;
-    if(watch.light.nearby) {
-      pitch_=watch.light.Fighting()?.93f:watch.light.Guiding()?.22f:.4f;
-      distance_=watch.light.Fighting()?13.f:8.3f;
+    if(watch.cutters.Busy()) {
+      pitch_=watch.cutters.Fighting()?.87f:.245f;
+      distance_=watch.cutters.Fighting()?13.f:11.f;
+    } else if(watch.light.nearby) {
+      if(watch.light.Fighting())yaw_=-3.14159265f;
+      pitch_=watch.light.Fighting()?.93f:watch.light.Guiding()?.135f:.4f;
+      distance_=watch.light.Fighting()?13.f:watch.light.Guiding()?10.8f:8.3f;
     } else if(watch.harbour.Active() && watch.harbour.nearby) {
       pitch_=watch.harbour.Fighting()?.81f:watch.harbour.Timed()?.65f:.39f;
       distance_=watch.harbour.Fighting()?12.f:9.7f;
@@ -329,6 +333,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     if((simulation_.Watch().Posted() && rpg::GateWatch::Member(event.value)) ||
        (simulation_.Watch().north.Active() && rpg::NorthRoad::Member(event.value)) ||
        (simulation_.Watch().defence.Assault() && rpg::VillageDefence::Member(event.value)) ||
+       (simulation_.Watch().cutters.Fighting() && event.value==rpg::SaltCutters::skipper) ||
        (simulation_.Watch().light.Fighting() && event.value==rpg::Lighthouse::clerk) ||
        (simulation_.Watch().harbour.Fighting() && event.value==rpg::Anchorage::captain) ||
        (simulation_.Watch().toll.Fighting() && event.value==rpg::Tollhouse::orsen) ||
@@ -377,13 +382,48 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     }
     break;
   case ui::Action::Build: interface_.Toggle(ui::Panel::Build); break;
+  case ui::Action::Spellbook:
+    interface_.CancelBuildConfirmation();interface_.loadoutsPage=false;
+    interface_.selectedSpell=interface_.lastSpell;
+    interface_.InvalidateHitRegions();break;
+  case ui::Action::FilterSpells:
+    if(interface_.EditingSpells() && event.value>=0 && event.value<=int(ui::SpellFilter::Missing))
+      interface_.FilterBook(ui::SpellFilter(event.value),simulation_.Class(),simulation_.Level());
+    break;
+  case ui::Action::SpellDetails:
+    if(interface_.EditingSpells()) {
+      interface_.spellDetails=!interface_.spellDetails;
+      interface_.InvalidateHitRegions();
+    }
+    break;
+  case ui::Action::BindSpell: {
+    const int slot=interface_.FreeBinding(event.value,simulation_.Class());
+    if(slot>=0)interface_.PlaceSpell(event.value,slot,simulation_.Class(),simulation_.Level());
+    break;
+  }
+  case ui::Action::TurnBook:
+    if(interface_.EditingSpells() && interface_.ListedSpells(simulation_.Class(),simulation_.Level()).Contains(event.value)) {
+      interface_.lastSpell=interface_.selectedSpell=event.value;
+      interface_.spellDetails=false;interface_.InvalidateHitRegions();
+    }
+    break;
+  case ui::Action::UnbindSpell:
+    if(interface_.EditingSpells() && interface_.HotbarSpell(event.value,simulation_.Class())==interface_.selectedSpell)
+      interface_.RemoveBinding(event.value,simulation_.Class(),simulation_.Level());
+    break;
   case ui::Action::SelectTalent:
+    interface_.CancelBuildConfirmation();interface_.loadoutsPage=false;
     interface_.selectedTalent=event.value; interface_.selectedSpell=-1;
-    interface_.talentPage=event.value/9;
     interface_.confirmTalentReset=false; interface_.InvalidateHitRegions(); break;
   case ui::Action::LearnTalent: command.learnTalent=event.value; break;
+  case ui::Action::InspectChain:
+    if(!interface_.EditingSpells() || !interface_.spellDetails || !rpg::ValidSpell(event.value))break;
+    [[fallthrough]];
   case ui::Action::SelectSpell:
-    interface_.selectedSpell=event.value; interface_.confirmTalentReset=false; interface_.InvalidateHitRegions(); break;
+    interface_.lastSpell=interface_.selectedSpell=event.value;
+    if(!interface_.ListedSpells(simulation_.Class(),simulation_.Level()).Contains(event.value))
+      interface_.spellFilter=ui::SpellFilter::All;
+    interface_.confirmTalentReset=false; interface_.InvalidateHitRegions(); break;
   case ui::Action::ConfirmTalentReset:
     interface_.confirmTalentReset=true; interface_.InvalidateHitRegions(); break;
   case ui::Action::CancelTalentReset:
@@ -391,7 +431,8 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   case ui::Action::ResetTalents:
     command.resetTalents=true; interface_.confirmTalentReset=false; interface_.InvalidateHitRegions(); break;
   case ui::Action::BuildPage:
-    interface_.CancelBuildConfirmation(); interface_.loadoutsPage=!interface_.loadoutsPage;
+    if(interface_.loadoutsPage)break;
+    interface_.CancelBuildConfirmation(); interface_.loadoutsPage=true;
     if(!interface_.planningBuild) interface_.previewBuild=int(simulation_.BuildMask());
     interface_.selectedLoadout=0;
     interface_.InvalidateHitRegions(); break;
@@ -399,14 +440,14 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     interface_.CancelBuildConfirmation();interface_.planningBuild=!interface_.planningBuild;
     interface_.previewBuild=int(simulation_.BuildMask());interface_.InvalidateHitRegions();break;
   case ui::Action::EditBuild:
-    interface_.CancelBuildConfirmation();interface_.planningBuild=true;interface_.loadoutsPage=false;
+    interface_.CancelBuildConfirmation();interface_.planningBuild=true;interface_.loadoutsPage=false;interface_.selectedSpell=-1;
     if(interface_.previewBuild<0) interface_.previewBuild=int(simulation_.BuildMask());
     interface_.InvalidateHitRegions();break;
   case ui::Action::DraftTalent: {
     if(!interface_.planningBuild || interface_.previewBuild<0) break;
     if(event.value==-1) {interface_.previewBuild=0;interface_.InvalidateHitRegions();break;}
-    unsigned draft=unsigned(interface_.previewBuild);
-    if(rpg::TogglePlannedTalent(draft,rpg::Talent(event.value))) interface_.previewBuild=int(draft);
+    const auto path=rpg::PreviewTalentPath(unsigned(interface_.previewBuild),rpg::Talent(event.value));
+    if(path.fits)interface_.previewBuild=int(path.mask);
     else Notify("Draft needs its prerequisite and must fit the five-point budget.");
     interface_.InvalidateHitRegions();break;
   }
@@ -634,8 +675,14 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   const auto start=std::chrono::steady_clock::now();
   scene_.Capture(simulation_,step.sequence);
   hud_.Capture(simulation_,step.sequence,&step.events);
+  if(!beforeWatch.cutters.Running() && simulation_.Watch().cutters.Running()) {
+    yaw_=0;pitch_=.245f;distance_=11.f;
+  }
+  if(!beforeWatch.cutters.Fighting() && simulation_.Watch().cutters.Fighting()) {
+    yaw_=0;pitch_=.87f;distance_=13.f;
+  }
   if(!beforeWatch.light.Guiding() && simulation_.Watch().light.Guiding()) {
-    yaw_=0;pitch_=.22f;distance_=8.3f;
+    yaw_=0;pitch_=.135f;distance_=10.8f;
   }
   if(!beforeWatch.light.Fighting() && simulation_.Watch().light.Fighting()) {
     yaw_=-3.14159265f;pitch_=.93f;distance_=13.f;
@@ -745,7 +792,12 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
           ((playerFrame.classId==rpg::ClassId::Scout?.19f:.26f)*playerFrame.attackRate)):
         1-combat::Smooth((playerFrame.attackSeconds-contact-.055f)/
           (combat::Duration(playerFrame.heavy)-contact-.055f));
-      focusWeight=(1-shieldBlend)*follow*combat::Smooth(playerFrame.attackSeconds/.055f);
+      // A queued cut can still carry most of the preceding arm pose.
+      // Pitching that whole pose to a low target in 55 ms punched the
+      // sword down before every backswing. Acquire aim during the wind-up
+      // and finish before impact, including at faster attack rates.
+      const float acquire=ranged?.055f:contact*.82f;
+      focusWeight=(1-shieldBlend)*follow*combat::Smooth(playerFrame.attackSeconds/acquire);
       const float aim=std::atan2(x,z);
       const float delta=motion::AngleDelta(playerFrame.facing,aim);
       strikeFacing+=delta*(1-shieldBlend)*follow*combat::Smooth((range-.25f)/.42f);
@@ -855,10 +907,11 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const float forwardAcceleration=command.haltMovement?0:
     ((velocity.x-previousVelocity.x)*std::sin(playerPose_.facing)+
      (velocity.z-previousVelocity.z)*std::cos(playerPose_.facing))/dt;
+  const float rootYawRate=std::remainder(playerPose_.facing-previousFacing,6.2831853f)/dt;
   playerAnimation_.Update(dt,scene_.Player().height,scene_.Player().verticalSpeed,scene_.Player().movementDistance,
     scene_.Player().health>0,playerPose_.attack,
     scene_.Player().landingSpeed,scene_.Player().landingElapsed,forwardAcceleration,castStarted,
-    std::remainder(playerPose_.facing-previousFacing,6.2831853f)/dt);
+    rootYawRate,true);
   applyImpacts(playerAnimation_,0,scene_.Player().health>0,playerPose_.facing);
   for(std::size_t i=0;i<dummyAnimations_.size();++i) {
     const auto& dummy=scene_.Dummies()[i]; auto& reaction=dummyAnimations_[i];
@@ -977,6 +1030,10 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   const auto footfall=playerFeet_.Update(dt,scene_.Player().position,playerPose_.facing,scene_.Player().grounded && !scene_.Player().dashing,
     scene_.Player().health>0,playerAnimation_.pose,scene_.Player().outfit.model,scene_.Player().outfit.boots,
     scene_.Player().outfit.shield);
+  // Feed the cloth the fitted sleeves, heel sweeps and collar from this
+  // contact tick. No extra integration during colour or shadow rendering.
+  if(player.health>0)playerAnimation_.UpdateCloak(dt,player.movementDistance,player.verticalSpeed,
+    forwardAcceleration,rootYawRate);
   const auto& enemies=scene_.Combatants();
   presentation::Bind(enemyActors_,enemies,scene_.Trainer());
   for (std::size_t i=0;i<enemyActors_.size();++i) {

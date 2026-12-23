@@ -308,6 +308,75 @@ void CloakInertiaChecks() {
     Require(std::abs(s.edges[side][2].z)<.001f && std::abs(s.edges[side][3].z)<.001f,
             "Cloak stuck to the sleeve after the arm moved forward");
   }
+  // A reaching shoulder moves relative to a stationary collar before
+  // its elbow touches the cloak. Keep the sleeve clear of the surface
+  // so this measures tension from the yoke alone.
+  for(int side:{0,1})for(int hz:{30,60,144,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.armTrack=true;
+    for(int i=0;i<2;++i) {
+      yoke.shoulders[i]={i?.22f:-.22f,-.06f,.15f};
+      yoke.elbows[i]={i?.24f:-.24f,-.34f,.19f};
+    }
+    animation::CloakSample s;
+    float peak=0,other=0,pleat=0;
+    for(int i=0;i<=hz*2;++i) {
+      const float u=std::min(1.f,float(i)/(hz*.155f));
+      yoke.shoulders[side].z=.15f+.052f*u*u*(3-2*u);
+      s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+      Require(s.edges[side][1].z==0 && s.folds[side][1].z==0,"Shoulder load moved a clasp");
+      peak=std::max(peak,-s.edges[side][2].z);
+      pleat=std::max(pleat,-s.folds[side][2].z);
+      other=std::max(other,std::abs(s.edges[1-side][2].z));
+    }
+    Require(peak>.004f && pleat>.001f && other<.001f && std::abs(s.edges[side][2].z)<.001f,
+            "Cloak ignored shoulder acceleration or failed to release local tension");
+  }
+  // The forearm passes behind the seam while the upper sleeve remains
+  // clear. Include a near end-on sweep in the collar frame. An XY-only
+  // projection silently loses the distal end of this section.
+  for(int side:{0,1})for(int hz:{30,60,144,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.armTrack=yoke.forearmTrack=true;
+    for(int k=0;k<2;++k) {
+      const float x=k?.23f:-.23f;
+      yoke.shoulders[k]={x,-.06f,.14f};
+      yoke.elbows[k]={x,-.31f,.135f};
+      yoke.wrists[k]={x,-.52f,.22f};
+    }
+    animation::CloakSample s;
+    const auto advance=[&] {s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);};
+    auto& wrist=yoke.wrists[side];
+    wrist.y=-.31f;wrist.z=-.13f;
+    for(int i=0;i<hz/3;++i)advance();
+    Require(s.edges[side][2].z<-.022f && std::abs(s.edges[1-side][2].z)<.003f,
+            "A bracer crossing behind the elbow failed to move its own cloak edge");
+    wrist.z=.40f;
+    for(int i=0;i<hz*3;++i)advance();
+    Require(std::abs(s.edges[side][2].z)<.001f,"The cloth followed a departing bracer");
+  }
+  // Hold knee and heel out of contact, then bring the greave under
+  // one side of the lining. It must push only that side, then clear.
+  for(int side:{0,1})for(int hz:{30,60,144,240}) {
+    animation::CloakMotion cloth;
+    animation::CloakYoke yoke;
+    yoke.active=yoke.thighTrack=yoke.shinTrack=true;
+    for(int k=0;k<2;++k) {
+      const float x=k?.155f:-.155f;
+      yoke.hips[k]={x,-.42f,.15f};
+      yoke.knees[k]={x,-.76f,.07f};
+      yoke.ankles[k]={x,-1.1f,.07f};
+    }
+    yoke.ankles[side]={yoke.knees[side].x,-.906f,-.24f};
+    animation::CloakSample s;
+    for(int tick=0;tick<hz/4;++tick)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+    Require(s.folds[side].back().z+.006f<s.folds[1-side].back().z,"Shin passed through the hanging fold");
+    yoke.shinTrack=false;
+    for(int tick=0;tick<3*hz;++tick)s=cloth.Update(1.f/hz,0,0,0,0,0,0,0,0,true,{},yoke);
+    Require(std::abs(s.folds[side].back().z)<.005f,"Greave stayed attached after its support was removed");
+  }
   // Isolate thigh contact from wind, heels and the render-only blockers.
   // After the knee retracts, its impulse should still travel to the hem.
   float kneeBend=0;

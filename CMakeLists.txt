@@ -28,7 +28,7 @@ endif()
 include(cmake/QuestText.cmake)
 generate_quest_text("${CMAKE_CURRENT_BINARY_DIR}/generated/QuestText.generated.h")
 
-add_library(MediterraneanSimulation STATIC game/Simulation.cpp game/GateWatch.cpp game/NorthRoad.cpp game/ReliefConvoy.cpp game/NightCrossing.cpp game/BrokenSeal.cpp game/VillageDefence.cpp game/AfterBell.cpp game/LastVigil.cpp game/DawnTrail.cpp game/FeverWard.cpp game/DrownedQuay.cpp game/SaltMill.cpp game/Tollhouse.cpp game/Anchorage.cpp game/Lighthouse.cpp game/CommandExecution.cpp game/Population.cpp game/Progression.cpp game/WorldMap.cpp game/Location.cpp game/Inventory.cpp game/Trade.cpp game/Quests.cpp)
+add_library(MediterraneanSimulation STATIC game/Simulation.cpp game/GateWatch.cpp game/NorthRoad.cpp game/ReliefConvoy.cpp game/NightCrossing.cpp game/BrokenSeal.cpp game/VillageDefence.cpp game/AfterBell.cpp game/LastVigil.cpp game/DawnTrail.cpp game/FeverWard.cpp game/DrownedQuay.cpp game/SaltMill.cpp game/Tollhouse.cpp game/Anchorage.cpp game/Lighthouse.cpp game/SaltCutters.cpp game/CommandExecution.cpp game/Population.cpp game/Progression.cpp game/WorldMap.cpp game/Location.cpp game/Inventory.cpp game/Trade.cpp game/Quests.cpp)
 target_include_directories(MediterraneanSimulation PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_include_directories(MediterraneanSimulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -93,6 +93,7 @@ foreach(detail IN ITEMS Cuirass CuirassLow ShoulderLeft ShoulderLeftLow Shoulder
                         ArmingBlade ArmingBladeLow ArmingHilt ArmingHiltLow ArmingInlay ArmingInlayLow
                         VigilBlade VigilBladeLow VigilHilt VigilHiltLow VigilInlay VigilInlayLow
                         SwordGrip SwordGripLow BracerLiner BracerLinerLow
+                        Gaiter GaiterLow GaiterSlim GaiterSlimLow
                         PauldronCap PauldronCapLow PauldronCrown PauldronCrownLow PauldronSpaulder PauldronSpaulderLow
                         PauldronLame PauldronLameLow PauldronSkirt PauldronSkirtLow)
   string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" armor_name "${detail}")
@@ -617,6 +618,10 @@ if (BUILD_TESTING)
   add_executable(LighthouseTests tests/LighthouseTests.cpp)
   target_link_libraries(LighthouseTests PRIVATE MediterraneanSimulation)
   add_test(NAME LighthouseTests COMMAND LighthouseTests)
+  add_executable(SaltCuttersTests tests/SaltCuttersTests.cpp game/ProfileStorage.cpp)
+  target_compile_definitions(SaltCuttersTests PRIVATE UNICODE _UNICODE NOMINMAX)
+  target_link_libraries(SaltCuttersTests PRIVATE MediterraneanSimulation)
+  add_test(NAME SaltCuttersTests COMMAND SaltCuttersTests)
 
   add_executable(AnchorageTests tests/AnchorageTests.cpp)
   target_link_libraries(AnchorageTests PRIVATE MediterraneanSimulation)

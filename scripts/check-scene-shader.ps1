@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $header=[IO.File]::ReadAllText((Join-Path $projectRoot 'engine\SceneShader.h'))
 # Expand the same raw-literal fragments at their original positions.
-$header=[regex]::Replace($header,'#include "(engine/[^"\r\n]+\.inc)"',{
+$header=[regex]::Replace($header,'#include "(engine/(?:[^"\r\n]+\.inc|CreatorShader\.h))"',{
  param($match)
  [IO.File]::ReadAllText((Join-Path $projectRoot $match.Groups[1].Value))
 })
@@ -24,7 +24,7 @@ $source=(($skinDefines | ForEach-Object { $_.Value }) -join "`n")+"`n"+$source
 Add-Type -Path (Join-Path $PSScriptRoot 'SceneShaderCheck.cs')
 $bytecode=@{}
 $generated=if($GeneratedHeader) { [IO.File]::ReadAllText($GeneratedHeader) } else { $null }
-foreach($entry in @('VSMain','PSMain','VSWorld','VSShadow','VSBody','VSBodyShadow','VSHand','VSHandShadow','VSSky','PSSky','PSCloudLight','VSEffect','PSEffect','VSGlow','PSGlowSource','PSGlowHorizontal','PSGlowVertical','PSGlowComposite','PSPressure')) {
+foreach($entry in @('VSMain','PSMain','PSGround','PSScenery','VSWorld','VSShadow','VSHairShadow','PSHairShadow','VSBody','VSBodyShadow','VSHand','VSHandShadow','VSSky','PSSky','PSCloudLight','VSEffect','PSEffect','VSGlow','PSGlowSource','PSGlowHorizontal','PSGlowVertical','PSGlowComposite','PSPressure')) {
  $profile=if($entry.StartsWith('VS')) {'vs_5_0'} else {'ps_5_0'}
  $bytecode[$entry]=[SceneShaderCheck]::Compile($source,$entry,$profile)
  if($GeneratedHeader) {

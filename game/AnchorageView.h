@@ -27,10 +27,27 @@ inline void Rim(Renderer& r,Q centre,float radius,float height,float width,C tin
   }
 }
 
+// Transform the triangular end of a thin prism onto each sail facet. Shared
+// edge positions keep the curved canvas closed as its hem flutters.
+inline void SailFacet(Renderer& r,V a,V b,V tip,C cloth) {
+  using namespace DirectX;
+  const auto x=XMLoadFloat3(&b)-XMLoadFloat3(&a);
+  const auto mid=(XMLoadFloat3(&a)+XMLoadFloat3(&b))*.5f;
+  const auto y=XMLoadFloat3(&tip)-mid;
+  const auto cross=XMVector3Cross(x,y);
+  if(XMVectorGetX(XMVector3LengthSq(cross))<1.e-10f)return;
+  const auto normal=XMVector3Normalize(cross);
+  const XMMATRIX shape(x*1.016f,y*1.016f,normal*.018f,XMVectorSetW(mid+y*.5f,1.f));
+  r.DrawMeshTransformed(M::Roof,shape,cloth,S::WornCloth);
+}
+
 // The main yard is clear of the chase camera. Both sails hang outside the
 // playable circle, with individual cloth seams, bowed spars and running stays.
-inline void Rig(Renderer& r,V root,float side,float t,float scale=1) {
-  auto at=[&](float x,float y,float z){return Offset(root,x*side*scale,y*scale,z*scale);};
+inline void Rig(Renderer& r,V root,float side,float t,float scale=1,float yaw=0) {
+  const float sn=std::sin(yaw),cs=std::cos(yaw);
+  auto at=[&](float x,float y,float z){
+    return Offset(root,(x*side*cs+z*sn)*scale,y*scale,(z*cs-x*side*sn)*scale);
+  };
   r.DrawSegment(at(0,-.6f,0),at(0,12.67f,0),.48f*scale,.21f*scale,pine,S::Wood);
   for(float h:{.51f,2.21f,6.37f,10.95f,12.18f})
     r.DrawSegment(at(0,h,0),at(0,h+.154f,0),(.56f-.02f*h)*scale,(.56f-.02f*h)*scale,trim,S::Metal);
@@ -43,18 +60,19 @@ inline void Rig(Renderer& r,V root,float side,float t,float scale=1) {
     }
   }
   r.DrawSegment(at(-1.96f,10.9f,-3.92f),at(1.96f,10.9f,3.92f),.188f*scale,.188f*scale,pine,S::Wood);
-  for(int i=-10;i<=10;++i) {
-    float u=i*.36f,v=u/3.6f;
-    float flap=.24f*std::sin(2*t+v*2.7f);
+  auto seam=[&](float v,float w) {
+    const float u=v*3.6f,flap=.18f*std::sin(2*t+v*2.7f);
     const float hem=3.32f+1.56f*v*v+flap;
-    const auto seam=[&](float w){
-      return at(u*.5f+.72f*std::sin(w*3.14f)+flap*w,10.8f+(hem-10.8f)*w,u-.27f*w);
-    };
-    for(int j=0;j<5;++j) {
-      const bool stripe=std::abs(i)==10 || (j==2 && std::abs(i)<5) || (std::abs(i)==1 && j>0 && j<4);
-      const float size=.428f*scale;
-      r.DrawSegment(seam(j*.2f),seam((j+1)*.2f),size,size,stripe?trim:sail,S::WornCloth);
-    }
+    return at(u*.5f+.92f*std::sin(w*3.14f)*(1-.55f*v*v)+flap*w,10.8f+(hem-10.8f)*w,u-.27f*w);
+  };
+  for(int i=-10;i<10;++i)for(int j=0;j<7;++j) {
+    const float u=i*.1f,v=j/7.f;
+    const auto a=seam(u,v),b=seam(u+.1f,v),c=seam(u+.1f,v+1.f/7),d=seam(u,v+1.f/7);
+    const bool stripe=i==-10 || i==9 || (j==3 && i>=-4 && i<4) || (i>=-1 && i<1 && j>0 && j<6);
+    const C cloth=stripe?trim:sail;
+    SailFacet(r,a,b,c,cloth);SailFacet(r,c,d,a,cloth);
+    if(i%4==0)r.DrawSegment(a,d,.033f*scale,.033f*scale,tar,S::WornCloth);
+    if(j==6)r.DrawSegment(c,d,.072f*scale,.072f*scale,trim,S::WornCloth);
   }
   for(int i=0;i<5;++i) {
     float dx=i*.33f,h=.189f*std::sin(t*4-i);
@@ -111,7 +129,7 @@ inline void Deck(Renderer& r,float time) {
 
 inline void Coast(Renderer& r,float time,const rpg::Lighthouse& lamp) {
   // Water under the bows. Highlights follow the swell and the lantern.
-  r.DrawMesh(M::Box,{54,.387f,197},{206,1.04f,141},blue,S::WornMetal);
+  r.DrawTidalBasin({51,.914f,202},120,75);
   for(int i=0;i<96;++i) {
     const float u=float(i);
     const float z=126.7f+std::fmod(3.62f*u,31.f);

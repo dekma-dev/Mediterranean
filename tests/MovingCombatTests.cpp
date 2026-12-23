@@ -2,6 +2,7 @@
 #include "game/RenderFrame.h"
 #include "engine/Polearm.h"
 #include "game/HandPose.h"
+#include "game/CharacterView.h"
 #include "game/ArmorPose.h"
 #include "game/ClassClothing.h"
 #include "engine/Renderer.h"
@@ -641,6 +642,61 @@ void MovingCounters(){
    Check(clearance<10 && clearance>.06f,"Sword crossed shield during transfer");
  }
 }
+// Exercise the actual client order, including aim at a low target and
+// world-locked feet. Sampling a standalone clip misses both transitions.
+void RunnerAndCutTransitions(){
+ auto game=std::make_unique<Game>();game->Initialize();
+ constexpr float dt=1.f/60;
+ for(int path=0;path<4;++path){
+  const bool strafe=path==0,chain=path==3;
+  if(strafe){
+   Simulation sim;Appearance look;look.sex=Sex::Female;
+   Check(sim.CreateCharacter(ClassId::Warrior,"Arden",look)&&game->RestoreSnapshot(sim.Save()),"Strafe fixture");
+  }else fieldtest::Start(*game,ClassId::Warrior,path==2,true);
+  float startTip=0,lowestTip=10,lowestHip=0,drop=0,kneeChange=0;
+  bool committed=false;
+  CharacterPose prev{},prior{};
+  for(int tick=-45;tick<(strafe?165:90);++tick){
+   Command c;c.steerFacing=true;c.facingYaw=strafe?0.f:DirectX::XM_PIDIV2;
+   if(tick>=0){
+    if(strafe)c.movement={tick<60?1.f:tick<135?-1.f:0.f,0};
+    else{
+     if(tick==15)c.ability=path==2?12:0;
+     if(chain&&tick==60)c.ability=1;
+     if(!chain&&tick<48)c.movement={0,.28f};
+    }
+   }
+   game->ExecuteCommand(c,dt);
+   const auto& actor=game->PlayerPose();const auto& body=game->Scene().Player();
+   const auto& sample=game->PlayerAnimation();
+   const auto pose=PrepareCharacter(actor.attack,actor.gait,body.outfit,sample).pose;
+   if(tick>=0){
+    if(strafe){
+     lowestHip=std::min(lowestHip,pose.bodyLift);
+     for(int i=0;i<2;++i){
+      const auto a=prior.legs[i].joint,b=prev.legs[i].joint;
+      kneeChange=std::max(kneeChange,Distance(pose.legs[i].joint,{2*b.x-a.x,2*b.y-a.y,2*b.z-a.z}));
+     }
+    }else if(chain){
+     if(tick==60)startTip=pose.WeaponPoint(.96f).y;
+     if(tick>=60&&tick<67){
+      committed|=body.heavy&&body.attackSeconds>=0;
+      lowestTip=std::min(lowestTip,pose.WeaponPoint(.96f).y);
+     }
+    }else{
+     committed|=sample.authoredStrikeWeight>.95f;
+     if(tick>51&&tick<82)drop=std::max(drop,prev.bodyLift-pose.bodyLift);
+    }
+   }
+   prior=prev;prev=pose;
+  }
+  if(strafe){
+   Check(lowestHip>-.12f&&kneeChange<.105f,"Reversing a strafe overextended a leg or snapped the knee");
+  }else if(chain){
+   Check(committed&&startTip-lowestTip<.065f,"Queued overhead drove the blade down before lifting");
+  }else Check(committed&&drop<.034f,"Stepping downhill after a cut dropped the hips in one frame");
+ }
+}
 void LostTarget(){
  auto owner=std::make_unique<Game>();auto& game=*owner;game.Initialize();Check(game.RestoreSnapshot(Hero(ClassId::Mage).Save()),"Lost fixture");
  auto& enemy=const_cast<Enemy&>(game.State().Enemies()[0]);enemy.position=enemy.home={-4,11.5f};enemy.health=enemy.MaxHealth();enemy.rooted=100;
@@ -656,5 +712,5 @@ void LostTarget(){
  Check(inspected && !game.Effects().ProjectilePath(100),"Lost flight did not drain");
 }
 }
-int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");MovingSpells();MovingArrows();MovingCounters();History();FrontierMotion();PolearmBlock();ContestedGuard();GuardAndReturn();MobileReleases();ActualContacts();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
+int main(){try{Check(sizeof(CombatEffects)<=CombatEffects::stateBudget,"Exceeded shared effects state budget including physical particles");MovingSpells();MovingArrows();MovingCounters();History();FrontierMotion();PolearmBlock();ContestedGuard();GuardAndReturn();MobileReleases();ActualContacts();RunnerAndCutTransitions();LostTarget();std::cout<<"PASS: moving arrivals, immutable wakes, refresh-rate agreement, target selection/death/load isolation. Effect state bytes: "<<sizeof(CombatEffects)<<'\n';}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

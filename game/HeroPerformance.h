@@ -117,9 +117,24 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
         // Keep a running sword inside the shoulder's lane. The elbow can
         // drive back beside the belt while the weight of the tip keeps
         // the guard trailing. Its crest follows the forward wrist peak.
-        const float wristLoad=i==0?runWeight*(.263f+.101f*std::cos(cycle+.56f)):0.f;
-        const float lift=relaxed*(.115f+.31f*runWeight+wristLoad);
-        const float settle=carry*.082f*std::cos(armCycle-4.79f);
+        const float wristLoad=i==0?runWeight*(.261f+.063f*std::cos(cycle+.33f)):0.f;
+        // At a jog the old partial walk blend let the blade lie
+        // along the forearm, as if making a thrust. Keep the edge
+        // elevated through the back swing. The point reverses after
+        // the elbow and the wrist rolls around the existing socket.
+        const float jog=i==0?4*runWeight*(1-runWeight):0.f;
+        const float lift=relaxed*(.115f+.31f*runWeight+wristLoad+
+          jog*(.195f+.056f*std::cos(cycle-3.95f)));
+        const float settle=carry*.042f*std::cos(armCycle-4.79f);
+        // The tip has more rotational inertia than the fist. Blend two
+        // headings on either side of the delayed guard to take the second
+        // footfall out of the blade without flattening the wrist arc.
+        if(i==0 && carry>0) {
+          const auto before=clip.At(armPhase-.205f);
+          const auto after=clip.At(armPhase+.059f);
+          const auto arc=XMQuaternionSlerp(XMLoadFloat4(&before.weapon),XMLoadFloat4(&after.weapon),.5f);
+          blade=XMQuaternionSlerp(blade,arc,.57f*carry);
+        }
         const float outside=relaxed*(.177f+.146f*runWeight)+.044f*back*carry
           -(i==0?relaxed*runWeight*(.197f+.052f*std::cos(cycle+.31f)):0.f);
         blade=XMQuaternionMultiply(blade,XMQuaternionRotationRollPitchYaw(settle-lift,outside,0));
@@ -247,7 +262,11 @@ inline HeroPerformance Perform(const Sample& s,float ballisticPhase) {
       const float age=s.clash.counter;
       const float hit=combat::Contact(false),length=combat::Duration(false);
       const float t=Unit(age/hit);
-      const float frame=age<hit?between(C::Rebound,C::Counter,.40f+.60f*(t+.42f*t*t*t*(1-t))):
+      // Let the shoulder turn during shield recoil. The final keys cover
+      // most of the blade arc, so spend more time there while retaining
+      // positive angular velocity across the counter's hit marker.
+      const float unwind=t+.71f*t*t*(1-t);
+      const float frame=age<hit?between(C::Rebound,C::Counter,.40f+.60f*unwind):
         between(C::Counter,C::Recover,(age-hit)/(length-hit));
       result.counter=SmoothStep(age/.105f)*(1-SmoothStep((age-hit-.055f)/(length-hit-.055f)))*(1-air);
       advance(pair.Intercept(frame),result.counter);

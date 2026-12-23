@@ -12,7 +12,7 @@
 #include "game/SaltMill.h"
 #include "game/Tollhouse.h"
 #include "game/Anchorage.h"
-#include "game/Lighthouse.h"
+#include "game/SaltCutters.h"
 
 namespace rpg {
 // Optional expedition in the ordinary world. Its roster never replaces
@@ -69,6 +69,7 @@ struct GateWatch {
   Tollhouse toll;
   Anchorage harbour;
   Lighthouse light;
+  SaltCutters cutters;
   unsigned Ambushers() const {
     if(!convoy.Defending())return 0;
     return !convoy.cleared && north.phase==NorthRoad::Phase::Password?1u:2u;

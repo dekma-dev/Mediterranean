@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <iomanip>
 #include <ostream>
+#include <string_view>
+#include "engine/GpuObservation.h"
+#include "engine/SceneTrace.h"
 
 namespace diagnostics {
 // Fixed storage, no frame-time allocation/I/O. Histogram quantiles have 0.25 ms
@@ -37,19 +40,59 @@ public:
   // snapshot to Present return, deadline lateness at input. Not display latency.
   using Presentation=std::array<double,4>;
   struct Oldest {std::uint64_t sample=0;bool menu=false;Presentation times{};};
-  struct Worst {std::uint64_t frame=0;bool menu=false;double interval=0;Phases phases{};};
+  struct Place {
+    std::array<char,64> name{};
+    float x=0,z=0;
+    unsigned searches=0,draws=0;
+    SceneCost scene{};
+  };
+  struct Worst {std::uint64_t frame=0;bool menu=false;double interval=0;Phases phases{};Place place;};
   // The next frame's start closes the preceding frame's wall interval. Pair
   // that interval with the preceding work, not the work about to execute.
-  void Begin(double interval){if(pending_)Record(interval,pendingPhases_,pendingMenu_);pending_=false;}
-  void Finish(const Phases& phases,bool menu){pendingPhases_=phases;pendingMenu_=menu;pending_=true;}
-  void Interrupt(){pending_=false;}
-  void Record(double interval,const Phases& phases,bool menu){
+  void Begin(double interval){if(pending_)Record(interval,pendingPhases_,pendingMenu_,pendingPlace_);pending_=false;}
+  void Finish(const Phases& phases,bool menu){pendingPhases_=phases;pendingMenu_=menu;pendingPlace_={};pending_=true;}
+  void FinishWorld(const Phases& phases,std::string_view area,float x,float z,unsigned searches,unsigned draws,const SceneCost& scene={}){
+    Finish(phases,false);
+    if(!std::isfinite(x) || !std::isfinite(z) || area.empty() || area.size()>=pendingPlace_.name.size())return;
+    std::copy(area.begin(),area.end(),pendingPlace_.name.begin());
+    pendingPlace_.x=x;pendingPlace_.z=z;pendingPlace_.searches=searches;pendingPlace_.draws=draws;pendingPlace_.scene=scene;
+  }
+  // GPU queries complete later, possibly several at once and out of order.
+  // A lost frame or a recreated device must never bill the new camera area.
+  void TagWorldGpu(std::uint64_t frame) {
+    if(frame && pending_ && !pendingMenu_ && pendingPlace_.name[0])
+      gpuOwners_[frame%gpuOwners_.size()]={frame,pendingPlace_.name};
+  }
+  void RecordGpu(const GpuObservation& sample) {
+    if(!sample.frame || !sample.detailed)return;
+    auto& owner=gpuOwners_[sample.frame%gpuOwners_.size()];
+    if(owner.frame!=sample.frame)return;
+    owner.frame=0;
+    for(auto& area:areas_)if(area.count && area.name==owner.name) {
+      ++area.gpuFrames;
+      area.gpuTotal+=sample.milliseconds;
+      area.gpuPeak=std::max(area.gpuPeak,sample.milliseconds);
+      for(unsigned i=0;i<sample.passes.size();++i)area.passes[i]+=sample.passes[i];
+      return;
+    }
+  }
+  void Interrupt(){pending_=false;gpuOwners_={};}
+  void Record(double interval,const Phases& phases,bool menu){ Record(interval,phases,menu,Place{}); }
+private:
+  void Record(double interval,const Phases& phases,bool menu,const Place& place){
     if(!std::isfinite(interval) || interval<0 || std::any_of(phases.begin(),phases.end(),[](double x){return !std::isfinite(x)||x<0;}))return;
     ++frames_;auto& group=groups_[menu?1:0];group[0].Add(interval);
     double work=0;for(unsigned i=0;i<phases.size();++i){group[i+1].Add(phases[i]);work+=phases[i];}group[6].Add(work);
-    Worst sample{frames_,menu,interval,phases};
+    if(place.name[0])for(auto& area:areas_) {
+      if(area.count && area.name!=place.name)continue;
+      area.name=place.name;++area.count;area.sum+=interval;area.peak=std::max(area.peak,interval);
+      area.over50+=interval>50;area.over100+=interval>100;area.searches+=place.searches;
+      break;
+    }
+    Worst sample{frames_,menu,interval,phases,place};
     for(auto& entry:worst_)if(sample.interval>entry.interval)std::swap(sample,entry);
   }
+public:
   std::uint64_t Frames()const{return frames_;}
   const Distribution& Intervals(bool menu)const{return groups_[menu?1:0][0];}
   void RecordPresentation(const Presentation& times,bool menu){
@@ -69,6 +112,25 @@ public:
       for(unsigned phase=0;phase<7;++phase){out<<labels[phase]<<": ";groups_[group][phase].Write(out);out<<'\n';}}
     out<<"\nWorst active intervals: frame / menu / interval / update / audio / begin / render / present\n";
     for(const auto& frame:worst_)if(frame.frame){out<<frame.frame<<" / "<<frame.menu<<" / "<<frame.interval;for(double x:frame.phases)out<<" / "<<x;out<<'\n';}
+    out<<"\nWorld areas: name / frames / mean ms / peak ms / over 50 ms / over 100 ms / guidance searches\n";
+    for(const auto& a:areas_)if(a.count)
+      out<<a.name.data()<<" / "<<a.count<<" / "<<a.sum/a.count<<" / "<<a.peak<<" / "<<a.over50<<" / "<<a.over100<<" / "<<a.searches<<'\n';
+    out<<"GPU world passes (ms): area / samples / mean / peak / setup / far shadow / near shadow / opaque / sky / effects + HUD\n";
+    for(const auto& a:areas_)if(a.gpuFrames) {
+      out<<a.name.data()<<" / "<<a.gpuFrames<<" / "<<a.gpuTotal/a.gpuFrames<<" / "<<a.gpuPeak;
+      for(double cost:a.passes)out<<" / "<<cost/a.gpuFrames;
+      out<<'\n';
+    }
+    out<<"Worst world locations: frame / area / x / z / guidance searches / draws\n";
+    for(const auto& f:worst_)if(f.frame && f.place.name[0])
+      out<<f.frame<<" / "<<f.place.name.data()<<" / "<<f.place.x<<" / "<<f.place.z<<" / "<<f.place.searches<<" / "<<f.place.draws<<'\n';
+    out<<"Scene preparation for worst frames: frame / publish + camera / scenery / encounters / actors + effects / HUD + inline flush / thread ms / process page faults / process read bytes\n";
+    for(const auto& f:worst_)if(f.frame && f.place.name[0]) {
+      const auto& scene=f.place.scene;
+      out<<f.frame;
+      for(double x:scene.ms)out<<" / "<<x;
+      out<<" / "<<scene.threadMs<<" / "<<scene.faults<<" / "<<scene.readBytes<<'\n';
+    }
     out<<"\nPresentation CPU age, ms. Input means the engine snapshot, not OS event arrival.\n"
        <<"GPU completion events do not measure display/scanout; Present return is not photon latency.\n";
     constexpr const char* ages[]={"GPU capacity before input","Input snapshot to prepared scene","Input snapshot to Present return","Admission deadline lateness"};
@@ -78,6 +140,17 @@ public:
     for(const auto& entry:oldest_)if(entry.sample){out<<entry.sample<<" / "<<entry.menu;for(double x:entry.times)out<<" / "<<x;out<<'\n';}
   }
 private:
+  struct Area {
+    std::array<char,64> name{};
+    std::uint64_t count=0,over50=0,over100=0,searches=0;
+    double sum=0,peak=0,gpuTotal=0,gpuPeak=0;
+    std::uint64_t gpuFrames=0;
+    std::array<double,gpuBoundaries+1> passes{};
+  };
+  struct Owner {std::uint64_t frame=0;std::array<char,64> name{};};
+  std::array<Owner,16> gpuOwners_{};
+  std::array<Area,48> areas_{};
+  Place pendingPlace_{};
   std::array<std::array<Distribution,7>,2> groups_{};
   std::array<Worst,24> worst_{};
   std::array<std::array<Distribution,4>,2> presentation_{};

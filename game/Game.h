@@ -37,6 +37,7 @@ public:
   void Initialize();
   void ChooseCharacter(const std::filesystem::path& save);
   bool ChoosingCharacter() const { return choosingCharacter_; }
+  bool ShowingMetrics() const { return debugOverlay_; }
   const ui::CharacterSelection& Selection() const { return selection_; }
   void Update(double deltaSeconds, const Input& input, float wheel);
   void Render(Renderer& renderer,bool showInterface = true);

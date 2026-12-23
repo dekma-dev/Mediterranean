@@ -1,11 +1,13 @@
 #pragma once
 #include "engine/TexturePreparation.h"
+#include "game/HudPortrait.h"
 #include <d3d11.h>
 #include <DirectXMath.h>
 #include <wrl/client.h>
 #include <string>
 #include <vector>
 #include "engine/GpuTimer.h"
+#include "engine/WorldTiming.h"
 #include "engine/GpuFrameQueue.h"
 #include "engine/Geometry.h"
 #include "engine/Skinning.h"
@@ -24,8 +26,10 @@ public:
   ~Renderer();
   bool GpuQueueAvailable() const {return gpuQueue_.Available();}
   double GpuQueueWaitMilliseconds() const {return gpuQueue_.WaitMilliseconds();}
-  // Expanded highlands share one bounded upload across color and shadow passes.
-  static constexpr unsigned maxWorldInstances=8192;
+  // All three visibility passes share a single upload. Larger pan shots
+  // grow the buffer on demand, with a hard bound on retained storage.
+  static constexpr unsigned initialWorldInstances=8192,maxWorldInstances=32768;
+  unsigned WorldInstanceCapacity()const{return instanceCapacity_;}
   // Optional immutable preview mesh replaces all three body LODs for this
   // renderer only. Read synchronously; no borrowed pointer survives this call.
   bool Initialize(HWND window, int width, int height,const visual::BodyGeometry* previewBody=nullptr,
@@ -43,6 +47,9 @@ public:
   HRESULT FailureCode() const { return failureCode_; }
   HRESULT DeviceRemovedReason() const { return removedReason_; }
   const RenderBindings::Statistics& BindingStats() const {return bindings_.Stats();}
+  void SetSpecializedSurfaces(bool enabled) {specializedSurfaces_=enabled;}
+  void MeasureGpuPasses(bool enable){measureGpuPasses_=enable;}
+  diagnostics::WorldTiming& WorldTiming() {return worldTiming_;}
   double GpuMilliseconds() const { return gpuTimer_.Milliseconds(); }
   std::uint64_t GpuSamples() const { return gpuTimer_.Samples(); }
   std::uint64_t GpuFrame() const { return gpuTimer_.Frame(); }
@@ -237,6 +244,9 @@ public:
   bool BeginPortrait(float x,float y,float width,float height,float closeup=0,bool effects=false,float subjectScale=1,
                      const visual::StageLighting* stage=nullptr);
   bool EndPortrait();
+  bool DrawHudPortrait(float x,float y,float width,float height,float closeup,float scale,
+                       const ui::PortraitIdentity& identity,const std::function<void()>& submit);
+  unsigned HudPortraitHits() const {return portraitHits_;}
   UINT DrawCalls() const { return drawCalls_ + static_cast<UINT>((hud_.size()+16379)/16380) + UINT(!effects_.empty())+UINT(!cloudSprites_.empty())+UINT(!groundMarks_.empty()); }
   void DrawHudRect(float x, float y, float width, float height, const DirectX::XMFLOAT4& color);
   void DrawHudGradient(float x,float y,float width,float height,DirectX::XMFLOAT4 top,DirectX::XMFLOAT4 bottom);
@@ -333,6 +343,7 @@ private:
   struct MeshRange { UINT start = 0,count = 0; float radius = 0; };
   std::array<MeshRange,meshCount> meshes_{};
   std::array<std::vector<Item>,meshCount> world_;
+  unsigned instanceCapacity_=initialWorldInstances;
   std::vector<Instance> instanceScratch_;
   std::vector<std::uint8_t> staticShadowFlags_;
   struct ShadowBatch {unsigned mesh;UINT first,count;};
@@ -413,6 +424,15 @@ private:
     const DirectX::XMFLOAT4& color, bool hud, UINT count = 36, UINT start = 0);
   Microsoft::WRL::ComPtr<ID3D11Device> device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
+  struct PortraitTile {
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    ui::PortraitIdentity identity;
+    std::array<float,6> viewport{};
+    UINT width=0,height=0;
+  };
+  std::array<PortraitTile,2> portraits_{};
+  unsigned portraitHits_=0;
+  diagnostics::WorldTiming worldTiming_;
   Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
   GpuFrameQueue gpuQueue_;
   Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target_;
@@ -420,7 +440,8 @@ private:
   Microsoft::WRL::ComPtr<ID3D11DepthStencilView> effectDepthView_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> effectDepthResource_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
-  Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
+  Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_,groundPixel_,sceneryPixel_;
+  bool specializedSurfaces_=true;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> hairShadowPixel_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> hairShadowVertex_;
   Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
@@ -457,5 +478,6 @@ private:
   std::size_t meshBytes_ = 0, materialBytes_ = 0;
   std::size_t terrainBytes_ = 0;
   GpuTimer gpuTimer_;
+  bool measureGpuPasses_=false;
   std::wstring error_;
 };

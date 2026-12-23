@@ -4,6 +4,7 @@
 #include "tests/QuestFixture.h"
 #include "game/Interface.h"
 #include "game/BuildLayout.h"
+#include "game/MapArtwork.h"
 #include "game/EncounterView.h"
 #include "game/CharacterView.h"
 #include "game/TerrainSurface.h"
@@ -161,7 +162,7 @@ void InterruptedInputRegressions(Win32Window& window,Renderer& renderer) {
   };
   for (UINT message : {WM_KILLFOCUS,WM_CANCELMODE,WM_ENTERSIZEMOVE,WM_ENTERMENULOOP,WM_MOVE,WM_SIZE}) {
     Require(game.RestoreSnapshot(Fixture("veteran-preview.save")),"Interrupted build fixture");
-    game.OpenPanel(ui::Panel::Build); step();
+    game.OpenPanel(ui::Panel::Build); step(); click(278,106);
     interrupt(message);
     // This press started during the interruption, not on the game's Learn button.
     frame.client={1000,563}; frame.screen=frame.client; frame.down[VK_LBUTTON]=true; step();
@@ -414,7 +415,40 @@ int main() {
   const bool initialized=renderer.Initialize(window.GetHandle(),1280,720);
   if (!initialized) std::wcerr<<renderer.Error()<<L'\n';
   Require(initialized,"screen renderer initialization failed.");
+  {
+    rpg::WorldMap world;int calls=0;
+    Require(!PrepareMapArtwork(renderer,world,[&]{return ++calls<5;}) && calls==5 && !renderer.HasMapArtwork(),
+      "A cancelled map survey may not publish incomplete pixels");
+    Require(PrepareMapArtwork(renderer,world) && renderer.HasMapArtwork(),"Preparing map before the first frame");
+    Require(PrepareMapArtwork(renderer,world,[]{return false;}),"An already resident map must never repeat preparation");
+  }
   Require(renderer.InterfaceBytes()<30*1024*1024,"Interface artwork exceeds its 30 MiB texture budget with unique spell atlases.");
+  // A cache hit must be pixel-identical to a fresh portrait at fractional HUD
+  // scales as well. Never cache the live level badge, bars, or overlay text.
+  for(const auto size:{std::pair<int,int>{1280,720},{1366,768},{960,600}}) {
+    Require(renderer.Resize(size.first,size.second),"Portrait resize");
+    ui::Interface hud;rpg::Simulation player;
+    const auto capture=[&] {
+      std::vector<std::uint8_t> pixels;
+      Require(renderer.BeginFrame(),"Portrait frame");
+      hud.Render(renderer,player,0,false);
+      Require(renderer.CapturePixels(pixels) && renderer.EndFrame(false),"Portrait pixel capture");
+      return pixels;
+    };
+    const auto before=renderer.HudPortraitHits();
+    const auto fresh=capture();
+    Require(renderer.HudPortraitHits()==before,"Resize reused a stale portrait");
+    const auto cached=capture();
+    Require(renderer.HudPortraitHits()>before && cached==fresh,"Cached unit frame changed pixels");
+    ui::PortraitIdentity a,b;
+    b.appearance.age++;
+    Require(!(a==b),"Changing appearance must invalidate the portrait");
+    b=a;b.gear[0]=rpg::Item::Ward;
+    Require(!(a==b),"Gear change must invalidate the portrait");
+    b=a;b.costume=2;
+    Require(!(a==b),"Elite targets cannot borrow ordinary costumes");
+  }
+  Require(renderer.Resize(1280,720),"Restore input layout");
   InterruptedInputRegressions(window,renderer);
   // Quest conversations keep rewards/objectives visible and paginate all prose.
   for (const auto size : {std::pair<int,int>{960,600},{1280,720},{2560,1080}}) {
@@ -693,13 +727,14 @@ int main() {
       frame.client={x,y}; frame.screen=frame.client; frame.down[VK_LBUTTON]=true; step();
       frame.down[VK_LBUTTON]=false; step();
     };
+    clickAt(278,106);
     clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponTraining) && game.State().TalentPoints()==1,
       "Build Learn button must reach the simulation command");
-    clickAt(415,273); clickAt(1000,563);
+    clickAt(232,273); clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponMastery) && game.State().TalentPoints()==0,
       "Selecting a connected rank must learn that rank rather than the previous selection");
-    clickAt(220,519);
+    clickAt(214,115); clickAt(170,235); clickAt(278,106);
     Require(game.State().HasTalent(rpg::Talent::WeaponMastery),"Inspecting a spell must preserve the build");
     clickAt(730,604);
     Require(game.State().TalentPoints()==0,"Requesting a reset must not reset before confirmation");
@@ -708,9 +743,9 @@ int main() {
     clickAt(730,604); clickAt(1000,540);
     Require(game.State().TalentPoints()==2 && !game.State().HasTalent(rpg::Talent::WeaponMastery),
       "Confirmed reset must reach the simulation and refund the spent points");
-    clickAt(415,335); clickAt(1000,563);
+    clickAt(232,335); clickAt(1000,563);
     Require(!game.State().HasTalent(rpg::Talent::Executioner),"Alternate specializations still require their foundation");
-    clickAt(415,211); clickAt(1000,563); clickAt(415,335); clickAt(1000,563);
+    clickAt(232,211); clickAt(1000,563); clickAt(232,335); clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::Executioner) && game.State().TalentPoints()==0,
       "Alternative spell upgrades must be learnable through real input");
     clickAt(730,604); frame.focused=false; step(); frame.focused=true; step(); clickAt(1000,540);
@@ -744,12 +779,12 @@ int main() {
     clickAt(980,568); clickAt(660,568);
     Require(game.State().Loadout(0)==260 && game.State().BuildMask()==65,"Overwrite changes the chosen saved plan, not active talents");
     clickAt(660,568); // Request application, then switch to the talent page.
-    clickAt(700,118); clickAt(660,568);
+    clickAt(450,116); clickAt(660,568);
     Require(game.State().BuildMask()==65,"Switching pages must discard pending confirmation and stale click regions");
-    clickAt(500,118); // Plan a custom build without changing the hero.
-    clickAt(415,211);clickAt(1000,563); // Remove Arms and its descendant.
+    clickAt(500,604); // Plan a custom build without changing the hero.
+    clickAt(232,211);clickAt(1000,563); // Remove Arms and its descendant.
     Require(game.State().BuildMask()==65,"Planning removed live talents before confirmation");
-    clickAt(585,211);clickAt(1000,563); // Add Vitality to draft.
+    clickAt(470,211);clickAt(1000,563); // Add Vitality to draft.
     Require(game.State().BuildMask()==65,"Planning added a live talent before confirmation");
     clickAt(700,118);clickAt(660,568); // Review, request apply.
     Require(game.State().BuildMask()==65,"Draft application bypassed confirmation");
@@ -823,7 +858,7 @@ int main() {
     screen.MoveHotbar(19,0,simulation.Class());
     screen.SetOnly(ui::Panel::Build);
     renderer.BeginFrame();screen.Render(renderer,simulation,0,false);Require(renderer.EndFrame(false),"Spellbook drop source");
-    rowPointer(165,192,true,true,false,false);rowPointer(898,620,false,true,false);
+    rowPointer(165,193,true,true,false,false);rowPointer(898,620,false,true,false);
     renderer.BeginFrame();screen.Render(renderer,simulation,0,false);
     Require(renderer.Capture(L"spellbook-drop-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),"Raised spellbook drop targets");
     Require(rowPointer(898,620,false,false,true).action==ui::Action::None && screen.HotbarSpell(19,simulation.Class())==0,
@@ -921,6 +956,65 @@ int main() {
         renderer.BeginFrame(); screen.Render(renderer,buildState,0,false); Require(renderer.EndFrame(false),"Scaled build render");
       };
       drawBuild();
+      Require(click(254,106).action==ui::Action::SelectTalent && click(105,106).action==ui::Action::Spellbook,
+        "Build sections must be directly reachable");
+      const auto school=buildState.Class();
+      const auto originalBars=screen.SaveHotbars();
+      for(int i=0;i<ui::Interface::hotbarSlots;++i)screen.AssignHotbar(1,i,school);
+      Require(screen.FreeBinding(0,school)<0,"One-click binding may not overwrite a full bar");
+      screen.ClearHotbar(13,school);
+      Require(screen.FreeBinding(1,school)<0 && screen.FreeBinding(0,school)==13,
+        "One-click binding must skip duplicate actions and find a free modifier slot");
+      drawBuild();
+      for(auto f:{ui::SpellFilter::All,ui::SpellFilter::Learned,ui::SpellFilter::Missing}) {
+        const auto area=ui::buildlayout::Filter(f);
+        auto filter=click(area.x+area.w*.5f,area.y+18);
+        Require(filter.action==ui::Action::FilterSpells && filter.value==int(f),"Wrong book filter hit");
+      }
+      screen.spellFilter=ui::SpellFilter::Missing;
+      Require(click(463,459).action==ui::Action::None,"Filter change must invalidate stale bindings");
+      drawBuild();
+      const auto quick=ui::buildlayout::QuickBind(ui::buildlayout::Spell(0));
+      const auto plus=click(quick.x+12,quick.y+15);
+      Require(plus.action==ui::Action::BindSpell && plus.value==0,"Quick add must target the spell on the filtered row");
+      const auto second=ui::buildlayout::Spell(1);
+      const auto filtered=click(second.x+20,second.y+14);
+      Require(filtered.action==ui::Action::SelectSpell && filtered.value==2,
+        "A hidden bound spell must not consume a click on the following row");
+      Require(click(463,459).action==ui::Action::BindSpell,"Footer must bind the inspected missing spell");
+      const auto snapshot=buildState.Save();
+      for(const int percent:{80,100,120}) {
+        screen.SetActionBarPercent(percent);
+        screen.ClearHotbar(13,school);screen.selectedSpell=0;screen.spellFilter=ui::SpellFilter::Missing;
+        const auto dock=ui::ActionHudLayout::At(float(size.first),float(size.second),percent).bars;
+        const auto slotPointer=[&](int key,bool down,bool release,bool right=false) {
+          const auto x=dock.X(377+58.f*(key%10)),y=dock.Y(key>=10?621.f:677.f);
+          Require(!ui::buildlayout::BookWindow.Contains(x,y),"Spellbook hides a key on the live bar");
+          return screen.Pointer(layout.x+x*layout.scale,layout.y+y*layout.scale,float(size.first),float(size.second),
+            down,right,down,release);
+        };
+        drawBuild();
+        Require(slotPointer(13,true,false).action==ui::Action::None && screen.HotbarSpell(13,school)==0 && screen.spellFilter==ui::SpellFilter::Missing && screen.selectedSpell==2,
+          "Clicking a free Ctrl key must bind the selected skill without casting");
+        drawBuild();
+        slotPointer(0,true,false);
+        const auto inspectBar=slotPointer(0,false,true);
+        Require(inspectBar.action==ui::Action::SelectSpell && inspectBar.value==1 && screen.HotbarSpell(0,school)==1,
+          "Clicking an occupied key must inspect without firing or replacing");
+        slotPointer(13,false,false,true);
+        Require(screen.HotbarSpell(13,school)<0,"Right-click clears a Ctrl slot without closing the spellbook");
+        screen.selectedSpell=11;screen.spellFilter=ui::SpellFilter::All;drawBuild();
+        const auto locked=ui::buildlayout::Spell(13);
+        Require(click(locked.x+47,locked.y+20).value==11,"Locked preview must be selectable");
+        slotPointer(13,false,true);
+        slotPointer(13,true,false);
+        Require(screen.HotbarSpell(13,school)<0,"Level requirements must apply to both drag and empty-slot assignment");
+      }
+      Require(buildState.Save()==snapshot,"Editing the active bars cannot change the character");
+      screen.selectedSpell=0;
+      screen.spellFilter=ui::SpellFilter::All;
+      Require(screen.LoadHotbars(originalBars),"Restore binding fixture");
+      screen.selectedSpell=-1;drawBuild();
       Require(!screen.CapturesMovement(),
         "Build menu must leave movement live");
       for (int i=0;i<int(rpg::Talent::Count);++i) {
@@ -928,7 +1022,7 @@ int main() {
         const auto node=click(rect.x+rect.w*.5f,rect.y+rect.h*.5f);
         Require(node.action==ui::Action::SelectTalent && node.value==i,"All eighteen talent nodes must be inspectable together without paging");
       }
-      screen.talentPage=0;screen.selectedTalent=4; drawBuild();
+      screen.selectedTalent=4; drawBuild();
       const auto parent=click(1000,470);
       Require(parent.action==ui::Action::SelectTalent && parent.value==int(buildState.TalentDefinition(4).prerequisite),
         "Prerequisite card must navigate to the selected talent's actual parent at every scale");
@@ -955,6 +1049,9 @@ int main() {
         "Right-click must not learn a talent");
       Require(click(1159,73).action==ui::Action::Close && click(1159,73).value==int(ui::Panel::Build),
         "Build close button must identify its modal panel");
+      screen.selectedSpell=0;
+      Require(click(1000,563).action==ui::Action::None,"Switching to the shorter book must invalidate the old Learn region");
+      drawBuild();
       for(int card=0;card<7;++card) {
         const int spell=card>=4?card+1:card;
         const auto rect=ui::buildlayout::Spell(card);
@@ -962,15 +1059,24 @@ int main() {
         Require(inspect.action==ui::Action::SelectSpell && inspect.value==spell,
           "Each foundation spell must open inspection, not cast through the modal");
         screen.selectedSpell=spell;
-        Require(click(1000,563).action==ui::Action::None,"Changing inspection must invalidate old Learn regions");
+        if(card)Require(click(1000,450).action==ui::Action::None,"Changing inspection must invalidate the previous related talent");
         const auto saved=buildState.Save();
         const auto book=L"spellbook-"+std::to_wstring(spell)+L"-"+std::to_wstring(size.first)+L".png";
         renderer.BeginFrame(); screen.Render(renderer,buildState,0,false);
         Require(renderer.Capture(book) && renderer.EndFrame(false) && buildState.Save()==saved,"Spell inspection must be read-only");
-        const auto related=click(1000,515);
+        Require(click(464,335).action==ui::Action::None && click(464,501).action==ui::Action::SpellDetails,
+          "Description must not expose hidden talent controls");
+        screen.spellDetails=true;
+        Require(click(464,501).action==ui::Action::None,"Detail change must invalidate previous regions");
+        drawBuild();
+        const auto related=click(464,335);
         Require(related.action==ui::Action::SelectTalent && related.value==int(rpg::spells[spell].upgrades[0]),
           "Spellbook upgrade links must target real talents");
+        Require(click(464,501).action==ui::Action::SpellDetails,"Mechanics page must return to description");
+        screen.spellDetails=false;drawBuild();
       }
+      Require(click(730,604).action!=ui::Action::ConfirmTalentReset,"The spellbook must not expose talent reset");
+      screen.selectedSpell=-1;drawBuild();
       Require(click(730,604).action==ui::Action::ConfirmTalentReset,"A learned build must offer a reset confirmation");
       screen.confirmTalentReset=true; drawBuild();
       Require(click(1000,540).action==ui::Action::ResetTalents && click(1000,575).action==ui::Action::CancelTalentReset,
@@ -998,7 +1104,7 @@ int main() {
           renderer.EndFrame(false) && buildState.Save()==saved,"Build preview render/capture must not mutate gameplay");
       };
       drawLoadout(L"comparison");
-      Require(click(700,118).action==ui::Action::BuildPage,"Loadout page must retain navigation back to talents");
+      Require(click(450,116).action==ui::Action::SelectTalent,"Loadout page must retain navigation back to talents");
       for (int slot=0;slot<3;++slot) {
         const auto select=click(280,190+slot*94.f);
         Require(select.action==ui::Action::SelectLoadout && select.value==slot,"Every saved slot must be selectable at every scale");
@@ -1027,8 +1133,19 @@ int main() {
       screen.SetOnly(ui::Panel::Build);
       screen.selectedSpell=-1;
       buildState=rpg::Simulation{}; screen.selectedTalent=0; drawBuild();
-      Require(click(1000,563).action==ui::Action::None && click(415,211).action==ui::Action::SelectTalent,
+      Require(click(1000,563).action==ui::Action::None && click(232,211).action==ui::Action::SelectTalent,
         "Level one can inspect future talents but cannot learn them");
+      const auto draftSave=buildState.Save();
+      screen.planningBuild=true;screen.previewBuild=0;screen.selectedTalent=int(rpg::Talent::Overwhelming);
+      renderer.BeginFrame();screen.Render(renderer,buildState,0,false);
+      Require(renderer.Capture(L"talent-path-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),"Draft path capture");
+      Require(click(1000,563).action==ui::Action::DraftTalent && click(1000,563).value==screen.selectedTalent,
+        "A future path must be plannable without changing the live build");
+      screen.previewBuild=int(rpg::PreviewTalentPath(0,rpg::Talent::Overwhelming).mask);
+      screen.selectedTalent=int(rpg::Talent::SecondWind);
+      drawBuild();
+      Require(click(1000,563).action==ui::Action::None && buildState.Save()==draftSave,
+        "Preview must block an over-budget path and preserve the character");
       screen.Close(ui::Panel::Build);
       Require(click(1000,563).action==ui::Action::None,"Closing N must discard stale learning regions");
     }
@@ -1177,10 +1294,11 @@ int main() {
       frame.client={x,y}; frame.screen=frame.client; frame.down[VK_LBUTTON]=true; step();
       frame.down[VK_LBUTTON]=false; step();
     };
+    clickAt(278,106);
     clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponTraining) && game.State().TalentPoints()==1,
       "Build Learn button must reach the simulation command");
-    clickAt(415,273); clickAt(1000,563);
+    clickAt(232,273); clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponMastery) && game.State().TalentPoints()==0,
       "Selecting a connected rank must learn that rank rather than the previous selection");
     frame.down['N']=frame.down['W']=true; step();
@@ -1246,10 +1364,11 @@ int main() {
       frame.client={x,y}; frame.screen=frame.client; frame.down[VK_LBUTTON]=true; step();
       frame.down[VK_LBUTTON]=false; step();
     };
+    clickAt(278,106);
     clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponTraining) && game.State().TalentPoints()==1,
       "Build Learn button must reach the simulation command");
-    clickAt(415,273); clickAt(1000,563);
+    clickAt(232,273); clickAt(1000,563);
     Require(game.State().HasTalent(rpg::Talent::WeaponMastery) && game.State().TalentPoints()==0,
       "Selecting a connected rank must learn that rank rather than the previous selection");
     frame.down['N']=frame.down['W']=true; step();
@@ -1289,6 +1408,19 @@ int main() {
     renderer.BeginFrame();hud.Render(renderer,state,hoverClock,false);
     Require(renderer.Capture(L"spellbook-live-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),
       "Live spellbook cooldown capture failed");
+    const auto school=state.Class();
+    const auto all=hud.ListedSpells(school,1);
+    Require(all.count==14 && all.ids[0]==0 && all.ids[7]==12 && all.ids[13]==11,"Stable unlock order");
+    hud.selectedSpell=11;hud.FilterBook(ui::SpellFilter::Learned,school,1);
+    Require(hud.ListedSpells(school,1).count==8 && hud.selectedSpell==0 && !hud.CapturesMovement(),"Learned spells include future ranks");
+    hud.FilterBook(ui::SpellFilter::Missing,school,1);
+    Require(!hud.ListedSpells(school,1).count,"Future spells cannot appear as unassigned");
+    hud.ClearHotbar(1,school);
+    hud.FilterBook(ui::SpellFilter::Missing,school,1);
+    Require(hud.ListedSpells(school,1).count==1 && hud.selectedSpell==1,"Removed spell must be easy to restore");
+    renderer.BeginFrame();hud.Render(renderer,state,hoverClock,false);
+    Require(renderer.Capture(L"spellbook-missing-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),
+      "Missing spell capture");
     Require(state.Save()==before,"Live spellbook presentation changed combat state");
   }
   for(const auto size:{std::pair<int,int>{960,600},{1280,720},{2560,1080}}) {

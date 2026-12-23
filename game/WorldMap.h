@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <array>
+#include <memory>
 #include <vector>
 #include "game/Terrain.h"
 #include "game/TradingPlatform.h"
@@ -88,6 +89,9 @@ public:
   void RecoverOldSceneryPosition(Vec2& position,float radius,int savedVersion) const;
   const char* AreaName(Vec2 position) const;
 private:
+  struct Navigation;
+  std::shared_ptr<const Navigation> navigation_;
+  const std::vector<Obstacle>& Nearby(Vec2 from,float reach) const;
   Vec2 Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const;
   explicit WorldMap(bool build);
   void BuildLocation();

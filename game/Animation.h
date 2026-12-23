@@ -307,7 +307,7 @@ struct State {
   }
   void Update(float dt,float height,float velocity,float travel,bool alive,float strike,
               float landingSpeed=0,float landingElapsed=0,float forwardAcceleration=0,bool castStarted=false,
-              float rootYawRate=0) {
+              float rootYawRate=0,bool deferCloak=false) {
     if (!std::isfinite(dt) || dt<=0) return;
     dt=std::min(dt,.05f);
     if (!alive) { Reset(); return; }
@@ -386,14 +386,21 @@ struct State {
       std::clamp(.025f+flow*.24f+Signed(velocity/motion::jumpSpeed)*.05f,.005f,.32f),14.f,dt);
     motion::Spring(pose.clothSide,clothSideVelocity,
       -Signed(pose.bank)*.12f+std::sin(phase*3)*flow*.025f+std::sin(phase*.5f)*.008f,12.f,dt);
+    if(!deferCloak)UpdateCloak(dt,travel,velocity,forwardAcceleration,rootYawRate);
+    pose.bootSweep={};pose.yoke={};
+    restWeight=(1-travelBlend)*(1-Unit(strike))*(1-pose.air);
+    RefreshRecoil();
+  }
+  // The world player calls this after weapon and foot IK. Preview and
+  // legacy actors can still advance everything with one Update call.
+  void UpdateCloak(float dt,float travel,float velocity,float forwardAcceleration,float rootYawRate) {
+    if(!std::isfinite(dt)||dt<=0)return;
+    dt=std::min(dt,.05f);
     const float clothBodyYaw=pose.authoredMotion.torso.y*(1-pose.authoredStrikeWeight)+
       (pose.heroStyle>=0?pose.strikeYaw:pose.authoredStrike.torso.y*pose.authoredStrikeWeight);
     pose.cloak=cloakMotion.Update(dt,travel/dt,velocity,pose.bank,forwardAcceleration,clothBodyYaw,rootYawRate,
       pose.authoredPhase,pose.gaitWeights[3]-pose.gaitWeights[2],pose.authoredGait||pose.heroStyle>=0,
-      onGround?pose.bootSweep:BootSweep{},onGround?pose.yoke:CloakYoke{},pose.gaitWeights[1]);
-    pose.bootSweep={};pose.yoke={};
-    restWeight=(1-travelBlend)*(1-Unit(strike))*(1-pose.air);
-    RefreshRecoil();
+      wasAirborne?BootSweep{}:pose.bootSweep,pose.yoke,pose.gaitWeights[1]);
   }
 };
 }

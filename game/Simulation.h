@@ -82,6 +82,7 @@ struct Enemy {
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const {
+    if(id==SaltCutters::skipper)return "KORDA THE SALT RUNNER";
     if(id==Lighthouse::clerk)return "VEYR THE CARTOGRAPHER";
     if(id==Anchorage::captain)return "CAPTAIN RUNA";
     if(id==Tollhouse::orsen)return "PROVOST ORSEN";
@@ -505,7 +506,7 @@ public:
   bool CourtGuarded(int site) const;
   bool CourtProtected(const Enemy& enemy) const {return CourtWardCount()>0 && enemy.id==105;}
   bool WardProtected(const Enemy& enemy) const {
-    return CourtProtected(enemy) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
+    return CourtProtected(enemy) || (enemy.id==SaltCutters::skipper && watch_.cutters.Shield()) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
       (enemy.id==SaltMill::radek && watch_.mill.Shield()) || (enemy.id==FeverWard::miron && watch_.fever.Tether());
   }
   bool FinisherSetup(const Enemy& enemy) const {return AdvancedClass(class_) && class_!=ClassId::Priest && enemy.health>0 && !WardProtected(enemy) &&
@@ -539,7 +540,7 @@ private:
   std::array<Enemy,3> watchActors_{};
   unsigned WatchCount() const {
     if(!WatchVisible())return 0;
-    if(watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
+    if(watch_.cutters.Fighting() || watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
     if(watch_.quay.Fighting())return watch_.quay.Crew();
     if(watch_.fever.Fighting())return 1;
     if(watch_.wagon.Fighting())return 2;
@@ -552,6 +553,13 @@ private:
     return watch_.Posted()?(watch_.Called()?3u:2u):0u;
   }
   void DescribeDefence(GateWatch& view) const;
+  void DescribeCutters(GateWatch& view) const;
+  bool CutterInteraction();
+  void PlaceSkipper();
+  void AdvanceCutters(float dt);
+  void AdvanceCable(float dt,float tail,Vec2 before,Vec2 after,float startY,float endY);
+  void SaveCutters(std::ostream& out) const;
+  bool LoadCutters(std::istream& in);
   void DescribeLight(GateWatch& view) const;
   void OrderLight(WatchOrder order);
   bool LightInteraction();

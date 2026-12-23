@@ -1,5 +1,6 @@
 #include "engine/FramePacing.h"
 #include "engine/FrameClock.h"
+#include "engine/WorldTiming.h"
 #include "engine/SessionPerformance.h"
 #include "platform/FrameWait.h"
 #include "platform/MessagePump.h"
@@ -12,6 +13,25 @@
 namespace {
 void Check(bool v,const char* why){if(!v)throw std::runtime_error(why);}
 void Policy(){
+  diagnostics::WorldTiming travel;
+  travel.Admit(5000,1000);
+  for(int i=0;i<50;++i){
+    travel.Submitted(69,82,{1,2,3,4,5});travel.Admit(20,1);
+  }
+  Check(travel.Fps()==50 && travel.Peak()==20 && !travel.Hitches(),"Invalid FPS window or initial load hitch");
+  travel.Submitted(-68,74,{6,7,8,9,10});travel.Admit(140,99);travel.Admit(300,25);
+  const auto hitch=travel.LastHitch();
+  Check(travel.Hitches()==1 && hitch.interval==140 && hitch.capacity==99 && hitch.x==-68 && hitch.z==74 &&
+    hitch.draw==17 && hitch.update==6 && hitch.present==10 && hitch.audio==7,"Lost previous frame phases or double counted a hitch");
+  travel.Submitted(2,3,{},907);travel.Admit(85,1);
+  travel.Resolve({906,14});Check(!travel.HitchGpu().frame,"An adjacent query was assigned to the hitch");
+  travel.Resolve({907,76});travel.Resolve({905,3});
+  Check(travel.HitchGpu().milliseconds==76,"Out-of-order GPU query erased the correct hitch");
+  travel.Submitted(-10,14,{},914);travel.Admit(110,0);travel.Resolve({907,76});
+  Check(!travel.HitchGpu().frame,"Stale result attributed to new hitch");
+  travel.Submitted(0,0,{});travel.Interrupt();travel.Admit(3000,0);
+  travel.Resolve({914,12});Check(!travel.HitchGpu().frame,"Hitch crossed a focus change");
+  Check(!travel.Hitches() && !travel.Fps(),"Travel metrics kept a suspended window");
   diagnostics::SessionPerformance metrics;
   for(unsigned i=0;i<100;++i)metrics.Record(i==99?123.5:16.667,{1,2,3,4,5},false);
   metrics.Record(33.334,{1,2,3,4,5},true);metrics.Record(-1,{1,2,3,4,5},false);
@@ -25,7 +45,19 @@ void Policy(){
   paired.RecordPresentation({0,2,std::numeric_limits<double>::quiet_NaN(),0},false);
   Check(paired.InputAge(false).count==1 && paired.InputAge(false).maximum==7 && paired.InputAge(true).maximum==4,
     "Pre-input GPU wait polluted CPU frame age or invalid sample was accepted");
+  std::string area="NORTHERN PIER";
+  diagnostics::SceneCost cost{{.1,.2,.3,.4,3.},2.,18,114};
+  paired.FinishWorld({1,2,3,4,5},area,53,100,2,187,cost);
+  area.clear();paired.Begin(128);
+  paired.FinishWorld({1,2,3,4,5},"NORTHERN PIER",54,101,0,184);paired.Begin(12);
+  paired.FinishWorld({1,2,3,4,5},"DISCARDED",0,0,0,1);paired.Interrupt();paired.Begin(4000);
+  paired.Finish({1,2,3,4,5},true);paired.Begin(180);
   std::ostringstream report;paired.Write(report);
+  Check(report.str().find("NORTHERN PIER / 2 / 70.000 / 128.000 / 1 / 1 / 2")!=std::string::npos &&
+    report.str().find("2 / NORTHERN PIER / 53.000 / 100.000 / 2 / 187")!=std::string::npos &&
+    report.str().find("DISCARDED")==std::string::npos,"Lost stall location, retained a focus gap or leaked menu time into a district");
+  Check(report.str().find("2 / 0.100 / 0.200 / 0.300 / 0.400 / 3.000 / 2.000 / 18 / 114")!=std::string::npos,
+    "Wrong slow-frame scene breakdown");
   Check(report.str().find("GPU capacity before input: 1 / 120.000")!=std::string::npos &&
     report.str().find("Present return is not photon latency")!=std::string::npos,"CPU-age report missing separate waits/measurement limits");
   execution::FrameClock raw(1000);raw.Sample(0,true);const auto stalled=raw.Sample(150,true);

@@ -69,9 +69,15 @@ CharacterPose BuildCharacterPose(float swing,float gait,bool shield,animation::S
 namespace animation {
 // Advanced once on the foot controller's clock. Rendering and previews
 // replay the recorded limit without stepping this spring a second time.
+// A pending plant is expressed in the same local frame as the ankle IK.
+struct IncomingPlant {
+  DirectX::XMFLOAT3 ankle{};
+  float load=0;
+};
+using IncomingPlants=std::array<IncomingPlant,2>;
 struct PelvisSpring {
   float offset=0,velocity=0;
   bool ready=false;
-  CharacterPose Advance(Sample& sample,bool shield,rpg::WeaponForm form,visual::BodyModel model,float dt);
+  CharacterPose Advance(Sample& sample,bool shield,rpg::WeaponForm form,visual::BodyModel model,float dt,const IncomingPlants& landing={});
 };
 }

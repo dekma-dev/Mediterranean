@@ -2,6 +2,7 @@
 #include "game/Game.h"
 #include "platform/Win32Window.h"
 #include <filesystem>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -13,6 +14,62 @@ Bytes Capture(Renderer& r,const std::filesystem::path& path){
   Check(r.Capture(path.wstring()) && r.EndFrame(false),"Capture shadow cache");
   Check(r.ValidateDebugMessages(),"Shadow cache D3D validation");
   std::ifstream file(path,std::ios::binary);return {std::istreambuf_iterator<char>(file),{}};
+}
+// Sample both shaders on the same frozen scene. Reverse each pair so GPU
+// clocks and unrelated work cannot consistently favour the second variant.
+void SurfaceComparison(Renderer& r) {
+  auto game=std::make_unique<Game>();game->Initialize();
+  const auto original=game->State().Save();
+  Check(r.Resize(1920,1080),"Surface comparison resize");
+  r.MeasureGpuPasses(true);
+  bool match=true;
+  for(auto point:{rpg::Vec2{0,-10},{-68,74},{53,100},{73,-91},{-111,111},{-39,-85}}) {
+    auto data=original;
+    const auto start=data.find('\n',data.find("PROFILE "))+1;
+    data.replace(start,data.find(' ',data.find(' ',start)+1)-start,std::to_string(point.x)+" "+std::to_string(point.z));
+    Check(game->RestoreSnapshot(data),"Surface sample location");
+    game->ExecuteFrame({},.016f);
+    game->SetCameraOrbit(.85f,.42f,10);
+    using Pixels=std::vector<std::uint8_t>;
+    const auto draw=[&](bool specialized,Pixels* pixels=nullptr) {
+      r.SetSpecializedSurfaces(specialized);
+      Check(r.BeginFrame(),"Surface begin");
+      game->Render(r);
+      if(pixels)Check(r.CapturePixels(*pixels),"Read surface");
+      Check(r.EndFrame(false),"Surface end");
+    };
+    draw(false);draw(true);
+    Pixels before,after;draw(false,&before);draw(true,&after);
+    Check(!before.empty() && before.size()==after.size(),"Inconsistent surface frame");
+    unsigned changed=0,peak=0;
+    for(size_t i=0;i<before.size();++i) {
+      const auto delta=unsigned(std::abs(int(before[i])-int(after[i])));
+      peak=std::max(peak,delta);changed+=delta>0;
+    }
+    match&=peak<=1;
+    struct Cost { double full=0,opaque=0;int count=0; };
+    Cost cost[2]{};
+    constexpr int pairs=48;
+    const auto first=r.GpuFrame()+1;
+    for(int i=0;i<2*pairs+5;++i) {
+      const auto mode=[](int tick) {return (tick^(tick>>1))&1;};
+      draw(mode(i)!=0);
+      for(size_t j=0;j<r.GpuReadyCount();++j) {
+        const auto& result=r.GpuReady()[j];
+        if(!result.detailed || result.frame<first || result.frame>=first+2*pairs)continue;
+        auto& sample=cost[mode(int(result.frame-first))];
+        ++sample.count;sample.full+=result.milliseconds;
+        sample.opaque+=result.passes[unsigned(GpuBoundary::Opaque)];
+      }
+    }
+    std::cout<<point.x<<","<<point.z<<" changed channels "<<changed<<" peak "<<peak;
+    for(const auto& sample:cost) {
+      Check(sample.count>0,"No surface measurements");
+      std::cout<<"  samples "<<sample.count<<" opaque "<<sample.opaque/sample.count<<" full "<<sample.full/sample.count;
+    }
+    std::cout<<std::endl;
+  }
+  Check(match && r.ValidateDebugMessages(),"Specialized surface diverged from generic shader");
 }
 void World(Renderer& r,const std::filesystem::path& out){
   auto game=std::make_unique<Game>();game->Initialize();
@@ -84,11 +141,12 @@ void Invalidation(Renderer& r,const std::filesystem::path& out){
   }
 }
 }
-int main()try{
+int main(int argc,char** argv)try{
   Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"COM");
   const auto out=std::filesystem::current_path()/"shadow-cache-review";std::filesystem::create_directories(out);
   Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Shadow cache validation",false),"Window");
   auto r=std::make_unique<Renderer>();Check(r->Initialize(window.GetHandle(),960,600),"Renderer");
+  if(argc==2 && std::string(argv[1])=="--surfaces"){SurfaceComparison(*r);return 0;}
   World(*r,out);Invalidation(*r,out);
   r.reset();r=std::make_unique<Renderer>();Check(r->Initialize(window.GetHandle(),960,600),"Reconstructed renderer");
   Invalidation(*r,out);

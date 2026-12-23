@@ -9,7 +9,13 @@
 class GpuTimer {
 public:
   bool Initialize(ID3D11Device* device);
-  void Begin(ID3D11DeviceContext* context);
+  void Begin(ID3D11DeviceContext* context,bool detailed=false);
+  void Mark(ID3D11DeviceContext* context,GpuBoundary boundary) {
+    if(active_<0)return;
+    auto& slot=slots_[active_];
+    if(slot.detailed && slot.written==unsigned(boundary))
+      context->End(slot.marks[slot.written++].Get());
+  }
   void End(ID3D11DeviceContext* context);
   double Milliseconds() const { return milliseconds_; }
   std::uint64_t Samples() const { return samples_; }
@@ -19,7 +25,9 @@ public:
 private:
   struct Slot {
     Microsoft::WRL::ComPtr<ID3D11Query> disjoint,begin,end;
-    bool pending = false;
+    std::array<Microsoft::WRL::ComPtr<ID3D11Query>,gpuBoundaries> marks;
+    unsigned written=0;
+    bool pending=false,detailed=false;
     std::uint64_t frame=0;
   };
   std::array<Slot,4> slots_;

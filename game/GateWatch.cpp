@@ -24,6 +24,7 @@ GateWatch Simulation::Watch() const {
   if(v.mill.Paid())DescribeToll(v);
   if(v.toll.Paid())DescribeHarbour(v);
   if(v.harbour.Paid())DescribeLight(v);
+  if(v.light.Paid())DescribeCutters(v);
   v.atVillage=Range(player_,WorldMap::spawn)<=8;
   v.atPass=Range(player_,W::bell)<=16;
   if(v.Posted()) {
@@ -42,7 +43,7 @@ void Simulation::SetWatchActor(unsigned i) {
   e.facing=std::atan2(W::road.x-e.position.x,W::road.z-e.position.z);
 }
 bool Simulation::CanTakeCoach() const {
-  return WatchVisible() && !watch_.light.Busy() && !watch_.harbour.Busy() && !watch_.toll.Busy() && !watch_.mill.Fighting() && !watch_.quay.Fighting() && !watch_.fever.Fighting() && !watch_.wagon.Busy() && !watch_.vigil.InField() && !watch_.after.Busy() && !watch_.defence.Assault() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
+  return WatchVisible() && !watch_.cutters.Busy() && !watch_.light.Busy() && !watch_.harbour.Busy() && !watch_.toll.Busy() && !watch_.mill.Fighting() && !watch_.quay.Fighting() && !watch_.fever.Fighting() && !watch_.wagon.Busy() && !watch_.vigil.InField() && !watch_.after.Busy() && !watch_.defence.Assault() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
     !care_.Threatened() && !care_.active && care_.wait<=0 && !Attacking() && !CastingRecovery() &&
     !Dashing() && !Channeling() && supplySite_<0 && courtChannelSite_<0 && watch_.work<=0 &&
     watch_.alarm<=0 && watch_.arrival<=0;
@@ -52,7 +53,7 @@ void Simulation::OrderWatch(WatchOrder order) {
   const auto view=Watch();
   if(order==WatchOrder::Untrack) {watch_.tracking=false;return;}
   if(order>=WatchOrder::Lightship){OrderLight(order);return;}
-  if(view.light.Active() && order==WatchOrder::Trace){watch_.tracking=true;trackedHunt_=-1;return;}
+  if((view.cutters.Active() || view.light.Active()) && order==WatchOrder::Trace){watch_.tracking=true;trackedHunt_=-1;return;}
   if(order==WatchOrder::BlackSail){SailToAnchorage();return;}
   if(view.harbour.Active() && order==WatchOrder::Trace){watch_.tracking=true;trackedHunt_=-1;return;}
   if(order>=WatchOrder::TollRoad){OrderToll(order);return;}
@@ -139,6 +140,7 @@ void Simulation::OrderWatch(WatchOrder order) {
 }
 Vec2 Simulation::WatchObjective() const {
   const auto v=Watch();
+  if(v.cutters.Active())return v.cutters.nearby?v.cutters.goal:(v.atVillage?WorldMap::spawn:Anchorage::skiff);
   if(v.light.Active())return v.light.nearby?v.light.goal:(v.atVillage?WorldMap::spawn:Anchorage::skiff);
   if(v.harbour.Active())return v.harbour.goal;
   if(v.toll.Active())return v.toll.goal;
@@ -159,6 +161,7 @@ Vec2 Simulation::WatchObjective() const {
   return posts[2];
 }
 bool Simulation::WatchInteraction() {
+  if(WatchVisible() && watch_.light.Paid() && CutterInteraction())return true;
   if(WatchVisible() && watch_.harbour.Paid() && LightInteraction())return true;
   if(WatchVisible() && watch_.toll.Paid() && HarbourInteraction())return true;
   if(WatchVisible() && watch_.mill.Paid() && TollInteraction())return true;
@@ -221,6 +224,7 @@ void Simulation::AdvanceWatch(float dt,const Command& c) {
     if(watch_.mill.Paid())AdvanceToll(dt);
     if(watch_.toll.Paid())AdvanceHarbour(dt);
     if(watch_.harbour.Paid())AdvanceLight(dt);
+    if(watch_.light.Paid())AdvanceCutters(dt);
     return;
   }
   if(WatchVisible() && watch_.defence.Secured()){AdvanceAfterBell(dt);return;}
@@ -298,6 +302,7 @@ std::string Simulation::SaveWatch() const {
   if(!w.toll.Offer())SaveToll(out);
   if(!w.harbour.Offer())SaveHarbour(out);
   if(!w.light.Offer())SaveLight(out);
+  if(!w.cutters.Offer())SaveCutters(out);
   for(unsigned i=0;i<WatchCount();++i) {
     const auto& e=watchActors_[i];
     out<<"SENTRY "<<e.id<<' '<<e.position.x<<' '<<e.position.z<<' '<<std::max(0.f,e.health)<<' '
@@ -377,9 +382,14 @@ bool Simulation::LoadWatch(std::istream& in) {
     in>>std::ws;
     if(in.peek()=='L' && !LoadLight(in))return false;
   }
-  if((w.Paid() && w.tracking && !w.light.Active() && !w.harbour.Active() && !w.toll.Active() && !w.mill.Active() && !w.quay.Active() && !w.fever.Active() && !w.wagon.Active() && !w.vigil.Active() && !w.after.Active() && !w.defence.Active() && !w.north.Active() && !w.convoy.Active() && !w.night.Active() && !w.raid.Active()) || (w.tracking && trackedHunt_>=0))return false;
+  if(w.light.Paid()) {
+    in>>std::ws;
+    if(in.peek()=='R' && !LoadCutters(in))return false;
+  }
+  if((w.Paid() && w.tracking && !w.cutters.Active() && !w.light.Active() && !w.harbour.Active() && !w.toll.Active() && !w.mill.Active() && !w.quay.Active() && !w.fever.Active() && !w.wagon.Active() && !w.vigil.Active() && !w.after.Active() && !w.defence.Active() && !w.north.Active() && !w.convoy.Active() && !w.night.Active() && !w.raid.Active()) || (w.tracking && trackedHunt_>=0))return false;
   for(unsigned i=0;i<WatchCount();++i) {
-    if(w.light.Fighting())PlaceClerk();
+    if(w.cutters.Fighting())PlaceSkipper();
+    else if(w.light.Fighting())PlaceClerk();
     else if(w.harbour.Fighting())PlaceCorsair();
     else if(w.toll.Fighting())PlaceProvost();
     else if(w.mill.Fighting())PlaceMiller();
@@ -438,6 +448,8 @@ bool Simulation::LoadWatch(std::istream& in) {
     if((e.windup>0 && (e.state!=EnemyState::Pursuing || e.attackCooldown>0)) ||
        (i==0 && ((w.alarm && (e.state!=EnemyState::Pursuing || e.Searching())) || (w.delay && e.health<=0))))return false;
   }
+  if(w.cutters.Fighting() && (watchActors_[0].health<=0 || !WorldMap::Offshore(watchActors_[0].position) ||
+     (w.cutters.Shield() && watchActors_[0].health!=watchActors_[0].MaxHealth()-w.cutters.plates*SaltCutters::breach)))return false;
   if(w.light.Fighting() && (watchActors_[0].health<=0 || !WorldMap::Offshore(watchActors_[0].position) ||
      (w.light.Shield() && watchActors_[0].health!=watchActors_[0].MaxHealth()-w.light.shards*Lighthouse::reflected)))return false;
   if(w.harbour.Fighting() && (watchActors_[0].health<=0 ||

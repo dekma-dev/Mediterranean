@@ -1,6 +1,7 @@
 #include "tests/AppearanceFixture.h"
 #include "game/Game.h"
 #include "game/BuildLayout.h"
+#include "game/ComboPractice.h"
 #include "game/SpellArtwork.h"
 #include "game/ClassEffects.h"
 #include "engine/Renderer.h"
@@ -186,7 +187,10 @@ void Native(Renderer& r,const std::filesystem::path& output) {
    Check(hud.HotbarSpell(0,id)==0,"RMB drag cancellation must not remove the slot beneath it");
    hud.SetOnly(ui::Panel::Inventory);draw();hotbar(375,677,true,true,false);point(1100,460,false,true,false);draw();point(1100,460,false,false,true);
    Check(hud.HotbarSpell(0,id)==0,"Dropping on another window must preserve binding");
-   hud.SetOnly(ui::Panel::Build);draw();const auto card=ui::buildlayout::Spell(11);
+   hud.SetOnly(ui::Panel::Build);draw();
+   const int alternate=hud.ListedSpells(id,state.Level()).Index(12);
+   Check(alternate==7,"Alternate starter attack must appear on the first page");
+   const auto card=ui::buildlayout::Spell(alternate);
    point(card.x+8,card.y+10,true,true,false);hotbar(375,677,false,true,false);draw();hotbar(375,677,false,false,true);
    Check(hud.HotbarSpell(0,id)==12,"Spellbook must restore a new basic attack into an empty/replaced slot");
    const auto bindings=hud.SaveHotbars();ui::Interface restored;Check(restored.LoadHotbars(bindings) && restored.SaveHotbars()==bindings,"Removed/reassigned bindings must persist");
@@ -238,6 +242,14 @@ void Native(Renderer& r,const std::filesystem::path& output) {
 }
 }
 int main(int argc,char** argv) {try {
+ for(int shown:{0,1,5,7,12,13,14}) {
+   const auto sequence=ui::ComboPractice::Example(shown);
+   CombatChain chain;
+   chain.Contact(10,sequence[0],0);
+   chain.Contact(10,sequence[1],0);
+   Check(chain.Contact(10,sequence[2],0)==2 && !chain.Steps(10),"Displayed spellbook sequence must finish a real chain");
+   Check(sequence[0]==shown || sequence[1]==shown || sequence[2]==shown,"Example must include the inspected spell");
+ }
  Gameplay();PracticeGuide();Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Spell chain review",false),"Test window");
  Renderer renderer;Check(renderer.Initialize(window.GetHandle(),960,600),"Test renderer");
  const auto output=argc>1?std::filesystem::path(argv[1]):std::filesystem::path("spell-chain-review");std::filesystem::create_directories(output);

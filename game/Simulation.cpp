@@ -460,7 +460,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     Emit(FeedbackKind::Absorb,enemy.position,int(attackDamage_));
     EmitVisual(CombatVisualKind::BarrierHit,enemy.position,1.2f,facing_,enemy.id,elapsed);
     enemy.state=EnemyState::Pursuing;
-    message_=enemy.id==Lighthouse::clerk?"Catch the light twice to break Veyr's mirrors.":enemy.id==Anchorage::captain?"Lead the mortar onto the mooring chains.":enemy.id==SaltMill::radek?"Radek is shielded. Hold the lit valve.":enemy.id==FeverWard::miron?"His ward absorbs attacks. Lead his beam through a bell.":"The captain is protected. Break all three court seals.";return;
+    message_=enemy.id==SaltCutters::skipper?"Jump the chain twice to tear off Korda's armour.":enemy.id==Lighthouse::clerk?"Catch the light twice to break Veyr's mirrors.":enemy.id==Anchorage::captain?"Lead the mortar onto the mooring chains.":enemy.id==SaltMill::radek?"Radek is shielded. Hold the lit valve.":enemy.id==FeverWard::miron?"His ward absorbs attacks. Lead his beam through a bell.":"The captain is protected. Break all three court seals.";return;
   }
   const bool trainingTarget=sparring_ && trainer_.id==enemy.id;
   const int index=attackAbility_;
@@ -670,7 +670,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if (enemy.health<=0) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
     enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
-    if(enemy.id==Lighthouse::clerk || enemy.id==Anchorage::captain || enemy.id==Tollhouse::orsen || enemy.id==SaltMill::radek || DrownedQuay::Member(enemy.id) || enemy.id==FeverWard::miron || DawnTrail::Member(enemy.id) || LastVigil::Member(enemy.id)){enemy.looted=true;return;}
+    if(enemy.id==SaltCutters::skipper || enemy.id==Lighthouse::clerk || enemy.id==Anchorage::captain || enemy.id==Tollhouse::orsen || enemy.id==SaltMill::radek || DrownedQuay::Member(enemy.id) || enemy.id==FeverWard::miron || DawnTrail::Member(enemy.id) || LastVigil::Member(enemy.id)){enemy.looted=true;return;}
     if(VillageDefence::Member(enemy.id)) {
       if(VillageDefence::Ram(enemy.id))watch_.defence.fall=1;
       enemy.looted=true;return;
@@ -720,6 +720,8 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
       if(siege.Assault() && siege.bolt>0)step=std::min(step,siege.bolt);
       const auto& f=watch_.fever;
       if(f.Fighting() && watchActors_[0].health>0)step=std::min(step,f.locked?f.timer:f.timer-f.LockTime());
+      const auto& cutters=watch_.cutters;
+      if(cutters.Fighting() && watchActors_[0].health>0)step=std::min(step,cutters.Period()-cutters.clock);
       const auto& lamp=watch_.light;
       if(lamp.Fighting() && watchActors_[0].health>0)step=std::min(step,lamp.Remaining());
       const auto& ship=watch_.harbour;
@@ -743,6 +745,12 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
       const float tail=std::max(0.f,remaining-step);
       TurnShield(step,frameTail+tail);
       for (auto& enemy : CombatantsMutable()) UpdateEnemy(enemy,step,frameTail+tail);
+      if(cutters.Fighting() && health_>0 && watchActors_[0].health>0) {
+        const auto at=[&](float u){return Vec2{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u};};
+        const float a=std::clamp(1.f-(frameTail+remaining)/dt,0.f,1.f);
+        const float b=std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f);
+        AdvanceCable(step,frameTail+tail,at(a),at(b),fromHeight+(height_-fromHeight)*a,fromHeight+(height_-fromHeight)*b);
+      }
       if(lamp.Fighting() && health_>0 && watchActors_[0].health>0) {
         const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
         AdvanceLens(step,frameTail+tail,{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u});
@@ -1854,7 +1862,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
   // switches it to the same pursuit and sight rules as any other caster.
   const bool ambusher=ReliefConvoy::Member(enemy.id);
   if(ambusher && enemy.id==watch_.convoy.Shooter() && enemy.state==EnemyState::Idle)return;
-  const bool besieger=VillageDefence::Member(enemy.id) || LastVigil::Member(enemy.id) || DawnTrail::Member(enemy.id) || enemy.id==FeverWard::miron || DrownedQuay::Member(enemy.id) || enemy.id==SaltMill::radek || enemy.id==Tollhouse::orsen || enemy.id==Anchorage::captain || enemy.id==Lighthouse::clerk;
+  const bool besieger=VillageDefence::Member(enemy.id) || LastVigil::Member(enemy.id) || DawnTrail::Member(enemy.id) || enemy.id==FeverWard::miron || DrownedQuay::Member(enemy.id) || enemy.id==SaltMill::radek || enemy.id==Tollhouse::orsen || enemy.id==Anchorage::captain || enemy.id==Lighthouse::clerk || enemy.id==SaltCutters::skipper;
   const bool sentry=besieger || GateWatch::Member(enemy.id) || BrokenSeal::Member(enemy.id) || northern || ambusher || lookout;
   const float awareness=besieger?16.f:BrokenSeal::Member(enemy.id)?11.f:lookout?12.f:ambusher?10.f:northern?(watch_.north.phase==NorthRoad::Phase::Exposed?10.f:5.25f):enemy.Beast()?6.5f:!sentry?9.f:enemy.id==GateWatch::first+1?4.45f:
     watch_.cut && enemy.id==GateWatch::first?4.4f:8.f;
@@ -1865,7 +1873,7 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     enemy.state=EnemyState::Pursuing;
   if(enemy.state==EnemyState::Idle && !sentry && !ReplayActive() && !CourtProtected(enemy)) {
     bool alerted=false;
-    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) && !VillageDefence::Member(ally.id) && !LastVigil::Member(ally.id) && !DawnTrail::Member(ally.id) && ally.id!=FeverWard::miron && !DrownedQuay::Member(ally.id) && ally.id!=SaltMill::radek && ally.id!=Tollhouse::orsen && ally.id!=Anchorage::captain && ally.id!=Lighthouse::clerk &&
+    for(const auto& ally:Combatants())if(!GateWatch::Member(ally.id) && !NorthRoad::Member(ally.id) && !ReliefConvoy::Member(ally.id) && !NightCrossing::Member(ally.id) && !BrokenSeal::Member(ally.id) && !VillageDefence::Member(ally.id) && !LastVigil::Member(ally.id) && !DawnTrail::Member(ally.id) && ally.id!=FeverWard::miron && !DrownedQuay::Member(ally.id) && ally.id!=SaltMill::radek && ally.id!=Tollhouse::orsen && ally.id!=Anchorage::captain && ally.id!=Lighthouse::clerk && ally.id!=SaltCutters::skipper &&
       CanRequestAssistance(ally,enemy,player_) &&
       HasLineOfSight(ally.position,enemy.position)&&HasLineOfSight(enemy.position,player_)) {alerted=true;break;}
     enemy.assistance=alerted?enemy.assistance+dt:0;
@@ -2101,7 +2109,10 @@ void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
     // sideways pursuit and sharp course corrections every 650 ms.
     enemy.path.resize(1); enemy.path[0]=goal;
     enemy.waypoint=0; enemy.repathTimer=.65f;
-  } else if (previous!=enemy.state || enemy.repathTimer<=0 || enemy.waypoint>=enemy.path.size()) {
+  } else if (previous!=enemy.state || enemy.repathTimer<=0 ||
+             (!enemy.path.empty() && enemy.waypoint>=enemy.path.size())) {
+    // An empty route is a failed search. Respect the retry timer instead of
+    // re-running A* every tick. Clear sight above still resumes immediately.
     // Stop just short of the player's center; navigation uses static world clearance.
     enemy.path=map_.FindPath(enemy.position,goal,.45f);
     enemy.waypoint=0; enemy.repathTimer=.65f;
@@ -2411,7 +2422,7 @@ bool Simulation::Load(const std::string& data) {
   input >> std::ws;
   if (!input.eof()) return false;
   candidate.UpdateCare(0,{});
-  candidate.message_="Progress loaded. Camera, jump, and unfinished anchor channel reset.";
+  candidate.message_=candidate.watch_.cutters.Fighting()?"Boarding resumed. Watch the chain.":"Progress loaded. Camera, jump, and unfinished anchor channel reset.";
   *this=std::move(candidate);
   return true;
 }

@@ -47,6 +47,8 @@ int wmain(int argc,wchar_t** argv) {
       limits.records=watch?27000:20000;
       limits.bytes=1024*1024;
     }
+    // The full knee guard has 4464 triangles. Keep the generic prop limit elsewhere.
+    if(name==L"Poleyn")limits.triangles=4608;
     if(part==L"WingedCouter" || part==L"ElbowLame") {
       const bool close=part.size()==name.size();
       limits.coordinate=1.18f;

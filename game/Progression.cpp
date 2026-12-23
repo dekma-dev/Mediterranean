@@ -205,7 +205,7 @@ bool Simulation::EnterGateDrill() {
   if(!campaign_) {
     if(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
-       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy()) {
+       Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy()) {
       message_="Leave combat and stand on safe ground to train.";
       return false;
     }
@@ -303,6 +303,17 @@ void Simulation::Respawn() {
 std::string Simulation::Objective() const {
   if(WatchVisible() && watch_.tracking) {
     const auto w=Watch();
+    if(w.cutters.Active()) {
+      const auto& c=w.cutters;
+      using Step=SaltCutters::Stage;
+      if(!c.nearby)return "SALT CUTTERS\nTake the boat";
+      if(c.stage==Step::Rig)return "SALT CUTTERS\nRig the boom";
+      if(c.stage==Step::Ready)return "SALT CUTTERS\nSignal the pilot";
+      if(c.Running())return c.Snare()?"SALT CUTTERS\nWatch the boom":c.Side()?"SALT CUTTERS\nEast gun":"SALT CUTTERS\nWest gun";
+      if(c.stage==Step::Board)return "SALT CUTTERS\nRing the bell";
+      if(c.Fighting())return c.Shield()?"SALT CUTTERS\nJump the chain":"SALT CUTTERS\nDefeat Korda";
+      return "SALT CUTTERS\nMeet the pilot";
+    }
     if(w.light.Active()) {
       const auto& l=w.light;
       using S=Lighthouse::Stage;
@@ -515,6 +526,19 @@ std::string Simulation::InteractionPrompt() const {
     const auto& d=w.wagon;
     const auto& f=w.fever;
     using P=FeverWard::Phase;
+    if(w.cutters.nearby && !w.cutters.Paid()) {
+      const auto& c=w.cutters;
+      using Step=SaltCutters::Stage;
+      if(c.JumpNow())return "SPACE   JUMP THE CHAIN";
+      if(c.here) {
+        if(c.Offer())return c.ambush?"E   SET AN AMBUSH":"E   START THE PURSUIT";
+        if(c.stage==Step::Rig)return "E   FASTEN THE BOOM";
+        if(c.stage==Step::Ready)return "E   SIGNAL THE PILOT";
+        if(c.CanFire() && c.Aligned())return "E   FIRE CHAIN SHOT";
+        if(c.stage==Step::Board)return "E   RING THE BELL";
+        if(c.stage==Step::Report)return "E   CLAIM THE BOUNTY";
+      }
+    }
     if(w.light.nearby && w.light.Active()) {
       using S=Lighthouse::Stage;
       const auto& l=w.light;
@@ -522,7 +546,6 @@ std::string Simulation::InteractionPrompt() const {
         if(l.stage==S::Search)return l.witness?"E   ASK THE KEEPER":"E   USE COURT SEAL";
         if(l.stage==S::Repair)return "E   FIT THE LENS";
         if(l.stage==S::Ready)return "E   TURN THE WHEEL";
-        if(l.Guiding() && l.Aligned())return "E   FLASH NOW";
         if(l.stage==S::Landing)return "E   RING THE BELL";
         if(l.stage==S::Papers)return "E   READ THE CHARTS";
       }

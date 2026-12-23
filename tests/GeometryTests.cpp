@@ -162,6 +162,14 @@ int main() {
           Check(right>left && std::abs(.5f*(left+right)-.18f)<.009f,
                 "Heel or toe points across the planted ankle axis");
         }
+        // Both boots must retain the rolled upper in the shin frame.
+        // A mirrored winding error disappears from profile under culling.
+        unsigned upper=0;
+        for(const auto& v:g.vertices)if(v.position.y>.355f) {
+          Check(v.position.y<.413f,"The gaiter crosses the knee hinge");
+          ++upper;
+        }
+        Check(upper>=36,"Missing leather gaiter on this side or body LOD");
         const bool low=(mesh-unsigned(visual::Mesh::BootMaleLeft))%2!=0;
         Check(cost<(low?128u:512u)*1024 && g.indices.size()/3<=(low?2000u:12000u),
           "Calf-fitted footwear exceeded its per-LOD geometry budget");
@@ -473,13 +481,17 @@ int main() {
   }
   for(int x=-120;x<=120;x+=6) for(int z=-128;z<=128;z+=8)
     Check(Covers(terrain,{float(x),0,float(z)}),"Hole in playable heightfield");
-  // Ground triangles remain under the elevated boards. Check the soil at
-  // every sample and the exposed walking surface everywhere outside them.
+  // The mainland mesh extends one cell past the playable boundary.
+  // In the northern apron WorldMap already selects the offshore floor.
+  // Validate that surface separately, and still test every soil triangle.
   const auto terrainError=[](XMFLOAT3 p) {
     const float ground=rpg::terrain::Height(p.x,p.z);
     const float floor=rpg::WorldMap::Height({p.x,p.z});
-    Check(floor>=ground && (floor==ground || rpg::platform::Contains(p.x,p.z)),
-          "Unexpected height outside raised structure");
+    if(p.z>rpg::terrain::halfDepth)
+      Check(floor==rpg::WorldMap::quayFloor,"Offshore feet left the quay surface");
+    else
+      Check(floor>=ground && (floor==ground || rpg::platform::Contains(p.x,p.z)),
+            "Unexpected height outside raised structure");
     return std::abs(p.y-ground);
   };
   for(const auto& v:terrain.vertices)
@@ -495,7 +507,7 @@ int main() {
   const auto cliff=visual::BuildMesh(visual::Mesh::Cliff);
   for(std::size_t i=0;i<cliff.vertices.size()/2;++i) {
     const auto p=cliff.vertices[i].position;
-    Check(std::abs(p.y-rpg::WorldMap::Height({p.x,p.z}))<.0001f && (std::abs(p.x)==122 || std::abs(p.z)==130),"Cliff does not meet the heightfield rim");
+    Check(std::abs(p.y-rpg::terrain::Height(p.x,p.z))<.0001f && (std::abs(p.x)==122 || std::abs(p.z)==130),"Cliff does not meet the heightfield rim");
   }
   XMFLOAT4X4 camera;
   XMStoreFloat4x4(&camera,XMMatrixPerspectiveFovLH(XM_PIDIV2,1,1,20));

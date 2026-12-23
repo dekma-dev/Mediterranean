@@ -19,6 +19,24 @@ void Reject(Simulation& s,const char* record) {
 }
 void MapChecks() {
   WorldMap m;
+  Lamp lamp;
+  for(int i=0;i<4;++i){
+    lamp.clock=lamp.Period();
+    const auto last=Lamp::Focus(lamp.Angle());
+    Check(Lamp::Dist(last,lamp.Safe())<.0001f,"Beam misses its rune");
+    lamp.pulses=(lamp.pulses+1)%4;lamp.clock=0;
+    Check(Lamp::Dist(last,Lamp::Focus(lamp.Angle()))<.0001f,"Beam jumps between pulses");
+  }
+  for(unsigned j=0;j<3;++j) {
+    lamp.moored=j;
+    for(int k=0;k<=60;++k) {
+      lamp.voyage=Lamp::transit*k/60;
+      const auto p=lamp.Ship();
+      for(auto buoy:Lamp::beacons)Check(Lamp::Dist(p,buoy)>4.5f,"Pilot collides with buoy");
+    }
+  }
+  Check(m.CanStand(Lamp::console,.45f) && !m.CanStand(Lamp::wheel,.45f) &&
+        m.CanStand(Lamp::book,.45f) && !m.CanStand(Lamp::table,.45f),"Interaction footprint");
   Check(!m.CanStand({51,135},.4f) && !m.CanStand(Lamp::tower,.4f),"Water or tower walkable");
   Check(!m.CanTravel(Ship::skiff,Lamp::pier,.4f) && m.FindPath(Ship::skiff,Lamp::pier).empty(),"Across water");
   auto edge=m.MoveAndSlide(Lamp::pier,{0,-80},.4f);
@@ -44,6 +62,7 @@ void Emergency(const std::string& start) {
   }
   for(int i=0;i<1800 && !s.Watch().light.Guiding();++i)s.Update(dt,Island(s));
   Check(s.Watch().light.Guiding(),"No lamp");
+  Reject(s,"LIGHT 4 0 0 0 0 0 0 1 0");
   s.Update(dt,Use());s.Update(dt,Use());
   Check(s.Watch().light.faults==1 && s.Watch().light.latch>0,"Miss without lockout");
   Reload(s);
@@ -82,7 +101,7 @@ void Journey(std::string start,int hz,bool decoy,ClassId id) {
     if(state!=last){Reload(s);last=state;}
     if(l.voyage>1.f){
       seen|=1u<<l.moored;
-      Check(l.Beam()==l.Bearing() && Lamp::Dist(l.Ship(),l.Buoy())<Lamp::Dist(Lamp::course[l.moored],l.Buoy()),"Pilot drift");
+      Check(l.Beam()==l.Bearing() && Lamp::Dist(l.Ship(),l.Berth())<Lamp::Dist(Lamp::course[l.moored],l.Berth()),"Pilot drift");
     }
     if(l.Fighting()) {
       mirror|=l.shards==1;broken|=!l.Shield();

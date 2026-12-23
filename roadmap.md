@@ -1,10 +1,42 @@
 # Mediterranean Roadmap
 
+## 2026-12-23 — Compact skills and field performance
+
+N keeps the world, player, target and both rows of spells in view. The book now separates the quick decision, the complete rules and the talent path. Check whether a new player can find an unbound attack and perform the suggested chain on a dummy. Preserve inspection without casting and use the player's actual key assignments.
+
+The first six-view comparison favours specialized ground and scenery shaders. Keep the general path available for comparison. Track the reported sustained 5–10 FPS outside the village with the [field checks](START_AND_DEBUG.md#spellbook-and-travel-checks) and a foreground session. Check coordinates, build configuration and presentation waits alongside the matching GPU work. A hidden trip alone cannot close the issue.
+
+Revisit Mirestead (−91.7, 90.3) first. A repeated run stalled for 3.25 seconds while preparing the scene. The Ashen Pass (43.2, 83.2) and the Sundered Bastion (8.5, 24.1) produced the longest travel frames in the first Release and Debug runs respectively. Separate thread CPU time, render stages and presentation waits using the scene breakdown before changing draw distance or content.
+
+## 2026-12-23 — Reading abilities and travelling across the province
+
+The [spellbook and travel checks](START_AND_DEBUG.md#spellbook-and-travel-checks) now cover unlock-ordered rows, missing bindings, the separate mechanics view and whole-path drafts. Preserve the direct path from a spell to its upgrades and the ability to move while editing the bars. The next usability check is a first-time player finding a missing ability, assigning it and planning a level-nine path without consulting a guide.
+
+Keep the reported 5–10 FPS issue open until a long foreground play session identifies the location and dominant frame phase. Use the F3 hitch coordinates and session report alongside the four reproducible trips, including the northwest corner. Keep character detail, shadow quality and map contents unchanged while investigating.
+
+## 2026-12-23 — Salt Cutters
+
+[Salt Cutters](START_AND_DEBUG.md#salt-cutters) follows the fleet signal. Publication starts a pursuit after the fishing boats leave. The decoy lets the player prepare a boom and trap the first runner. The gunners use both batteries to stop the two-masted flagship. Their sweeping chain strips Korda's armour when the hero jumps clear.
+
+Next, follow the sealed tide ledger back to the mainland. Let the pilot identify the buyers at the quay. The public warning gives the fishermen a chance to testify, while the ambush preserves evidence in the first hold. Keep both paths accessible from a completed lighthouse save.
+
+## 2026-12-23 — Spellbook and travel
+
+The active priority is readable character progression and responsive travel across the province. [The N window](START_AND_DEBUG.md#spellbook-and-travel-checks) separates active spells, passive upgrades and saved builds. The navigation index now covers the mainland and detached station. Keep the outer roads in regression checks alongside the village.
+
+The book now keeps the live action bars visible. The short six-site moving-marker and combat pass is covered in [progress](progress.md). The active-session report includes area totals and coordinates for slow frames. Next, investigate long sessions at native desktop resolution, especially the reed beds and sustained sub-10 FPS reports. Compare those with cold entrance and device recovery. Coverage of the offshore station now includes gunnery and the boarding fight.
+
+## 2026-12-23 — The Glass Light
+
+[The Glass Light](START_AND_DEBUG.md#the-glass-light) takes the rescued gunners to a new offshore station. The trial seal opens the western store. Orsen's testimony points to one of three relief keepers. Installing the lens lets the player time three signals for a relief ship. In the courtyard the same lens counters Veyr's mirrors. Public charts and the private decoy produce different replies from the fleet.
+
+The fleet reply leads to [Salt Cutters](#2026-12-23--salt-cutters).
+
 ## 2026-12-22 — Black Sail
 
 [Black Sail](START_AND_DEBUG.md#black-sail) carries both Black Tollhouse verdicts to the customs anchorage. The inventory and password routes converge when both gunners are free. Their cannon shots break through Runa's protection. Lead the mortar, survive the second barrage and launch the skiff.
 
-Next, follow the gunners to the lighthouse. The court cargo seal should open the keeper's store. Orsen's testimony should identify the right contact among the relief crews. Let the player restore a rotating beam to guide a ship through the shoals before confronting the person who changed the shipping records.
+The gunners' passage continues in [The Glass Light](#2026-12-23--the-glass-light).
 
 ## 2026-12-22 — Black Tollhouse
 

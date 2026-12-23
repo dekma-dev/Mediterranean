@@ -61,7 +61,17 @@ void DrapeOverLegs(inout float3 p,inout float3 normal,float3 bind,
  float crease=bind.x*73+bind.z*27+fall*1.7+twist*25;
  float pleat=sin(crease);
  float release=(.009+.021*longCoat+(cut.z==4?.012:0))*fall*fall;
- float bias=freedom*(release+(.003+.004*longCoat)*pleat*fall+wave*response);
+ // The waistband stays sewn. Fold the two hanging gores around a
+ // rising knee instead of pulling the whole embroidered edge taut.
+ // Use rest coordinates so the same folds cast their own shadows.
+ float strain=smoothstep(.006,.108,push);
+ float dart=abs(bind.x)-(.096+.065*fall+.013*bind.z);
+ float feed=freedom*fall*smoothstep(.025,.115,abs(bind.x));
+ float gathered=feed*(.48+.52*strain);
+ float ridge=exp(-510*dart*dart);
+ float returnFold=exp(-880*(dart-.058)*(dart-.058));
+ float relief=gathered*(.011*ridge-.007*returnFold);
+ float bias=freedom*(release+(.003+.004*longCoat)*pleat*fall+wave*response)+relief;
  float lift=min(push,.185)*freedom;
  float3 tangent=float3(axis.z,0,-axis.x);
  p+=axis*(lift+bias)+tangent*twist;
@@ -69,8 +79,9 @@ void DrapeOverLegs(inout float3 p,inout float3 normal,float3 bind,
  // Rotate the crease toward its support while keeping the two faces of the
  // lined hem oppositely lit. A pressed fold relaxes as contact is released.
  float facing=dot(normal,axis);
+ float foldSlope=(12.32*(dart-.058)*returnFold-11.22*dart*ridge)*gathered;
  normal=normalize(normal+axis*facing*lift*4-
-     tangent*facing*fall*(cos(crease)*.23+wave*3.4));
+     tangent*facing*(fall*(cos(crease)*.23+wave*3.4)+foldSlope*axis.z*sign(bind.x)));
  // When the cuisse swings up it supports the skirt from underneath.
  // A horizontal projection alone leaves the braid inside the upper rim
  // or stretches the front into a shelf. Lift the front along the worn
@@ -167,6 +178,24 @@ void BootLeather(inout float3 base,inout float rough,float3 p,float bend,float p
  base=lerp(base,tan, resolved*max(max(piping,stitch),max(lace,studs)));
  base=lerp(base,float3(.69,.45,.20),resolved*studs);
  rough=lerp(rough,.35,saturate(.52*crown+.32*top+.38*studs));
+ // Burnished calf seam, hand-sewn welt and oblique keeper. Keep both
+ // sides registered in the native boot frame through heel roll.
+ [branch] if(h>.266) {
+  float lateral=abs(p.x)-lerp(.174,.179,petite);
+  float depth=p.z+.023-petite*(p.x>0?0:.006);
+  float side=atan2(lateral,depth);
+  float edge=.391+.011*cos(side)+.004*sin(side)+.0025*cos(3*side-.45)-h;
+  float joint=h-.312-.008*sin(side-.32)+.004*cos(2*side);
+  float band=BraidLine(joint-.007,.011,pixel);
+  float back=BraidLine(lateral,.007,pixel)*(1-smoothstep(-.032,0,depth));
+  float scored=max(BraidLine(abs(joint-.007)-.008,.0015,pixel),BraidLine(edge-.014,.0014,pixel));
+  float sewn=BraidLine(edge-.009,.0011,pixel)*smoothstep(.12,.31,abs(frac(side*8)-.5));
+  float stud=length(float2((side-1.08)*.064,joint-.007));
+  base*=1-.38*band-.24*back;
+  base=lerp(base,float3(.37,.218,.102),.73*resolved*max(scored,sewn));
+  base=lerp(base,float3(.58,.378,.156),resolved*(1-smoothstep(.002,.004+pixel,stud)));
+  rough=lerp(rough,.61,.58*band);
+ }
 }
 
 void Doublet(inout float3 base,inout float rough,float3 q,float cut,float pixel) {
@@ -247,7 +276,23 @@ void TailoredBorder(inout float3 base,inout float rough,float3 q,float cut,float
  float3 wire=stole?float3(.95,.65,.21):arcane?float3(.54,.72,.84):float3(.66,.39,.145);
  float weave=dot(base,float3(.25,.6,.15));
  base=lerp(base,facing*(.7+weave*1.8),trim*.90);
- base=lerp(base,wire*(.76+weave),gold);
- rough=lerp(rough,.34,gold);
+ // Tarnished couching, patched twill and a recessed double welt.
+ // Both frayed sections and knots are tied to the unposed panel.
+ float patina=sin(17*a+q.y*35)+.54*sin(51*a-81*h)+.26*cos(123*a+h*47);
+ float rubbed=smoothstep(.06,1.32,patina);
+ float ridge=abs(center)-depth*.40;
+ float channel=BraidLine(ridge+.0045,.0024,pixel)*trim;
+ float brink=BraidLine(h-.004,.0027,pixel);
+ float cutEdge=smoothstep(.001,.017,h);
+ float nap=thread*.5*(sin(h*433+4*sin(9*a))+.63*sin(a*87+53*h));
+ float whip=thread*BraidLine(ridge-.0015,.0014,pixel)*
+    smoothstep(.14,.32,abs(frac(a*142/3.14159265+ridge*73)-.5));
+ float soot=(1-smoothstep(.01,.14,h))*(.16+.25*rubbed);
+ base*=1-.42*channel-.32*brink-soot+.085*nap;
+ float intact=lerp(.88,.43,rubbed);
+ float3 aged=wire*float3(.74,.69,.61)*(.71+weave+.13*nap);
+ base=lerp(base,aged,gold*intact*cutEdge);
+ base+=wire*(.24*whip*stitch+.10*brink*rubbed);
+ rough=lerp(rough,.46+.22*rubbed,gold);
 }
 )"

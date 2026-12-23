@@ -10,6 +10,12 @@ namespace ui {
 // the player's chain, spend a resource or grant progression.
 struct ComboPractice {
   static constexpr std::array<int,3> skills{0,12,1};
+  static constexpr std::array<int,3> Example(int spell) {
+    auto chain=skills;
+    if(spell==7 || spell==13)chain[1]=spell;
+    if(spell==5 || spell==14)chain[2]=spell;
+    return chain;
+  }
   rpg::EntityId target=0;
   int confirmed=0;
   unsigned completed=0;

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <chrono>
+#include <functional>
 #include <filesystem>
 #include "engine/Input.h"
 #include "engine/GraphicsRecovery.h"
@@ -37,6 +38,10 @@ private:
   friend struct GraphicsLifecycleTestAccess;
   friend struct ExecutionTestAccess;
   friend struct FrameAdmissionTestAccess;
+  // Only the hidden integration driver may supply a frame. Interactive
+  // callers always sample Win32 after frame admission.
+  using Playback=std::function<bool(Game&,Input::Frame&,double)>;
+  int RunLoop(const Playback& playback);
   bool PrepareFrame();
   void Tick(double deltaSeconds);
   std::wstring profilePath_;

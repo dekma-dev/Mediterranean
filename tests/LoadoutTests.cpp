@@ -146,5 +146,19 @@ int main() {
  Require(TogglePlannedTalent(draft,Talent::Tempo) && draft==((1u<<unsigned(Talent::WeaponTraining))|(1u<<unsigned(Talent::Vitality))),
    "Removing a draft ancestor did not remove descendants");
  Require(!TogglePlannedTalent(draft,Talent::Count),"Planner accepted invalid node");
+ for(int i=0;i<int(Talent::Count);++i) {
+   const Talent target=Talent(i);
+   const auto plan=PreviewTalentPath(0,target);
+   Require(plan.fits && ValidBuild(plan.mask,10) && HasTalent(plan.mask,target) &&
+     plan.points==TalentCount(plan.mask) && plan.mask==plan.changed,"Invalid path to final talent");
+   const auto remove=PreviewTalentPath(plan.mask,Talent(i%3));
+   Require(remove.fits && !remove.mask && remove.changed==plan.mask,"Root removal left dependent talents");
+ }
+ const auto partial=PreviewTalentPath(1,Talent::Overwhelming);
+ Require(partial.fits && partial.points==3 && !(partial.changed&1) && HasTalent(partial.mask,Talent::Tempo),
+   "Draft charged a shared ancestor twice");
+ const auto overflow=PreviewTalentPath(full,Talent::SecondWind);
+ Require(!overflow.fits && overflow.points==3 && !PreviewTalentPath(full,Talent::Count).fits,
+   "Over-budget paths or malformed targets must never become drafts");
  std::cout<<"Build previews, draft planning, persistent slots, switching restrictions and save migration passed.\n";
 }

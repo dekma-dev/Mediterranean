@@ -75,6 +75,29 @@ SkinInfluence ArticulateTorso(XMFLOAT3 p,const SkinInfluence& source,bool rigidC
       weight[wristBone+(bone==9)]+=w*end;weight[bone]+=w*(1-end);
     } else weight[bone]+=w;
   }
+  // The two anatomical exports and their sleeves do not place the centre
+  // of their weight gradients at the bind hinges. On a deep flex the
+  // original calf kept following the thigh for another 7 cm. Centre each
+  // flexion band on the joint in bind space, across all LODs, retaining
+  // the original clavicle, pelvis and cuff influences and the total mass
+  // on this chain. The inside crease needs room to compress under DQS.
+  if(!rigidChest)for(unsigned first:{2u,4u,6u,8u}) {
+    const float mass=weight[first]+weight[first+1];
+    if(mass<.00001f)continue;
+    const auto& a=BodyBindPose()[first];
+    const auto& b=BodyBindPose()[first+1];
+    const auto pivot=XMLoadFloat3(&a.to);
+    const auto proximal=XMVector3Normalize(pivot-XMLoadFloat3(&a.from));
+    const auto distal=XMVector3Normalize(XMLoadFloat3(&b.to)-pivot);
+    const auto delta=XMLoadFloat3(&p)-pivot;
+    const float along=XMVectorGetX(XMVector3Dot(delta,XMVector3Normalize(proximal+distal)));
+    const bool knee=first<6;
+    const float band=knee?.118f:.094f;
+    const float influence=1-smooth((std::abs(along)-band)/.048f);
+    const float flex=smooth(.5f+.5f*along/band);
+    weight[first+1]+=(mass*flex-weight[first+1])*influence;
+    weight[first]=std::max(0.f,mass-weight[first+1]);
+  }
   SkinInfluence result;float retained[4]{};
   for(unsigned i=0;i<4;++i){
     const auto found=std::max_element(weight.begin(),weight.end());result.bones[i]=unsigned(found-weight.begin());retained[i]=*found;*found=0;

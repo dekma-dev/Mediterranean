@@ -68,6 +68,40 @@ void Clothing() {
     }
   }
 }
+// Registered at the actual bind hinge, not a painted material boundary.
+// Check the vertices the game uses, including reduced meshes on both rigs.
+void JointBands() {
+  using namespace DirectX;
+  const auto& bones=visual::BodyBindPose();
+  for(auto model:{visual::BodyModel::Male,visual::BodyModel::Female})
+    for(unsigned level=0;level<visual::bodyLodCount;++level) {
+      const auto& body=visual::CharacterBody(level,model);
+      visual::ValidateBodyGeometry(body);
+      for(unsigned first:{2u,4u,6u,8u}) {
+        const auto pivot=XMLoadFloat3(&bones[first].to);
+        const auto proximal=XMVector3Normalize(pivot-XMLoadFloat3(&bones[first].from));
+        const auto distal=XMVector3Normalize(XMLoadFloat3(&bones[first+1].to)-pivot);
+        const auto axis=XMVector3Normalize(proximal+distal);
+        unsigned central=0;
+        for(size_t i=0;i<body.influences.size();++i) {
+          const auto& skin=body.influences[i];
+          const auto p=XMLoadFloat3(&body.mesh.vertices[i].position);
+          const float along=XMVectorGetX(XMVector3Dot(p-pivot,axis));
+          if(std::abs(along)>.014f)continue;
+          const float weights[]={skin.weights.x,skin.weights.y,skin.weights.z,skin.weights.w};
+          float a=0,b=0;
+          for(unsigned j=0;j<4;++j) {
+            if(skin.bones[j]==first)a+=weights[j];
+            if(skin.bones[j]==first+1)b+=weights[j];
+          }
+          if(a+b<.95f)continue;
+          ++central;
+          Check(std::abs(a-b)<.25f,"Visible bend left the anatomical knee or elbow pivot");
+        }
+        Check(central>=3,"Missing the hinge ring at a body LOD");
+      }
+    }
+}
 void AnatomicalShoulders() {
   const auto& bones=visual::BodyBindPose();
   const float span=bones[8].from.x-bones[6].from.x;
@@ -163,6 +197,6 @@ void Captures() {
 }
 }
 int main() {
-  Archive();Clothing();AnatomicalShoulders();Captures();
+  Archive();Clothing();JointBands();AnatomicalShoulders();Captures();
   std::cout<<"PASS: anatomical archive rejection, cached LODs, undergarment ownership and native body pose views\n";
 }

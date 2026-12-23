@@ -73,6 +73,24 @@ inline bool TogglePlannedTalent(unsigned& draft,Talent talent) {
  if(!ValidBuild(next,10)) return false;
  draft=next;return true;
 }
+// The planner can buy an entire prerequisite path. Simulation still accepts
+// only explicit single-node learning or a separately confirmed valid build.
+struct TalentPath {
+ unsigned mask=0,changed=0;
+ int points=0;
+ bool fits=false;
+};
+inline TalentPath PreviewTalentPath(unsigned draft,Talent target) {
+ if(!ValidTalent(target) || !ValidBuild(draft,10))return {};
+ unsigned next=draft;
+ if(HasTalent(draft,target)) {
+   if(!TogglePlannedTalent(next,target))return {};
+ } else {
+   for(auto node=target;ValidTalent(node) && !HasTalent(next,node);node=talents[int(node)].prerequisite)
+     next|=1u<<unsigned(node);
+ }
+ return {next,next^draft,TalentCount(next^draft),ValidBuild(next,10)};
+}
 struct BuildCommand { BuildAction action=BuildAction::None; int mask=-1,slot=-1; };
 struct BuildStats { float health,strike,heavy,armor,mend,dashCooldown,mendCooldown,basicCooldown,heavyCooldown,recoveryCast; };
 struct BuildPreset { const char* name; unsigned mask; };

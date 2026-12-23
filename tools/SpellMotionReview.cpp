@@ -289,7 +289,7 @@ void LighthouseReview(Renderer& renderer,const std::filesystem::path& out,bool f
  const int initial=s.Gold();
  game.OpenPanel(ui::Panel::Dispatch);
  auto stage=PhaseL::Offer;
- int age=0;bool found[14]{};
+ int age=0;bool found[15]{};
  float yaw=.1f,pitch=.31f,zoom=7.4f;
  std::vector<std::uint8_t> pixels;
  bool choosing=false;
@@ -324,8 +324,8 @@ void LighthouseReview(Renderer& renderer,const std::filesystem::path& out,bool f
    const bool approach=a.stage==PhaseL::Search || a.stage==PhaseL::Repair;
    float orbit=a.Offer()?.1f:a.stage==PhaseL::Search?(keeper?1.1f:-.68f):a.stage==PhaseL::Repair?(keeper?-.56f:.64f):
      a.Fighting()?3.14f+.22f*std::sin(frame*.009f):a.stage>=PhaseL::Papers?.32f:0;
-   float view=a.Fighting()?.91f:approach?.27f:a.stage==PhaseL::Ready?.46f:a.stage>=PhaseL::Papers?.39f:.22f;
-   float range=a.Fighting()?13.1f:approach?6.8f:a.stage==PhaseL::Ready?9.2f:a.stage>=PhaseL::Papers?6.15f:8.3f;
+   float view=a.Fighting()?.91f:approach?.27f:a.stage==PhaseL::Ready?.46f:a.stage>=PhaseL::Papers?.32f:.135f;
+   float range=a.Fighting()?13.1f:approach?6.8f:a.stage==PhaseL::Ready?9.2f:a.stage>=PhaseL::Papers?6.15f:10.8f;
    yaw+=std::clamp(orbit-yaw,-.056f,.056f);
    pitch+=std::clamp(view-pitch,-.035f,.035f);
    zoom+=std::clamp(range-zoom,-.27f,.27f);
@@ -340,18 +340,22 @@ void LighthouseReview(Renderer& renderer,const std::filesystem::path& out,bool f
    take(5,a.Guiding() && a.Aligned(),"beam");
    take(6,a.Guiding() && a.moored==1 && a.voyage>1.52f,"ship");
    take(7,a.stage==PhaseL::Landing && age>=25,"port");
+   take(14,a.Fighting() && stage==PhaseL::Duel && age==0,"turn");
    take(8,a.Fighting() && !a.shards && a.clock>2.38f,"duel");
    take(9,a.Fighting() && a.shards==1 && a.flash>.28f && a.flash<.65f,"mirror");
    take(10,a.Fighting() && !a.Shield() && a.clock>.9f,"strike");
    take(11,a.stage==PhaseL::Papers && a.distance<4.75f && !choosing,"rescue");
    take(12,a.stage==PhaseL::Papers && choosing && age==43,"decision");
-   take(13,a.Paid() && age==48,"receipt");
+   take(13,a.Paid() && age==45,"receipt");
    csv<<frame<<','<<mark<<','<<int(a.stage)<<','<<a.moored<<','<<a.voyage<<','<<a.Beam()<<','<<a.Bearing()
       <<','<<a.Ship().x<<','<<a.Ship().z<<','<<a.clock<<','<<a.shards<<','<<a.faults<<','<<s.Health()<<','<<s.Gold()<<'\n';
    if(movie || *mark) {
      Check(renderer.BeginFrame(),"Light frame");game.Render(renderer,true);
-     if(*mark)Check(renderer.Capture((out/(std::string(mark)+".png")).wstring()),"Light shot");
-     if(movie)Check(renderer.CapturePixels(pixels),"Light movie");
+     if(!renderer.Error().empty() || (*mark && !renderer.Capture((out/(std::string(mark)+".png")).wstring())) ||
+       (movie && !renderer.CapturePixels(pixels))) {
+       std::wcerr<<L"Lighthouse frame "<<frame<<L" failed: "<<renderer.Error()<<std::endl;
+       Check(false,"Lighthouse capture");
+     }
      Check(renderer.EndFrame(false),"Light frame end");
      if(movie)movie->WritePixels(pixels);
    }
@@ -360,10 +364,10 @@ void LighthouseReview(Renderer& renderer,const std::filesystem::path& out,bool f
  }
  if(movie)movie->Finish();
  const auto result=s.Watch().light;
- std::cout<<"Lighthouse "<<int(result.stage)<<" keeper "<<result.witness<<" buoys "<<result.moored<<" payment "<<s.Gold()-initial<<" hp "<<s.Health()<<std::endl;
+ std::cout<<"Instance capacity "<<renderer.WorldInstanceCapacity()<<" Lighthouse "<<int(result.stage)<<" keeper "<<result.witness<<" buoys "<<result.moored<<" payment "<<s.Gold()-initial<<" hp "<<s.Health()<<std::endl;
  Check(result.Paid() && result.witness==keeper && result.moored==3 && (result.orders==Lamp::Orders::Decoy)==keeper &&
    !result.faults && s.Gold()==initial+result.Reward(),"Incomplete light");
- for(int i=0;i<14;++i)if(!found[i]){std::cerr<<"Missing checkpoint "<<i<<"\n";Check(false,"Light coverage");}
+ for(int i=0;i<15;++i)if(!found[i]){std::cerr<<"Missing checkpoint "<<i<<"\n";Check(false,"Light coverage");}
  Check(renderer.ValidateDebugMessages(),"Light renderer");
 }
 

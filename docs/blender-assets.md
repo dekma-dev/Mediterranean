@@ -34,6 +34,11 @@ the wrist lame. The hand is a fitting guide. Export the plates as
 object space. The dorsal plate follows the palm. The lame pivots at the
 solved wrist and shares the bend with the forearm. Keep the palm side
 cut back so the lining clears the oval grip during a return cut.
+Include the matching `Russet wrist return` or `Russet wrist return low`
+in the wrist export. The leather folds sit under the steel at the same
+pivot. With the return fitted, the wrist plate has 6,684 triangles up
+close and 1,086 at distance. The forearm and the rotating bracer share
+the roll from `armor::ForearmRight` while the palm retains its full turn.
 
 `assets/authored/guardian-mantle-clasp.blend` contains both warrior fits.
 The four yokes copied from `gothic-mantles.blend` serve as fitting guides.
@@ -53,6 +58,9 @@ and `assets/characters/guardian-traveller-mantle.obj` respectively. Keep
 the collar pin at local zero, ignore the display offset and use (X, Z, −Y)
 in metres. Preserve the split vertices along the binding and smooth each
 connected piece. The guard has 17,024 triangles and the lighter cut 12,832.
+The two shoulder darts open into box pleats. Keep the lining, raised
+side gores and split binding together when adjusting the uneven hem.
+Check the back of each knee on the falling side of the stride.
 
 Export the point attribute `Cut` directly as linear vertex RGB. Red and
 green store distances in metres to the selvage and the cut hem. Blue is
@@ -71,11 +79,15 @@ cubic spline in the scene and shadow passes. The solver allows gathering
 and uses body contact envelopes. It does not simulate self-contact.
 The binding retains velocity in actor space when the collar moves. The
 fitting pass projects this travel into the rotated collar frame before
-applying leg contacts. The corners beyond the tapered backing follow
+applying leg contacts. The thigh and calf use the final hip, knee and
+ankle from the same pose that drives the boot. Both segments share one
+pressure maximum at the knee. The heel sweep follows the back of the
+sole as it rolls off the ground. The corners beyond the tapered backing follow
 the spline's end tangent. Run `GeometryTests`, `AnimationTests` and
 `ShaderContractTests` after changing the cut or rails. The motion pass
-of `AuthoredLocomotionTests` also covers late swing and the sword entry
-from a sprint.
+of `AuthoredLocomotionTests` also covers the lift and return of the
+weapon arm, moving cuts at 4 and 7 m/s on both bodies, and continuity
+between the ankle and its contact in the collar frame.
 
 ## Suspended thigh armour
 
@@ -121,7 +133,10 @@ the finished face points along Blender -Y. The four OBJ files follow the
 `armor::Poleyn` orients the cop halfway between the thigh and shin. The
 two slides share the rivet axis and each takes half the remaining angle.
 The upper instance rotates half a turn around its outward normal. The
-warrior draws 8,824 triangles per knee up close and 1,776 at distance.
+warrior draws 9,544 triangles per knee up close and 1,928 at distance.
+The raised centre and twin bronze leaves follow the front of the cup.
+Keep the lining tucked inside the rolled brass band on both detail levels.
+The rivet bases on the near mesh follow the flutes of the sliding plate.
 Both legs and both player builds share the same four buffers.
 
 Run `AuthoredLocomotionTests --fittings-only` for the pivots and
@@ -150,11 +165,33 @@ each plate on the tangent of the same sole curve used by the leather.
 The armoured warrior needs both boots and armour equipped. Other outfits
 keep the leather and share the corrected heel and toe alignment.
 
-The cloth solver receives the previous grounded collar pose from
-`FootSolver` together with the heel sweep. The attachment is sampled after
+The editable calf extensions are in `assets/authored/guardian-gaiters.blend`.
+Each right-hand pattern has 288 triangles at close range and 192 at distance.
+The fitted v30 boots in the scene are guides. Export the four gaiter objects
+in metres with Blender X, Z, −Y mapped to engine X, Y, Z. Omit the horizontal
+display offset and retain the slim object's 6 mm offset along Blender +Y. `BuildMesh` mirrors the left piece, reverses its winding and
+fits the slim pair to their separate boot centres. The top must end below
+0.413 m to stay clear of knee flexion. The upper shares the boot draw,
+ankle weights and shadow pass. The stitching follows bind coordinates.
+
+In `ArticulateTorso`, the two segments of each flexible limb share a
+transition centred at their bind joint. Paint the shoulder, hip and wrist
+influences in the original archive. The runtime redistributes only the
+combined upper and lower limb weight near the knee or elbow. Keep both
+sides of material splits coincident when editing the anatomical meshes.
+
+The field player advances the cloth once after `FootSolver` has resolved
+the current collar, elbows, wrists, knees and heels. `State::UpdateCloak` uses the
+sleeve velocity at each contact relative to that fold of fabric. Other
+callers retain the single-update path. The attachment is sampled after
 the pelvis reach correction. The five rails respond to translation and
-rotation on the physics clock. Airborne or relocated actors discard the
-pin velocity history. Camera and shadow passes only read the visible pose.
+rotation on the physics clock. A jump releases the foot
+anchors while the fitted collar keeps its velocity through the flight.
+Relocation clears this history. The solver samples both tapered sections
+of each sleeve and resolves a shared elbow contact once. The free rows
+below each clasp pick up the acceleration of that shoulder in collar space.
+The first two rows stay pinned. Camera and shadow passes only read the
+visible pose.
 
 ## Elbow armour and sleeve fit
 
@@ -177,8 +214,11 @@ changing the lip, origin or scale of either detail level.
 ### Upper plate and original fitting guides
 
 `assets/authored/guardian-arm-harness.blend` keeps the pauldron and
-bracer from `gothic-fittings.blend` as fitting guides. Export only the four
-objects with the `asset` property when rebuilding the original study.
+bracer from `gothic-fittings.blend` as fitting guides. The four objects
+with the `asset` property form the original study. For the runtime
+rerebrace, include the matching `Chased lancets` or `Chased lancets low`
+in the same OBJ as the shell. The resulting upper plate has 2,968
+triangles up close and 416 at distance.
 Only the upper plate is still used directly. The upper plate (rerebrace) and open elbow
 cup (couter) each have a near and a low mesh. Their common local origin is
 the elbow. Ignore the display translation in the Blender scene. For the
@@ -186,7 +226,7 @@ vertex-coloured OBJ files in `assets/characters`, use local positions
 `2 * (X, Z, -Y)`, custom normals `(X, Z, -Y)` and the linear `Paint` RGB
 attribute raised to the power 1/2.2. Each side of the cup returns into a
 leather lining and a narrow inner strap. The two pieces together cost
-5,420 triangles per arm up close and 784 at distance.
+5,420 triangles per arm up close and 784 at distance in the original study.
 
 On the armoured player warrior the shoulder slot supplies the upper plate
 and gloves supply the cup. `armor::Harness` seats the plate on the upper

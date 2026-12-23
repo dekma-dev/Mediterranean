@@ -627,7 +627,12 @@ void FlightClockChecks(){
     for(float phase:{.55f,.8f,.98f}){
       animation::Sample sample;sample.authoredGait=true;sample.authoredBlend=1;sample.authoredEquipment=equipment;
       sample.air=1;sample.rise=-.7f;sample.flightPhase=phase;
+      animation::StageFootPlacement feet;
+      feet.Reset({},0);
+      feet.Update(1.f/60,{},0,false,true,sample);
       const auto first=BuildCharacterPose(0,0,false,sample);
+      Check(!sample.feetActive && sample.yoke.active && sample.yoke.forearmTrack,
+            "Flight released the mantle with the ground contacts");
       for(float clock:{.37f,1.8f,27.1f}){
         sample.authoredClock=clock;const auto next=BuildCharacterPose(0,0,false,sample);
         Check(std::abs(first.bodyLift-next.bodyLift)<1e-6f,"Jump pelvis depends on unrelated idle time");
@@ -664,8 +669,8 @@ void RelaxedStanceChecks(){
   }
 }
 void LateralClearanceChecks(){
-  float minimum=10,maximumStep=0;
-  for(float speed:{1.4f,3.f,6.f})for(float right:{-1.f,1.f}){
+  float minimum=10,minimumKnee=10,maximumStep=0;
+  for(float speed:{1.4f,3.f,4.f,6.f})for(float right:{-1.f,1.f}){
     Walker walker;CharacterPose previous;
     for(int tick=0;tick<4000;++tick){
       walker.Update(.001f,speed,0,right);
@@ -677,15 +682,42 @@ void LateralClearanceChecks(){
         const float heading=animation::TravelHeading(walker.state.pose.gaitWeights,walker.state.pose.runBlend);
         const auto& l=pose.legs[0].end;const auto& r=pose.legs[1].end;
         minimum=std::min(minimum,(r.x-l.x)*std::cos(heading)-(r.z-l.z)*std::sin(heading));
-        Check(Distance(pose.legs[0].joint,pose.legs[1].joint)>.10f,"Lateral knees collided");
+        minimumKnee=std::min(minimumKnee,Distance(pose.legs[0].joint,pose.legs[1].joint));
         for(int side=0;side<2;++side)maximumStep=std::max(maximumStep,Distance(previous.legs[side].end,pose.legs[side].end));
       }
       previous=pose;
     }
   }
-  std::cout<<"Lateral clearance "<<minimum<<" m; maximum ankle change per ms "<<maximumStep<<" m\n";
+  std::cout<<"Lateral clearance "<<minimum<<" m; knee spacing "<<minimumKnee<<" m; maximum ankle change per ms "<<maximumStep<<" m\n";
+  Check(minimumKnee>.155f,"Lateral knees collided");
   Check(minimum>.09f,"Lateral recovery crossed the supporting leg");
   Check(maximumStep<.014f,"Lateral clearance snapped a foot at release/contact");
+
+  // A live D-to-A reversal blends two opposing clips while one sole
+  // is still supporting the body. Constant-speed walkers miss this pivot.
+  for(int hz:{30,60,144}){
+    Game game;game.Initialize();
+    rpg::Simulation simulation;rpg::Appearance appearance;appearance.sex=rpg::Sex::Female;
+    Check(simulation.CreateCharacter(rpg::ClassId::Warrior,"Fara",appearance)&&
+          game.RestoreSnapshot(simulation.Save()),"Could not set up the lateral reversal");
+    std::array<XMFLOAT3,2> previous{};
+    float gap=10,peak=0;
+    for(int tick=-3*hz/4;tick<2*hz;++tick){
+      rpg::Command command;command.steerFacing=true;command.facingYaw=0;
+      if(tick>=0)command.movement={tick<hz?1.f:-1.f,0};
+      game.ExecuteCommand(command,1.f/hz);
+      if(tick<0)continue;
+      const auto& player=game.PlayerPose();
+      const auto pose=PrepareCharacter(player.attack,player.gait,game.Scene().Player().outfit,game.PlayerAnimation()).pose;
+      gap=std::min(gap,Distance(pose.legs[0].joint,pose.legs[1].joint));
+      for(int i=0;i<2;++i){
+        if(tick)peak=std::max(peak,hz*Distance(previous[i],pose.legs[i].joint));
+        previous[i]=pose.legs[i].joint;
+      }
+    }
+    std::cout<<"Lateral reversal at "<<hz<<" Hz, knee spacing "<<gap<<" m, peak knee speed "<<peak<<" m/s\n";
+    Check(gap>.155f&&peak<5.2f,"Lateral reversal crossed the knees or snapped a knee past its boot");
+  }
 }
 void ContactsAndTransitions(){
   float worstSlip=0,worstJump=0,worstFoot=0;playerclips::Frame reference;
@@ -1205,6 +1237,102 @@ void BrakingStrikeChecks() {
     }
   }
 }
+// A braking demo can mask the extra dip when the same attack is made
+// while holding forward. Sample both fitted bodies at the two gameplay
+// speeds, including the return to the running guard and a queued stroke.
+void SprintLandingChecks() {
+  constexpr float dt=1.f/120;
+  Walker walk;
+  walk.position.z=-10;
+  walk.feet.Reset(walk.position,0);
+  const ui::PreviewWeapon kit(rpg::ClassId::Warrior);
+  animation::AuthoredWeaponController controller;
+  CharacterPose last,prior;
+  float ankleChange=0,kneeChange=0;
+  float foldedHeight[2]{},rise[2]{};
+  for(int tick=0;tick<300;++tick) {
+    walk.Advance(dt,7,1,0,true,playerclips::Equipment::Sword);
+    auto& sample=walk.state.pose;
+    kit.Advance(controller,dt,-1,false,true,1,0);
+    kit.Apply(sample,controller,sample.authoredClock,true);
+    walk.feet.Update(dt,walk.position,0,true,true,sample);
+    const auto pose=BuildCharacterPose(0,0,false,sample);
+    if(tick>110)for(int i=0;i<2;++i) {
+      const auto change=[](XMFLOAT3 a,XMFLOAT3 b,XMFLOAT3 c) {
+        return XMVectorGetX(XMVector3Length(XMLoadFloat3(&a)-2*XMLoadFloat3(&b)+XMLoadFloat3(&c)));
+      };
+      const auto& leg=pose.legs[i];
+      // Heel recovery precedes extension. Raising the toes after the
+      // knee has passed the chest would also give a good height maximum.
+      if(leg.end.z<leg.root.z-.16f)foldedHeight[i]=std::max(foldedHeight[i],leg.end.y);
+      rise[i]=std::max(rise[i],leg.joint.y);
+      ankleChange=std::max(ankleChange,change(leg.end,last.legs[i].end,prior.legs[i].end));
+      kneeChange=std::max(kneeChange,change(leg.joint,last.legs[i].joint,prior.legs[i].joint));
+    }
+    prior=last;last=pose;
+  }
+  for(int i=0;i<2;++i)
+    Check(foldedHeight[i]>.49f && rise[i]>.63f,"Sprint lost its trailing calf fold or forward knee drive");
+  Check(ankleChange<.024f && kneeChange<.016f,"Heel or knee snapped into a sprint plant at 120 Hz");
+}
+void MovingStrideChecks() {
+  const ui::PreviewWeapon weapon(rpg::ClassId::Warrior);
+  using Body=visual::BodyModel;
+  for(auto model:{Body::Male,Body::Female})for(float speed:{4.f,7.f})for(bool shield:{false,true}) {
+    animation::StageFootPlacement feet;
+    animation::AuthoredWeaponController controller;
+    Walker walk;
+    feet.Reset({},0,model);
+    constexpr float dt=1.f/60;
+    CharacterPose last,prior;
+    float hip=0,knee=0,carry=0,windup=0,hit=0,highElbow=0,elbowSpeed=0;
+    for(int tick=-120;tick<120;++tick) {
+      const int start=shield && tick>=33?33:0;
+      const bool heavy=!shield || start>0;
+      const float time=dt*(tick-start);
+      walk.Advance(dt,speed,1,0,true,playerclips::Equipment::Sword);
+      auto& s=walk.state.pose;
+      weapon.Advance(controller,dt,time>=0&&time<combat::Duration(heavy)?time:-1,heavy,true,1,0);
+      weapon.Apply(s,controller,s.authoredClock,true);
+      feet.Update(dt,walk.position,0,true,true,s,model,true,shield);
+      const auto p=BuildCharacterPose(0,0,shield,s,rpg::WeaponForm::Blade,model);
+      if(tick>=-60) {
+        const auto change=[](XMFLOAT3 a,XMFLOAT3 b,XMFLOAT3 c) {
+          return XMVectorGetX(XMVector3Length(XMLoadFloat3(&a)-2*XMLoadFloat3(&b)+XMLoadFloat3(&c)));
+        };
+        hip=std::max(hip,std::abs(p.bodyLift-2*last.bodyLift+prior.bodyLift));
+        for(int i=0;i<2;++i) {
+          knee=std::max(knee,change(p.legs[i].joint,last.legs[i].joint,prior.legs[i].joint));
+          elbowSpeed=std::max(elbowSpeed,Distance(p.arms[i].joint,last.arms[i].joint)/dt);
+          const auto& local=s.yoke.ankles[i];
+          const auto turn=XMMatrixRotationRollPitchYaw(p.upperPitch+.068f,p.upperYaw,p.upperRoll);
+          const auto pin=s.yoke.pin;
+          XMFLOAT3 ankle;
+          XMStoreFloat3(&ankle,XMVectorSet(pin.x,pin.y,pin.z,1)+
+            XMVector3TransformNormal(XMVectorSet(local.x,local.y,local.z,0),turn));
+          Check(s.yoke.shinTrack&&Distance(ankle,p.legs[i].end)<.001f,"Shin contact left its boot pivot");
+        }
+        if(tick<0)carry=std::max(carry,change(p.arms[1].end,last.arms[1].end,prior.arms[1].end));
+        if(heavy && time>=0) {
+          const float velocity=Distance(p.WeaponPoint(.96f),last.WeaponPoint(.96f))/dt;
+          if(time<.15f)windup=std::max(windup,velocity);
+          if(time>.20f && time<.34f)hit=std::max(hit,velocity);
+          if(time>.53f && time<.83f)highElbow=std::max(highElbow,p.arms[1].joint.y-p.arms[1].end.y);
+        }
+      }
+      prior=last;last=p;
+    }
+    std::cout<<"Running load "<<speed<<" m/s, shield "<<shield<<" model "<<int(model)
+             <<", hip / knee / wrist change "<<hip<<" / "<<knee<<" / "<<carry
+             <<", elbow speed "<<elbowSpeed<<", wind-up / cut "<<windup<<" / "<<hit<<"\n";
+    Check(hip<(speed==4?.013f:.026f),"Running strike interrupted the support cycle");
+    Check(carry<(speed==4?.016f:.029f),"Running guard followed a hip snap");
+    Check(knee<(speed==4?.063f:.098f),"The trailing leg snapped through a straight knee");
+    Check(elbowSpeed<12.f,"Elbow flipped across the wrist during a running strike");
+    Check(hit>14.f&&windup<.92f*hit,"Sword picked up faster than the moving cut");
+    Check(highElbow<.16f,"The returning elbow remained above the hilt");
+  }
+}
 void RunningEntryChecks() {
   // Run through a complete stride and brake on a raised carry. Sampling
   // the actual attachment catches a dip even if wrist speed is plausible.
@@ -1298,6 +1426,11 @@ void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}
           XMVectorSet(elbow.x,elbow.y,elbow.z,0),back));
         Check(sample.yoke.armTrack && Distance(contact,p.arms[side].joint)<.017f,
               "The cloak was loaded by an elbow outside the fitted collar frame");
+        const auto wrist=sample.yoke.wrists[side];
+        XMStoreFloat3(&contact,XMLoadFloat3(&collar)+XMVector3TransformNormal(
+          XMVectorSet(wrist.x,wrist.y,wrist.z,0),back));
+        Check(sample.yoke.forearmTrack && Distance(contact,p.arms[side].end)<.017f,
+              "The cloak lost the bracer on a loaded arm");
         const auto knee=sample.yoke.knees[side];
         XMStoreFloat3(&contact,XMLoadFloat3(&collar)+XMVector3TransformNormal(
           XMVectorSet(knee.x,knee.y,knee.z,0),back));
@@ -1315,7 +1448,7 @@ void StrideChecks(Renderer* capture=nullptr,const std::filesystem::path& root={}
         // than absolute reach, which includes the forward sword carry.
         if(f< -30) {
           const auto forearm=XMVector3Normalize(XMLoadFloat3(&p.arms[1].end)-XMLoadFloat3(&p.arms[1].joint));
-          Check(XMVectorGetX(XMVector3Dot(forearm,XMLoadFloat3(&p.weaponRight)))>.54f,
+          Check(XMVectorGetX(XMVector3Dot(forearm,XMLoadFloat3(&p.weaponRight)))>.84f,
                 "Warrior performance rolled the running hand back over the pommel");
           const float arm=p.arms[1].end.z-p.arms[0].end.z;
           const float leg=p.legs[0].end.z-p.legs[1].end.z;
@@ -1508,7 +1641,7 @@ int main(int argc,char** argv){try{
   if(argc==2&&std::string_view(argv[1])=="--flight-only") {LibraryChecks();EquippedFlightChecks();return 0;}
   if(argc==2&&std::string_view(argv[1])=="--bow-only") {LibraryChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();std::cout<<"PASS: archery draw, release, carry and flight\n";return 0;}
   LibraryChecks();GroundedMotionChecks();RelaxedStanceChecks();NaturalGaitChecks();AuthoredLegChecks();CuttingGripChecks();HeelAcceptanceChecks();ContinuousCycleChecks();LateralClearanceChecks();RecoveryTimingChecks();FlightClockChecks();ContactsAndTransitions();WeaponMotionChecks();LoadedArmRunningChecks();BowMotionChecks();WeaponCarryChecks();EquippedFlightChecks();
-  FittingChecks();MantleGeometryChecks();BrakingStrikeChecks();RunningEntryChecks();StrideChecks();
+  FittingChecks();MantleGeometryChecks();BrakingStrikeChecks();RunningEntryChecks();SprintLandingChecks();MovingStrideChecks();StrideChecks();
   if(!(argc==2&&std::string_view(argv[1])=="--motion-only"))Captures();
   std::cout<<"PASS: imported gait loops, directional weapon carry, equipped jumps, combat guards, contacts, transition continuity, gameplay isolation and native comparison\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

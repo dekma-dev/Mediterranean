@@ -147,7 +147,9 @@ void DrawScenery(Renderer& r,const rpg::WorldMap& map) {
   // Wooded outcrops frame the horizon, outside the navigable/camera rectangle.
   // Shared authored trees use the existing view-dependent LOD and static cache.
   for (int i=0;i<11;++i) {
-    const float angle=i*6.2831853f/11+.15f,x=std::cos(angle)*152,z=std::sin(angle)*164;
+    const float angle=i*6.2831853f/11+.15f,x=std::cos(angle)*152;
+    // This former backdrop now occupies the approach to the lighthouse.
+    const float z=std::sin(angle)*164+(i==2?90.f:0.f);
     const float sx=11.f+i%3*1.5f,sz=10.f+(i+1)%3*1.5f,sy=3.5f+(i%4)*.6f,y=-1.8f;
     r.DrawMesh(M::Ridge,{x,y,z},{sx,sy,sz},{1,1,1,1},S::Ground);
     for(int tree=0;tree<11;++tree) {

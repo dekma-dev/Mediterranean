@@ -1,6 +1,10 @@
 {
   "HOTBARS 9\n": "Versioned hotbar file header",
   "-character-": "Generated character profile filename segment",
+  "REEF": "Salt Cutters save record",
+  "REEF ": "Salt Cutters save record",
+  "--reef-preview": "Isolated campaign preview switch",
+  "reef-preview": "Isolated campaign preview directory",
   "REBUILD": "Village reconstruction save record",
   "REBUILD ": "Village reconstruction save record",
   "TIMBER": "Sawmill delivery save record",

@@ -1,3 +1,64 @@
+## Salt Cutters
+
+**Quick start from a built game directory** (with CMake tests enabled)
+
+```powershell
+.\SaltCuttersTests.exe --prepare-preview
+.\RPGNative.exe --reef-preview
+```
+
+Build both targets in the same configuration. Preparation plays through the previous contracts and creates four characters at the chart table. Brann is a Warrior, Iria a Mage, Linn a Scout and Marek a Priest. Existing saves in `reef-preview` are kept. F5, F9, character selection and key assignments use that separate folder. To try the other route, choose a different hero or reload the starting checkpoint before saving.
+
+**Campaign entry**. Complete [The Glass Light](#the-glass-light). At the chart table press **E** and choose the orders. Close **F8** and walk west to the north wheel. If you already sent orders, use the lighthouse boat from Dawnwatch and head straight to the wheel.
+
+1. **Обнародовать карту** starts the pursuit at the wheel with **E**. **Подать ложный сигнал** lets you use **E** at the wheel, then at each marked gun in either order. Return to the wheel and signal the pilot. The boom takes the first cutter.
+2. Approach the marked gun on the north edge. The white notch leads the mast by the shell flight time. Press **E** in the green band. On the flagship, wait for the gun to reload, then shoot the second mast. A missed pass brings the same boat back. Walk south out of the battery area to pause the pursuit. Resume at the wheel.
+3. When three cutters are secured, ring the bell just south of the wheel with **E**. Click Korda's row or target him in the courtyard. Press **Space** when the moving chain turns green. Two clean jumps tear off both clasps. Keep jumping to interrupt Korda while using your normal attacks. Leaving the circle or dying resets the duel and keeps all three captures.
+4. Return to the pilot at the chart table and use **E** for 340 XP and 224–264 gold. Each missed pass or failed jump costs ten gold, capped at forty. Use **F8** for passage home.
+
+## Spellbook and travel checks
+
+Press **N** to open **Умения** on the left while moving. Use the wheel over the list or the arrows to page through eight skills at a time. **Все** includes future skills in unlock order. **Изученные** shows unlocked skills. **Нет на панели** counts unlocked skills without a key. Select a row for its effect, combat tip, range and cooldown. **Описание и вехи** opens the full description, timing, targeting and related upgrades. For attacks with a suggested chain, read the keys below the three icons. Click an icon to inspect that step without casting. **К списку умений** returns to the list.
+
+Hover over **+** for a preview of the first available slot, then click to bind. Select a missing skill and click an empty slot to assign a specific key. Drag onto an occupied slot to replace it. The missing list advances as you fill gaps. Click a bound attack in either row to inspect it. Use **Снять с панели** for the indicated key or right-click an individual slot to clear it. Other bindings stay intact. Clicking a potion while editing does not consume it. Keyboard combat controls remain live. Future skills can be inspected before their unlock level.
+
+**Вехи** shows all three disciplines. Select an available node to compare the affected stats. **План развития** edits a draft. Pick a final talent to highlight all missing prerequisites, see their total cost and add the whole path. Removing an ancestor also removes its dependent nodes. Paths that exceed five points cannot be added. **Проверить план** opens the comparison and confirmation screen. Planning spends no live points. Switching tabs cancels an outstanding confirmation. Use **F5** to persist the changes.
+
+**F3** displays the measured gameplay frame rate and the longest interval in the last completed one-second window. The lower rows keep the latest delay of at least 50 ms, its world coordinates and CPU timings in milliseconds. The draw group includes frame setup. Present can include VSync. GPU queue wait measures time before sampling input. The top GPU value is the latest available measurement. The lower GPU value belongs to the exact slow frame. Enable F3 before travel to include both shadow passes combined, opaque geometry, sky and effects with HUD. Dots indicate an unavailable or pending reading. Changing character or interrupting focus resets these counters.
+
+To reproduce the route check, build the `NavigationTests` target and run `NavigationTests.exe --field-benchmark` from its output directory. The command measures three routes per starting location. Coordinates are in metres. The results describe pathfinding time in milliseconds. Use **F3** or `--profile-session` for the actual game frame. Compare the same resolution and build configuration.
+
+For a repeatable DirectX route, build the **CameraControlsTests** target and run `CameraControlsTests.exe --province-walk` in its build folder. This optional mode uses a hidden 1920 × 1080 window with VSync, 15 warm-up frames per route and 1,500 measured frames per route. It steers from the village to the reed beds, customs pier, southern court and northwest corner. It opens N while running, jumps, cycles targets and tries attacks. The console reports each destination, arrival tick, frame percentiles, worst position and counts above the time thresholds. The simulation runs at a fixed 60 Hz. The harness does not play audio or include the native window message pump and game frame limiter.
+
+For a real-time test run `CameraControlsTests.exe --province-session` from the build directory. This separate mode drives the four trips through the engine loop with a hidden 1920 × 1080 window, message dispatch, frame pacing and a muted XAudio2 output. It saves `province-session.txt` in that directory. It starts directly in the world, so inspect the first frame separately. A hidden window can have different presentation timing from a foreground game.
+
+To isolate the long frame seen near Mirestead (−91.7, 90.3), use `CameraControlsTests.exe --mirestead-session`. Each of the four runs heads northwest and turns the camera at the corner. The result goes to `mirestead-session.txt`. Repeat with a foreground session to check the effect of the real window and save.
+
+For a play session report, run `.\RPGNative.exe --profile-session province.txt` in the build directory. Choose a character, visit the problem area, then exit normally. In `province.txt`, check **World areas** for intervals over 50 and 100 ms. Match the frame IDs under **Worst world locations** to **Worst active intervals** for the update, audio, begin, render and presentation times. A guidance search is a walking-route request by the HUD. Enemy AI work is included in the update time. The report omits inactive intervals and writes only on exit.
+
+**Scene preparation for worst frames** uses the same frame IDs. Read each row from left to right for publication and camera, static and local scenery, quest encounters, actors and effects, then HUD and any draw submission triggered while preparing it. These are elapsed milliseconds on the render thread. The last three fields give the thread's CPU time and the process-wide changes in page faults and read bytes. Thread time can be rounded to zero for short intervals. A page fault can be satisfied from memory. Treat these as clues. A value of −1 indicates an unavailable counter.
+
+**GPU world passes** groups asynchronous DirectX timings by where the frame was rendered. Setup, far and near shadows, opaque surfaces, sky and the remaining effects and HUD are in milliseconds. Compare the total with the active frame interval. GPU and CPU work can overlap. Missing or incomplete timestamp samples are skipped.
+
+To compare the general and specialized surface shaders, run `ShadowCacheTests.exe --surfaces` in the build directory. This alternates both paths in six frozen views. Each line prints changed colour channels, peak channel error, sample counts and average opaque and total GPU milliseconds for the general path followed by the specialized path. Use a quiet GPU for timing.
+
+## The Glass Light
+
+Finish [Black Sail](#black-sail) by launching the skiff. Use **F8 → Отплыть к маяку** at the anchorage, in Dawnwatch or at the infirmary. To try both approaches separately, run `ConvoyPlay.exe` and open page four. These characters use the isolated `convoy-playtest` roster.
+
+| Hero | Decision carried forward | First task |
+| --- | --- | --- |
+| 26 · Судебная печать | Orsen went to trial | Turn left at the pier. Use **E** at the sealed door and install the lens on the west side of the tower. |
+| 27 · Три фонаря | Orsen joined the watch | Count lanterns over the eastern posts. Use **E** at the matching keeper, then at the east socket. The regular campaign uses your own evidence to set the count. |
+
+1. Follow the local chart north. Stand on the landward side of the wheel and press **E**. The camera frames the shoals once. You can still orbit.
+2. Wait until the white needle enters the gold band. The band turns cyan. Press **E** once. Wait for the vessel to finish turning. Repeat for the other two buoys. Stepping away returns the vessel to its last completed turn. Resume at the wheel.
+3. Ring the bell with **E** and click **Картограф Вейр** in the tracker. Move to the gold circle shown on the floor. It turns cyan while you are inside. Stay through the flash. Repeat to break the second mirror, then attack between pulses. Keep catching the light to interrupt Veyr. Leaving the arena or dying resets the duel and keeps the ship in port.
+4. Open the charts with **E** at the eastern table. Publish the chart or signal a decoy. Your choice, the reply boat and the signal colour persist. The payout is 310 XP and up to 218 gold. Each mistimed signal or missed pulse costs 12 gold, up to 36 total.
+5. Use **F8** to return to Dawnwatch. **M** shows the whole province. The water between harbour and island is impassable on foot.
+
+For repeatable captures, run `SpellMotionReview.exe light-keeper-film --keeper-film` or `SpellMotionReview.exe light-docket-film --docket-film` in the build directory. Each run records an MP4, a frame log and fifteen stills. Use `--keeper` or `--docket` with a separate output folder for stills only.
+
 ## Black Sail
 
 After [Black Tollhouse](#black-tollhouse), open **F8** at the arrest site, Dawnwatch or the field infirmary. Choose **На борт «Чёрного паруса»**. The regular campaign uses the verdict already in your save. The alternate starts in `ConvoyPlay.exe` use separate heroes.

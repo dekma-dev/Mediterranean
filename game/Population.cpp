@@ -46,6 +46,7 @@ int Simulation::WildernessGold() const {
     +(watch_.vigil.Paid()?watch_.vigil.Reward():0)+(watch_.wagon.Paid()?watch_.wagon.Reward():0)
     +(watch_.fever.Paid()?watch_.fever.Reward():0)+(watch_.quay.Paid()?watch_.quay.Reward():0)
     +(watch_.mill.Paid()?watch_.mill.Reward():0)+(watch_.toll.Paid()?watch_.toll.Reward():0)
+    +(watch_.cutters.Paid()?watch_.cutters.Reward():0)
     +(watch_.light.Paid()?watch_.light.Reward():0)
     +(watch_.harbour.Paid()?watch_.harbour.Reward():0)
     +(watch_.after.cargo.Done()?watch_.after.cargo.Fare():0);
@@ -61,7 +62,8 @@ int Simulation::WildernessExperience() const {
     +(watch_.fever.Paid()?FeverWard::xp:0)+(watch_.quay.Paid()?DrownedQuay::xp:0)
     +(watch_.mill.Paid()?SaltMill::xp:0)+(watch_.toll.Paid()?Tollhouse::xp:0)
     +(watch_.harbour.Paid()?Anchorage::xp:0)
-    +(watch_.light.Paid()?Lighthouse::xp:0);
+    +(watch_.light.Paid()?Lighthouse::xp:0)
+    +(watch_.cutters.Paid()?SaltCutters::xp:0);
   for(int i=0;i<36;++i)if(beastKills_&(std::uint64_t(1)<<i))result+=i%6==5?25:10;
   for(int i=0;i<6;++i)if(hunts_[i]==2)result+=huntQuests[i].experience;
   return result;

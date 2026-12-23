@@ -1,5 +1,93 @@
 # Mediterranean Progress
 
+## 2026-12-23 — Compact spellbook and world rendering
+
+The left-side spellbook replaces the previous two-column catalogue. It presents eight rows at a time, with an effect, range, cooldown and short tactical guidance. The separate description page links to upgrades and shows examples for chain attacks using the player's current bindings. The missing-spell filter can stay open through consecutive assignments. Both action rows, health, target and world remain visible.
+
+The live F3 display now fits alongside the book. It matches slow frames to delayed GPU queries by frame ID. Session reports attribute setup, shadows, opaque rendering, sky and the final effects and HUD to the originating area. Optional hidden engine playback drives four real-time trips through the normal loop with muted audio.
+
+The original timed customs approach averaged 16.88 ms of opaque work out of 20.10 ms on the GPU. Ground and rigid scenery now use specialized pixel shaders with the shared shading equations. Mixed and animated batches retain the appropriate general path. Six matched 1920 × 1080 views on the RTX 4060, with 48 samples per path and view, averaged 11.33 ms versus 10.19 ms of total GPU work. The customs view went from 10.42 to 8.69 ms. Six colour channels across the six comparison frames changed by one quantization step. The comparison measures frozen views and does not predict minimum gameplay FPS.
+
+The hidden trips crossed 15 areas at 1920 × 1080. Two earlier Release runs averaged 25.54 and 21.73 ms per frame. The updated runs averaged 23.18, 23.86 and 25.92 ms, with 95th percentiles of 36.25, 36.25 and 37.00 ms. Debug averaged 25.64 ms. These samples do not demonstrate a sustained increase in gameplay FPS. The timing probe and some unrelated animation work changed between builds.
+
+The second updated Release run stalled at frame 3578 in Mirestead (−91.667, 90.327). The 3253.282 ms interval included 3241.593 ms preparing the scene and zero walking-route searches. The subsequent 159.495 and 124.894 ms intervals were in the same area. The stall preceded detailed scene tracing. Four additional northwest runs covered 1,359 Mirestead intervals with a peak of 40.222 ms. Repeating the complete trip with the new stage breakdown peaked at 40.738 ms there. Keep the intermittent stall open. The origin of the long render interval and the reported sustained 5–10 FPS in foreground gameplay remain unconfirmed.
+
+Validation covered the Release and Visual Studio Debug clients, shader bytecode verification and localization. The twelve passing test suites were CameraControls, Interface, SpellChains, ShaderContract, BenchmarkStats, FramePacing, FrameAdmission, Execution, HudPublication, Loadout, ShadowCache and Location. The final tracing change was verified with the extended FramePacing test and both real-time travel scenarios.
+
+## 2026-12-23 — Spellbook, talent planning and province travel
+
+N now lists abilities in two columns sorted by unlock level. A row keeps its full name on one line with the key or required level alongside. Separate filters show all, learned and missing learned skills. The main card focuses on effect, cooldown and range. Timing, targeting and talent links live one click deeper. Both action bars remain editable, with level labels on locked bindings during editing.
+
+The draft highlights all changes from a selected talent, counts missing prerequisites once, previews numeric changes and removes dependent branches together. The five-point limit is checked before changing the draft. Live learning, confirmation, save format and combat costs stay separate from planning.
+
+The renderer reuses two small opaque unit portraits on the GPU. Appearance, gear, class, target variant and viewport changes invalidate them. Camera, equipment and selection portraits remain live. Tests compare complete frames including the dummy at 960 × 600. Matching the viewport and backdrop to whole pixels fixed a five-pixel mismatch on that target.
+
+Travel now checks long segments against padded obstacle buckets on the original 10 cm sample lattice. Reusable per-thread search state, perimeter-only anchoring and an octile lower bound reduce A* work. An enemy without a route observes the retry delay while still responding to a newly clear line. F3 records the last active interval of at least 50 ms with the responsible frame's coordinates and timing groups.
+
+In the development Release probe at 1920 × 1080, eight matched 500-frame runs with VSync off averaged 7.81 million submitted triangles before and 6.96 million after. The highest site p95 fell from 18.81 to 18.22 ms. Single-frame maxima varied from 22.87 to 26.06 ms. The fixed 400-path microbenchmark went from 61.3 to 2.8 ms on this machine. These are workload measurements, not a guaranteed frame rate.
+
+Debug and Release built successfully. All 11 targeted CTest suites passed, including the spellbook input and pixel comparisons. The Russian text check also passed. The Debug search from the northwest corner to the quest giver averaged 4.05 ms over three requests, down from 7.48 ms.
+
+Two hidden-window VSync runs reached all four destinations, with 1,500 measured frames per trip. The first run had 1,348 frames over 33.33 ms and peaked at 58.76 ms. The permanent `CameraControlsTests.exe --province-walk` run had 1,921 of 6,000 over 33.33 ms and peaked at 63.51 ms near the pier. No frame reached 100 ms in either run. This test uses a fixed 60 Hz simulation without sound playback, the foreground message loop or the game limiter. The reported 5–10 FPS issue remains open. See [how to repeat the walk and capture a real session](START_AND_DEBUG.md#spellbook-and-travel-checks).
+
+## 2026-12-23 — Salt Cutters
+
+The fleet signal at the end of The Glass Light now opens a playable encounter. The published chart clears the fishing boats and sends the pilot after three runners. The private signal lets the crew trap the first boat with a boom rigged at the two batteries. The player leads moving masts with linked shot. A missed pass buys another approach. The flagship keeps a severed foremast across passes, travel and reloads.
+
+Korda boards after the third capture. His two clasps break on separate successful jumps over the crew's moving chain. The simulation samples the hero's altitude at contact. The sight, deck chain and map show the same sweep. A later jump interrupts the exposed captain. Death or retreat preserves the three boats. The pilot pays once at the chart table. The optional REEF record follows LIGHT and leaves existing lighthouse saves readable.
+
+Both batteries use the rescued gunners. Sail panels share animated edge positions, the flagship carries two independent spars, and rising daylight reveals the captured hulls. The encounter has Russian and English text, F8 orders, a targetable boss row, objective tracking, cannon recoil, smoke and water impact effects. [Quick start and controls](START_AND_DEBUG.md#salt-cutters) cover the isolated four-character roster.
+
+Validation on Windows included the Ninja Release and Visual Studio Debug clients. SaltCuttersTests completed both orders with the Scout at 30 Hz, Priest at 60 Hz, Warrior at 120 Hz and Mage at 144 Hz. Other cases covered early fire, a missed pass, partial flagship capture, travel, death, retreat, midair restoration, corrupt records and double payment. AnchorageTests, LighthouseTests, LocalizationTests, GeometryTests and the source localization audit passed. CameraControlsTests exercised E, mouse targeting and Space in a hidden DirectX 11 window at 1280 × 720. The detailed Poleyn import has a dedicated 4,608-triangle limit for the current 4,464-triangle source. Other props retain their prior limits.
+
+## 2026-12-23 — Live spell bars and moving objectives
+
+The active spell page uses two rows of seven icons for the four extended classes. The selected card contains the numerical detail. A compact window exposes the actual primary and Ctrl rows at 80–120% bar scale. Existing bindings get a transparent outline. Click an empty key for an available missing spell, click an occupied key to inspect, drag to swap or replace, and right-click to clear. Level-locked tiles remain inspectable. Talent fields show branch totals and trace the selected prerequisite. See [controls](START_AND_DEBUG.md#spellbook-and-travel-checks).
+
+A nearby moving endpoint can reuse the interior of an existing route. Both outer legs keep actor clearance checks. A blocked approach, large displacement, lost route or switch between guidance sources triggers a fresh search. The route caches only the unchanged interior ground distance. New tests check 1,080 moving destinations against independent segment measurements. They also exercise the offshore boundary and walk to the caravan at two refresh rates.
+
+A controlled Release probe on an RTX 4060 used 1,920 × 1,080, VSync off, a full bar, a deliberately moving pin, 600 frames per site and fixed 1/60 s simulation steps. Five of the six sites produced combat, with up to four pursuing enemies. The same inputs yielded matching travel distances, chase counts, event counts, attack requests and final health. HUD path requests fell from 3,376 to 93 across 3,600 frames. This deliberately stresses marker changes more than ordinary play.
+
+| Start | Route searches before / after | Update p95 in ms before / after | Total frame p95 in ms before / after |
+| --- | ---: | ---: | ---: |
+| Customs pier | 587 / 23 | 2.95 / 1.80 | 16.80 / 17.37 |
+| Quarry | 561 / 7 | 2.95 / 1.35 | 14.89 / 14.68 |
+| Caravan road | 597 / 11 | 2.06 / 1.30 | 11.53 / 11.45 |
+| Reeds | 528 / 11 | 2.51 / 1.67 | 18.88 / 19.14 |
+| Iron court | 503 / 32 | 2.22 / 1.20 | 12.23 / 11.97 |
+| Grey pack | 600 / 9 | 2.59 / 1.55 | 13.02 / 13.06 |
+
+The survey is now prepared during loading and device recovery, with cancellation before upload. A standalone first world frame fell from 254 to 102 ms with 121 ms spent preparing the survey separately. Cold GPU work remains. The normal client now presents its initial view during entry and resets its clock before gameplay resumes. No lower detail or population settings were used. The probe did not reproduce sustained 5–10 FPS. The optional session profiler reports area counts and slow-frame coordinates to help isolate longer incidents. Parallel builds may affect wall timings.
+
+The final Release client passed its hidden startup and render smoke test. The Visual Studio Debug client built successfully. All twelve selected CTest cases passed. Native captures include the mage at level ten, the two-row action bar and the warrior prerequisite highlight. The session reporting test verifies adjacent-frame timing, location ownership and focus cancellation.
+
+
+## 2026-12-23 — Spellbook and travel
+
+N opens the active spell list. Larger spell icons, keys, cooldowns and level gates share one view with a single detail card. The missing-spell filter and + button fill the first available binding across both action rows. Manual drops still target a particular key. Three talent columns, drafts and saved builds have separate views, with changed values isolated during build comparison. References included the recorded action rows, [Allods progression](https://allods.ru/about.php?show=base-knowledge) and [Blizzard's spellbook update](https://worldofwarcraft.blizzard.com/en-us/news/24117139/).
+
+Distant objectives caused synchronous searches to stall the simulation. WorldMap now shares a read-only obstacle index, terrain heights and directional clearance masks for the standard 0.45 m footprint across snapshots. Short sweeps inspect local obstacles in original order. Long segment checks retain the original 10 cm samples and skip stretches outside the candidate obstacle. Other footprints keep the general clearance test. Graphics settings, population and draw distance are unchanged.
+
+The standalone northern pier route to (-3, -10) averaged 65.62 → 1.32 ms in Release and 1002.43 → 5.97 ms in Debug. Each mean covers three nearby starts. Waypoint counts and coordinate checksums agreed on the 12-site comparison. NavigationTests includes the field benchmark and bucket boundary checks.
+
+Short hidden DirectX 11 walks used a GeForce RTX 4060 with VSync off, 5 warmup frames and 120 timed frames per site. At 1280 × 720 in Release the slowest measured frame fell from 66.95 to 13.11 ms at the pier, 44.07 to 13.90 ms at the quarry and 40.84 to 17.43 ms in the reeds. Village p95 rose from 16.57 to 17.24 ms. A separate 1920 × 1080 Release run after the change measured p95 of 10.71 ms at the pier, 13.98 ms at the quarry and 25.45 ms at spawn. These samples did not reproduce a sustained 5–10 FPS session. Long play with combat and changing objectives remains a manual check.
+
+Rebuilt the Release and Visual Studio Debug clients. Eleven targeted CTest cases and five native suites passed, covering navigation, camera input, UI, class progression, spell chains and HUD state. Checked the Russian text inventory and captured stills at multiple aspect ratios.
+
+## 2026-12-23 — The Glass Light
+
+[The Glass Light](START_AND_DEBUG.md#the-glass-light) opens after the Black Sail rescue. Orsen's verdict determines where to look for the lens. A court seal unlocks the western store. If Orsen joined the watch, his evidence identifies the relief keeper by the number of lamps at the post.
+
+The island has a local chart, solid tower, wheel and chart table. The three buoys stay anchored while the relief ship changes heading and heels through its turns. At the wheel, time a flash to send the pilot past each buoy. Leaving the controls keeps completed turns. The light then sweeps the courtyard. Catching it in the marked circle breaks a mirror and reflects 72 damage at Veyr. Once both mirrors break, the pulses speed up and a catch interrupts the boss. Retreat or defeat resets the duel without undoing the rescue.
+
+Publishing the chart or sending a decoy changes the outgoing flare, pennant and reply boat. The optional `LIGHT` record preserves the choice, crossing, missed signals and mirror state. The final order grants 310 XP and up to 218 gold once. The tracker and atlas explain how to cross the channel with F8 when the next destination is on the other shore.
+
+A camera turn at the bell exposed a DirectX 11 submission failure with the island and mainland in view. The scene instance buffer now starts at 8,192 and grows on demand to a maximum of 32,768. A rejected upload keeps its original diagnostic through subsequent portrait requests. ShadowTests checks the first growth, the exact limit, overflow and recovery on the next frame.
+
+All 24 selected Release suites passed. LighthouseTests completed both approaches as mage, scout, warrior and priest at 144, 30, 120 and 60 Hz respectively. Additional cases cover wrong keepers, interrupted crossings, reloads, invalid records, retreat and repeated orders. Native camera, shadow, render frame, scene publication and interface checks passed. The shader contract check passed separately after timing out during a parallel build. ConvoyPlay verified 27 isolated profiles.
+
+Two scripted mage captures in the native client reached the final order with three safe turns and 218 gold each. Both grew the scene buffer to 16,384 at the combat camera turn. Each run produced 15 checkpoints and a 1280 × 720 movie at 24 fps with 48 kHz stereo audio. The court run decodes to 59.14 seconds and the keeper run to 62.98 seconds. Both receipts now show the F8 return prompt. Difficulty and timing still need human playtesting.
+
 ## 2026-12-22 — Black Sail
 
 [Black Sail](START_AND_DEBUG.md#black-sail) follows the Black Tollhouse verdict to a customs ship east of the salt works. The trial route uses the earlier evidence to pick one of three sequences of numbered holds. On the password route the sentry leaves for 8.5 seconds. Either outer rope can go first. A failed transfer can be retried without losing the verdict.

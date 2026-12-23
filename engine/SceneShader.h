@@ -1207,6 +1207,7 @@ float CanopyOpening(float3 delta,float4 subject) {
  return (1-smoothstep(.42,1.65,spread))*front;
 }
 )" R"(
+float4 ShadeSurface(VOut i);
 float4 PSMain(VOut i) : SV_TARGET {
  if (eyeAndHud.w>.5) {
   float4 result=color*i.tint;
@@ -1248,9 +1249,20 @@ float4 PSMain(VOut i) : SV_TARGET {
    float3 gravel=lerp(float3(.109,.105,.089),float3(.249,.227,.17),saturate(grain*lace));
    water=lerp(water,gravel,smoothstep(.69,1,shoal)*.89);
    water=lerp(water,float3(.64,.76,.77),saturate(foam));
-   return float4(lerp(water,float3(.49,.57,.59),smoothstep(130,184,p.y)),1);
+   // Both the quay and the offshore pilot see this surface. Extinguish
+   // small ripples by sight distance, independent of the world northing.
+   float range=length(eyeAndHud.xyz-i.wp);
+   float offshoreNight=sea*combatLightCount.y;
+   float3 mist=lerp(float3(.49,.57,.59),float3(.105,.172,.255),offshoreNight);
+   float reflection=pow(saturate(dot(reflect(-v,n),normalize(float3(-.22,.24,.87)))),68);
+   float3 moon=water*float3(.32,.52,.72)+reflection*float3(.64,.78,.89)*(.5+.5*lace);
+   water=lerp(water,moon,offshoreNight);
+   return float4(lerp(water,mist,sea*smoothstep(25,116,range)),1);
  }
 )" R"(
+ return ShadeSurface(i);
+}
+float4 ShadeSurface(VOut i) {
  [branch] if(eyeAndHud.w==0 && (i.creator.x==21 || i.creator.x==22) && canopyPlayer.w>0) {
    float3 delta=i.wp-eyeAndHud.xyz;
    float opening=max(CanopyOpening(delta,canopyPlayer),CanopyOpening(delta,canopyOpponent));
@@ -1879,6 +1891,19 @@ float4 PSMain(VOut i) : SV_TARGET {
  return float4(DisplayDaylight(result),1);
 }
 )" R"(
+// The same material equations serve every pass. For rigid instance groups
+// the renderer has already checked the inputs emitted by VSWorld. Compiling
+// with these constants lets the shader compiler omit the entire character
+// surface pipeline. Only ground has no discard path and may force early Z.
+[earlydepthstencil]
+float4 PSGround(VOut i) : SV_TARGET {
+ i.material=1;i.bodyStyle=0;i.creator=0;
+ return ShadeSurface(i);
+}
+float4 PSScenery(VOut i) : SV_TARGET {
+ i.bodyStyle=0;
+ return ShadeSurface(i);
+}
 struct EffectOut { float4 p : SV_POSITION; float3 uv : TEXCOORD0; float4 tint : COLOR; float fog : TEXCOORD1; float viewDepth : TEXCOORD2; float3 wp : TEXCOORD3; };
 EffectOut VSEffect(VIn i) {
  EffectOut o; o.p=mul(float4(i.p,1),wvp); o.uv=i.n; o.tint=i.tint;

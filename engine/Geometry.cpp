@@ -103,6 +103,10 @@
 #include "SwordGripLow.generated.h"
 #include "BracerLiner.generated.h"
 #include "BracerLinerLow.generated.h"
+#include "Gaiter.generated.h"
+#include "GaiterLow.generated.h"
+#include "GaiterSlim.generated.h"
+#include "GaiterSlimLow.generated.h"
 #include "PauldronCrown.generated.h"
 #include "PauldronCap.generated.h"
 #include "PauldronCapLow.generated.h"
@@ -944,6 +948,20 @@ Geometry BuildMesh(Mesh mesh) {
       for(std::size_t i=0;i<g.indices.size();i+=3)std::swap(g.indices[i+1],g.indices[i+2]);
       for(auto& v:g.vertices)v.normal={-v.normal.x,-v.normal.y,-v.normal.z};
     }
+    // The folded leather upper overlaps the fitted last. Keep it in the
+    // existing boot draw and on the calf side of the ankle blend. The
+    // left slim leg sits six millimetres farther forward in bind space.
+    const bool low=index&1,petite=index>=4;
+    auto gaiter=petite?(low?compiled_mesh::GaiterSlimLow():compiled_mesh::GaiterSlim()):
+                       (low?compiled_mesh::GaiterLow():compiled_mesh::Gaiter());
+    if(!(index&2)) {
+      for(auto& v:gaiter.vertices) {
+        v.position.x=-v.position.x;v.normal.x=-v.normal.x;
+        if(petite)v.position.z+=.006f;
+      }
+      for(size_t i=0;i<gaiter.indices.size();i+=3)std::swap(gaiter.indices[i+1],gaiter.indices[i+2]);
+    }
+    AppendFitting(g,std::move(gaiter),Material::WornLeather);
     // The v30 last has a medial sweep in bind space. Centre the welt on
     // the same line as the heel and toe contacts before skinning. The
     // calf fit and all vertices shared with the shin stay untouched.

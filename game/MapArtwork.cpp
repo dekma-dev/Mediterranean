@@ -1,5 +1,6 @@
 #include "game/MapArtwork.h"
 #include "engine/Geometry.h"
+#include "engine/Renderer.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -111,12 +112,18 @@ struct Survey {
  }
 };
 }
-std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world) {
+bool PrepareMapArtwork(Renderer& renderer,const rpg::WorldMap& world,const std::function<bool()>& keepLoading) {
+ if(renderer.HasMapArtwork())return true;
+ const auto pixels=BuildMapArtwork(world,keepLoading);
+ return !pixels.empty() && (!keepLoading || keepLoading()) && renderer.SetMapArtwork(pixels,size);
+}
+std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world,const std::function<bool()>& keepLoading) {
  // Fixed-size ink-and-wash survey. Coast, routes and symbols use real map data.
  std::vector<Point> coast{Map(-120,-128),Map(120,-128),Map(120,128),Map(-120,128)};
  const std::vector<Point> station{Map(34,142),Map(68,142),Map(68,174),Map(34,174)};
  Survey survey;
  for (unsigned row=0;row<size;++row) for (unsigned column=0;column<size;++column) {
+  if(!column && row%8==0 && keepLoading && !keepLoading())return {};
   const float x=((column+.5f)/size-.5f)*rpg::WorldMap::surveyWidth,z=(.5f-(row+.5f)/size)*rpg::WorldMap::atlasDepth;
   const float n=Noise(x*.24f,z*.24f),fine=Hash(int(column),int(row));
   // Match the atlas's paper gutters at the texture edges.
@@ -184,6 +191,7 @@ std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world) {
  }
  // Wear is baked once into the existing atlas: no per-frame texture uploads.
  for(unsigned y=0;y<size;++y) for(unsigned x=0;x<size;++x) {
+  if(!x && y%32==0 && keepLoading && !keepLoading())return {};
   const float edge=float(std::min({x,y,size-1-x,size-1-y}));
   const float waviness=3+Noise(x*.12f,y*.12f)*5;
   const float scorch=std::exp(-edge/12.f)*(.23f+.26f*Noise(x*.07f,y*.07f));

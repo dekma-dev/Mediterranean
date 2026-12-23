@@ -7,6 +7,93 @@
 #include <queue>
 
 namespace rpg {
+namespace {
+constexpr int columns=int(WorldMap::halfWidth)*2-1,rows=int(WorldMap::halfDepth+WorldMap::northLimit)-1,total=columns*rows;
+constexpr Vec2 Point(int index) {
+  return {float(index%columns)-(WorldMap::halfWidth-1),float(index/columns)-(WorldMap::halfDepth-1)};
+}
+constexpr unsigned Edge(int dx,int dz) {return 1u<<((dz+1)*3+dx+1);}
+
+bool Intersects(const Obstacle& o,Vec2 p,float radius) {
+  const float dx=p.x-std::clamp(p.x,o.center.x-o.halfX,o.center.x+o.halfX);
+  const float dz=p.z-std::clamp(p.z,o.center.z-o.halfZ,o.center.z+o.halfZ);
+  return dx*dx+dz*dz<radius*radius;
+}
+
+// Keep the original 10 cm lattice, including grazing and reverse queries.
+// Clip the sample indices on the dominant axis, never resample the segment.
+bool Crosses(const Obstacle& o,Vec2 from,Vec2 to,float radius,int steps) {
+  const float margin=radius+.0001f;
+  if(std::max(from.x,to.x)<o.center.x-o.halfX-margin || std::min(from.x,to.x)>o.center.x+o.halfX+margin ||
+     std::max(from.z,to.z)<o.center.z-o.halfZ-margin || std::min(from.z,to.z)>o.center.z+o.halfZ+margin)return false;
+  int first=1,stop=steps;
+  const float dx=to.x-from.x,dz=to.z-from.z;
+  if(steps>24) {
+    const bool x=std::abs(dx)>=std::abs(dz);
+    const float span=(x?o.halfX:o.halfZ)+margin;
+    const float d=x?o.center.x-from.x:o.center.z-from.z;
+    const float ratio=steps/(x?dx:dz);
+    const float mid=d*ratio,width=span*std::abs(ratio);
+    first=std::max(first,int(mid-width)-1);
+    stop=std::min(stop,int(mid+width)+2);
+  }
+  for(int i=first;i<stop;++i) {
+    const float t=float(i)/steps;
+    if(Intersects(o,{from.x+dx*t,from.z+dz*t},radius))return true;
+  }
+  return false;
+}
+}
+
+// Built once from the final collision geometry, shared by all simulation
+// snapshots. No actor, search queue or mutable cache lives in this index.
+struct WorldMap::Navigation {
+  static constexpr float side=8.f,padding=2.f;
+  static constexpr int width=int(halfWidth*2/side)+1,depth=int((halfDepth+northLimit)/side)+1;
+  static int X(float x){return std::clamp(int((x+halfWidth)/side),0,width-1);}
+  static int Z(float z){return std::clamp(int((z+halfDepth)/side),0,depth-1);}
+  std::array<std::vector<Obstacle>,width*depth> buckets;
+  std::array<std::uint16_t,total> blocked{};
+  std::array<float,total> height{};
+
+  explicit Navigation(const WorldMap& map) {
+    constexpr float actor=.45f;
+    for(int i=0;i<total;++i) {
+      const auto p=Point(i);
+      height[i]=Height(p);
+      // The atlas extends outside the walkable coast in the north.
+      if(Offshore(p)) {
+        if(std::abs(p.x-station.x)>extent.x-actor || std::abs(p.z-station.z)>extent.z-actor)blocked[i]=0x1ff;
+      } else if(p.z>halfDepth-actor)blocked[i]=0x1ff;
+    }
+    for(const auto& o:map.Obstacles()) {
+      // Duplicate the short list in source order to keep sweep tie breaks.
+      for(int z=Z(o.center.z-o.halfZ-padding-.001f);z<=Z(o.center.z+o.halfZ+padding+.001f);++z)
+        for(int x=X(o.center.x-o.halfX-padding-.001f);x<=X(o.center.x+o.halfX+padding+.001f);++x)
+          buckets[z*width+x].push_back(o);
+      // Only edges within one grid step of this prop can be obstructed.
+      const int cx=int(o.center.x-Point(0).x),cz=int(o.center.z-Point(0).z);
+      const int rx=int(o.halfX)+3,rz=int(o.halfZ)+3;
+      for(int z=std::max(0,cz-rz);z<=std::min(rows-1,cz+rz);++z)
+        for(int x=std::max(0,cx-rx);x<=std::min(columns-1,cx+rx);++x) {
+          const int at=z*columns+x;
+          const auto p=Point(at);
+          if(Intersects(o,p,actor)){blocked[at]=0x1ff;continue;}
+          for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx) {
+            if(!dx && !dz)continue;
+            if(Crosses(o,p,{p.x+dx,p.z+dz},actor,dx && dz?15:10))
+              blocked[at]|=std::uint16_t(Edge(dx,dz));
+          }
+        }
+    }
+  }
+};
+
+const std::vector<Obstacle>& WorldMap::Nearby(Vec2 from,float reach) const {
+  if(!navigation_ || reach>Navigation::padding)return obstacles_;
+  return navigation_->buckets[Navigation::Z(from.z)*Navigation::width+Navigation::X(from.x)];
+}
+
 WorldMap::WorldMap() {
   // Immutable content is built and routed once, then cheaply copied for save
   // validation and independent simulations. No global mutable actor state.
@@ -152,6 +239,10 @@ WorldMap::WorldMap(bool) {
   BuildGroundCover();
   obstacles_.push_back({{51,149},3.18f,3.18f,18.f,PropKind::Dressing});
   obstacles_.push_back({{40,151},2.1f,1.72f,4.f,PropKind::Dressing});
+  obstacles_.push_back({{59,168},1.02f,.59f,1.18f,PropKind::Dressing});
+  obstacles_.push_back({{51,170},.79f,.26f,2.1f,PropKind::Dressing});
+  obstacles_.push_back({{39.54f,144.85f},3.89f,.96f,1.62f,PropKind::Dressing});
+  navigation_=std::make_shared<Navigation>(*this);
 }
 
 GroundSurface WorldMap::SurfaceAt(Vec2 p) const {
@@ -203,11 +294,7 @@ bool WorldMap::CanStand(Vec2 p,float radius) const {
   if (!std::isfinite(p.x) || !std::isfinite(p.z) || !std::isfinite(radius) || radius<=0 ||
     (Offshore(p)?std::abs(p.x-station.x)>extent.x-radius || std::abs(p.z-station.z)>extent.z-radius:
                  std::abs(p.x)>halfWidth-radius || std::abs(p.z)>halfDepth-radius)) return false;
-  for (const auto& o : obstacles_) {
-    const float dx=p.x-std::clamp(p.x,o.center.x-o.halfX,o.center.x+o.halfX);
-    const float dz=p.z-std::clamp(p.z,o.center.z-o.halfZ,o.center.z+o.halfZ);
-    if (dx*dx+dz*dz < radius*radius) return false;
-  }
+  for(const auto& o:Nearby(p,radius))if(Intersects(o,p,radius))return false;
   return true;
 }
 
@@ -236,7 +323,7 @@ Vec2 WorldMap::Sweep(Vec2 from,Vec2 displacement,float radius,bool slide) const 
       if (side*displacement.x>0) accept((centre.x+side*(limits.x-radius)-from.x)/displacement.x,{-side,0});
       if (side*displacement.z>0) accept((centre.z+side*(limits.z-radius)-from.z)/displacement.z,{0,-side});
     }
-    for (const auto& o : obstacles_) {
+    for (const auto& o : Nearby(from,radius+std::max(std::abs(displacement.x),std::abs(displacement.z)))) {
       const Vec2 end{from.x+displacement.x,from.z+displacement.z};
       if (std::max(from.x,end.x)<o.center.x-o.halfX-radius || std::min(from.x,end.x)>o.center.x+o.halfX+radius ||
           std::max(from.z,end.z)<o.center.z-o.halfZ-radius || std::min(from.z,end.z)>o.center.z+o.halfZ+radius) continue;
@@ -288,19 +375,23 @@ bool WorldMap::CanTravel(Vec2 from,Vec2 to,float radius) const {
   // The boundary is convex and both endpoints are valid. Only props near the
   // segment can block an interior sample. Preserve the original sample lattice
   // and rounded-rectangle clearance; this is rejection, not coarser collision.
-  const float minX=std::min(from.x,to.x),maxX=std::max(from.x,to.x);
-  const float minZ=std::min(from.z,to.z),maxZ=std::max(from.z,to.z);
-  for(const auto& o:obstacles_) {
-    const float margin=radius+.0001f;
-    if(maxX<o.center.x-o.halfX-margin || minX>o.center.x+o.halfX+margin ||
-       maxZ<o.center.z-o.halfZ-margin || minZ>o.center.z+o.halfZ+margin) continue;
-    for (int i=1;i<steps;++i) {
-      const float t=static_cast<float>(i)/steps;
-      const Vec2 p{from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t};
-      const float dx=p.x-std::clamp(p.x,o.center.x-o.halfX,o.center.x+o.halfX);
-      const float dz=p.z-std::clamp(p.z,o.center.z-o.halfZ,o.center.z+o.halfZ);
-      if(dx*dx+dz*dz<radius*radius) return false;
+  if(navigation_ && radius<=1.5f && distance+radius>Navigation::padding) {
+    // Each interval fits inside the padded bucket at its midpoint, even
+    // diagonally. Use the bucket only as a candidate set. Crosses always
+    // tests the ORIGINAL segment, preserving the 10 cm lattice at seams.
+    const float reach=Navigation::padding-radius-.001f;
+    const int intervals=int(std::ceil(distance/(2*reach)));
+    int previous=-1;
+    for(int i=0;i<intervals;++i) {
+      const float t=(i+.5f)/intervals;
+      const int bucket=Navigation::Z(from.z+(to.z-from.z)*t)*Navigation::width+
+                       Navigation::X(from.x+(to.x-from.x)*t);
+      if(bucket==previous)continue;
+      previous=bucket;
+      for(const auto& o:navigation_->buckets[bucket])if(Crosses(o,from,to,radius,steps))return false;
     }
+  } else {
+    for(const auto& o:Nearby(from,radius+distance))if(Crosses(o,from,to,radius,steps))return false;
   }
   return true;
 }
@@ -308,16 +399,17 @@ bool WorldMap::CanTravel(Vec2 from,Vec2 to,float radius) const {
 std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
   if (Offshore(from)!=Offshore(to) || !CanStand(from,radius) || !CanStand(to,radius)) return {};
   if (CanTravel(from,to,radius)) return {to};
-  constexpr int columns=int(halfWidth)*2-1,rows=int(halfDepth+northLimit)-1,total=columns*rows;
-  const auto point=[=](int index) { return Vec2{float(index%columns)-(halfWidth-1),float(index/columns)-(halfDepth-1)}; };
+  const auto point=Point;
+  const auto* grid=radius==.45f?navigation_.get():nullptr;
   // Anchor to a visible free grid point rather than rounding into an obstacle.
   const auto anchor=[&](Vec2 p) {
     int best=-1; float nearest=std::numeric_limits<float>::max();
     const auto origin=point(0);
     const int cx=int(std::round(p.x-origin.x)),cz=int(std::round(p.z-origin.z));
     for(int ring=0;ring<std::max(columns,rows);++ring) {
-      for(int dz=-ring;dz<=ring;++dz) for(int dx=-ring;dx<=ring;++dx) {
-        if(std::max(std::abs(dx),std::abs(dz))!=ring) continue;
+      // Visit just the perimeter in the original tie-break order. An
+      // unreachable anchor used to rescan the entire square for every ring.
+      for(int dz=-ring;dz<=ring;++dz) for(int dx=-ring;dx<=ring;dx+=(std::abs(dz)==ring?1:2*ring)) {
         const int x=cx+dx,z=cz+dz;if(x<0 || z<0 || x>=columns || z>=rows) continue;
         const int i=z*columns+x;const auto candidate=point(i);
         const float distance=std::hypot(candidate.x-p.x,candidate.z-p.z);
@@ -334,40 +426,53 @@ std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
     return a.score==b.score?a.index>b.index:a.score>b.score;
   }};
   std::priority_queue<Visit,std::vector<Visit>,Later> open;
-  // A province-sized search cannot live on the Windows thread stack (a path
-  // may be requested while rendering UI previews or updating nested actors).
-  std::vector<float> costs(total,std::numeric_limits<float>::max());
-  std::vector<int> previous(total,-1);
-  std::vector<unsigned char> closed(total,0);
-  costs[start]=0; open.push({0,start});
+  // FindPath is synchronous and non-recursive. Stamp only visited cells, so
+  // a two-metre detour for a mob never clears three province-sized arrays.
+  // The scratch survives snapshots but never carries map data between calls.
+  struct Node { float cost=0;int previous=-1;unsigned stamp=0; };
+  thread_local std::vector<Node> nodes(total);
+  thread_local unsigned epoch=0;
+  epoch+=2;
+  if(epoch==0){std::fill(nodes.begin(),nodes.end(),Node{});epoch=2;}
+  const auto closed=epoch+1;
+  nodes[start]={0,-1,epoch};open.push({0,start});
+  const auto destination=point(goal);
   while (!open.empty()) {
     const int current=open.top().index; open.pop();
-    if (closed[current]) continue;
-    closed[current]=true;
+    if(nodes[current].stamp==closed)continue;
+    nodes[current].stamp=closed;
     if (current==goal) break;
     const int x=current%columns,z=current/columns;
     for (int dz=-1;dz<=1;++dz) for (int dx=-1;dx<=1;++dx) {
       if ((dx==0 && dz==0) || x+dx<0 || x+dx>=columns || z+dz<0 || z+dz>=rows) continue;
       const int next=(z+dz)*columns+x+dx;
-      if (closed[next] || !CanTravel(point(current),point(next),radius)) continue;
-      const float nextCost=costs[current]+std::hypot(dx!=0 && dz!=0?1.41421356f:1.f,Height(point(next))-Height(point(current)));
-      if (nextCost>=costs[next]) continue;
-      costs[next]=nextCost; previous[next]=current;
-      const Vec2 p=point(next), g=point(goal);
-      open.push({nextCost+std::hypot(p.x-g.x,p.z-g.z),next});
+      if(nodes[next].stamp==closed)continue;
+      if(grid) {
+        if((grid->blocked[current]&Edge(dx,dz)) || (grid->blocked[next]&Edge(0,0)))continue;
+      } else if(!CanTravel(point(current),point(next),radius))continue;
+      const float rise=grid?grid->height[next]-grid->height[current]:Height(point(next))-Height(point(current));
+      const float nextCost=nodes[current].cost+std::hypot(dx!=0 && dz!=0?1.41421356f:1.f,rise);
+      if(nodes[next].stamp==epoch && nextCost>=nodes[next].cost)continue;
+      nodes[next]={nextCost,current,epoch};
+      const Vec2 p=point(next);
+      const float xGap=std::abs(p.x-destination.x),zGap=std::abs(p.z-destination.z);
+      // Flat octile distance is a lower bound for the eight elevated edges.
+      // Preserve the original authoring pass when baking roads without a grid.
+      const float estimate=grid?std::max(xGap,zGap)+.41421356f*std::min(xGap,zGap):std::hypot(xGap,zGap);
+      open.push({nextCost+estimate,next});
     }
   }
-  if (!closed[goal]) return {};
+  if(nodes[goal].stamp!=closed)return {};
   std::vector<Vec2> route;
-  for (int index=goal;index!=-1;index=previous[index]) route.push_back(point(index));
+  for (int index=goal;index!=-1;index=nodes[index].previous) route.push_back(point(index));
   std::reverse(route.begin(),route.end()); route.push_back(to);
   // Greedy line-of-sight smoothing; every returned segment retains full clearance.
   std::vector<Vec2> result;
   Vec2 last=from;
   for (std::size_t i=0;i<route.size();) {
     std::size_t furthest=i;
-    for (std::size_t j=i;j<route.size();++j)
-      if (CanTravel(last,route[j],radius)) furthest=j;
+    for(std::size_t j=route.size();j>i;--j)
+      if(CanTravel(last,route[j-1],radius)){furthest=j-1;break;}
     result.push_back(route[furthest]); last=route[furthest]; i=furthest+1;
   }
   return result;

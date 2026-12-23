@@ -2,6 +2,7 @@
 #include "game/Portraits.h"
 #include "game/OldStyle.h"
 #include "game/HandPose.h"
+#include "game/ArmorPose.h"
 
 namespace {
 struct BindTransform { DirectX::XMFLOAT4X4 inverse,normal; };
@@ -42,20 +43,24 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     const auto clavicle=pose.UpperTransform()*XMMatrixTranslation(offset.x,offset.y,offset.z);
     store(12+i,clavicle,torso);
   }
+  const bool bow=outfit.classId==rpg::ClassId::Scout&&outfit.weapon;
+  std::array<XMFLOAT4X4,2> palms;
+  for(unsigned side=0;side<2;++side)
+    palms[side]=BuildHandPose(pose,side,outfit.weapon,outfit.shield&&!bow,pose.handCast).frame;
   for(unsigned side=0;side<2;++side) for(unsigned limb=0;limb<2;++limb) {
     const auto& chain=limb?pose.arms[side]:pose.legs[side];
-    // The IK elbow/knee plane is continuous through raised/forward limbs.
-    // Both segments must share it; a fixed forward axis or a shortest swing
-    // from the hanging arm has a pole in the playable attack range.
-    const auto upper=XMLoadFloat3(&chain.joint)-XMLoadFloat3(&chain.root);
-    const auto lower=XMLoadFloat3(&chain.end)-XMLoadFloat3(&chain.joint);
-    const auto plane=XMVector3Normalize(XMVector3Cross(upper,lower))*(limb?1.f:-1.f);
+    // The same anatomical hinge drives the fitted armour and the skin.
+    const auto plane=-armor::Hinge(chain,limb!=0);
     const unsigned first=(limb?6:2)+side*2;
     for(unsigned segment=0;segment<2;++segment) {
       const auto& rest=bind[first+segment];
       const auto from=XMLoadFloat3(segment?&chain.joint:&chain.root),to=XMLoadFloat3(segment?&chain.end:&chain.joint);
       const auto delta=to-from,up=XMVector3Normalize(delta);
-      const auto right=XMVector3Normalize(plane-up*XMVector3Dot(plane,up));
+      auto right=XMVector3Normalize(plane-up*XMVector3Dot(plane,up));
+      // Carry part of pronation along the radius, leaving the elbow
+      // centre, wrist centre and knuckle attachment exactly on the IK.
+      if(limb && segment && outfit.face==HumanFace::Player)
+        right=-armor::ForearmRight(-right,-up,XMLoadFloat4x4(&palms[side]));
       const auto forward=XMVector3Cross(right,up);
       const XMMATRIX posedFrame(right,delta,forward,XMVectorSetW(from,1));
       // The solved frame is orthogonal, with length only on its Y axis.
@@ -78,10 +83,8 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     }
     return result;
   }();
-  const bool bow=outfit.classId==rpg::ClassId::Scout&&outfit.weapon;
   for(unsigned side=0;side<2;++side) {
-    const auto hand=BuildHandPose(pose,side,outfit.weapon,outfit.shield&&!bow,pose.handCast);
-    const auto wrist=XMLoadFloat4x4(&wristBind[side])*XMLoadFloat4x4(&hand.frame);
+    const auto wrist=XMLoadFloat4x4(&wristBind[side])*XMLoadFloat4x4(&palms[side]);
     store(visual::wristBone+side,wrist,XMMatrixTranspose(XMMatrixInverse(nullptr,wrist)));
     const auto& ankle=visual::BodyBindPose()[3+side*2].to;
     const auto foot=XMMatrixTranslation(-ankle.x,-ankle.y,-ankle.z)*

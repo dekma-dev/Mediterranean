@@ -1,4 +1,5 @@
 #include "game/CharacterRig.h"
+#include "game/ArmorPose.h"
 #include "game/HandPose.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
@@ -268,6 +269,15 @@ void TerminalAttachmentChecks() {
     const auto palette=BuildCharacterRig(pose,outfit,{.3f,.3f,.3f,1});
     for(unsigned side=0;side<2;++side) {
       const auto a=BuildHandPose(rest,side,false,false,0),b=BuildHandPose(pose,side,true,false,pose.handCast);
+      // An attached wrist alone cannot detect a sleeve counter-rotating
+      // inside its straps. Compare off-axis directions in the live frames.
+      const unsigned bone=7+2*side;
+      const auto& segment=visual::BodyBindPose()[bone];
+      const auto bind=visual::BoneFrame(segment.from,segment.to);
+      const auto skin=bind*XMLoadFloat4x4(&palette.joints[bone]);
+      const auto plate=armor::Bracer(pose.arms[side],XMLoadFloat4x4(&b.frame),1.f,.86f);
+      Check(XMVectorGetX(XMVector3Dot(skin.r[0],XMVector3Normalize(plate.r[0])))<-.99999f,
+            "Sleeve twist separated from the rotating bracer");
       for(auto p:{XMFLOAT3{0,-.055f,-.043f},XMFLOAT3{.03f,-.055f,-.043f},XMFLOAT3{0,-.055f,-.032f}}) {
         auto q=a.Point(p);XMFLOAT3 transformed;
         XMStoreFloat3(&transformed,XMVector3TransformCoord(XMLoadFloat3(&q),XMLoadFloat4x4(&palette.joints[visual::wristBone+side])));

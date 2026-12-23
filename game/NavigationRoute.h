@@ -19,7 +19,7 @@ public:
   unsigned Searches() const { return searches_; }
   static float Separation(rpg::Vec2 a,rpg::Vec2 b) { return std::hypot(a.x-b.x,a.z-b.z); }
   static bool HasObjective(const rpg::Simulation& s) {
-    return s.TrackedHunt()>=0 || s.ReplayActive() || s.AnchorState()!=rpg::AnchorQuest::Complete ||
+    return s.Watch().tracking || s.TrackedHunt()>=0 || s.ReplayActive() || s.AnchorState()!=rpg::AnchorQuest::Complete ||
       s.FrontierCompleted()<rpg::frontierQuestCount;
   }
   void Update(float dt,const rpg::Simulation& s,bool marked,rpg::Vec2 pin) {
@@ -30,7 +30,8 @@ public:
     if(!enabled) { Reset(); return; }
     if(!std::isfinite(dt) || dt<0 || !Finite(from) || !Finite(goal)) { Reset(); return; }
     elapsed_+=std::min(dt,.25f);
-    const bool changed=state_==State::None || marked!=marked_ || Separation(goal,destination_)>(marked?.0001f:.5f);
+    const bool newSource=state_==State::None || marked!=marked_;
+    const bool changed=newSource || Separation(goal,destination_)>(marked?.0001f:.5f);
     if(!changed && elapsed_<.25f)return;
     elapsed_=0;
     const bool moved=Separation(from,origin_)>.05f;
@@ -61,38 +62,64 @@ public:
     if(Separation(from,endpoint_)<=(solidGoal?.35f:1.6f) && map.CanTravel(from,endpoint_,.45f)) {
       points_.clear();distance_=0;state_=State::Arrived;return;
     }
-    // Retain a valid route while walking it; searches are for changed endpoints,
-    // teleports or departure behind scenery, not for every rendered frame.
-    if(changed || teleported || points_.empty() || !map.CanTravel(from,points_.front(),.45f)) {
-      points_=map.FindPath(from,endpoint_,.45f);++searches_;
-    } else if(Separation(points_.back(),endpoint_)>.01f) {
-      const auto previous=points_.size()>1?points_[points_.size()-2]:from;
-      if(map.CanTravel(previous,endpoint_,.45f))points_.back()=endpoint_;
-      else {points_=map.FindPath(from,endpoint_,.45f);++searches_;}
-    }
-    if(points_.empty()) { state_=State::Unreachable;distance_=0;return; }
-    // Skip passed corners only when the replacement segment has actor clearance.
-    std::size_t first=0;
-    for(std::size_t i=1;i<points_.size();++i)if(map.CanTravel(from,points_[i],.45f))first=i;
-    if(first)points_.erase(points_.begin(),points_.begin()+first);
-    distance_=0;auto previous=from;
-    for(const auto point:points_) {
-      // Follow hills along the segment instead of measuring its endpoint chord.
-      const int steps=std::max(1,int(std::ceil(Separation(previous,point))));
-      const auto start=previous;
-      for(int i=1;i<=steps;++i) {
-        const float t=float(i)/steps;
-        const rpg::Vec2 next{start.x+(point.x-start.x)*t,start.z+(point.z-start.z)*t};
-        distance_+=std::hypot(Separation(previous,next),rpg::WorldMap::Height(next)-rpg::WorldMap::Height(previous));
-        previous=next;
+    // A moving marker changes only the last leg. Limit cumulative drift from
+    // the last search so a long pursuit cannot drag an old detour across town.
+    bool reroute=newSource || teleported || points_.empty() ||
+      Separation(endpoint_,searchTarget_)>6.f;
+    if(!reroute) {
+      if(map.CanTravel(from,endpoint_,.45f)) {
+        points_.resize(1);points_[0]=endpoint_;searchTarget_=endpoint_;
+      } else if(points_.size()==1) {
+        reroute=true;
+      } else {
+        const auto turn=points_[points_.size()-2];
+        if(Separation(points_.back(),endpoint_)>0 && !map.CanTravel(turn,endpoint_,.45f))reroute=true;
+        else {
+          // Walk past a corner even when it is now hidden behind the player.
+          // The retained interior is static and already clearance-tested.
+          auto first=points_.size()-1;
+          while(first && !map.CanTravel(from,points_[first-1],.45f))--first;
+          if(!first)reroute=true;
+          else {
+            points_.erase(points_.begin(),points_.begin()+(first-1));
+            points_.back()=endpoint_;
+          }
+        }
       }
     }
+    if(reroute) {
+      points_=map.FindPath(from,endpoint_,.45f);++searches_;
+      searchTarget_=endpoint_;
+    }
+    if(points_.empty()) { state_=State::Unreachable;distance_=0;return; }
+    if(reroute || measuredLegs_!=points_.size()) {
+      interior_=0;
+      for(std::size_t i=1;i+1<points_.size();++i)interior_+=GroundLength(points_[i-1],points_[i]);
+      measuredLegs_=points_.size();
+    }
+    distance_=GroundLength(from,points_.front())+interior_;
+    if(points_.size()>1)distance_+=GroundLength(points_[points_.size()-2],endpoint_);
     state_=State::Travelling;
   }
 private:
+  static float GroundLength(rpg::Vec2 start,rpg::Vec2 end) {
+    const int steps=std::max(1,int(std::ceil(Separation(start,end))));
+    auto previous=start;
+    float height=rpg::WorldMap::Height(start),length=0;
+    for(int i=1;i<=steps;++i) {
+      const float t=float(i)/steps;
+      const rpg::Vec2 next{start.x+(end.x-start.x)*t,start.z+(end.z-start.z)*t};
+      const float nextHeight=rpg::WorldMap::Height(next);
+      length+=std::hypot(Separation(previous,next),nextHeight-height);
+      previous=next;height=nextHeight;
+    }
+    return length;
+  }
   static bool Finite(rpg::Vec2 p){return std::isfinite(p.x) && std::isfinite(p.z);}
   State state_=State::None;
-  rpg::Vec2 origin_{},destination_{},endpoint_{};
+  rpg::Vec2 origin_{},destination_{},endpoint_{},searchTarget_{};
+  std::size_t measuredLegs_=0;
+  float interior_=0;
   bool marked_=false;
   float elapsed_=0,distance_=0;
   unsigned searches_=0;

@@ -35,6 +35,47 @@ bool ReferenceTravel(const rpg::WorldMap& map,rpg::Vec2 from,rpg::Vec2 to,float 
   }
   return true;
 }
+void ProvinceChecks(const rpg::WorldMap& map,bool benchmark) {
+  // Real routes back to the initial quest giver. Include camera test sites
+  // far outside the village loop, and offset the first step on each run.
+  constexpr rpg::Vec2 starts[]={{0,-10},{0,-20},{-26,-30},{40,32},{75,41},{-74,-70},
+    {-37,-107},{73,-91},{69,82},{53,100},{-68,74},{-111,111}};
+  for(auto start:starts) {
+    double sum=0,peak=0;
+    unsigned count=0;
+    for(int k=0;k<3;++k) {
+      const rpg::Vec2 from{start.x+k*.25f,start.z};
+      const auto begin=std::chrono::steady_clock::now();
+      const auto route=map.FindPath(from,rpg::WorldMap::questGiver);
+      const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+      sum+=ms;peak=std::max(peak,ms);count+=unsigned(route.size());
+      Require(!route.empty(),"Province route unexpectedly disconnected");
+      auto previous=from;
+      for(auto waypoint:route) {
+        Require(ReferenceTravel(map,previous,waypoint,.45f),"Long route clips terrain or a prop");
+        previous=waypoint;
+      }
+      Require(previous.x==rpg::WorldMap::questGiver.x && previous.z==rpg::WorldMap::questGiver.z,"Missing endpoint");
+    }
+    if(benchmark)std::cout<<start.x<<','<<start.z<<" avg "<<sum/3<<" max "<<peak<<" ms, waypoints "<<count<<'\n';
+  }
+  // Compare indexed short-range lookups with a full, independent prop scan.
+  // Test both sides of every bucket boundary and the detached island.
+  for(int z=-128;z<=174;z+=8)for(int x=-120;x<=120;x+=8)
+    for(float delta:{-.001f,0.f,.001f})for(float radius:{.05f,.4f,.45f,1.99f,2.01f}) {
+      const rpg::Vec2 p{x+delta,z-delta};
+      const auto centre=map.Offshore(p)?map.station:rpg::Vec2{};
+      const auto size=map.Offshore(p)?map.extent:rpg::Vec2{map.halfWidth,map.halfDepth};
+      bool free=std::abs(p.x-centre.x)<=size.x-radius && std::abs(p.z-centre.z)<=size.z-radius;
+      for(const auto& o:map.Obstacles()) {
+        if(!free)break;
+        const float dx=p.x-std::clamp(p.x,o.center.x-o.halfX,o.center.x+o.halfX);
+        const float dz=p.z-std::clamp(p.z,o.center.z-o.halfZ,o.center.z+o.halfZ);
+        if(dx*dx+dz*dz<radius*radius)free=false;
+      }
+      Require(map.CanStand(p,radius)==free,"Spatial lookup missed a bucket edge");
+    }
+}
 void TravelChecks(const rpg::WorldMap& map,bool benchmark) {
   struct Query {rpg::Vec2 from,to;float radius;};std::vector<Query> queries;
   unsigned seed=12345;
@@ -42,6 +83,22 @@ void TravelChecks(const rpg::WorldMap& map,bool benchmark) {
   for(int i=0;i<4096;++i) queries.push_back({{coordinate(),coordinate()},{coordinate(),coordinate()},std::array<float,4>{.05f,.4f,.45f,1.f}[i%4]});
   if(!benchmark) {
     for(const auto& q:queries) Require(map.CanTravel(q.from,q.to,q.radius)==ReferenceTravel(map,q.from,q.to,q.radius),"Travel optimization changed clearance");
+    // Include long paths crossing padded cell seams, both ends of the
+    // acceleration range, and larger actors using the full prop scan.
+    for(int i=0;i<192;++i) {
+      const rpg::Vec2 a{coordinate()*3.5f,coordinate()*3.5f},b{coordinate()*3.5f,coordinate()*3.5f};
+      const float radius=std::array<float,6>{.05f,.45f,.60f,1.49f,1.5f,1.51f}[i%6];
+      Require(map.CanTravel(a,b,radius)==ReferenceTravel(map,a,b,radius) &&
+              map.CanTravel(b,a,radius)==ReferenceTravel(map,b,a,radius),"Long travel changed the sample lattice");
+    }
+    const auto expected=map.FindPath({-111,111},rpg::WorldMap::questGiver);
+    for(int i=0;i<12;++i) {
+      map.FindPath({53,100},{-68,74},i%2?.45f:.6f);
+      const auto repeated=map.FindPath({-111,111},rpg::WorldMap::questGiver);
+      Require(repeated.size()==expected.size() && !expected.empty(),"Previous search leaked into route length");
+      for(std::size_t j=0;j<expected.size();++j)
+        Require(repeated[j].x==expected[j].x && repeated[j].z==expected[j].z,"Previous search changed a retained waypoint");
+    }
     for(const auto& o:map.Obstacles()) for(float radius:{.05f,.4f,.45f,1.f}) for(float epsilon:{-.0001f,0.f,.0001f}) {
       const float x=o.center.x-o.halfX-radius+epsilon;
       const rpg::Vec2 from{x,o.center.z-o.halfZ-1},to{x,o.center.z+o.halfZ+1};
@@ -108,6 +165,8 @@ void SurfaceChecks(const rpg::WorldMap& map,bool benchmark) {
 int main(int argc,char** argv) {
   rpg::WorldMap map;
   if(argc==2 && std::string(argv[1])=="--surface-benchmark") {SurfaceChecks(map,true);return 0;}
+  if(argc==2 && std::string(argv[1])=="--field-benchmark") {ProvinceChecks(map,true);return 0;}
+  ProvinceChecks(map,false);
   SurfaceChecks(map,false);
   using Ship=rpg::Anchorage;
   CheckRoute(map,{22,95},Ship::pier);

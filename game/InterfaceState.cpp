@@ -1,8 +1,64 @@
 #include "game/Interface.h"
+#include "game/BuildLayout.h"
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 namespace ui {
+int Interface::SpellList::PageStart(int selected) const {
+  return std::max(0,Index(selected))/buildlayout::rows*buildlayout::rows;
+}
+int Interface::SpellList::Turn(int selected,int direction) const {
+  const int start=PageStart(selected)+direction*buildlayout::rows;
+  return start>=0 && start<count?ids[start]:-1;
+}
+Interface::SpellList Interface::ListedSpells(rpg::ClassId school,int level,SpellFilter filter) const {
+  SpellList list;
+  // Group by unlock level without shuffling the pages when the character levels.
+  for(int id=0;id<(rpg::AdvancedClass(school)?int(rpg::spells.size()):8);++id) {
+    if(!rpg::ValidSpell(id))continue;
+    if(filter!=SpellFilter::All && level<rpg::SpellLevel(id))continue;
+    if(filter==SpellFilter::Missing && IsBound(id,school))continue;
+    int pos=list.count++;
+    while(pos>0 && rpg::SpellLevel(list.ids[pos-1])>rpg::SpellLevel(id)) {
+      list.ids[pos]=list.ids[pos-1];--pos;
+    }
+    list.ids[pos]=id;
+  }
+  return list;
+}
+void Interface::FilterBook(SpellFilter filter,rpg::ClassId school,int level) {
+  spellFilter=filter;spellDetails=false;
+  const auto list=ListedSpells(school,level);
+  if(list.count && !list.Contains(selectedSpell))lastSpell=selectedSpell=list.ids[0];
+  InvalidateHitRegions();
+}
+void Interface::PlaceSpell(int spell,int slot,rpg::ClassId school,int level) {
+  if(!EditingSpells() || slot<0 || slot>=hotbarSlots || !rpg::ValidClass(school) ||
+     !rpg::ValidSpell(spell) || (spell>7 && !rpg::AdvancedClass(school)) || level<rpg::SpellLevel(spell))return;
+  const auto before=ListedSpells(school,level);
+  if(!before.Contains(spell))return;
+  AssignHotbar(spell,slot,school);
+  int focus=spell;
+  if(spellFilter==SpellFilter::Missing) {
+    const auto after=ListedSpells(school,level);
+    // Keep the next unbound ability under the same pointer. A replacement
+    // may itself return the displaced ability to this list.
+    if(after.count)focus=after.ids[std::min(before.Index(spell),after.count-1)];
+  }
+  if(selectedSpell!=focus)spellDetails=false;
+  lastSpell=selectedSpell=focus;
+  InvalidateHitRegions();
+}
+void Interface::RemoveBinding(int slot,rpg::ClassId school,int level) {
+  const int previous=HotbarSpell(slot,school);
+  if(previous<0)return;
+  ClearHotbar(slot,school);
+  if(!EditingSpells())return;
+  const auto list=ListedSpells(school,level);
+  if(spellFilter==SpellFilter::Missing && !list.Contains(selectedSpell) && list.count)
+    selectedSpell=lastSpell=list.ids[0];
+  InvalidateHitRegions();
+}
 template<class State> std::string OpportunityKeys(const Interface& ui,const State& s) {
   std::string result;int count=0;std::array<bool,rpg::spells.size()> seen{};
   for(int slot=0;slot<Interface::hotbarSlots;++slot){
@@ -61,7 +117,7 @@ void Interface::Show(Panel next) {
 }
 void Interface::SetOnly(Panel next) {
   ResetFitting();
-  selectedSpell=-1; talentPage=0; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
+  selectedSpell=lastSpell=0; spellFilter=SpellFilter::All; spellDetails=false; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
   CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=false; panel=Panel::None; Show(next);
 }
 void Interface::Toggle(Panel next) {
@@ -81,7 +137,7 @@ bool Interface::IsOpen(Panel next) const {
 bool Interface::PointerOverWindow() const {
   // Visible windows still occlude world input while their new hit geometry is
   // pending. A resize must neither activate an old button nor click through.
-  return panel==Panel::Menu || WindowBounds(panel).Contains(mouseX_,mouseY_) ||
+  return panel==Panel::Menu || (EditingSpells()?buildlayout::BookWindow:WindowBounds(panel)).Contains(mouseX_,mouseY_) ||
     (characterOpen && WindowBounds(Panel::Character).Contains(mouseX_,mouseY_)) ||
     (inventoryOpen && WindowBounds(Panel::Inventory).Contains(mouseX_,mouseY_));
 }
@@ -107,7 +163,7 @@ bool Interface::ApplyLayout(const HudLayout& result) {
   if(!result.valid || result.state!=StateKey() || !std::isfinite(result.width) || !std::isfinite(result.height) ||
      result.width<=0 || result.height<=0)return false;
   regions_=result.regions;renderedState_=result.state;renderedWidth_=result.width;renderedHeight_=result.height;
-  renderedClass_=result.school;
+  renderedClass_=result.school;renderedLevel_=result.level;
   if(result.reconcile) {
     selected=result.selected;selectedBag=result.selectedBag;selectedTalent=result.selectedTalent;
     questPage=result.questPage;questTextKey_=result.questTextKey;
@@ -176,6 +232,11 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   }
   const Region* hit=nullptr;
   for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->Contains(mouseX_,mouseY_)) { hit=&*it; break; }
+  if(EditingSpells() && !spellDetails && !held && !clicked && !released && !rightClicked && dragSpell_<0 &&
+     std::isfinite(wheel) && wheel!=0 && buildlayout::Spells.Contains(mouseX_,mouseY_)) {
+    const int id=ListedSpells(renderedClass_,renderedLevel_).Turn(selectedSpell,wheel<0?1:-1);
+    return id<0?Event{}:Event{Action::TurnBook,id};
+  }
   if(turningHero_) {
     if(rightClicked || !(held || released))CancelDrag();
     else {
@@ -198,7 +259,7 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   // slot beneath it as a new remove/use action.
   if(rightClicked && (dragSpell_>=0 || dragItem_!=Item::None)) {CancelDrag();return {};}
   if(rightClicked && hit && hit->event.action==Action::Hotbar) {
-    CancelDrag();ClearHotbar(hit->event.value,renderedClass_);return {};
+    CancelDrag();RemoveBinding(hit->event.value,renderedClass_,renderedLevel_);return {};
   }
   if(dragSpell_>=0 && (held || released) && std::hypot(mouseX_-pressX_,mouseY_-pressY_)>6) dragging_=true;
   if(released && dragSpell_>=0) {
@@ -206,17 +267,30 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
     if(hit && hit->event.action==Action::Hotbar) {
       if(dragging_) {
         if(dragHotbar_>=0) MoveHotbar(dragHotbar_,hit->event.value,renderedClass_);
-        else AssignHotbar(dragSpell_,hit->event.value,renderedClass_);
+        else PlaceSpell(dragSpell_,hit->event.value,renderedClass_,renderedLevel_);
+      } else if(dragHotbar_==hit->event.value && EditingSpells()) {
+        // Inspect the existing binding without firing a spell or consuming a potion.
+        if(rpg::ValidSpell(dragSpell_) && (dragSpell_<=7 || rpg::AdvancedClass(renderedClass_)))
+          result={Action::SelectSpell,dragSpell_};
       } else if(dragHotbar_==hit->event.value && hit->enabled) {
         result=dragSpell_==4?Event{Action::UseItem,int(Item::Potion)}:Event{Action::Ability,dragSpell_};
       }
     }
     if(dragging_ && dragHotbar_>=0 && !PointerOverUi() && x>=0 && y>=0 && x<width && y<height)
-      ClearHotbar(dragHotbar_,renderedClass_);
+      RemoveBinding(dragHotbar_,renderedClass_,renderedLevel_);
     CancelDrag();return result;
   }
   if(clicked && hit && (hit->event.action==Action::Hotbar || hit->event.action==Action::SelectSpell)) {
-    CancelDrag();dragHotbar_=hit->event.action==Action::Hotbar?hit->event.value:-1;
+    CancelDrag();
+    // Level-gated spells still open their description. They cannot start a drag.
+    if(hit->event.action==Action::SelectSpell && !hit->enabled)return hit->event;
+    if(EditingSpells() && hit->event.action==Action::Hotbar && HotbarSpell(hit->event.value,renderedClass_)<0) {
+      if(hit->enabled && FreeBinding(selectedSpell,renderedClass_)>=0) {
+        PlaceSpell(selectedSpell,hit->event.value,renderedClass_,renderedLevel_);
+      }
+      return {};
+    }
+    dragHotbar_=hit->event.action==Action::Hotbar?hit->event.value:-1;
     dragSpell_=dragHotbar_>=0?HotbarSpell(dragHotbar_,renderedClass_):hit->event.value;
     pressX_=mouseX_;pressY_=mouseY_;
     return hit->event.action==Action::SelectSpell?hit->event:Event{};

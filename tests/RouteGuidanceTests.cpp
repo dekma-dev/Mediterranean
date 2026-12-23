@@ -49,6 +49,36 @@ void Routing() {
   route.Update(0,map,start,{0,-8.9f},true,true);
   Check(std::abs(route.Destination().z+8.9f)<.001f,"Small manual pin change was ignored while stationary");
 }
+void MovingEndpoint() {
+  WorldMap map;
+  for(auto home:{Vec2{53,100},Vec2{69,82},Vec2{-39,-85},Vec2{-68,74},Vec2{73,-91},Vec2{73,41}}) {
+    Route route;
+    for(int frame=0;frame<180;++frame) {
+      const Vec2 moving{-.95f+1.9f*frame/180.f,-10};
+      route.Update(1.f/60,map,home,moving,true,true);
+      Validate(route,map,home);
+      Check(Route::Separation(route.Points().back(),moving)<.0001f,"A moving waypoint was throttled or snapped to an old position");
+      float metres=0;Vec2 start=home;
+      for(auto finish:route.Points()) {
+        const int steps=int(std::ceil(Route::Separation(start,finish)));
+        auto prev=start;
+        for(int n=1;n<=steps;++n) {
+          const float t=float(n)/steps;
+          Vec2 next{start.x+(finish.x-start.x)*t,start.z+(finish.z-start.z)*t};
+          metres+=std::hypot(Route::Separation(prev,next),WorldMap::Height(prev)-WorldMap::Height(next));
+          prev=next;
+        }
+        start=finish;
+      }
+      Check(std::abs(metres-route.Distance())<.01f,"Cached hill distance drifted after a change to the last leg");
+    }
+    Check(route.Searches()<18,"Small target movements restarted a whole-province search every frame");
+    route.Update(0,map,home,{51,158},true,true);
+    Check(route.Status()==Route::State::Unreachable && route.Points().empty(),"A moved pin retained an inland route across open water");
+    route.Update(0,map,home,WorldMap::spawn,true,false);
+    Validate(route,map,home);
+  }
+}
 void Walking() {
   for(int hz:{30,144}) {
     Simulation s;Route route;const auto destination=WorldMap::residents[6].position;
@@ -72,5 +102,5 @@ void Walking() {
   }
 }
 }
-int main()try{Routing();Walking();std::cout<<"PASS: navigation clearance, lifecycle, cache and real caravan approach at 30/144 Hz\n";}
+int main()try{Routing();MovingEndpoint();Walking();std::cout<<"PASS: navigation clearance, moving goals, hill distance and caravan approach at 30/144 Hz\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
