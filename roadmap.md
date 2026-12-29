@@ -1,5 +1,23 @@
 # Mediterranean Roadmap
 
+## 0.1.76 — Night Choir rehearsals
+
+[Three playable lessons](START_AND_DEBUG.md#rehearse-one-mechanic) let the player practise a shared invocation, crystal alignment and the three Echo lanes before winning Copper. Each lesson uses the actual arena and combat rules. In the full trial the result now distinguishes the invocation forecast from the contacts that actually landed. Practice aids and equipment loans stay inside the rehearsal.
+
+Next, observe a first-time player entering by keyboard, then have them repeat the scored fight without ground markers. Check whether they recognise a two-target opportunity, wait for the lock and anticipate the next Echo. Compare melee and ranged builds with three Fortitude pieces before tuning shields or rewards. The performance reports now include local and non-local graphics memory snapshots for the pending integrated-GPU comparison.
+
+## 0.1.75 — Lower memory use and fewer redundant world draws
+
+The renderer releases decoded body, hand and outfit data during device setup. Rigid scenery gets a tighter visibility test after the initial sphere check. The wide shadow pass can omit live casters covered by the central detail layer, with a full-depth fallback for steep views. See [performance checks](START_AND_DEBUG.md#choosing-a-gameplay-frame-limit) and the measurements in [progress.md](progress.md).
+
+Next, measure foreground travel and combat on a PC with integrated graphics and shared memory. Record resident memory, commit, local and shared GPU allocation, slow frames and the cost of opaque shading in populated areas. Compare the two highest-cost views with identical assets and camera paths. Keep the frame cap, resolution, mesh detail and shadow settings fixed during each comparison.
+
+## 0.1.74 — Frame delivery and geometry memory
+
+The D3D11 client now prefers flip presentation. [Gameplay frame limits](START_AND_DEBUG.md#choosing-a-gameplay-frame-limit) are adjustable per run. Static scenery and terrain weights are prepared during loading. Index and joint streams use narrower storage without reducing mesh detail. The camera can reject live shadow draws whose projected bounds miss every visible receiver.
+
+Next, measure the same province route on integrated graphics and in a foreground session at 60 and 120 Hz. Record the actual refresh rate, interval tails, graphics memory budget and process memory separately. Compare the heaviest opaque passes in Mirestead and Customs Anchorage against the measured frame budget before changing material shaders. Keep camera coverage, animation timing and model detail fixed for these comparisons.
+
 ## 0.1.73 — Night Choir
 
 [Night Choir](START_AND_DEBUG.md#night-choir) opens a second path after Copper. This two-act fight tests whether the player can set up a shared rune hit, redirect a tracking attack, and keep fighting once the safe space changes. A clean break builds a barrier for the last exchange. All three invocations can earn the optional Duet. The hero retains the record and ore across returns to the campaign.

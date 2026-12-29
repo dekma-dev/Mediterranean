@@ -2491,6 +2491,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    }
    c.Ring(1170,94,59,gold,1.5f);c.Ring(1170,94,30,border,1);
    if(trial.Choir() && trial.wave==3 && !s.Gate().Finished()) {
+     rpg::Vec2 destination;
+     if(trial.Guide(s.Player(),destination)) {
+       const auto spot=pin(destination);
+       const bool setup=trial.beat==B::Beat::Aim || trial.beat==B::Beat::Exposed;
+       c.Ring(spot.x,spot.z,6,setup?gold:jade,1.5f);
+       c.Diamond(spot.x,spot.z,3,4,ink);
+     }
      if(trial.Warning() || trial.beat==B::Beat::Aftershock) {
        const auto tone=trial.beat==B::Beat::Aim?(trial.Aligned()?jade:gold):lava;
        const auto p=pin(trial.BeamAt(trial.echo?-B::boundary:0)),q=pin(trial.BeamAt(B::boundary));
@@ -2544,10 +2551,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      (trial.beat==Beat::Aim && trial.Aligned()) || (trial.beat==Beat::Aftershock && trial.success)?mint:fire;
    c.Frame(tracker,{.04f,.035f,.027f,.93f},border);
    layoutResult.regions.push_back({tracker,{},false});
-   c.FitText(1029,204,161,B::Name(trial.tier),15,gold);
+   const auto heading=trial.Rehearsing()?trial.LessonName():B::Name(trial.tier);
+   c.FitText(1029,204,161,heading,15,gold);
    c.Center(1194,204,58,Tenths(finished?round.time:std::max(0.f,B::Limit(trial.tier)-round.time))+"s",14,ink);
    const auto phase=trial.Choir()?(trial.wave==1?"1 / 2    ":"2 / 2    "):std::to_string(trial.wave)+" / 3    ";
-   c.FitText(1029,228,224,phase+localization::Translate(trial.ActName()),14,ink);
+   const bool duetLesson=trial.lesson==B::Lesson::Duet;
+   const bool echoLesson=trial.lesson==B::Lesson::Echo;
+   const int score=echoLesson?trial.dodged:trial.cleanBreaks;
+   if(trial.Rehearsing()) {
+     const auto label=duetLesson?localization::Translate("Loaned rune   /   Stormstep"):
+       localization::Translate(echoLesson?"Echoes dodged":"Clean breaks")+"   "+std::to_string(score)+" / 3";
+     c.FitText(1029,228,224,label,14,mint);
+   } else c.FitText(1029,228,224,phase+localization::Translate(trial.ActName()),14,ink);
    for(int j=0;j<(trial.wave==3?1:2);++j) {
      const auto& unit=s.Combatants()[j];
      const Rect row{1026,251+j*37.f,230,35};
@@ -2560,7 +2575,14 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      if(unit.health>0)c.RectFill({1032,row.y+23,216*std::min(1.f,unit.health/unit.MaxHealth()),5},shielded?mint:fire);
      if(round.phase==Phase::Battle && unit.health>0)layoutResult.regions.push_back({row,{Action::GateTarget,int(unit.id)},true});
    }
-   if(trial.wave==3 && trial.Choir()) {
+   if(echoLesson) {
+     c.FitText(1032,293,135,"Echo sequence",14,gold);
+     for(int j=0;j<3;++j) {
+       const float x=1180.f+28*j;
+       c.Diamond(x,301,8,12,(trial.echoHistory&(1u<<j))?mint:j<trial.cycle?fire:border);
+       if(!finished && j==trial.cycle)c.Ring(x,301,12,gold,1.5f);
+     }
+   } else if(trial.wave==3 && trial.Choir()) {
      c.FitText(1032,293,135,trial.plates?"Crystals":"Ward broken",14,trial.plates?gold:mint);
      for(int j=0;j<3;++j) {
        const float x=1180.f+28*j;
@@ -2574,20 +2596,46 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Center(1140,296,108,"Seal",14,trial.plates&2?fire:mint);
      for(int j=0;j<2;++j)c.RectFill({1033+111.f*j,317,101,2},trial.plates&(1<<j)?fire:mint);
    }
-   c.Wrap(1030,333,218,won?(trial.Choir()?"The last note fades. Kair has fallen.":"The forge is silent. The bell is yours."):
-     finished?"The trial is over.":trial.Hint(),13,won?mint:accent,3);
+   const auto advice=[&]() -> const char* {
+     if(finished && trial.Rehearsing())return won?"Lesson complete":"Rehearsal ended";
+     if(won)return trial.Choir()?"The last note fades. Kair has fallen.":"The forge is silent. The bell is yours.";
+     if(finished)return "The trial is over.";
+     if(duetLesson) {
+       const auto& rune=s.Engraving();
+       if(trial.duet || rune.call.pending || rune.call.cooldown>0)return trial.DuetReport();
+       if(rune.call.Ready())return s.InvocationAim().targets==2?"Both in reach. Press T now.":"Hold V. Wait for two targets on T.";
+       if(rune.charges)return s.TargetActor() && s.TargetActor()->id!=rune.foe?
+         "Strike the second cantor now.":"Press Tab and strike the other cantor.";
+       return "Hit a cantor to start Stormstep.";
+     }
+     if(trial.Choir() && trial.wave==1 && !trial.duet && s.Engraving().call.cooldown>0)return trial.DuetReport();
+     if(trial.Rehearsing() && trial.Warning() && trial.beat!=Beat::Aim && !trial.InBeam(s.Player()))
+       return "Clear. Stay outside until impact.";
+     return trial.Hint();
+   };
+   c.Wrap(1030,333,218,advice(),13,won?mint:accent,3);
    c.FitText(1030,391,220,"F7   Retry     /     F6   Return",13,gold);
    if(finished) {
-     const auto title=won?(trial.Choir()?"The choir falls silent":"The bell falls silent"):round.phase==Phase::Defeat?"The forge claims another":
+     const auto title=trial.Rehearsing()?(won?"Lesson complete":"Rehearsal ended"):
+       won?(trial.Choir()?"The choir falls silent":"The bell falls silent"):round.phase==Phase::Defeat?"The forge claims another":
        round.phase==Phase::Boundary?"Left the ring":"Time elapsed";
      const Rect badge{424,126,432,221};
      c.Frame(badge,dark,won?gold:fire);
      c.Banner({455,113,370,37},title,20);
-     c.Center(439,163,402,localization::Translate(B::Name(trial.tier))+"    /    "+Tenths(round.time)+"s",16,gold);
+     c.Center(439,163,402,localization::Translate(heading)+"    /    "+Tenths(round.time)+"s",16,gold);
      const auto result=[&](float x,const char* name,int value) {
        c.Center(x,191,117,name,12,muted);c.Center(x,208,117,std::to_string(value),17,ink);
      };
      result(450,"Damage dealt",int(round.dealt));result(582,"Taken",int(round.taken));result(714,"Mistakes",trial.errors);
+     if(trial.Rehearsing()) {
+       const char* reason=round.phase==Phase::Boundary?"Stay inside the outer ring.":
+         round.phase==Phase::Timeout?"Time elapsed":duetLesson?trial.DuetReport():
+         won?"Three clean moves. Try the full encounter.":echoLesson?"Leave the red strip before each beat.":"Wait for red, then dodge all three beams.";
+       c.FitText(450,239,380,reason,15,won?mint:fire);
+       if(!duetLesson)c.Center(438,267,404,localization::Translate(echoLesson?"Echoes dodged":"Clean breaks")+
+         "    "+std::to_string(score)+" / 3",15,ink);
+       c.Center(438,289,404,"Practice only. No records or ore.",13,muted);
+     } else {
      if(won) {
        const auto reward=trial.payout?localization::Translate("Ore")+"  +"+std::to_string(trial.payout):localization::Translate("Reward claimed");
        c.Center(437,239,406,reward+"   /   "+localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
@@ -2595,8 +2643,9 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      } else c.Center(437,239,406,round.phase==Phase::Boundary?"Stay inside the outer ring.":trial.Hint(),14,fire);
      c.Center(438,268,404,localization::Translate("Hits into shields")+"   "+std::to_string(trial.wardHits)+
        "      /      "+localization::Translate("Exposed time")+"   "+Tenths(trial.exposedTime)+"s",14,gold);
-     if(trial.Choir())c.Center(438,289,404,trial.duet?(won?"Duet completed":"Duet lost on defeat"):
-       "Duet missed",13,trial.duet && won?mint:muted);
+     if(trial.Choir())c.FitText(450,289,380,trial.duet?(won?"Duet completed":"Duet lost on defeat"):
+       trial.DuetReport(),13,trial.duet && won?mint:muted);
+     }
      c.Center(438,trial.Choir()?312:306,404,"F7   Retry     /     F6   Return",15,ink);
      layoutResult.regions.push_back({badge,{},false});
      if(s.Engraving().kind!=rpg::Rune::None) {
@@ -2625,7 +2674,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      const bool sheltered=trial.beat==Beat::Refuge && B::Distance(s.Player(),trial.mark)<=B::sanctuary;
      const auto text=approach?trial.ActName():sheltered?"Hold the seal!":
        jump?"SPACE    Jump!" :trial.Hint();
-     c.Center(454,120,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
+     if(trial.Choir())c.FitText(456,120,315,trial.Rehearsing()?(approach?heading:advice()):text,15,ink);
+     else c.Center(454,120,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
      c.Center(785,120,42,Tenths(std::max(0.f,until)),15,accent);
      c.RectFill({455,148,370,5},dark);
      c.RectFill({455,148,370*std::clamp(until/(incomingRing?1.5f:trial.duration),0.f,1.f),5},approach || jump?gold:accent);
@@ -4660,7 +4710,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      constexpr int id=rpg::BellRecords::choir;
      constexpr Color ice{.39f,.96f,.90f,1},ruby{1,.33f,.22f,1},amethyst{.83f,.67f,1,1};
      const bool open=book.Open(id);
-     button({310,138,184,31},"Three bells",Action::Trials);
+     button({310,138,184,31},"Three bells   /   Tab",Action::Trials);
      c.FitText(513,144,450,"Kair sings through the stones. Turn his voice against him.",15,gold);
      c.Frame({310,181,262,334},dark,border);
      c.Gradient({314,185,254,235},{.12f,.09f,.18f,1},{.022f,.035f,.044f,1});
@@ -4715,7 +4765,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      button({790,456,177,44},open?(book.best[3]?"Try again":"Enter the ring"):"Win Copper first",Action::EnterTrial,id,open && s.CanEnterTrial());
    } else {
    c.FitText(316,146,445,"Varg bound two brothers to his furnace. Silence his three bells.",16,gold);
-   button({778,137,191,31},B::Name(rpg::BellRecords::choir),Action::Trials,rpg::BellRecords::choir);
+   button({778,137,191,31},"Night Choir   /   Tab",Action::Trials,rpg::BellRecords::choir);
    const char* rules[]={
      "Weaken both brothers. After the first falls, the other can revive him.",
      "Lure the guards into the marked blast. Run out when the circle stops.",
@@ -4747,9 +4797,19 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      button({x+10,465,196,37},book.best[i]?"Try again":"Enter the ring",Action::EnterTrial,tier,open && s.CanEnterTrial());
    }
    }
+   if(choirPage) {
+     c.FitText(316,530,150,"Rehearse",15,gold);
+     const bool safe=s.CanEnterTrial();
+     button({465,520,158,32},"1   Duet",Action::Rehearse,int(B::Lesson::Duet),safe);
+     button({632,520,158,32},"2   Crystals",Action::Rehearse,int(B::Lesson::Prisms),safe);
+     button({799,520,164,32},"3   Echo",Action::Rehearse,int(B::Lesson::Echo),safe);
+     c.FitText(317,564,467,safe?"Practice only. No records or ore.":
+       "Leave combat and stand on safe ground to train.",14,safe?muted:gold);
+   } else {
    c.Center(311,532,658,s.CanEnterTrial()?"Fight with your own equipment. Health and supplies return when you leave.":
      "Leave combat and stand on safe ground to train.",14,s.CanEnterTrial()?ink:gold);
    c.FitText(317,564,467,"F7   Retry     /     F6   Leave with your record and earned ore",14,muted);
+   }
    button({801,556,160,31},"Runes   /   F4",Action::Runes);
  } else if(panel==Panel::Dispatch) {
   using O=rpg::WatchOrder;

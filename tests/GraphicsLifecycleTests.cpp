@@ -18,6 +18,13 @@ struct GraphicsLifecycleTestAccess {
   static void Fail(Renderer& r,HRESULT code){r.Check(code,L"Injected native lifecycle regression");}
   static unsigned Recoveries(const Engine& e){return e.graphicsRecoveries_;}
   static bool ClockReset(const Engine& e){return e.resetFrameClock_;}
+  static bool CurrentWorldResources(const Renderer& r) {
+    if(!r.terrainView_ || !r.mapView_)return false;
+    Microsoft::WRL::ComPtr<ID3D11Device> terrain,map;
+    r.terrainView_->GetDevice(terrain.GetAddressOf());
+    r.mapView_->GetDevice(map.GetAddressOf());
+    return terrain.Get()==r.device_.Get() && map.Get()==r.device_.Get();
+  }
 };
 namespace {
 void Check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
@@ -65,6 +72,16 @@ void Protocol() {
     "Unwinding a discarded portrait poisoned the device or replaced its cause");
   Check(r.BeginFrame(),"Retry after discarded portrait");r.DrawHudRect(.2f,.2f,.4f,.4f,{.2f,.4f,.6f,1});
   Check(r.EndFrame(false) && r.ValidateDebugMessages(),"Discarded portrait leaked GPU state");
+  for(unsigned i=0;i<3;++i) {
+    Check(r.BeginFrame(),"Start consecutive HUD frame");
+    const bool red=i%2==0;
+    r.DrawHudRect(0,0,1,1,red?DirectX::XMFLOAT4{1,0,0,1}:DirectX::XMFLOAT4{0,1,0,1});
+    std::vector<std::uint8_t> pixels;
+    Check(r.CapturePixels(pixels) && pixels.size()==640*360*4,"Read next back buffer");
+    const auto center=4*(180*640+320);
+    Check(pixels[center+(red?2:1)]>240 && pixels[center+(red?1:2)]<15,"HUD lost its back buffer after Present");
+    Check(r.EndFrame(true) && r.ValidateDebugMessages(),"Present consecutive HUD frame");
+  }
 }
 void NativeRecovery() {
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Initialize hidden engine");
@@ -76,6 +93,8 @@ void NativeRecovery() {
   std::filesystem::create_directories(directory);
   const auto frame=[&](const wchar_t* name) {
     auto& r=GraphicsLifecycleTestAccess::Render(engine);
+    Check(r.HasTerrainSurface() && r.HasMapArtwork() && game.StaticSceneInstances()>0,
+          "First interactive frame still needs to build terrain, scenery or survey");
     Check(r.BeginFrame(),"Begin recovery frame");game.Render(r);
     Check(r.Capture((directory/name).wstring()),"Capture recovery frame");
     Check(r.EndFrame(false) && r.ValidateDebugMessages(),"Submit recovery frame / D3D validation");
@@ -102,10 +121,11 @@ void NativeRecovery() {
     Check(GraphicsLifecycleTestAccess::ClockReset(engine) && !GraphicsLifecycleTestAccess::Controls(engine).Held('1'),"Clock/input not resynchronized");
     auto& restored=GraphicsLifecycleTestAccess::Render(engine);
     const auto prepared=restored.TextureLoadingStats();
-    Check(prepared.prepared==19 && prepared.delivered==19 && prepared.liveBytes==0 && prepared.livePackets==0 &&
+    Check(prepared.prepared==resources::TextureManifest().size() && prepared.delivered==prepared.prepared &&
+      prepared.liveBytes==0 && prepared.livePackets==0 &&
       prepared.peakBytes<=resources::TexturePreparation::defaultBudget && prepared.workerThread!=GetCurrentThreadId(),
       "Reconstruction bypassed CPU preparation or retained staging packets");
-    Check(!restored.HasTerrainSurface() && !restored.HasMapArtwork(),"Old-device views survived replacement");
+    Check(GraphicsLifecycleTestAccess::CurrentWorldResources(restored),"World textures missing or bound to the old device");
     frame(generation?L"restored-2.png":L"restored-1.png");
     Check(Bytes(directory/"before.png")==Bytes(directory/(generation?"restored-2.png":"restored-1.png")),"Restored frame differs from original session");
   }

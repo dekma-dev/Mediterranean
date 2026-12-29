@@ -140,6 +140,11 @@ void Simulation::InvokeRune() {
   const auto* e=TargetActor();
   // This is an independent instant action. It never changes the weapon's
   // locked actor, the queued attack or the time of a projectile in flight.
+  auto& trial=gate_.bell;
+  if(trial.Choir() && trial.wave==1 && !trial.duet) {
+    trial.forecastPair=InvocationAim().targets==2;
+    trial.outcome=IronBell::InvocationResult::Flying;
+  }
   call={};++rune_.uses;
   gate_.bell.touched=0;
   call.cooldown=I::lock;
@@ -164,7 +169,7 @@ void Simulation::ApplyRuneHit(Enemy& e,float power,float elapsed) {
   if(trial.Choir() && trial.wave==1 && damage>0 && e.id>=IronBell::cantor && e.id<IronBell::regent) {
     trial.touched|=1<<(e.id-IronBell::cantor);
     if(trial.touched==3 && !trial.duet) {
-      trial.duet=true;trial.flash=1.f;
+      trial.duet=true;trial.flash=1.f;trial.outcome=IronBell::InvocationResult::Both;
       // A shared interruption lets a melee character finish a combo, or
       // a ranged character get clear. One cast can break the song only once.
       for(auto& singer:enemies_)if(singer.health>0) {
@@ -173,7 +178,7 @@ void Simulation::ApplyRuneHit(Enemy& e,float power,float elapsed) {
         singer.exposed=std::max(singer.exposed,3.5f);
       }
       EmitVisual(CombatVisualKind::WatchPaid,player_,1.f,facing_);
-      message_="Duet! Defeat Kair to seal the reward.";
+      message_=trial.Rehearsing()?"One invocation struck both cantors.":"Duet! Defeat Kair to seal the reward.";
     }
   }
   ++rune_.contacts;rune_.invoked+=damage;
@@ -187,6 +192,13 @@ void Simulation::PulseRune(Vec2 hero,float elapsed) {
   const auto key=rune_.kind;
   auto& call=rune_.call;
   auto& hit=call.hits[call.count];
+  const auto finish=[&] {
+    auto& trial=gate_.bell;
+    if(trial.outcome!=IronBell::InvocationResult::Flying)return;
+    trial.outcome=!trial.touched?IronBell::InvocationResult::Empty:
+      trial.forecastPair?IronBell::InvocationResult::Moved:IronBell::InvocationResult::Single;
+    message_=trial.DuetReport();
+  };
   hit.from=call.origin;hit.to=call.centre;
   if(key==Rune::Storm) {
     // Prefer a new neighbour each beat. A lone foe can take all three
@@ -200,7 +212,7 @@ void Simulation::PulseRune(Vec2 hero,float elapsed) {
       if(first?(e.id==call.target && RuneVictim(e) && InRuneCircle(hit.from,e.position,I::reach)):&e==link) {
         next=&e;break;
       }
-    if(!next){call.pending=0;call.next=0;return;}
+    if(!next){call.pending=0;call.next=0;finish();return;}
     const bool bounce=!first && next->id!=previous;
     hit.actor=next->id;hit.to=next->position;
     ApplyRuneHit(*next,call.power*(bounce?1.5f:1.f),elapsed);
@@ -219,7 +231,7 @@ void Simulation::PulseRune(Vec2 hero,float elapsed) {
     call.next=I::beat;
   }
   ++call.count;
-  if(!--call.pending)call.next=0;
+  if(!--call.pending){call.next=0;finish();}
   const auto before=visualEventCount_;
   EmitVisual(CombatVisualKind::RunePulse,hit.to,.8f,facing_,hit.actor,elapsed);
   if(visualEventCount_>before)visualEvents_[before].discharge=key;

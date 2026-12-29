@@ -1,6 +1,8 @@
 #include "engine/Geometry.h"
 #include "engine/ClassArt.h"
 #include "engine/MailLinks.h"
+#include "engine/MeshUpload.h"
+#include "engine/ShadowCoverage.h"
 #include "engine/Landscape.h"
 #include "engine/InstanceTransform.h"
 #include "game/WorldMap.h"
@@ -8,12 +10,37 @@
 #include "game/TerrainSurface.h"
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <limits>
 
 namespace {
 void Check(bool condition,const char* message) {
   if (!condition) { std::cerr << message << '\n'; std::exit(1); }
+}
+template<class T> bool SameBytes(const std::vector<T>& a,const std::vector<T>& b) {
+  return a.size()==b.size() && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof(T))==0);
+}
+void CheckMeshUpload() {
+  using namespace visual;
+  MeshUpload upload;
+  for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<unsigned(Mesh::Count);++i) {
+    const auto kind=Mesh(i);
+    const bool skin=IsBodyMesh(kind)||IsHandMesh(kind)||IsGarmentMesh(kind);
+    if(skin!=(pass==0) || (!skin&&!IsClassArt(kind)&&!IsFittedArmor(kind)&&!IsCampaignMesh(kind)))continue;
+    const auto taken=upload.Take(kind);
+    const auto expected=BuildMesh(kind);
+    Check(SameBytes(taken.mesh.vertices,expected.vertices)&&taken.mesh.indices==expected.indices,
+          "One-shot upload changed geometry or consumed a shared shell twice");
+    if(!skin) {
+      Check(taken.influences.empty(),"Unexpected skin stream for a rigid mesh");
+      continue;
+    }
+    const unsigned hand=i-unsigned(Mesh::Hand);
+    const auto& weights=IsBodyMesh(kind)?CharacterBody(BodyMeshLevel(kind),MeshBodyModel(kind)).influences:
+      IsHandMesh(kind)?CharacterHand(hand/2,hand%2!=0).influences:classart::GarmentInfluences(kind);
+    Check(!weights.empty()&&SameBytes(taken.influences,weights),"One-shot upload changed skinning");
+  }
 }
 bool Finite(DirectX::XMFLOAT3 p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); }
 float Cross2(DirectX::XMFLOAT3 a,DirectX::XMFLOAT3 b,DirectX::XMFLOAT3 p) {
@@ -29,6 +56,7 @@ bool Covers(const visual::Geometry& g,DirectX::XMFLOAT3 p) {
 }
 }
 int main() {
+  CheckMeshUpload();
   using namespace DirectX;
   // Compare the optimized instance path to the general inverse, including
   // nonuniform scale, arbitrary rotation and distant translated objects.
@@ -553,6 +581,37 @@ int main() {
   Check(!visual::VisibleSphere({0,0,-5},.5f,camera),"Object behind the camera was retained.");
   Check(!visual::VisibleSphere({0,0,30},.5f,camera),"Object beyond the far plane was retained.");
   Check(!visual::VisibleSphere({20,0,5},.5f,camera),"Object outside the side plane was retained.");
+  const visual::Frustum receivers(camera);
+  XMFLOAT4X4 world;
+  XMStoreFloat4x4(&world,XMMatrixTranslation(6,0,5));
+  Check(!receivers.VisibleBox({0,0,0},{.1f,4,.1f},world),"Tall offscreen scenery was retained");
+  Check(receivers.VisibleBox({-1,0,0},{.1f,4,.1f},world),"Offset mesh origin ignored");
+  XMStoreFloat4x4(&world,XMMatrixScaling(1,-2,1)*XMMatrixRotationZ(.6f)*XMMatrixTranslation(6,0,5));
+  Check(receivers.VisibleBox({0,0,0},{.1f,4,.1f},world),"Rotated mirrored silhouette clipped");
+  for(const auto focus:{XMFLOAT3{0,0,0},XMFLOAT3{-96,7,108},XMFLOAT3{71,-5,-110}}) {
+    const auto detail=visual::ShadowProjections(focus)[1];
+    const visual::DetailCoverage coverage(detail);
+    Check(coverage.ContainsCaster(focus,1)&&!coverage.ContainsCaster(focus,3.8f),"Cascade filter margin");
+    const auto inverse=XMMatrixInverse(nullptr,XMLoadFloat4x4(&detail));
+    const auto fromLight=[&](float x,float y,float z) {
+      XMFLOAT3 result;
+      XMStoreFloat3(&result,XMVector3TransformCoord(XMVectorSet(x,y,z,1),inverse));
+      return result;
+    };
+    Check(coverage.ReceiverSafe(focus,3)&&!coverage.ContainsCaster(fromLight(.34f,0,.5f),.1f),
+          "Full-detail core confused with its blend band");
+    for(float z:{-.01f,1.01f})for(float x:{-.39f,.39f})for(float y:{-.39f,.39f}) {
+      const auto outside=fromLight(x,y,z);
+      Check(!coverage.ReceiverSafe(outside,.1f),"Depth fallback missed a receiver");
+      XMStoreFloat4x4(&world,XMMatrixTranslation(outside.x,outside.y,outside.z));
+      Check(!coverage.RigidReceiverSafe({},{1,1,1},world),"Depth fallback missed rigid scenery");
+    }
+  }
+  Check(receivers.IntersectsSweep({0,0,-5},.5f,{0,0,1}),"Offscreen shadow reaching a visible receiver was culled.");
+  Check(receivers.IntersectsSweep({5.3f,0,5},.5f,{1,0,0}),"Grazing sphere was clipped as a point.");
+  Check(!receivers.IntersectsSweep({0,0,-5},.5f,{0,0,-1}),"Light travels away from every receiver.");
+  Check(!receivers.IntersectsSweep({30,0,1},.5f,{0,0,1}),"Side entry occurs beyond the far plane.");
+  Check(!receivers.IntersectsSweep({0,0,-5},.5f,{1,0,0}),"Ray parallel to near plane was retained.");
   std::size_t textureBytes=visual::shadowSize*visual::shadowSize*4*visual::shadowLayers;
   Check(visual::BuildMaterialLayer(visual::Material::Leather,128)!=
     visual::BuildMaterialLayer(visual::Material::Cloth,128),"Leather must not reuse cloth weave");

@@ -138,6 +138,7 @@
 #include "CuirassLow.generated.h"
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 
 namespace visual {
@@ -152,6 +153,39 @@ Frustum::Frustum(const XMFLOAT4X4& m) {
   for (std::size_t i=0;i<planes_.size();++i) {
     const auto& p=planes_[i]; lengths_[i]=std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);
   }
+}
+// Clip the ray swept by a sphere against all six planes expanded by its
+// radius. The enlarged corners intentionally admit some false positives.
+bool Frustum::IntersectsSweep(const XMFLOAT3& c,float radius,const XMFLOAT3& direction) const {
+  float enter=0,leave=FLT_MAX;
+  for (std::size_t i=0;i<planes_.size();++i) {
+    const auto& p=planes_[i];
+    const float distance=c.x*p.x+c.y*p.y+c.z*p.z+p.w+radius*lengths_[i];
+    const float slope=direction.x*p.x+direction.y*p.y+direction.z*p.z;
+    if (distance<0) {
+      if (slope<=0) return false;
+      enter=std::max(enter,-distance/slope);
+    } else if (slope<0) leave=std::min(leave,-distance/slope);
+    if (enter>leave) return false;
+  }
+  return true;
+}
+// Project the three transformed half axes onto each plane. This is the
+// support of the original box even with mirrored, scaled or sheared instances.
+bool Frustum::VisibleBox(const XMFLOAT3& c,const XMFLOAT3& h,const XMFLOAT4X4& w) const {
+  const XMFLOAT3 center{c.x*w._11+c.y*w._21+c.z*w._31+w._41,
+                        c.x*w._12+c.y*w._22+c.z*w._32+w._42,
+                        c.x*w._13+c.y*w._23+c.z*w._33+w._43};
+  for(std::size_t i=0;i<planes_.size();++i) {
+    const auto& p=planes_[i];
+    const float distance=center.x*p.x+center.y*p.y+center.z*p.z+p.w;
+    if(distance>=0)continue;
+    const float extent=h.x*std::abs(w._11*p.x+w._12*p.y+w._13*p.z)
+                      +h.y*std::abs(w._21*p.x+w._22*p.y+w._23*p.z)
+                      +h.z*std::abs(w._31*p.x+w._32*p.y+w._33*p.z);
+    if(distance+extent < -.03f*lengths_[i])return false;
+  }
+  return true;
 }
 bool Frustum::VisibleSphere(const XMFLOAT3& center,float radius) const {
   for (std::size_t i=0;i<planes_.size();++i) {
@@ -568,14 +602,14 @@ static Geometry FittedSword(bool veteran,bool low) {
 // The islands of WarriorShoulder in gothic-fittings.blend are exported in
 // this order. Keep the rims and rivets on the same hinge as their plate.
 // Replace the first island with its rolled, fluted cap from the new fit.
-static Geometry ShoulderSection(unsigned section,bool low) {
+static Geometry ShoulderSection(unsigned section,bool low,const classart::Library& parts) {
   struct Island { unsigned nearEnd,farEnd,plate; };
   static constexpr Island islands[]={
     {26768,6154,0},{29880,6868,1},{32992,7582,2},{36104,8296,3},{37544,8516,0},{37832,8560,0},
     {38120,8604,2},{38228,8632,0},{38336,8660,2},{38444,8688,3},{38732,8732,0},{39020,8776,2},
     {39128,8804,0},{39236,8832,2},{39344,8860,3},{43904,9868,1},{48464,10876,2},{53024,11884,3}
   };
-  const auto& shell=classart::Collection()[unsigned(classart::Part::WarriorShoulder)][low];
+  const auto& shell=parts[unsigned(classart::Part::WarriorShoulder)][low];
   const auto last=islands[std::size(islands)-1];
   if(shell.indices.size()!=3*(low?last.farEnd:last.nearEnd))
     throw std::runtime_error("WarriorShoulder topology changed. Re-export the pauldron islands.");
@@ -612,18 +646,24 @@ static Geometry ShoulderSection(unsigned section,bool low) {
   return out;
 }
 
-Geometry BuildMesh(Mesh mesh) {
-  if(IsCampaignMesh(mesh))return classart::CampaignMesh(mesh);
+Geometry BuildClassMesh(Mesh mesh,const classart::Library& parts) {
   if(mesh>=Mesh::PauldronCrown && mesh<=Mesh::PauldronSkirtLow) {
     const unsigned index=unsigned(mesh)-unsigned(Mesh::PauldronCrown);
-    return ShoulderSection(index/2,(index&1)!=0);
+    return ShoulderSection(index/2,(index&1)!=0,parts);
   }
   if(mesh==Mesh::LinedBracer || mesh==Mesh::LinedBracerLow) {
     const bool low=mesh==Mesh::LinedBracerLow;
-    auto shell=classart::Collection()[unsigned(classart::Part::WarriorBracer)][low];
+    auto shell=parts[unsigned(classart::Part::WarriorBracer)][low];
     AppendFitting(shell,low?compiled_mesh::BracerLinerLow():compiled_mesh::BracerLiner(),Material::SaddleLeather);
     return shell;
   }
+  if(!IsClassArt(mesh))throw std::invalid_argument("Unknown class armor mesh");
+  const unsigned index=unsigned(mesh)-unsigned(Mesh::OldWarriorChest);
+  return parts[index/2][index%2];
+}
+Geometry BuildMesh(Mesh mesh) {
+  if(IsCampaignMesh(mesh))return classart::CampaignMesh(mesh);
+  if(IsClassArt(mesh) || IsFittedArmor(mesh))return BuildClassMesh(mesh,classart::Collection());
   if(mesh==Mesh::ArmingSword || mesh==Mesh::ArmingSwordLow)
     return FittedSword(false,mesh==Mesh::ArmingSwordLow);
   if(mesh==Mesh::VigilSword || mesh==Mesh::VigilSwordLow)
@@ -637,7 +677,6 @@ Geometry BuildMesh(Mesh mesh) {
   if(mesh==Mesh::FemaleHair)return compiled_mesh::FemaleHair();
   if(mesh==Mesh::FemaleHairLow)return compiled_mesh::FemaleHairLow();
 
-  if(IsClassArt(mesh)){const unsigned index=unsigned(mesh)-unsigned(Mesh::OldWarriorChest);return classart::Collection()[index/2][index%2];}
   if(mesh==Mesh::GuardShoulderLeft) return compiled_mesh::ShoulderLeft();
   if(mesh==Mesh::GuardShoulderLeftLow) return compiled_mesh::ShoulderLeftLow();
   if(mesh==Mesh::Rerebrace) return compiled_mesh::Rerebrace();

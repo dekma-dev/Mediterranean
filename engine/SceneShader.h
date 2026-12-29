@@ -939,7 +939,7 @@ VOut VSBody(SkinIn v) {
    if(o.creator.z<=2 && o.material==12)o.material=17;
    if(o.creator.z==5 && o.material!=17)o.creator.z=0;
  }
- if(v.object.surface.w==-17 && o.hero)
+ if(v.object.surface.w==-17)
    o.creator.xyz=float3(-5,v.object.n3.x,v.object.n3.w-1);
  if(v.object.surface.w==-8 && v.object.n3.w<1.5) {
    uint actor=(uint)v.object.surface.z;
@@ -1313,7 +1313,21 @@ float4 ShadeSurface(VOut i) {
  float stitchPixel=clamp(max(length(ddx(i.tp)),length(ddy(i.tp))),.00045,.035);
  [branch] if(i.bodyStyle==0 && i.creator.x==-5)
  {
-   BootLeather(albedo,roughness,i.tp,i.creator.y,i.creator.z,stitchPixel);
+   if(i.hero) {
+     BootLeather(albedo,roughness,i.tp,i.creator.y,i.creator.z,stitchPixel);
+   } else {
+     // Town boots have a plain vamp. The saddle lacing on the player's
+     // last would project through the differently fitted calf.
+     float h=i.tp.y,side=i.tp.z;
+     float grain=Noise(i.tp.xy*136+side*63);
+     float welt=BraidLine(h-.022,.003,stitchPixel);
+     float strap=BraidLine(h-.154+.14*side,.018,stitchPixel);
+     float rolled=BraidLine(abs(h-.154+.14*side)-.015,.002,stitchPixel);
+     float crease=sin(237*h+22*side+2*grain)*BraidLine(h-.212,.045,stitchPixel);
+     albedo*=.97+.19*grain-.27*strap+.09*crease;
+     albedo=lerp(albedo,float3(.34,.207,.13),.44*max(welt,rolled));
+     roughness=clamp(roughness-.079*strap+.085*grain,.49,.95);
+   }
    // A broken dust line just above the sole and rubbed leather at the toe.
    float grit=Noise(i.tp.xz*47+i.tp.y*21);
    float dirt=(1-smoothstep(.017,.048+.036*grit,i.tp.y))*(.07+.17*grit);
@@ -1571,9 +1585,23 @@ float4 ShadeSurface(VOut i) {
  [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.creator.z==4 && i.material==15)
   MantleEmbroidery(i,detail,stitchPixel,albedo,roughness,heightDerivative);
  [branch] if(i.bodyStyle==0 && i.creator.x==0 &&
-             ((i.creator.z==3 && ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21))) ||
+             (((i.creator.z==3 || (i.creator.z==6 && i.material!=14)) && ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21))) ||
               (i.hero && i.creator.z==0 && (i.material==13 || i.material==18 || i.material==19))))
   CampaignWear(i,albedo,roughness,heightDerivative);
+ // Pigmented iris and a small corneal catchlight on the authored eyes.
+ // Bound the effect to the two orbital sockets, leaving teeth and claws matte.
+ [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==0 && (i.creator.z==1 || i.creator.z==2)) {
+   bool canine=i.creator.z==1;
+   float3 local=float3(abs(i.tp.x),i.tp.yz)-(canine?float3(.111,.949,.704):float3(.182,.938,.931));
+   if(length(local)<(canine?.025:.043)) {
+     float3 ray=normalize(eyeAndHud.xyz-i.wp);
+     float gleam=saturate(dot(geometric,normalize(ray+float3(-.26,.78,.26))));
+     float iris=smoothstep(.094,.29,i.tint.r);
+     albedo*=lerp(float3(.64,.62,.63),float3(1.11,1.02,.92),iris);
+     albedo+=float3(.63,.69,.74)*pow(gleam,95);
+     roughness=.19;
+   }
+ }
  bool facade=i.creator.x==25 || i.creator.x==26;
  [branch] if(facade && i.material==0 && i.tint.b>i.tint.r && i.tint.r<.15) {
   // Old glass behind wooden mullions. Wavering panes pick up the overcast sky.

@@ -30,6 +30,23 @@ void Finite(const visual::BodyPalette& p) {
    for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)Check(std::isfinite(matrix->m[r][c]),"Non-finite creature palette");
 }
 void DistalJoints() {
+ // The lowered brush sits beside the hock. A hind-leg weight at its
+ // root makes the silhouette split when that paw leaves the ground.
+ for(unsigned lod=0;lod<3;++lod) {
+   const auto mesh=authored::DecodeMesh(A::Wolf,lod);
+   std::vector<visual::SkinInfluence> skin(mesh.geometry.vertices.size());
+   authored::articulation::Fit(A::Wolf,mesh.geometry,skin.data(),false);
+   unsigned brush=0;
+   for(unsigned i=0;i<skin.size();++i) {
+     const auto p=mesh.geometry.vertices[i].position;
+     if(p.z>-.72f || p.y>.49f)continue;
+     const auto& w=skin[i];
+     Check(w.bones[0]>=19 && w.bones[1]<=21 && w.bones[1]==w.bones[0]+1 &&
+           std::abs(w.weights.x+w.weights.y-1)<1e-5f,"Wolf brush bound to a hind leg");
+     ++brush;
+   }
+   Check(brush>0,"Missing distal wolf brush");
+ }
  using namespace authored;
  using quadruped::Point;
  for(bool elite:{false,true})for(unsigned frame=0;frame<96;++frame) {

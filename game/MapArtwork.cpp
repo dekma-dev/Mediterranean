@@ -1,4 +1,5 @@
 #include "game/MapArtwork.h"
+#include "game/TerrainSurface.h"
 #include "engine/Geometry.h"
 #include "engine/Renderer.h"
 #include <algorithm>
@@ -116,6 +117,14 @@ bool PrepareMapArtwork(Renderer& renderer,const rpg::WorldMap& world,const std::
  if(renderer.HasMapArtwork())return true;
  const auto pixels=BuildMapArtwork(world,keepLoading);
  return !pixels.empty() && (!keepLoading || keepLoading()) && renderer.SetMapArtwork(pixels,size);
+}
+bool PrepareWorldArtwork(Renderer& renderer,const rpg::WorldMap& world,const std::function<bool()>& keepLoading) {
+ if(!PrepareMapArtwork(renderer,world,keepLoading))return false;
+ if(renderer.HasTerrainSurface())return true;
+ // The terrain shelter bake samples sixteen horizon points per texel. Do
+ // this during loading and recovery, before starting the interactive clock.
+ const auto pixels=BuildTerrainSurface(world,keepLoading);
+ return !pixels.empty() && (!keepLoading || keepLoading()) && renderer.SetTerrainSurface(pixels,terrainSurfaceSize);
 }
 std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world,const std::function<bool()>& keepLoading) {
  // Fixed-size ink-and-wash survey. Coast, routes and symbols use real map data.

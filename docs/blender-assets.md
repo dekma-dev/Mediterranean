@@ -2,7 +2,12 @@
 
 ## Campaign equipment and residents
 
-Edit `assets/authored/campaign.blend`. The **Close** and **Distance**
+Use `assets/authored/nightwatch.blend` for the latest township patterns (parts 32–43).
+The hidden **Township** collection holds both levels in local metres. The integer
+`campaign_record` is twice the part number plus the level. Use `MaterialID` and
+the original float RGB values stored in `DyeLinear` for these meshes.
+
+For parts 0–31 edit `assets/authored/campaign.blend`. The **Close** and **Distance**
 collections each have one object per part. Distance is hidden by default.
 Keep the integer object properties `part` and `lod`. The gallery offsets
 only arrange the Blender view. Apply neither the offsets nor a second
@@ -31,7 +36,7 @@ within 24 MiB. The decoder and GeometryTests validate both detail levels.
 The pelvis and chest groups in Blender preview the runtime weights.
 `classart::GarmentInfluences` blends the chest from zero at 0.975 m to
 one at 1.165 m with smoothstep. Belts follow the pelvis throughout.
-The 44 parts contain 619,136 close and 133,512 distant triangles in total.
+The 44 parts contain 624,394 close and 137,624 distant triangles in total.
 These are library totals. An actor draws only its selected parts at one
 level of detail.
 
@@ -39,7 +44,7 @@ These outer layers use the same skeleton as the underlying coat.
 Elian and Serevan keep their original `collection01` actors in the world.
 The tabard and ledger share the palette returned by `DrawAnimatedAsset`.
 Apply `campaignGear::ResidentFit` only on those two taller world rigs.
-The corresponding portraits use the standard jacket and its unscaled fit.
+The portraits have the smaller resident rig and a separate outer garment fit.
 `game/CampaignGear.h` maps the equipped item IDs to meshes. Faces, class
 selection, loot, stats and saves are independent of this archive.
 
@@ -469,12 +474,13 @@ and the existing interchangeable equipment remain the sources for subsequent edi
   arm pieces, dyes and cloth simulation continue to use the character rig. The warrior's
   fitted helmet shares the head attachment and uses a closed nape and trimmed rim.
   The open player fit uses the same steel mesh with a raised brim and warmer finish.
-  Cloth hoods have a separate clearance profile. NPC headgear is unchanged.
+  Cloth hoods have a separate clearance profile. The resident faces and hair retain their original data.
 * Eight enemy harnesses and four coats share their owner's joint palette, including
   during defeat. `game/FrontierLook.h` resolves the visible model from kind, rank and
-  elite status for both the field and target portrait. The original creature meshes
-  supply the body, face and distant silhouette. Extra plates and guard hairs drop out
-  at the third distance level. The wolf coat follows the Frostfang weights at its roots.
+  elite status for both the field and target portrait. Equipment and fur use the reduced fit on both distant levels.
+  The guardian, archivist and equipped orcs keep the second body at range, since
+  the legacy third body carries incompatible gear. The wolf's brush follows
+  joints 19–21. Each fur lock takes the fitted weights at its root.
 
 The archive starts with `VI01`, version 1, 29 parts and two detail levels. Each record
 contains its sequential ID, vertex and index counts, 32-byte packed vertices and
@@ -484,8 +490,34 @@ and native surface materials. The game never opens a Blender scene at runtime.
 
 ### Frontier fittings and pose corrections
 
-`assets/authored/frontier-fittings.blend` is the editable source for records
-32 through 55. It contains all twelve combat looks in bind pose. Each collection
+Edit `assets/authored/nightwatch.blend` for the current 12 looks and seven
+shared base meshes. `MDA1_record` selects a body in `collection01.masset`.
+Linked objects share the same mesh across ranks. Export each body once from
+its local geometry, using the stored float colour and material attributes.
+The original `collection01.blend` is preserved. Scene properties record the
+hashes of the three archives used for this edition.
+
+Gather each overlay by `VI_record` and restore the original point and face
+order using `VI_vertex` and `VI_triangle`. For each polygon, map its local
+corners through `VI_vertex` before writing the indices. In particular, retain
+the ordered strip layout of the animal coats and the vertex order required
+by `frostfang.motion`. The nearest and reduced parts are separate collections.
+
+The current Nightwatch pass adds a return at the toe and a curved shin
+plate fitted to each boot centre. Keep the two boot axes independent of the
+hip centres. The engine refits the lower part to the ankle palette. The
+back of the guardian's shield carries two enarmes, both following the
+shield arm. Resident patterns include role-specific split fronts. The
+campaign gear before part 32 still uses the original fit and colours.
+
+In `CreatureRig.h`, the abdominal wall and sternum of the wolf share a
+soft support region between spine joints 1–3. Check both the bare mesh
+and the roots of the coat in a gallop. Keep the boar nostril depressions
+and tusks in the muzzle section before the first fur strip. Changing strip
+lengths or order breaks both the shader interpolation and the shadow pass.
+
+The earlier `assets/authored/frontier-fittings.blend` documents the prior
+version of records 32 through 55. Each collection
 has a display-only guide from the original collection, the near parts, and a
 hidden reduced set. Object locations space out the figures on the review floor.
 Export local coordinates as (X, Z, -Y) and transform the custom normals the same

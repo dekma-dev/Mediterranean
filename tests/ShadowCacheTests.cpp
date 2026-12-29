@@ -17,7 +17,7 @@ Bytes Capture(Renderer& r,const std::filesystem::path& path){
 }
 // Sample both shaders on the same frozen scene. Reverse each pair so GPU
 // clocks and unrelated work cannot consistently favour the second variant.
-void SurfaceComparison(Renderer& r) {
+void SurfaceComparison(Renderer& r,bool visibility=false) {
   auto game=std::make_unique<Game>();game->Initialize();
   const auto original=game->State().Save();
   Check(r.Resize(1920,1080),"Surface comparison resize");
@@ -32,7 +32,8 @@ void SurfaceComparison(Renderer& r) {
     game->SetCameraOrbit(.85f,.42f,10);
     using Pixels=std::vector<std::uint8_t>;
     const auto draw=[&](bool specialized,Pixels* pixels=nullptr) {
-      r.SetSpecializedSurfaces(specialized);
+      if(visibility)r.SetShadowVisibilityEnabled(specialized);
+      else r.SetSpecializedSurfaces(specialized);
       Check(r.BeginFrame(),"Surface begin");
       game->Render(r);
       if(pixels)Check(r.CapturePixels(*pixels),"Read surface");
@@ -46,7 +47,13 @@ void SurfaceComparison(Renderer& r) {
       const auto delta=unsigned(std::abs(int(before[i])-int(after[i])));
       peak=std::max(peak,delta);changed+=delta>0;
     }
-    match&=peak<=1;
+    match&=peak<=(visibility?0u:1u);
+    if(visibility) {
+      const auto& stats=r.ShadowCacheStats();
+      std::cout<<"skipped uploads "<<stats.skippedUploads<<" shadow triangles "<<stats.culledTriangles
+               <<" color triangles "<<stats.culledColorTriangles<<" detail only "<<stats.detailOnlyTriangles<<" ";
+      Check(stats.hits && stats.skippedUploads,"No shadow-only uploads avoided");
+    }
     struct Cost { double full=0,opaque=0;int count=0; };
     Cost cost[2]{};
     constexpr int pairs=48;
@@ -69,7 +76,7 @@ void SurfaceComparison(Renderer& r) {
     }
     std::cout<<std::endl;
   }
-  Check(match && r.ValidateDebugMessages(),"Specialized surface diverged from generic shader");
+  Check(match && r.ValidateDebugMessages(),"Surface comparison failed");
 }
 void World(Renderer& r,const std::filesystem::path& out){
   auto game=std::make_unique<Game>();game->Initialize();
@@ -97,9 +104,10 @@ void World(Renderer& r,const std::filesystem::path& out){
     Check(r.ShadowCacheStats().keyUpdates==0 && r.ShadowCacheKeyBytes()<=Renderer::maxWorldInstances*68,
       "Stable shadows rewrote their keys or exceeded their storage budget");
     const auto hitTriangles=r.Triangles();Check(miss==hit,"Cache hit changed the world image");
-    r.SetStaticShadowCacheEnabled(false);
+    r.SetStaticShadowCacheEnabled(false);r.SetShadowVisibilityEnabled(false);
     Check(r.BeginFrame(),"World reference begin");game->Render(r);auto reference=Capture(r,out/(std::to_string(pose)+"-reference.png"));
     Check(hit==reference && hitTriangles<r.Triangles(),"Cached shadows differ from the original complete pass or save no triangles");
+    r.SetShadowVisibilityEnabled(true);
   }
   Check(rebuilt==1,"Camera LOD changes unnecessarily rebuilt the fixed high-detail far shadow");
 }
@@ -116,6 +124,16 @@ void Invalidation(Renderer& r,const std::filesystem::path& out){
   };
   r.SetStaticShadowCacheEnabled(true);draw("initial");Check(r.ShadowCacheStats().rebuilds==1,"Initial depth");
   const auto first=draw("stable");Check(r.ShadowCacheStats().hits==1,"Stable depth not reused");
+  Check(r.ShadowCacheStats().detailOnlyTriangles>0,"Central dynamic caster rendered into both cascades");
+  // A receiver beyond the detail layer must override an earlier candidate,
+  // including when the camera points at a different height than the player.
+  Check(r.BeginFrame(),"Depth fallback begin");
+  r.SetCamera({-40,45,-24},{0,0,0});
+  r.DrawStaticScene(scene,[]{});
+  r.DrawMesh(visual::Mesh::Box,{0,0,0},{1,1,1},{1,1,1,1},visual::Material::Plain);
+  r.DrawMesh(visual::Mesh::Sphere,{39.6f,-35.2f,24.2f},{1,1,1},{1,1,1,1},visual::Material::Plain);
+  Check(r.EndFrame(false)&&r.ShadowCacheStats().hits && !r.ShadowCacheStats().detailOnlyTriangles,
+        "Receiver beyond the end of the detail layer lost a dynamic caster");
   red=.2f;scene.Invalidate();const auto tinted=draw("tinted");
   Check(r.ShadowCacheStats().hits==1 && r.ShadowCacheStats().keyUpdates==0 && tinted!=first,"Tint invalidated depth or failed to change color");
   r.SetStaticShadowCacheEnabled(false);Check(tinted==draw("tinted-reference"),"Depth key omitted a necessary shader input");
@@ -147,6 +165,7 @@ int main(int argc,char** argv)try{
   Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Shadow cache validation",false),"Window");
   auto r=std::make_unique<Renderer>();Check(r->Initialize(window.GetHandle(),960,600),"Renderer");
   if(argc==2 && std::string(argv[1])=="--surfaces"){SurfaceComparison(*r);return 0;}
+  if(argc==2 && std::string(argv[1])=="--visibility"){SurfaceComparison(*r,true);return 0;}
   World(*r,out);Invalidation(*r,out);
   r.reset();r=std::make_unique<Renderer>();Check(r->Initialize(window.GetHandle(),960,600),"Reconstructed renderer");
   Invalidation(*r,out);

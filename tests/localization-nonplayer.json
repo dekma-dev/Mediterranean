@@ -1,4 +1,7 @@
 {
+  "--fps": "Command line switch for the gameplay frame cap",
+  "\nMean triangles saved by scenery bounds / shadow culling / cascade overlap: ": "Workload report column names",
+  "Peak working set / commit MiB including startup: ": "Workload report memory counters",
   "HOTBARS 9\n": "Versioned hotbar file header",
   "-character-": "Generated character profile filename segment",
   "RUNE": "Equipped rune save identifier",

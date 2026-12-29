@@ -32,6 +32,14 @@ void RejectSnippet(const char* source,const char* diagnostic){
 }
 }
 int main()try {
+  visual::SkinInfluence source{{0,7,31,255},{.5f,.25f,.1875f,.0625f}};
+  shader::JointStream packed{};
+  Check(packed.Pack(source) && packed.bones[0]==0 && packed.bones[1]==7 &&
+        packed.bones[2]==31 && packed.bones[3]==255 &&
+        std::memcmp(&source.weights,&packed.weights,sizeof(source.weights))==0,
+        "Joint stream lost an index or modified blend weights");
+  source.bones[2]=256;
+  Check(!packed.Pack(source),"Joint stream silently truncated an oversized index");
   std::set<std::string> buffers;
   for(const char* entry:{"VSMain","PSMain","PSGround","PSScenery","VSWorld","VSShadow","VSHairShadow","PSHairShadow","VSBody","VSBodyShadow","VSHand","VSHandShadow","VSSky","PSSky","PSCloudLight","VSEffect","PSEffect","VSGlow","PSGlowSource","PSGlowHorizontal","PSGlowVertical","PSGlowComposite","PSPressure"})
     for(auto& name:Compile(sceneShader,entry))buffers.insert(name);

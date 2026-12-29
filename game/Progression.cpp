@@ -208,9 +208,14 @@ bool Simulation::CanEnterTrial() const {
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
        Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.inquest.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy());
 }
-bool Simulation::EnterGateDrill(int tier) {
-  if(campaign_)tier=gate_.bell.tier;
-  if(tier && !trials_.Open(tier))return false;
+bool Simulation::EnterGateDrill(int tier,IronBell::Lesson lesson) {
+  // Retrying must never convert a rehearsal (including its loaned rune)
+  // into a scored attempt, or skip the campaign unlock.
+  using Lesson=IronBell::Lesson;
+  if(campaign_){tier=gate_.bell.tier;lesson=gate_.bell.lesson;}
+  if(lesson!=Lesson::None) {
+    if(tier!=BellRecords::choir || lesson<Lesson::Duet || lesson>Lesson::Echo)return false;
+  } else if(tier && !trials_.Open(tier))return false;
   if(!campaign_) {
     if(!CanEnterTrial()) {
       message_="Leave combat and stand on safe ground to train.";
@@ -233,10 +238,12 @@ bool Simulation::EnterGateDrill(int tier) {
   frontierActive_=false;trackedHunt_=-1;
   if(tier) {
     gate_.bell.tier=tier;
+    gate_.bell.lesson=lesson;
+    if(lesson==Lesson::Duet)rune_.kind=Rune::Storm;
     health_=MaxHealth();
     player_={IronBell::centre.x,IronBell::centre.z-3.5f};
     beasts_.clear();
-    BeginBellWave(1);
+    BeginBellWave(lesson==Lesson::Prisms || lesson==Lesson::Echo?3:1);
     return true;
   }
   enemies_.assign(2,Enemy{});

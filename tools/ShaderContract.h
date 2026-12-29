@@ -118,7 +118,7 @@ inline void ValidateInputs(ID3D11ShaderReflection* reflection,const D3D11_SHADER
     }
     const auto found=std::find_if(elements.begin(),elements.end(),[&](const auto& e){return _stricmp(e.SemanticName,p.SemanticName)==0 && e.SemanticIndex==p.SemanticIndex;});
     Require(found!=elements.end(),path,"missing CPU vertex semantic");
-    const bool integer=found->Format==DXGI_FORMAT_R32G32B32A32_UINT;
+    const bool integer=found->Format==DXGI_FORMAT_R8G8B8A8_UINT;
     Require(p.ComponentType==(integer?D3D_REGISTER_COMPONENT_UINT32:D3D_REGISTER_COMPONENT_FLOAT32),path,"vertex component type mismatch");
     const auto mask=found->Format==DXGI_FORMAT_R32G32B32_FLOAT?7:15;
     Require(p.Mask==mask,path,"vertex component count mismatch");

@@ -17,10 +17,17 @@ using GarmentWeights=std::array<std::array<std::vector<visual::SkinInfluence>,2>
 Library Decode(std::string_view bytes);
 using CampaignLibrary=std::array<std::array<visual::Geometry,2>,visual::campaignParts>;
 CampaignLibrary DecodeCampaign(std::string_view bytes);
+Library Load();
+CampaignLibrary LoadCampaign();
+GarmentWeights FitGarments(const Library& parts);
+std::vector<visual::SkinInfluence> FitCampaignGarment(visual::Mesh mesh,const visual::Geometry& shape);
 const visual::Geometry& CampaignMesh(visual::Mesh mesh);
 const Library& Collection();
 GarmentWeights DecodeGarmentWeights(std::string_view bytes,const Library& meshes);
 std::string_view GarmentWeightBytes();
 const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh);
 visual::Mesh Mesh(Part part,unsigned lod=0);
+}
+namespace visual {
+Geometry BuildClassMesh(Mesh mesh,const classart::Library& parts);
 }

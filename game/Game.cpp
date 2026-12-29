@@ -157,11 +157,11 @@ void Game::ChooseCharacter(const std::filesystem::path& save) {
   CancelUiGesture(); selection_.Open(save); choosingCharacter_=true; inputBarrier_=false;
 }
 
-bool Game::SwitchGateDrill(bool retry,int tier) {
+bool Game::SwitchGateDrill(bool retry,int tier,rpg::IronBell::Lesson lesson) {
   const bool inside=simulation_.Gate().Active();
   if(choosingCharacter_ || (!inside && retry))return false;
   if(inside && !retry)simulation_.LeaveGateDrill();
-  else if(!simulation_.EnterGateDrill(tier))return false;
+  else if(!simulation_.EnterGateDrill(tier,lesson))return false;
   if(!inside)gateCamera_={yaw_,pitch_,distance_};
   execution_.InvalidateTrace();
   CancelUiGesture();
@@ -294,6 +294,19 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     interface_.SetOnly(interface_.panel==ui::Panel::Trials?ui::Panel::None:ui::Panel::Trials);
     return;
   }
+  if(input.Focused() && interface_.panel==ui::Panel::Trials && !interface_.Dragging() &&
+     !input.Held(VK_MENU) && !input.Held(VK_CONTROL) && !input.Pressed(VK_ESCAPE)) {
+    if(input.Pressed(VK_TAB)) {
+      CancelUiGesture();
+      interface_.choirPage=!interface_.choirPage;
+      interface_.InvalidateHitRegions();
+      return;
+    }
+    if(interface_.choirPage)for(int i=1;i<=3;++i)if(input.Pressed('0'+i)) {
+      if(simulation_.CanEnterTrial())SwitchGateDrill(false,rpg::BellRecords::choir,rpg::IronBell::Lesson(i));
+      return;
+    }
+  }
   if(input.Focused() && input.Pressed(VK_F8) && simulation_.WatchVisible() &&
       simulation_.Health()>0 && !simulation_.Sparring() && !interface_.Dragging() &&
       (!interface_.HasPanels() || interface_.panel==ui::Panel::Dispatch)) {
@@ -352,6 +365,11 @@ void Game::Update(double seconds,const Input& input,float wheel) {
       interface_.SetOnly(ui::Panel::Trials);
       interface_.choirPage=event.value==rpg::BellRecords::choir;
     }
+    break;
+  case ui::Action::Rehearse:
+    if(interface_.panel==ui::Panel::Trials && interface_.choirPage && event.value>=1 && event.value<=3 &&
+       simulation_.CanEnterTrial() &&
+       SwitchGateDrill(false,rpg::BellRecords::choir,rpg::IronBell::Lesson(event.value)))return;
     break;
   case ui::Action::EnterTrial:
     if(interface_.panel==ui::Panel::Trials && simulation_.CanEnterTrial() &&

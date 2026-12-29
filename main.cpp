@@ -87,5 +87,5 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     return passed?0:1;
   }
   if(profile)engine.ProfileSession(sessionReport);
-  return engine.Run();
+  return engine.Run(options.fps);
 }

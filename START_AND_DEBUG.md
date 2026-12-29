@@ -1,5 +1,17 @@
 ## Night Choir
 
+### Rehearse one mechanic
+
+On safe ground, press **F7**, then **Tab** to open Night Choir. Choose a rehearsal below the diagram with the mouse or **1**, **2** or **3**. These exercises are available before Copper. **F7** restarts the same lesson. **F6** restores the campaign, including the previous engraving and supplies. The lessons award no ore, unlocks or personal records.
+
+- **1 — Duet.** The lesson lends you Stormstep. Hit a cantor, press **Tab** and hit the other. Hold **V** and wait for two targets on **T**. Press **T** while both are alive. The result uses the actual contacts of a single invocation. Three hits on one cantor still count as one voice.
+- **2 — Crystals.** Stand between the boss and a crystal. Hold your position until the beam turns red. Move sideways to the turquoise marker before impact. Repeat for all three crystals. A crystal can break even if the beam hits you, but only a clean break counts towards the lesson.
+- **3 — Echo.** Escape the red strip. Enter the next gold circle and hold it for 0.75 seconds to start another warning. Dodge all three beams. The diamonds show each outcome in order. The full boss fight keeps running independently of your position.
+
+The moving arrow and minimap marker are training aids. Movement and damage checks still use normal combat controls.
+
+### Full encounter
+
 Open **F7** on safe ground. Choose **Night Choir** above the three metal cards. The white dot in the animated diagram is your hero. The diagram is available immediately. Win the Copper bell once to enter the fight. **F7** during the encounter retries the same challenge. **F6** takes you home with your original supplies, health and equipment.
 
 1. Defeat the two cantors. For an optional Duet, use **F4** before entry to engrave Stormstep. Hit one cantor, switch targets with **Tab** or the right-hand tracker, then hit the other. Let them approach each other. Hold **V** to check the jump. When the counter on **T** reads 2, press **T**. Both cantors must actually take damage from the same invocation. A shared Skyfall or Vigil also works. A successful Duet interrupts the surviving singers and exposes them.
@@ -118,6 +130,14 @@ Build both targets in the same configuration. Preparation plays through the prev
 
 ## Spellbook and travel checks
 
+### Choosing a gameplay frame limit
+
+The game defaults to 60 FPS. From the folder containing the Release executable, run `.\RPGNative.exe --fps 120` for a high-refresh monitor or `.\RPGNative.exe --windowed --resolution 1280x720 --fps 30` to request a lighter session. The available limits are 30, 45, 60, 75, 90, 120, 144, 165 and 240. The override lasts for one launch and leaves the saved launcher preferences untouched. VSync stays on, so the actual rate depends on display refresh, available GPU time and CPU work. Character selection stays at 30 FPS.
+
+Use `.\RPGNative.exe --profile-session .\session-performance.txt --fps 120` to measure a foreground session. Exit normally after running the same route at both limits. The report records the DXGI presentation path and the requested rates. Compare frame intervals, the number above 33.334 ms, and the time in Present. A frame limit by itself cannot improve a GPU-bound scene.
+
+### Skills and frame timing
+
 Press **N** to open **Умения** on the left while moving. Use the wheel over the list or the arrows to page through eight skills at a time. **Все** includes future skills in unlock order. **Изученные** shows unlocked skills. **Нет на панели** counts unlocked skills without a key. Select a row for its effect, combat tip, range and cooldown. **Описание и вехи** opens the full description, timing, targeting and related upgrades. For attacks with a suggested chain, read the keys below the three icons. Click an icon to inspect that step without casting. **К списку умений** returns to the list.
 
 Hover over **+** for a preview of the first available slot, then click to bind. Select a missing skill and click an empty slot to assign a specific key. Drag onto an occupied slot to replace it. The missing list advances as you fill gaps. Click a bound attack in either row to inspect it. Use **Снять с панели** for the indicated key or right-click an individual slot to clear it. Other bindings stay intact. Clicking a potion while editing does not consume it. Keyboard combat controls remain live. Future skills can be inspected before their unlock level.
@@ -141,6 +161,12 @@ For a play session report, run `.\RPGNative.exe --profile-session province.txt` 
 **GPU world passes** groups asynchronous DirectX timings by where the frame was rendered. Setup, far and near shadows, opaque surfaces, sky and the remaining effects and HUD are in milliseconds. Compare the total with the active frame interval. GPU and CPU work can overlap. Missing or incomplete timestamp samples are skipped.
 
 To compare the general and specialized surface shaders, run `ShadowCacheTests.exe --surfaces` in the build directory. This alternates both paths in six frozen views. Each line prints changed colour channels, peak channel error, sample counts and average opaque and total GPU milliseconds for the general path followed by the specialized path. Use a quiet GPU for timing.
+
+Run `ShadowCacheTests.exe --visibility` to alternate full submission and conservative culling on the same frozen frames. Expect zero changed colour channels at all six locations. The skipped upload count includes static objects already covered by cached depth. The three triangle counters cover offscreen shadow draws, offscreen scenery in the colour pass and duplicate wide shadows inside the full-detail region. The last count can drop to zero on steep ground when the renderer cannot guarantee coverage.
+
+The workload report separates the final working set and private bytes from the process peaks including startup. The working set counts resident pages. Commit includes private allocations that may be outside RAM. These figures overlap and should not be added together. GPU mesh storage appears separately under `Immutable mesh bytes`. Use the same assets, resolution and driver for comparisons. Check the slowest frame intervals during travel as well as the GPU median in the workload suite.
+
+The adapter section now includes the desktop refresh setting and the [DXGI memory budget](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo) for each segment group. Each workload also records local and non-local process usage and budget after measurement. Treat these as snapshots. Shared system capacity is a hardware limit, not measured consumption. On integrated graphics, local memory can itself use system RAM. Keep the two groups separate and compare them with their respective budgets. Unsupported queries report unavailable.
 
 ## The Glass Light
 
@@ -884,7 +910,7 @@ Skill 3 (Dash) now moves continuously for 0.28 seconds across 3.5 m with a dedic
 Class action inspection: compare keys 1 and 2 on different classes, then use 4 while injured. Quick casts should be compact; heavy casts should show preparation, release and follow-through. Open Esc or N during a cast and watch the arms settle; F9 must clear the pose. Jump and cast at a grounded enemy: the trace should leave the left palm and end on the target. C must show the same cloth color as the selected class. See manual checks 181–182 and `docs/classes-and-campaign.md`. `ActionClipTests` writes 44 `action-clip-check/<class>-<phase>.png` views (class IDs 0–10; phases preparation/release/follow-through/restoration).
 ## Performance baseline reports
 
-Normal play is limited to 60 FPS, with 30 FPS in character selection/creation and no rendering while unfocused or minimized. VSync remains enabled and may limit delivery further. F3 shows GPU frame time and drawing counters, not temperature. Static far-shadow caching preserves the image while reducing repeated scenery drawing. See [GPU work budget and acceptance](docs/gpu-work-budget-2026-11-26.md) for measurements and CPU/memory tradeoffs.
+Normal play defaults to [60 FPS](#choosing-a-gameplay-frame-limit), with 30 FPS in character selection/creation and no rendering while unfocused or minimized. VSync remains enabled and may limit delivery further. F3 shows GPU frame time and drawing counters. Static far-shadow caching preserves the image while reducing repeated scenery drawing. See [GPU work budget and acceptance](docs/gpu-work-budget-2026-11-26.md) for measurements and CPU/memory tradeoffs.
 
 Memory diagnostics: build `MemoryLifetimeTests`, then run it from the build directory. `--soak` exercises 18,000 rendered frames of movement, four-class combat, panels and muted native sound; `--isolate-platform` distinguishes hardware DXGI handle retention from engine resources. Run native checks serially. See [resource lifetime measurements and limitations](docs/memory-lifetime-2026-11-26.md). Tests use isolated snapshots and do not write player saves.
 

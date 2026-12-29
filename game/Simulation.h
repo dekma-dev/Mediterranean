@@ -472,7 +472,7 @@ public:
       std::hypot(player_.x-enemy.position.x,player_.z-enemy.position.z)<=12.f &&
       HasLineOfSight(enemy.position,player_);
   }
-  bool EnterGateDrill(int tier=0);
+  bool EnterGateDrill(int tier=0,IronBell::Lesson lesson=IronBell::Lesson::None);
   const RuneState& Engraving()const{return rune_;}
   const char* InvocationStatus()const;
   RuneAim InvocationAim()const;

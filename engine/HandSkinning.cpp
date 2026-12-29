@@ -79,8 +79,7 @@ BodyGeometry BuildHand(unsigned level) {
   return result;
 }
 }
-const BodyGeometry& CharacterHand(unsigned level,bool mirrored) {
-  static const auto hands=[] {
+std::array<BodyGeometry,6> BuildHands() {
     std::array<BodyGeometry,6> result;
     for(unsigned i=0;i<3;++i) {
       result[i*2]=BuildHand(i); result[i*2+1]=result[i*2];
@@ -89,7 +88,9 @@ const BodyGeometry& CharacterHand(unsigned level,bool mirrored) {
       for(std::size_t t=0;t<mesh.indices.size();t+=3) std::swap(mesh.indices[t+1],mesh.indices[t+2]);
     }
     return result;
-  }();
+}
+const BodyGeometry& CharacterHand(unsigned level,bool mirrored) {
+  static const auto hands=BuildHands();
   return hands[std::min(level,2u)*2+unsigned(mirrored)];
 }
 Vertex SkinHandVertex(const Vertex& vertex,const SkinInfluence& influence,const HandPalette& palette) {

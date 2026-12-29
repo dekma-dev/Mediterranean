@@ -96,6 +96,9 @@ LimbPose SolveArm(XMFLOAT3 root,XMFLOAT3 target,XMFLOAT3 authoredBend) {
   return Solve(root,target,pole,CharacterPose::upperArm,CharacterPose::forearm,.006f-.0054f*hanging);
 }
 }
+void CharacterPose::RestArm(unsigned side,DirectX::XMFLOAT3 target) {
+  arms[side]=SolveArm(arms[side].root,target,{side?.52f:-.52f,-.26f,-.76f});
+}
 DirectX::XMFLOAT3 CharacterPose::UpperDirection(DirectX::XMFLOAT3 p) const {
   const float y=p.y*std::cos(upperPitch)-p.z*std::sin(upperPitch);
   const float z=p.y*std::sin(upperPitch)+p.z*std::cos(upperPitch);

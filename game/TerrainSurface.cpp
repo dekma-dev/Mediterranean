@@ -2,9 +2,10 @@
 #include <algorithm>
 #include <cmath>
 
-std::vector<std::uint8_t> BuildTerrainSurface(const rpg::WorldMap& map) {
+std::vector<std::uint8_t> BuildTerrainSurface(const rpg::WorldMap& map,const std::function<bool()>& keepLoading) {
   std::vector<std::uint8_t> pixels(terrainSurfaceSize*terrainSurfaceSize*4);
   for (unsigned row=0;row<terrainSurfaceSize;++row) for (unsigned column=0;column<terrainSurfaceSize;++column) {
+    if(!column && row%8==0 && keepLoading && !keepLoading())return {};
     const rpg::Vec2 p{((column+.5f)/terrainSurfaceSize-.5f)*rpg::WorldMap::surveyWidth,
       (.5f-(row+.5f)/terrainSurfaceSize)*rpg::WorldMap::surveyDepth};
     const auto surface=map.SurfaceAt(p);

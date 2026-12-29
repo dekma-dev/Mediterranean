@@ -201,6 +201,63 @@ void LateInvocation(const std::string& save) {
   for(int j=0;j<60;++j)s.Update(1.f/60,{});
   Check(!t.duet && s.Engraving().contacts==3 && s.Engraving().uses==1 &&
         early->Save()==save && s.Save()==save,"Repeat hits paid for two voices");
+  Check(early->Gate().bell.outcome==B::InvocationResult::Both &&
+        t.outcome==B::InvocationResult::Single,"Result report counted pulses instead of singers");
+}
+void Rehearsals(ClassId id,int hz) {
+  using Lesson=B::Lesson;
+  Simulation s;
+  Check(s.CreateCharacter(id,"Mira"),"Rehearsal hero");
+  const auto save=s.Save();
+  const auto ore=s.ForgeResources().earned;
+  Check(!s.EnterGateDrill(BellRecords::choir) && !s.EnterGateDrill(1,Lesson::Duet) &&
+        !s.EnterGateDrill(BellRecords::choir,Lesson(4)),"Rehearsal bypassed gate validation");
+  for(const auto lesson:{Lesson::Duet,Lesson::Prisms,Lesson::Echo}) {
+    Check(s.EnterGateDrill(BellRecords::choir,lesson),"Practice locked behind Copper");
+    const auto& t=s.Gate().bell;
+    Check(t.Rehearsing() && t.lesson==lesson && s.Save()==save,"Entry changed campaign");
+    if(lesson==Lesson::Duet)Check(s.Engraving().kind==Rune::Storm,"No training rune");
+    else Check(t.Protected(B::regent),"Practice boss vulnerable");
+    Vec2 waypoint{};
+    bool moving=false;
+    int moves=0;
+    unsigned warnedInside=0;
+    for(int i=0;i<55*hz && !s.Gate().Finished();++i) {
+      Command command;
+      if(lesson==Lesson::Duet)command=ChoirAct(s);
+      else if(s.Gate().phase==Phase::Battle) {
+        Vec2 next{};
+        if(t.Guide(s.Player(),next)) {
+          Check(B::Distance(next,B::centre)<B::boundary,"Guided out of arena");
+          if(t.beat==Beat::Echo || t.beat==Beat::Chant)Check(!t.InBeam(next),"Suggested dodge inside actual beam");
+          if(t.beat==Beat::Echo && t.InBeam(s.Player()))warnedInside|=1u<<t.cycle;
+          if(!moving && B::Distance(s.Player(),next)>.24f)++moves;
+          waypoint=next;moving=true;
+        }
+        if(moving && B::Distance(s.Player(),waypoint)>.24f) {
+          command.movement={waypoint.x-s.Player().x,waypoint.z-s.Player().z};
+          command.sprint=true;
+        } else moving=false;
+      }
+      s.Update(1.f/hz,command);
+    }
+    std::cout<<"lesson "<<int(lesson)<<" class "<<int(id)<<" rate "<<hz<<" phase "<<int(s.Gate().phase)
+             <<" errors "<<t.errors<<" moves "<<moves<<" time "<<s.Gate().time<<std::endl;
+    Check(s.Gate().phase==Phase::Victory && !t.payout && !t.personalBest,"Rehearsal completion");
+    Check(lesson==Lesson::Duet?t.duet && t.outcome==B::InvocationResult::Both:
+       moves>0 && (lesson==Lesson::Echo?t.dodged==3 && t.echoHistory==7 && warnedInside==7:t.cleanBreaks==3),"Incomplete rehearsal");
+    Check(!s.Trials().best[3] && !s.Trials().duet && !s.Trials().clean &&
+          s.ForgeResources().earned==ore && s.Save()==save,"Practice generated records");
+    Check(s.EnterGateDrill() && t.lesson==lesson && !t.cycle && !t.cleanBreaks && !t.dodged && !t.duet &&
+          t.outcome==B::InvocationResult::Unused,"Practice retry leaked state");
+    Check(s.LeaveGateDrill() && s.Save()==save && s.Engraving().kind==Rune::None &&
+          !s.EnterGateDrill(BellRecords::choir),"Practice altered unlock or engraving");
+  }
+  Check(s.EnterGateDrill(BellRecords::choir,Lesson::Echo),"Idle echo entry");
+  for(int i=0;i<hz*154 && !s.Gate().Finished();++i)s.Update(1.f/hz,{});
+  Check(s.Gate().phase==Phase::Timeout && s.Gate().bell.cycle==1 && s.Gate().bell.errors==1 &&
+        s.LeaveGateDrill() && s.Save()==save,
+        "Idle practice victory or campaign leak");
 }
 void Journey(ClassId id,int hz) {
   Simulation s;Check(s.CreateCharacter(id,"Calder"),"New hero");
@@ -240,12 +297,19 @@ void OtherInvocations() {
     Check(s.LeaveGateDrill(),"Leave Copper");
     Command c;c.inscription={Rune::None,key};s.Update(.01f,c);
     Check(s.Engraving().kind==key,"No engraving");
+    const auto before=s.Save();
+    Check(s.EnterGateDrill(BellRecords::choir,B::Lesson::Duet) && s.Engraving().kind==Rune::Storm &&
+          s.LeaveGateDrill() && s.Engraving().kind==key && s.Save()==before,"Loan replaced permanent engraving");
     Choir(s,60,true);
   }
 }
 }
 int main()try {
   Bearings();
+  Rehearsals(rpg::ClassId::Warrior,30);
+  Rehearsals(rpg::ClassId::Mage,60);
+  Rehearsals(rpg::ClassId::Scout,144);
+  Rehearsals(rpg::ClassId::Priest,60);
   for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Mage,rpg::ClassId::Scout,rpg::ClassId::Priest})Journey(id,60);
   Veteran();Failures();SecondChance();OtherInvocations();
   std::cout<<"PASS Iron Bell\n";

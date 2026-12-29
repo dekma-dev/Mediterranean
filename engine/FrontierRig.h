@@ -153,7 +153,7 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
  if(p.grip>0) {
    const auto guide=l+ArmOffset(off,support)-span;
    hand=XMVectorLerp(hand,guide,.43f);
-   const auto low=(l+r)*.5f+Point(.158f,-.345f,.426f);
+   const auto low=(l+r)*.5f+Point(.158f,axe?-.401f:-.345f,.426f);
    hand=XMVectorLerp(hand,low,(axe?.82f:.66f)*carry);
    // Stay ahead of the breastplate on the loaded key. The shared
    // reach projection below still takes precedence at full extension.
@@ -162,7 +162,7 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
    hand=XMVectorSetZ(hand,std::max(.25f+.091f*hit+.048f*wind,XMVectorGetZ(hand)));
    hand=SharedGrip(hand,r,l-span,main.Reach()-.001f,support.Reach()-.004f);
  } else {
-   hand=XMVectorLerp(hand,r+Point(.062f,-.525f,axe?.266f:.312f),.40f*carry);
+   hand=XMVectorLerp(hand,r+Point(.062f,axe?-.599f:-.525f,axe?.235f:.312f),(axe?.61f:.40f)*carry);
  }
  V guided=hand;
  if(brace>0) {
@@ -176,7 +176,8 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
      hand=XMVectorLerp(hand,guided,brace);
    }
  }
- main.Fit(body,8,r,hand,Point(.86f,-.36f,-.38f)+XMLoadFloat3(&lead.upper)*.32f);
+ const auto pole=Point(axe?.65f:.86f,axe?-.59f:-.36f,-.38f)+XMLoadFloat3(&lead.upper)*.32f;
+ main.Fit(body,8,r,hand,pole);
  if(polearm::Armed(asset))
    polearm::Articulate(body,asset,0,g,turn,&rotation,p.grip>0?&guided:nullptr);
  if(brace>0 && p.grip>0) {
@@ -184,18 +185,19 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
    // together again in that final basis, without stretching either elbow.
    const auto socket=XMLoadFloat4x4(&body.normals[polearm::socket]);
    const auto adjusted=SharedGrip(hand,r,l-socket.r[1]*p.grip,main.Reach()-.001f,support.Reach()-.001f);
-   main.Fit(body,8,r,adjusted,Point(.86f,-.36f,-.38f)+XMLoadFloat3(&lead.upper)*.32f);
+   main.Fit(body,8,r,adjusted,pole);
    Store(body,polearm::socket,main.end,adjusted,socket);
  }
  // The free arm returns toward the ribs after the blow. With a
  // shield, keep the elbow down and bring the plate ahead of the body.
  const bool shield=asset==Asset::Revenant;
- const auto rest=shield?Point(-.04f,-.377f,.318f):Point(-.101f,-.589f,.143f);
- const auto reserve=XMVectorLerp(ArmOffset(off,support),rest,shield?.74f:.31f+.58f*carry);
+ const auto rest=shield?Point(-.04f,-.377f,.318f):
+   axe?Point(-.085f,-.629f,.073f):Point(-.101f,-.589f,.143f);
+ const auto reserve=XMVectorLerp(ArmOffset(off,support),rest,shield?.74f:.31f+(axe?.67f:.58f)*carry);
  const auto other=p.grip>0?
    XMVector3TransformCoord(main.end+Point(0,p.grip,0),XMLoadFloat4x4(&body.joints[polearm::socket])):
    l+reserve;
- support.Fit(body,6,l,other,Point(-.85f,-.45f,-.28f)+XMLoadFloat3(&off.upper)*.28f);
+ support.Fit(body,6,l,other,Point(axe?-.67f:-.85f,axe?-.58f:-.45f,-.28f)+XMLoadFloat3(&off.upper)*.28f);
 
  // Fade through joint rotations on death. A matrix lerp would shorten the
  // limbs and visibly fold the blade before the body reaches the ground.

@@ -153,6 +153,43 @@ inline void Feet(visual::BodyPalette& out,const Gesture& g) {
   }
 }
 inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool overlay) {
+  // The original right hock also picked up the tip of the curled brush. Its new
+  // bind-space path clears both hocks. Match the root of every fur lock to it.
+  if(asset==Asset::Wolf) {
+    for(unsigned j=0;j<mesh.vertices.size();++j) {
+      const auto p=mesh.vertices[j].position;
+      // In the soft belly between the two leg pairs a nearest-limb
+      // assignment drags the ventral midline with a passing hind paw.
+      // Blend into two adjacent vertebrae, retaining the two strongest
+      // original influences at the edge of the rib cage and haunches.
+      const float belly=Ease(-.376f,-.185f,p.z)*(1-Ease(.042f,.251f,p.z))*
+                          Ease(.343f,.464f,p.y)*(1-Ease(.742f,.95f,p.y));
+      // Across the breastbone, never blend the two opposing forelegs.
+      const float chest=p.z>=-.653f?(1-Ease(.031f,.15f,std::abs(p.x)))*Ease(.289f,.422f,p.y)*
+                        (1-Ease(.731f,.904f,p.y))*(1-Ease(.493f,.626f,p.z)):0.f;
+      const float support=std::max(belly,chest);
+      if(support>0.f) {
+        const auto src=weights[j];
+        const unsigned spine=p.z<-.039f?1u:2u;
+        const float u=spine==1?Ease(-.294f,-.039f,p.z):Ease(-.039f,.213f,p.z);
+        const float w[]={src.weights.x,src.weights.y,src.weights.z,src.weights.w};
+        unsigned first=0,second=1;
+        if(w[first]<w[second])std::swap(first,second);
+        for(unsigned m=2;m<4;++m) {
+          if(w[m]>w[first]) {second=first;first=m;}
+          else if(w[m]>w[second])second=m;
+        }
+        const float keep=(1-support)/std::max(.00001f,w[first]+w[second]);
+        weights[j]={{spine,spine+1,src.bones[first],src.bones[second]},
+                    {support*(1-u),support*u,keep*w[first],keep*w[second]}};
+        continue;
+      }
+      if(p.z>=-.653f || p.y>.62f)continue;
+      const float curve=-p.z+.53f*(.53f-p.y);
+      weights[j]=curve<.86f?Pair(19,20,Ease(.61f,.86f,curve)):Pair(20,21,Ease(.86f,1.152f,curve));
+    }
+    return;
+  }
   if(asset==Asset::Boar) {
     for(unsigned j=0;j<mesh.vertices.size();++j)weights[j]=BoarSkin(mesh.vertices[j].position);
     return;
@@ -204,7 +241,12 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
     } else if(shade && s.x0>.318f && s.z0>.076f && s.z1<.173f && s.y0>1.09f) {
       weights[j]=Pair(10,10,0);
     } else if(shade && s.y0<.36f && s.y1>1.06f) {
-      weights[j]=Pair(0,1,Ease(.92f,1.37f,p.y));
+      // A leading knee lifts its own half of the robe. Taper back to
+      // the pelvis at the waist and leave the long rear train free.
+      const float chest=Ease(.92f,1.37f,p.y);
+      const float follow=.78f*Ease(-.05f,.18f,p.z)*(1-Ease(.56f,1.01f,p.y));
+      const float right=Ease(-.11f,.11f,p.x);
+      weights[j]={{0,1,2,4},{1-chest-follow,chest,follow*(1-right),follow*right}};
     } else if(fabric && s.z1<-.123f && s.y1>1.62f && s.y0<.92f) {
       if(p.y>1.167f)weights[j]=Pair(cape,1,Ease(1.167f,1.66f,p.y));
       else weights[j]=Pair(cape+1,cape,Ease(.73f,1.167f,p.y));

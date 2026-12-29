@@ -48,6 +48,7 @@ public:
   HRESULT DeviceRemovedReason() const { return removedReason_; }
   const RenderBindings::Statistics& BindingStats() const {return bindings_.Stats();}
   void SetSpecializedSurfaces(bool enabled) {specializedSurfaces_=enabled;}
+  void SetShadowVisibilityEnabled(bool enabled) {shadowVisibility_=enabled;}
   void MeasureGpuPasses(bool enable){measureGpuPasses_=enable;}
   diagnostics::WorldTiming& WorldTiming() {return worldTiming_;}
   double GpuMilliseconds() const { return gpuTimer_.Milliseconds(); }
@@ -56,6 +57,7 @@ public:
   const std::array<GpuObservation,4>& GpuReady() const { return gpuTimer_.Ready(); }
   std::size_t GpuReadyCount() const { return gpuTimer_.ReadyCount(); }
   std::string AdapterDiagnostics() const;
+  std::string MemoryDiagnostics() const;
   UINT Triangles() const { return triangles_; }
   std::size_t MeshBytes() const { return meshBytes_; }
   std::size_t MaterialBytes() const { return materialBytes_+terrainBytes_; }
@@ -75,7 +77,11 @@ public:
   // Compare the shared field with the original per-vertex integration.
   void SetCloudLightFieldEnabled(bool enabled) { cloudLightFieldEnabled_=enabled; }
   unsigned CloudLightUpdates() const { return cloudLightUpdates_; }
-  struct ShadowCacheStatistics {unsigned hits=0,rebuilds=0,keyUpdates=0;std::uint64_t avoidedTriangles=0;};
+  struct ShadowCacheStatistics {
+    unsigned hits=0,rebuilds=0,keyUpdates=0,skippedUploads=0;
+    std::uint64_t avoidedTriangles=0,culledTriangles=0;
+    std::uint64_t culledColorTriangles=0,detailOnlyTriangles=0;
+  };
   const ShadowCacheStatistics& ShadowCacheStats()const{return shadowCacheStats_;}
   struct StageDrawStatistics {unsigned shadow=0,color=0,strands=0;};
   const StageDrawStatistics& StageDraws()const{return stageDraws_;}
@@ -342,12 +348,19 @@ private:
   static constexpr unsigned maxInstances = maxWorldInstances;
   using Instance=visual::SceneInstance;
   using Item=visual::SceneItem;
-  struct MeshRange { UINT start = 0,count = 0; float radius = 0; };
+  struct MeshRange {
+    UINT start=0,count=0;
+    INT base=0;
+    float radius=0;
+    DirectX::XMFLOAT3 center{},half{};
+    bool narrow=false;
+  };
   std::array<MeshRange,meshCount> meshes_{};
   std::array<std::vector<Item>,meshCount> world_;
   unsigned instanceCapacity_=initialWorldInstances;
   std::vector<Instance> instanceScratch_;
-  std::vector<std::uint8_t> staticShadowFlags_;
+  enum class FarCaster : std::uint8_t { Live, Fixed, FixedSource, DetailCandidate };
+  std::vector<FarCaster> farCasters_;
   struct ShadowBatch {unsigned mesh;UINT first,count;};
   // VSShadow for immutable (surface.w == 0), unskinned geometry depends only
   // on mesh, world transform and light projection. No tint/normal/material copy.
@@ -356,6 +369,7 @@ private:
   std::vector<ShadowKey> staticShadowKeys_;
   DirectX::XMFLOAT4X4 staticShadowProjection_{};
   bool staticShadowValid_=false,staticShadowCacheEnabled_=true;
+  bool shadowVisibility_=true;
   ShadowCacheStatistics shadowCacheStats_;
   StageDrawStatistics stageDraws_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> shadowTexture_,staticShadowTexture_;
@@ -436,6 +450,7 @@ private:
   unsigned portraitHits_=0;
   diagnostics::WorldTiming worldTiming_;
   Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
+  bool offlineReadback_=false;
   GpuFrameQueue gpuQueue_;
   Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target_;
   Microsoft::WRL::ComPtr<ID3D11DepthStencilView> depth_;
@@ -448,7 +463,7 @@ private:
   Microsoft::WRL::ComPtr<ID3D11VertexShader> hairShadowVertex_;
   Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, constants_, hudVertices_;
-  Microsoft::WRL::ComPtr<ID3D11Buffer> indices_,instances_;
+  Microsoft::WRL::ComPtr<ID3D11Buffer> indices_,smallIndices_,instances_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> worldShader_,shadowShader_,skyShader_;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> skyPixel_;
   static constexpr unsigned cloudLightSize=64;

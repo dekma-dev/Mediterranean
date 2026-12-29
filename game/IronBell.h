@@ -24,6 +24,17 @@ struct BellRecords {
 };
 
 struct IronBell {
+  enum class Lesson { None, Duet, Prisms, Echo };
+  enum class InvocationResult { Unused, Flying, Single, Moved, Empty, Both };
+  Lesson lesson=Lesson::None;
+  InvocationResult outcome=InvocationResult::Unused;
+  bool forecastPair=false;
+  int dodged=0,cleanBreaks=0;
+  unsigned echoHistory=0;
+  bool Rehearsing()const{return lesson!=Lesson::None;}
+  const char* LessonName()const;
+  const char* DuetReport()const;
+  bool Guide(Vec2 player,Vec2& destination)const;
   enum class Beat { Waiting, Linked, Track, Locked, Break, Gather, Surge, Refuge, Exposed,
                     Aim, Chant, Aftershock, Echo };
   static constexpr Vec2 centre{-60,-64};
@@ -79,7 +90,7 @@ struct IronBell {
   bool Active()const{return tier!=0;}
   bool Protected(EntityId id)const {
     if(!Active())return false;
-    if(Choir())return id==regent && plates!=0;
+    if(Choir())return id==regent && (plates!=0 || Rehearsing());
     if(id==warden)return plates>0;
     return id>=first+2 && id<warden && (shields&(1u<<(id-first-2)));
   }

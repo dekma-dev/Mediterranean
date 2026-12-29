@@ -42,7 +42,7 @@ public:
   void Update(double deltaSeconds, const Input& input, float wheel);
   void Render(Renderer& renderer,bool showInterface = true);
   void SetCameraOrbit(float yaw,float pitch,float distance);
-  bool SwitchGateDrill(bool retry=false,int tier=0);
+  bool SwitchGateDrill(bool retry=false,int tier=0,rpg::IronBell::Lesson lesson=rpg::IronBell::Lesson::None);
   bool RestoreSnapshot(const std::string& snapshot);
   std::wstring WindowTitle() const;
   bool TakeFullscreenRequest() { const bool value=fullscreenRequest_; fullscreenRequest_=false; return value; }
@@ -101,6 +101,7 @@ public:
   const SustainedEffects& Sustained() const { return sustained_; }
   const presentation::CreatureContacts& CreatureSteps() const { return creatureSteps_; }
   std::size_t StaticSceneInstances() const { return worldView_.StaticInstances(); }
+  void PreloadWorld(Renderer& renderer) {worldView_.PrepareScenery(renderer,State().Map());}
   std::size_t StaticSceneBytes() const { return worldView_.StaticBytes(); }
   unsigned AudioGeneration() const { return audioGeneration_; }
   float MusicVolume() const { return interface_.musicVolume/100.f; }

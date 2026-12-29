@@ -165,6 +165,9 @@ void DrawScenery(Renderer& r,const rpg::WorldMap& map) {
   }
 }
 }
+void WorldView::PrepareScenery(Renderer& r,const rpg::WorldMap& map) {
+  r.DrawStaticScene(scenery_,[&] { DrawScenery(r,map); });
+}
 void WorldView::UpdateResidents(float dt,rpg::Vec2 player,bool alive,bool talking,rpg::Vec2 speaker) {
   for(unsigned i=0;i<residents_.size();++i) {
     const auto p=rpg::WorldMap::residents[i].position;
@@ -188,7 +191,7 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
   const auto& dynamic=published?*published:local;
   // Reactive training props stay outside the immutable cache. Sparring no
   // longer rebuilds the entire village just to hide its first training post.
-  r.DrawStaticScene(scenery_,[&] { DrawScenery(r,map); });
+  PrepareScenery(r,map);
   locationview::Lanterns(r,map,observer,time);
   for(unsigned i=0;i<training.size();++i) {
     if(sparring && i==0)continue;

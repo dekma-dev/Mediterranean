@@ -62,6 +62,8 @@ std::uint64_t Observe(const Simulation& state) {
     if(trial.Choir()) {
       f.Add(trial.axis);f.Add(trial.broken);f.Add(trial.touched);
       f.Add(trial.duet);f.Add(trial.echo);
+      f.Add(trial.lesson);f.Add(trial.outcome);f.Add(trial.forecastPair);
+      f.Add(trial.dodged);f.Add(trial.cleanBreaks);f.Add(trial.echoHistory);
     }
     f.Add(trial.payout);f.Add(trial.personalBest);
   }

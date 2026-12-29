@@ -1,6 +1,5 @@
 #include "platform/LocalizedText.h"
 #include "engine/Engine.h"
-#include "engine/FramePacing.h"
 #include "platform/FrameWait.h"
 #include "engine/BenchmarkStats.h"
 
@@ -66,7 +65,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   game_->Initialize();
   // Surveying the province samples every terrain texel. Finish it while the
   // world loading screen is visible, before the first interactive frame.
-  if(!PrepareMapArtwork(*renderer_,game_->State().Map(),loadingPump)) {
+  if(!PrepareWorldArtwork(*renderer_,game_->State().Map(),loadingPump)) {
     if(!loadingCancelled_)error_=renderer_->Error();
     return false;
   }
@@ -74,6 +73,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
     error_=L"Saved progress could not be loaded. The save has been kept. Restore a valid save and try again.";
     return false;
   }
+  game_->PreloadWorld(*renderer_);
   if(visible) {
     if(!loading(ui::LoadingStage::Chronicles)) return false;
     game_->ChooseCharacter(roster.empty()?std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save":roster);
@@ -448,6 +448,7 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     double firstProcessCpu=0,firstQueueWait=0;
     std::uint64_t bindingRequests=0,bindingCalls=0,bindingSkipped=0,bindingHazards=0;
     std::uint64_t shadowHits=0,shadowRebuilds=0,shadowAvoided=0,submittedTriangles=0;
+    std::uint64_t culledColor=0,culledShadow=0,detailOnly=0;
     for (int frame=0;frame<690;++frame) {
       if (scene==2 && frame%180==0 && !game_->RestoreSnapshot(combat)) return false;
       rpg::Command command;
@@ -472,6 +473,9 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
       bindingRequests+=bindings.requests;bindingCalls+=bindings.calls;bindingSkipped+=bindings.skipped;bindingHazards+=bindings.hazardUnbinds;
       const auto& shadow=renderer_->ShadowCacheStats();shadowHits+=shadow.hits;shadowRebuilds+=shadow.rebuilds;
       shadowAvoided+=shadow.avoidedTriangles;submittedTriangles+=renderer_->Triangles();
+      culledColor+=shadow.culledColorTriangles;
+      culledShadow+=shadow.culledTriangles;
+      detailOnly+=shadow.detailOnlyTriangles;
       cpu.push_back(1000.0*double(finish.QuadPart-start.QuadPart)/double(frequency.QuadPart));
       updateCpu.push_back(1000.0*double(updated.QuadPart-start.QuadPart)/double(frequency.QuadPart));
       renderCpu.push_back(1000.0*double(rendered.QuadPart-updated.QuadPart)/double(frequency.QuadPart));
@@ -504,17 +508,24 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     report<<"\nPeak submissions / triangles: "<<drawPeak<<" / "<<trianglePeak
       <<"\nFar shadow cache hits / rebuilds: "<<shadowHits<<" / "<<shadowRebuilds
       <<"\nMean submitted / avoided static shadow triangles: "<<submittedTriangles/600.0<<" / "<<shadowAvoided/600.0
+      <<"\nMean triangles saved by scenery bounds / shadow culling / cascade overlap: "
+      <<culledColor/600.0<<" / "<<culledShadow/600.0<<" / "<<detailOnly/600.0
       <<"\nPeak queued bodies near / mid / far: "<<bodyPeak[0]<<" / "<<bodyPeak[1]<<" / "<<bodyPeak[2]
       <<"\nPeak simplified / omitted attachments: "<<attachmentPeak[0]<<" / "<<attachmentPeak[1]
       <<"\nCombat effect frames / peak vertices: "<<effectFrames<<" / "<<effectPeak
       <<"\nWalked distance / windup frames / received hits: "<<distance<<" / "<<windups<<" / "<<hits<<'\n';
     report<<"Warmup + measured execution (setup commands included):\n"<<game_->StepDiagnostics();
+    report<<renderer_->MemoryDiagnostics();
     PROCESS_MEMORY_COUNTERS_EX sceneMemory{};sceneMemory.cb=sizeof(sceneMemory);
     if(GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&sceneMemory),sizeof(sceneMemory)))
       report<<"Working set / private MiB: "<<sceneMemory.WorkingSetSize/1048576.0<<" / "<<sceneMemory.PrivateUsage/1048576.0<<'\n';
     if(fullHd) {
       const auto capture=reportPath+L".scene-"+std::to_wstring(scene)+L".png";
-      if(!renderer_->Capture(capture)) { error_=renderer_->Error(); return false; }
+      // Flip presentation rotates back buffers. Redraw the same final state
+      // outside the measurement window and read it before it is presented.
+      if(!renderer_->BeginFrame()) {error_=renderer_->Error();return false;}
+      game_->Render(*renderer_);
+      if(!renderer_->Capture(capture) || !renderer_->EndFrame(false)) { error_=renderer_->Error(); return false; }
       report<<"Capture suffix: .scene-"<<scene<<".png\n";
     }
   }
@@ -524,14 +535,18 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     <<"\nCached static instances / CPU bytes: "<<game_->StaticSceneInstances()<<" / "<<game_->StaticSceneBytes()<<'\n';
   PROCESS_MEMORY_COUNTERS_EX memory{}; memory.cb=sizeof(memory);
   if (GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),sizeof(memory)))
-    report<<"Working set / private MiB at end: "<<memory.WorkingSetSize/1048576.0<<" / "<<memory.PrivateUsage/1048576.0<<'\n';
+    report<<"Working set / private MiB at end: "<<memory.WorkingSetSize/1048576.0<<" / "<<memory.PrivateUsage/1048576.0<<'\n'
+          <<"Peak working set / commit MiB including startup: "<<memory.PeakWorkingSetSize/1048576.0<<" / "<<memory.PeakPagefileUsage/1048576.0<<'\n';
   if (!game_->RestoreSnapshot(original)) return false;
   if (!report) { error_=L"Could not write workload report."; return false; }
   if (!renderer_->ValidateDebugMessages()) { error_=renderer_->Error(); return false; }
   return true;
 }
 
-int Engine::Run() { return RunLoop({}); }
+int Engine::Run(unsigned gameplayHz) {
+  gameplayLimit_=std::clamp(gameplayHz,30u,240u);
+  return RunLoop({});
+}
 
 int Engine::RunLoop(const Playback& playback) {
   if(playback && IsWindowVisible(window_->GetHandle()))return 1;
@@ -575,7 +590,7 @@ int Engine::RunLoop(const Playback& playback) {
       continue;
     }
     const bool resumed=suspended;suspended=false;
-    const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:execution::FramePacing::gameplayHz;
+    const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:gameplayLimit_;
     if(interrupted || resumed){
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
@@ -649,7 +664,7 @@ std::string Engine::ExecutionDiagnostics()const {
      <<"Admitted frames / clock resets / capped frames / invalid samples: "<<s.frames<<" / "<<s.resynchronizations<<" / "<<s.clampedFrames<<" / "<<s.invalidSamples<<'\n'
      <<"Wall / admitted / excluded / capped seconds: "<<s.wallSeconds<<" / "<<s.gameSeconds<<" / "<<s.excludedSeconds<<" / "<<s.clampedSeconds<<'\n'
      <<"Dispatched messages / pump budget yields / pump seconds: "<<pumpedMessages_<<" / "<<pumpBudgetYields_<<" / "<<pumpSeconds_<<'\n';
-  out<<"Presentation limits gameplay / character selection Hz: "<<execution::FramePacing::gameplayHz<<" / "<<execution::FramePacing::selectionHz
+  out<<"Presentation limits gameplay / character selection Hz: "<<gameplayLimit_<<" / "<<execution::FramePacing::selectionHz
      <<"\nPaced frames / waits / waited seconds: "<<pacedFrames_<<" / "<<pacingWaits_<<" / "<<pacingWaitSeconds_<<'\n';
   out<<"Pre-input GPU capacity waits / message wakes / seconds: "<<capacityWaits_<<" / "<<capacityMessageWakes_<<" / "<<capacityWaitSeconds_<<'\n';
   if(game_)out<<game_->StepDiagnostics();
@@ -678,7 +693,7 @@ bool Engine::TryRecoverGraphics() {
   if(!renderer_->Initialize(window_->GetHandle(),std::max(1L,client.right),std::max(1L,client.bottom),nullptr,loadingPump)) {
     error_+=L"\nGraphics reconstruction failed: "+renderer_->Error();return false;
   }
-  if(!PrepareMapArtwork(*renderer_,game_->State().Map(),loadingPump)) {
+  if(!PrepareWorldArtwork(*renderer_,game_->State().Map(),loadingPump)) {
     if(!loadingCancelled_)error_+=L"\nMap reconstruction failed: "+renderer_->Error();
     return false;
   }

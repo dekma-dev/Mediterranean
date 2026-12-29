@@ -14,9 +14,24 @@ inline constexpr unsigned materials=0,shadows=1,font=2,map=3,terrain=4,frame=5,h
 }
 namespace sampler {inline constexpr unsigned surface=0,shadow=1,font=2;}
 enum class VertexStream { Basic,Instance,Skinned,Generated };
+// The input assembler expands four unsigned bytes into the shader's uint4.
+// CPU fitting keeps its full-width joint indices. Weights remain bit exact.
+struct JointStream {
+  std::array<std::uint8_t,4> bones;
+  DirectX::XMFLOAT4 weights;
+  bool Pack(const visual::SkinInfluence& source) {
+    for(unsigned i=0;i<4;++i) {
+      if(source.bones[i]>255)return false;
+      bones[i]=static_cast<std::uint8_t>(source.bones[i]);
+    }
+    weights=source.weights;
+    return true;
+  }
+};
+static_assert(sizeof(JointStream)==20 && offsetof(JointStream,weights)==4 && visual::paletteBones<=256);
 inline std::vector<D3D11_INPUT_ELEMENT_DESC> InputElements(VertexStream stream) {
   if(stream==VertexStream::Generated)return {};
-  using V=visual::Vertex;using I=visual::SceneInstance;using S=visual::SkinInfluence;
+  using V=visual::Vertex;using I=visual::SceneInstance;using S=JointStream;
   std::vector<D3D11_INPUT_ELEMENT_DESC> result={
     {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,UINT(offsetof(V,position)),D3D11_INPUT_PER_VERTEX_DATA,0},
     {"NORMAL",0,DXGI_FORMAT_R32G32B32_FLOAT,0,UINT(offsetof(V,normal)),D3D11_INPUT_PER_VERTEX_DATA,0},
@@ -27,7 +42,7 @@ inline std::vector<D3D11_INPUT_ELEMENT_DESC> InputElements(VertexStream stream) 
   result.push_back({"PAINT",0,DXGI_FORMAT_R32G32B32A32_FLOAT,1,UINT(offsetof(I,color)),D3D11_INPUT_PER_INSTANCE_DATA,1});
   result.push_back({"SURFACE",0,DXGI_FORMAT_R32G32B32A32_FLOAT,1,UINT(offsetof(I,surface)),D3D11_INPUT_PER_INSTANCE_DATA,1});
   if(stream==VertexStream::Skinned){
-    result.push_back({"BLENDINDICES",0,DXGI_FORMAT_R32G32B32A32_UINT,2,UINT(offsetof(S,bones)),D3D11_INPUT_PER_VERTEX_DATA,0});
+    result.push_back({"BLENDINDICES",0,DXGI_FORMAT_R8G8B8A8_UINT,2,UINT(offsetof(S,bones)),D3D11_INPUT_PER_VERTEX_DATA,0});
     result.push_back({"BLENDWEIGHT",0,DXGI_FORMAT_R32G32B32A32_FLOAT,2,UINT(offsetof(S,weights)),D3D11_INPUT_PER_VERTEX_DATA,0});
   }
   return result;

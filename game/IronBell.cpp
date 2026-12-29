@@ -27,8 +27,58 @@ bool BellRecords::Read(std::istream& in) {
   return true;
 }
 
+const char* IronBell::LessonName()const {
+  if(lesson==Lesson::Duet)return "Duet rehearsal";
+  if(lesson==Lesson::Prisms)return "Crystal rehearsal";
+  return "Echo rehearsal";
+}
+
+const char* IronBell::DuetReport()const {
+  switch(outcome) {
+    case InvocationResult::Both:return "One invocation struck both cantors.";
+    case InvocationResult::Flying:return "The invocation is still in flight.";
+    case InvocationResult::Empty:return "No cantor was hit. Wait for them to close in.";
+    case InvocationResult::Moved:return "Two in range at cast. Only one was hit.";
+    case InvocationResult::Single:return "One hit. Wait for two targets on T.";
+    default:return "No invocation. Charge a rune and press T.";
+  }
+}
+
+// A suggested destination for the two movement lessons. Never steers the
+// character. Both the ground marker and the minimap consume this exact point.
+bool IronBell::Guide(Vec2 p,Vec2& to)const {
+  if(lesson==Lesson::Echo && beat==Beat::Exposed) {
+    const auto direction=chords[cycle%3];
+    to={centre.x+3.5f*direction.x,centre.z+3.5f*direction.z};
+    return true;
+  }
+  if(!Rehearsing() || !Warning())return false;
+  if(beat==Beat::Aim) {
+    if(Aligned())return false;
+    float best=boundary*3;
+    for(int i=0;i<3;++i)if(plates&(1<<i)) {
+      const Vec2 spot{centre.x+3.4f*chords[i].x,centre.z+3.4f*chords[i].z};
+      const float distance=Distance(p,spot);
+      if(distance<best){best=distance;to=spot;}
+    }
+    return best<boundary*3;
+  }
+  if(!InBeam(p))return false;
+  const float x=p.x-centre.x,z=p.z-centre.z;
+  const float along=std::clamp(x*axis.x+z*axis.z,-7.8f,7.8f);
+  to=BeamAt(along,(z*axis.x-x*axis.z<0?-1.f:1.f)*(lane+1.2f));
+  return true;
+}
+
 const char* IronBell::Hint()const {
   if(Choir()) {
+    if(beat==Beat::Aftershock && !success) {
+      if(echo)return "Echo caught you. Leave the entire red strip.";
+      if(broken)return "Crystal broken, but the beam hit you.";
+    }
+    if(lesson==Lesson::Echo && beat==Beat::Exposed)return "Stand in the gold seal until it turns red.";
+    if(lesson==Lesson::Echo && beat==Beat::Aftershock)return "Echo dodged.";
+    if(lesson==Lesson::Prisms && beat==Beat::Aftershock && !plates)return "Last crystal broken.";
     if(wave==1)return duet?"Duet secured. Finish the cantors.":
       "Optional: hit both cantors with one T.";
     if(beat==Beat::Chant)return "Beam locked! Step sideways now.";
@@ -58,7 +108,7 @@ void Simulation::BeginBellWave(int wave) {
   auto& t=gate_.bell;
   t.wave=wave;t.Start(B::Beat::Waiting,B::warning);t.flash=0;
   t.shields=wave==2?3u:0;t.plates=wave==3?3:0;
-  if(t.Choir() && wave==3)t.plates=7;
+  if(t.Choir() && wave==3)t.plates=t.lesson==B::Lesson::Echo?0:7;
   gate_.phase=GateDrill::Phase::Approach;
   StopMovement();velocityY_=height_=0;
   rune_.EndEncounter();
@@ -98,6 +148,10 @@ void Simulation::FinishBell(GateDrill::Phase result) {
   rune_.EndEncounter();
   for(auto& e:enemies_){e.windup=e.movementSpeed=0;e.path.clear();}
   StopMovement();care_={};
+  if(t.Rehearsing()) {
+    message_=result==GateDrill::Phase::Victory?"Lesson complete":"Rehearsal ended";
+    return;
+  }
   if(result!=GateDrill::Phase::Victory)return;
   auto& best=trials_.best[t.tier-1];
   const int elapsed=int(std::ceil(10*gate_.time));
@@ -121,6 +175,10 @@ void Simulation::AdvanceChoir() {
   using Beat=B::Beat;
   auto& t=gate_.bell;
   if(t.wave==1) {
+    if(t.lesson==B::Lesson::Duet && !rune_.call.pending) {
+      if(t.duet)return FinishBell(GateDrill::Phase::Victory);
+      if(enemies_[0].health<=0 || enemies_[1].health<=0)return FinishBell(GateDrill::Phase::Defeat);
+    }
     if(!TargetActor() || TargetActor()->health<=0)target_=enemies_[0].health>0?0:1;
     return;
   }
@@ -135,6 +193,15 @@ void Simulation::AdvanceChoir() {
     EmitVisual(CombatVisualKind::WatchAlarm,B::centre,1.f,0,boss.id);
     return;
   }
+  // In practice each new warning starts with the hero inside its lane.
+  // The real encounter keeps its independent rhythm and free positioning.
+  if(t.lesson==B::Lesson::Echo && t.beat==Beat::Exposed) {
+    Vec2 seal{};
+    if(t.Guide(player_,seal) && B::Distance(player_,seal)>.60f) {
+      t.elapsed=0;
+      return;
+    }
+  }
   if(t.Remaining()>0)return;
   if(t.beat==Beat::Chant || t.beat==Beat::Echo) {
     const bool hit=t.InBeam(player_);
@@ -143,6 +210,11 @@ void Simulation::AdvanceChoir() {
     ++t.cycle;
     t.success=!hit && (t.broken || t.echo);
     if(!t.success)++t.errors;
+    if(t.echo && !hit) {
+      ++t.dodged;
+      if(t.lesson==B::Lesson::Echo && t.cycle<=3)t.echoHistory|=1u<<(t.cycle-1);
+    }
+    if(t.broken && !hit)++t.cleanBreaks;
     t.Start(Beat::Aftershock,.85f);
     t.flash=t.duration;
     for(int i=0;i<3;++i)if(t.broken&(1<<i))
@@ -166,8 +238,13 @@ void Simulation::AdvanceChoir() {
     return;
   }
   if(t.beat==Beat::Aftershock) {
+    if(t.lesson==B::Lesson::Prisms && !t.plates)
+      return FinishBell(t.cleanBreaks==3?GateDrill::Phase::Victory:GateDrill::Phase::Defeat);
+    if(t.lesson==B::Lesson::Echo && t.cycle>=3)
+      return FinishBell(t.dodged==3?GateDrill::Phase::Victory:GateDrill::Phase::Defeat);
     t.broken=0;
-    if(t.plates)t.Start(Beat::Aim,3.85f);
+    if(t.lesson==B::Lesson::Echo)t.Start(Beat::Exposed,.75f);
+    else if(t.plates)t.Start(Beat::Aim,3.85f);
     else t.Start(Beat::Exposed,t.echo?3.6f:4.4f);
     return;
   }
@@ -206,7 +283,8 @@ void Simulation::AdvanceBell(float dt) {
     if(t.Remaining()>.00001f)return;
     gate_.phase=Phase::Battle;
     if(t.Choir()) {
-      t.Start(t.wave==1?Beat::Waiting:Beat::Aim,t.wave==1?0.f:4.5f);
+      if(t.lesson==B::Lesson::Echo)t.Start(Beat::Exposed,0);
+      else t.Start(t.wave==1?Beat::Waiting:Beat::Aim,t.wave==1?0.f:4.5f);
       AdvanceChoir();
       return;
     }
@@ -214,7 +292,10 @@ void Simulation::AdvanceBell(float dt) {
     t.Start(t.wave==1?Beat::Waiting:t.wave==2?Beat::Track:Beat::Gather,t.wave==1?0.f:2.7f);
     return;
   }
+  if(t.Rehearsing())return AdvanceChoir();
   if(std::none_of(enemies_.begin(),enemies_.end(),[](const Enemy& e){return e.health>0;})) {
+    if(t.Choir() && t.wave==1 && t.outcome==B::InvocationResult::Flying)
+      t.outcome=t.touched?B::InvocationResult::Single:B::InvocationResult::Empty;
     if(t.wave==3)return FinishBell(Phase::Victory);
     BeginBellWave(t.Choir()?3:t.wave+1);return;
   }

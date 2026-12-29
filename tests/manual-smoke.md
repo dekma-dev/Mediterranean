@@ -1532,3 +1532,39 @@ Known prototype limits: procedural stylized art and fixed-length joint poses; no
   latency or process CPU utilization.
 - Compare image quality, animation speed and camera response with the previous
   build. This revision must not alter model/shadow detail or combat timing.
+
+## Flip presentation, terrain loading and mesh storage (0.1.74)
+
+- Start a foreground Release session with `--profile-session .\world60.txt`.
+  Enter the world, walk from Dawnwatch to Mirestead and turn the camera while
+  looking through trees. Check the first few steps, contact shadows from trees
+  behind the camera, moving opponents and shadows across the edge of the view.
+- Open the character and inventory panels repeatedly, resize, toggle F11 and
+  return to character selection. Check the HUD on consecutive frames and the
+  seams of animated fingers, boots, coats and faces on both body types.
+- Repeat with `--profile-session .\world120.txt --fps 120` on a high-refresh
+  display and with `--fps 30` on a low-power device. Confirm the requested
+  limit in the report, 30 FPS at selection, consistent travel time and spell
+  timing, and a return to the default 60 cap on the next unmodified launch.
+  Record monitor refresh, GPU and resolution with the two foreground reports.
+
+## 0.1.75 — Scenery visibility and character upload
+
+- In Release, run `ShadowCacheTests.exe --visibility`. Verify exact image
+  agreement. In the game, orbit past the edge of a roof, tall pines and
+  sloping ground. Check the shadow of a moving character as it crosses the
+  central shadow region. Repeat from above and from below a ridge.
+- Enter the world with each body type, equip class and campaign clothing,
+  open the character preview and return to selection. Check fingers, wrist
+  linings, shoulder pieces and skirt deformation after a second world entry.
+- Compare the 1080p workload reports and a foreground travel session on
+  the same device. Record startup peak resident memory, end private memory,
+  GPU frame times and the count of intervals above 33.3 ms.
+
+## 0.1.76 — Night Choir rehearsals
+
+- On a fresh hero, press F7 and Tab. Verify that the full fight stays locked while the three exercises open by mouse or number. In Duet, use Tab during battle to change targets. Try T early, then retry with two singers in reach. Check the result against actual hits.
+- In Crystals, cross an aimed lane before the lock and step sideways after the lock. Verify that the ground marker and minimap agree. Try breaking a crystal while taking a hit. It must not count as clean.
+- In Echo, dodge once and stay still. Wait for the next gold circle, enter and step out before the countdown ends, then return. Each successive warning must start inside a different lane. Check that a missed beat stays marked in the correct position.
+- Retry with F7 and exit via F6. Check supplies, health, equipped rune, ore and best times. Win the scored encounter and check that no movement aids or practice countdowns remain.
+- Compare a workload and a session report. Check the desktop refresh setting and DXGI usage and budget entries independently from the process working set.

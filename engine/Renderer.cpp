@@ -8,16 +8,19 @@
 #include "engine/CreatorArt.h"
 #include "game/Appearance.h"
 #include "engine/ClassArt.h"
+#include "engine/MeshUpload.h"
 #include "engine/MailLinks.h"
 #include "game/WorldMap.h"
 #include "SceneBytecode.generated.h"
 #include "engine/Shadow.h"
+#include "engine/ShadowCoverage.h"
 #include "engine/InstanceTransform.h"
 #include "engine/SurfaceStorage.h"
 #include "engine/Canopy.h"
 #include "engine/ShaderInterface.h"
 #include <cmath>
 #include <d3d11sdklayers.h>
+#include <dxgi1_4.h>
 #include <cstring>
 #include <sstream>
 #include <vector>
@@ -70,6 +73,28 @@ void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInflue
  }
 }
 }
+// Only queried by explicit reports, outside measured frames. The two DXGI
+// segment groups are not interchangeable with process working set or the
+// amount of dedicated memory printed on the adapter.
+std::string Renderer::MemoryDiagnostics() const {
+ ComPtr<IDXGIDevice> dxgi;
+ ComPtr<IDXGIAdapter> adapter;
+ ComPtr<IDXGIAdapter3> budgets;
+ if(!device_ || FAILED(device_.As(&dxgi)) || FAILED(dxgi->GetAdapter(&adapter)) ||
+    FAILED(adapter.As(&budgets)))return "DXGI memory budgets unavailable\n";
+ std::ostringstream out;
+ const auto sample=[&](DXGI_MEMORY_SEGMENT_GROUP group,const char* name) {
+  DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+  out<<"DXGI "<<name<<" usage / budget MiB: ";
+  if(SUCCEEDED(budgets->QueryVideoMemoryInfo(0,group,&info)))
+    out<<info.CurrentUsage/1048576.0<<" / "<<info.Budget/1048576.0;
+  else out<<"unavailable";
+  out<<'\n';
+ };
+ sample(DXGI_MEMORY_SEGMENT_GROUP_LOCAL,"local");
+ sample(DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,"non-local");
+ return out.str();
+}
 std::string Renderer::AdapterDiagnostics() const {
  ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; DXGI_ADAPTER_DESC desc{};
  if(!device_ || FAILED(device_.As(&dxgi)) || FAILED(dxgi->GetAdapter(&adapter)) || FAILED(adapter->GetDesc(&desc)))
@@ -84,12 +109,25 @@ std::string Renderer::AdapterDiagnostics() const {
   report<<"\nDriver version: "<<HIWORD(version.HighPart)<<'.'<<LOWORD(version.HighPart)<<'.'
         <<HIWORD(version.LowPart)<<'.'<<LOWORD(version.LowPart);
  else report<<"\nDriver version: unavailable";
+ DXGI_SWAP_CHAIN_DESC presentation{};
+ if(swapChain_ && SUCCEEDED(swapChain_->GetDesc(&presentation)))
+  report<<"\nPresentation: "<<(presentation.SwapEffect==DXGI_SWAP_EFFECT_FLIP_DISCARD?"flip discard":"blit discard")
+        <<" / "<<presentation.BufferCount<<" buffers";
+ ComPtr<IDXGIOutput> output;
+ DXGI_OUTPUT_DESC display{};
+ DEVMODEW mode{};mode.dmSize=sizeof(mode);
+ if(swapChain_ && SUCCEEDED(swapChain_->GetContainingOutput(&output)) &&
+    SUCCEEDED(output->GetDesc(&display)) && EnumDisplaySettingsW(display.DeviceName,ENUM_CURRENT_SETTINGS,&mode)
+    && mode.dmDisplayFrequency>1)
+  report<<"\nDesktop refresh Hz (integer): "<<mode.dmDisplayFrequency;
+ else report<<"\nDesktop refresh Hz: unavailable";
+ report<<"\nShared system memory capacity MiB: "<<desc.SharedSystemMemory/1048576.0;
  report<<"\nD3D feature level: "<<unsigned(device_->GetFeatureLevel())
        <<"\nTexture preparation: "<<textureLoadingStats_.prepared<<" prepared / "<<textureLoadingStats_.delivered<<" delivered"
        <<"\nTexture staging peak bytes / packets: "<<textureLoadingStats_.peakBytes<<" / "<<textureLoadingStats_.peakPackets
        <<"\nTexture decode / producer wait / consumer wait seconds: "<<textureLoadingStats_.decodeSeconds<<" / "
        <<textureLoadingStats_.producerWaitSeconds<<" / "<<textureLoadingStats_.consumerWaitSeconds<<'\n';
- return report.str();
+ return report.str()+MemoryDiagnostics();
 }
 namespace {
 using Vertex = visual::Vertex;
@@ -115,6 +153,11 @@ Renderer::~Renderer() {
   context_->ClearState(); context_->Flush();
  }
  gpuQueue_.Reset();
+ // A flip chain has exclusive ownership of its HWND. Drain deferred releases
+ // before a recovering renderer tries to reuse the same window.
+ target_.Reset();
+ swapChain_.Reset();
+ if(context_)context_->Flush();
 }
 bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyGeometry* previewBody,const std::function<bool()>& keepLoading) {
  if(device_ || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Initialize renderer twice");
@@ -139,7 +182,7 @@ bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyG
  DXGI_SWAP_CHAIN_DESC d{};
  d.BufferCount=2; d.BufferDesc.Width=width; d.BufferDesc.Height=height;
  d.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM; d.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
- d.OutputWindow=window; d.SampleDesc.Count=1; d.Windowed=TRUE; d.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+ d.OutputWindow=window; d.SampleDesc.Count=1; d.Windowed=TRUE; d.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
  UINT flags=0;
 #ifdef _DEBUG
  flags=D3D11_CREATE_DEVICE_DEBUG;
@@ -147,9 +190,19 @@ bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyG
  const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0}; D3D_FEATURE_LEVEL actual{};
  auto create = [&](UINT f) { return D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
   f,levels,1,D3D11_SDK_VERSION,&d,swapChain_.GetAddressOf(),device_.GetAddressOf(),&actual,context_.GetAddressOf()); };
- HRESULT hr=create(flags);
- if (hr==DXGI_ERROR_SDK_COMPONENT_MISSING && flags) {
-  swapChain_.Reset(); device_.Reset(); context_.Reset(); hr=create(0);
+ const auto attempt=[&] {
+  swapChain_.Reset(); context_.Reset(); device_.Reset();
+  HRESULT result=create(flags);
+  if(result==DXGI_ERROR_SDK_COMPONENT_MISSING && flags) {
+   swapChain_.Reset(); context_.Reset(); device_.Reset(); flags=0; result=create(flags);
+  }
+  return result;
+ };
+ HRESULT hr=attempt();
+ if(FAILED(hr)) {
+  // Older DXGI versions and incompatible window surfaces need blit presentation.
+  d.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+  hr=attempt();
  }
  if (!Check(hr,L"Create DirectX 11 device")) return false;
  if(!Check(bindings_.Attach(context_.Get()),L"Attach graphics resource bindings"))return false;
@@ -255,6 +308,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  static_assert(sizeof(visual::SkinInfluence)==32 && sizeof(visual::BodyPalette)==visual::bodyPaletteRows*sizeof(XMFLOAT4),"Keep skinning layouts synchronized with HLSL.");
  static_assert(sizeof(visual::HandPalette)==1024 && sizeof(visual::HandPalette)*visual::maxHands==65536,"Hand palettes must match HLSL and the D3D11 constant limit.");
  std::vector<Vertex> vertices; std::vector<std::uint32_t> indices;
+ std::vector<std::uint16_t> smallIndices;
+ std::vector<shader::JointStream> joints;
  std::vector<visual::SkinInfluence> influences;
  atlas::Library fitted;
  try { (void)authored::Metadata();fitted=atlas::Decode(atlas::EmbeddedBytes()); }
@@ -265,11 +320,21 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  // weight prefix; static terrain/scenery never fetches this input stream.
  // This preserves draw indexing without a zero-filled weight for every rock,
  // leaf and terrain vertex, or additional vertex-buffer binds per draw.
+ try {
+ // Capacity hints for the shipped collection, rounded up from the upload
+ // counts. These aren't limits. Preview meshes and future exports can grow.
+ // In particular, avoid copying the whole vertex buffer near the end of load.
+ vertices.reserve(6700000);
+ smallIndices.reserve(19200000);
+ indices.reserve(5500000);
+ joints.reserve(2550000);
+ visual::MeshUpload upload;
  for(unsigned group=0;group<2;++group) for (unsigned i=0;i<meshCount;++i) {
   if(!ContinueLoading(keepLoading))return false;
   const auto kind=static_cast<visual::Mesh>(i);
   const bool skinned=visual::IsBodyMesh(kind)||visual::IsSkinnedBoot(kind)||visual::IsGarmentMesh(kind)||visual::IsHandMesh(kind)||authored::Animated(i)||atlas::Skinned(i);
   if(skinned!=(group==0))continue;
+  influences.clear();
   visual::Geometry generated;
   const visual::Geometry* source=nullptr;
   if(atlas::IsMesh(i)) {
@@ -297,60 +362,99 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
       asset==authored::Asset::TrainingHall || asset==authored::Asset::Storehouse)MarkRails(generated);
    source=&generated;
   }
-  else if(previewBody&&visual::IsBodyMesh(kind))source=&previewBody->mesh;
-  else {generated=visual::BuildMesh(kind);source=&generated;}
+  else if(previewBody&&visual::IsBodyMesh(kind)) {
+   source=&previewBody->mesh;
+   influences=previewBody->influences;
+  } else {
+   auto part=upload.Take(kind);
+   generated=std::move(part.mesh);
+   if(!part.influences.empty())influences=std::move(part.influences);
+   source=&generated;
+  }
   const auto& mesh=*source;
-  auto& range=meshes_[i]; range.start=static_cast<UINT>(indices.size()); range.count=static_cast<UINT>(mesh.indices.size());
-  for (auto index : mesh.indices) indices.push_back(index+static_cast<UINT>(vertices.size()));
-  for (const auto& v : mesh.vertices) range.radius=std::max(range.radius,std::sqrt(v.position.x*v.position.x+v.position.y*v.position.y+v.position.z*v.position.z));
+  // Indices are local to a mesh. BaseVertexLocation selects the same packed
+  // vertex and joint ranges for both index widths, including all shadow LODs.
+  auto& range=meshes_[i];
+  range.base=static_cast<INT>(vertices.size());
+  range.count=static_cast<UINT>(mesh.indices.size());
+  range.narrow=mesh.vertices.size()<=UINT16_MAX;
+  range.start=static_cast<UINT>(range.narrow?smallIndices.size():indices.size());
+  for(auto index:mesh.indices) {
+   if(index>=mesh.vertices.size())return Check(E_INVALIDARG,L"Mesh index outside its vertex range");
+   if(range.narrow)smallIndices.push_back(static_cast<std::uint16_t>(index));
+   else indices.push_back(index);
+  }
+  if(!mesh.vertices.empty()) {
+   auto lo=XMLoadFloat3(&mesh.vertices.front().position),hi=lo;
+   float radiusSquared=0;
+   for(const auto& v:mesh.vertices) {
+    const auto p=XMLoadFloat3(&v.position);
+    lo=XMVectorMin(lo,p);hi=XMVectorMax(hi,p);
+    radiusSquared=std::max(radiusSquared,v.position.x*v.position.x+v.position.y*v.position.y+v.position.z*v.position.z);
+   }
+   range.radius=std::sqrt(radiusSquared);
+   XMStoreFloat3(&range.center,XMVectorScale(XMVectorAdd(hi,lo),.5f));
+   XMStoreFloat3(&range.half,XMVectorScale(XMVectorSubtract(hi,lo),.5f));
+  }
   vertices.insert(vertices.end(),mesh.vertices.begin(),mesh.vertices.end());
   if(atlas::IsMesh(i)) {
     auto& part=fitted[i-atlas::first];
     if(atlas::Skinned(i)) {
-      influences.insert(influences.end(),part.influences.begin(),part.influences.end());
+      influences=std::move(part.influences);
     }
     part={};
-  } else if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
-    const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(visual::BodyMeshLevel(kind),visual::MeshBodyModel(kind)).influences;
-    influences.insert(influences.end(),weights.begin(),weights.end());
   }
   else if(visual::IsSkinnedBoot(kind)) {
     for(const auto& vertex:mesh.vertices)influences.push_back(visual::BootInfluence(kind,vertex.position));
   }
   else if(visual::IsGarmentMesh(static_cast<visual::Mesh>(i))) {
-    const auto& weights=classart::GarmentInfluences(static_cast<visual::Mesh>(i));
-    influences.insert(influences.end(),weights.begin(),weights.end());
+    if(influences.size()!=mesh.vertices.size())return Check(E_INVALIDARG,L"Mismatched garment joint stream");
     if(kind==visual::Mesh::OldWarriorSkirt || kind==visual::Mesh::OldWarriorSkirtLow ||
        kind==visual::Mesh::FemaleWarriorSkirt || kind==visual::Mesh::FemaleWarriorSkirtLow)
       visual::FitMailLinks(mesh,vertices.data()+(vertices.size()-mesh.vertices.size()),
-                           influences.data()+(influences.size()-weights.size()));
-  }
-  else if(visual::IsHandMesh(static_cast<visual::Mesh>(i))) {
-    const auto index=i-unsigned(visual::Mesh::Hand);
-    const auto& weights=visual::CharacterHand(index/2,index%2!=0).influences;
-    influences.insert(influences.end(),weights.begin(),weights.end());
+                           influences.data());
   } else if(authored::Animated(i)) {
     const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
-    const auto start=influences.size();
     for(const auto& vertex:mesh.vertices)influences.push_back(authored::Influence(asset,vertex.position));
-    authored::articulation::Fit(asset,mesh,influences.data()+start,false);
-    authored::polearm::Attach(asset,mesh,influences.data()+start);
+    authored::articulation::Fit(asset,mesh,influences.data(),false);
+    authored::polearm::Attach(asset,mesh,influences.data());
   }
+  if(skinned) {
+   if(joints.size()!=std::size_t(range.base) || joints.size()+influences.size()!=vertices.size())
+    return Check(E_INVALIDARG,L"Mismatched mesh joint stream");
+   for(const auto& influence:influences)if(!joints.emplace_back().Pack(influence))
+    return Check(E_INVALIDARG,L"Mesh joint exceeds packed index range");
+  }
+ }
+ } catch(const std::exception& exception) {
+  const std::string message=exception.what();
+  error_=L"Mesh upload: "+std::wstring(message.begin(),message.end());return false;
  }
  // A LOD swap must retain a conservative bound for every reduction level.
  for(unsigned a=0;a<authored::assetCount;++a) {
   float radius=0;for(unsigned lod=0;lod<authored::lodCount;++lod)radius=std::max(radius,meshes_[authored::firstMesh+a*authored::lodCount+lod].radius);
   for(unsigned lod=0;lod<authored::lodCount;++lod)meshes_[authored::firstMesh+a*authored::lodCount+lod].radius=radius;
  }
- D3D11_BUFFER_DESC b{}; b.ByteWidth=static_cast<UINT>(vertices.size()*sizeof(Vertex));
- b.Usage=D3D11_USAGE_IMMUTABLE; b.BindFlags=D3D11_BIND_VERTEX_BUFFER;
- D3D11_SUBRESOURCE_DATA data{}; data.pSysMem=vertices.data(); meshBytes_=b.ByteWidth;
- if (!Check(device_->CreateBuffer(&b,&data,vertices_.GetAddressOf()),L"Create reusable meshes")) return false;
- b.ByteWidth=static_cast<UINT>(influences.size()*sizeof(visual::SkinInfluence)); data.pSysMem=influences.data(); meshBytes_+=b.ByteWidth;
- if (!Check(device_->CreateBuffer(&b,&data,skinWeights_.GetAddressOf()),L"Create skin weights")) return false;
- b.ByteWidth=static_cast<UINT>(indices.size()*sizeof(std::uint32_t)); b.BindFlags=D3D11_BIND_INDEX_BUFFER;
- data.pSysMem=indices.data(); meshBytes_+=b.ByteWidth;
- if (!Check(device_->CreateBuffer(&b,&data,indices_.GetAddressOf()),L"Create mesh indices")) return false;
+ std::vector<visual::SkinInfluence>().swap(influences);
+ // Release smaller streams first so their CPU copies are gone when the
+ // driver stages the much larger immutable vertex buffer.
+ D3D11_BUFFER_DESC b{};b.Usage=D3D11_USAGE_IMMUTABLE;
+ D3D11_SUBRESOURCE_DATA data{};
+ meshBytes_=0;
+ const auto uploadStream=[&](auto& source,auto& buffer,UINT binding,const wchar_t* label) {
+  if(source.empty())return binding==D3D11_BIND_INDEX_BUFFER || Check(E_INVALIDARG,label);
+  if(source.size()>UINT_MAX/sizeof(source.front()))return Check(E_INVALIDARG,label);
+  b.BindFlags=binding;
+  b.ByteWidth=static_cast<UINT>(source.size()*sizeof(source.front()));
+  data.pSysMem=source.data(); meshBytes_+=b.ByteWidth;
+  if(!Check(device_->CreateBuffer(&b,&data,buffer.GetAddressOf()),label))return false;
+  std::decay_t<decltype(source)>().swap(source);
+  return true;
+ };
+ if(!uploadStream(indices,indices_,D3D11_BIND_INDEX_BUFFER,L"Create mesh indices") ||
+    !uploadStream(smallIndices,smallIndices_,D3D11_BIND_INDEX_BUFFER,L"Create compact mesh indices") ||
+    !uploadStream(joints,skinWeights_,D3D11_BIND_VERTEX_BUFFER,L"Create skin weights") ||
+    !uploadStream(vertices,vertices_,D3D11_BIND_VERTEX_BUFFER,L"Create reusable meshes"))return false;
  b={}; b.ByteWidth=sizeof(Constants); b.Usage=D3D11_USAGE_DEFAULT; b.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
  if (!Check(device_->CreateBuffer(&b,nullptr,constants_.GetAddressOf()),L"Create constants")) return false;
  b.ByteWidth=sizeof(spellVolumes_);
@@ -542,6 +646,7 @@ bool Renderer::BeginFrame() {
  if(!Check(device_->GetDeviceRemovedReason(),L"Check graphics device before frame"))return false;
  if(!Check(gpuQueue_.Begin(),L"Wait for queued GPU frame"))return false;
  frameActive_=true;
+ offlineReadback_=false;
  bindings_.ResetStatistics();
  combatLights_.Reset();night_=0;searchBeams_={};
  drawCalls_=0; stageDraws_={}; portrait_=false; skyPending_=true;
@@ -711,7 +816,16 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
   world_[selected].back().radius+=1.f;
  }
 }
+// The two resident rigs and fitted axes change geometry at the shared
+// equipment boundary. Their original distant bodies carry the old helmets
+// and double axe. Select a compatible body for both manual and camera LOD.
+static unsigned FittedBodyLevel(authored::Asset asset,unsigned level,bool dressed) {
+ const bool resident=asset==authored::Asset::Guardian || asset==authored::Asset::Mage;
+ return resident || (dressed && asset==authored::Asset::Orc)?std::min(level,atlas::lods-1):level;
+}
 unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture,atlas::Frontier model) {
+ const bool dressed=model<atlas::Frontier::Count && atlas::Base(model)==asset;
+ if(detail<authored::lodCount)detail=FittedBodyLevel(asset,detail,dressed);
  const auto before=bodyCount_;
  DrawAuthoredAsset(asset,position,{1,1,1},yaw,detail);
  if(bodyCount_==before)return visual::maxBodies;
@@ -719,6 +833,8 @@ unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& posit
  item.instance.color=tint;
  // A coat or harness follows the same palette, including the defeated pose.
  // Defer automatic LOD until the final camera, just like its parent.
+ if(asset==authored::Asset::Guardian || asset==authored::Asset::Mage)
+   item.instance.normal._14=6.f; // outfitted residents, in bind space
  if(model==atlas::Frontier::Count) {
    if(asset==authored::Asset::Wolf)model=atlas::Frontier::Wolf;
    if(asset==authored::Asset::Boar)model=atlas::Frontier::Boar;
@@ -729,7 +845,7 @@ unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& posit
    item.instance.normal._14=asset==authored::Asset::Wolf?1.f:asset==authored::Asset::Boar?2.f:3.f;
    item.radius=std::max(item.radius,meshes_[atlas::Slot(model)].radius+1.f);
    if(detail>=3)item.reserved|=std::uint8_t((unsigned(model)+1)<<2);
-   else if(detail<atlas::lods)world_[atlas::Slot(model)+detail].push_back(item);
+   else world_[atlas::Slot(model)+std::min(detail,atlas::lods-1)].push_back(item);
  }
  const auto palette=authored::Pose(asset,time,gait,attack,travel,gesture);
  auto& gpu=bodyPalettes_[before];
@@ -984,6 +1100,8 @@ void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& trans
  if(!visual::IsCampaignClothing(mesh) && bodyModels_[body]==visual::BodyModel::Female)mesh=femaleart::GarmentMesh(mesh);
  Queue(mesh,transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
+ if(mesh>=visual::Mesh::StewardApron && mesh<=visual::Mesh::KeeperStoleLightLow)
+   item.instance.normal._14=6.f;
  // The campaign overgarments were fitted to the outside of the VI tunic.
  // Use the same skin path as that tunic, without the undercoat inset.
  item.instance.surface.z=float(body);item.instance.surface.w=visual::IsCampaignClothing(mesh)?0.f:-8.f;
@@ -1039,6 +1157,7 @@ void Renderer::DrawMeshBetween(visual::Mesh mesh,const XMFLOAT3& from,const XMFL
   XMMatrixTranslation((from.x+to.x)*.5f,(from.y+to.y)*.5f,(from.z+to.z)*.5f),color,material);
 }
 void Renderer::DrawStaticScene(visual::StaticScene& scene,const std::function<void()>& emit) {
+ if(!frameActive_ && scene.ready_)return;
  if (!scene.ready_) {
   std::array<std::size_t,meshCount> starts{};
   for (unsigned mesh=0;mesh<meshCount;++mesh) starts[mesh]=world_[mesh].size();
@@ -1053,6 +1172,9 @@ void Renderer::DrawStaticScene(visual::StaticScene& scene,const std::function<vo
     if(fixed && item.instance.surface.w==0 && item.instance.surface.z!=-20)item.reserved|=2;
    }
    scene.batches_[mesh].assign(world_[mesh].begin()+starts[mesh],world_[mesh].end());
+   // During startup only record CPU instances. No draw or extra Present,
+   // and keep the queue capacity for the first interactive frame.
+   if(!frameActive_)world_[mesh].resize(starts[mesh]);
   }
   scene.ready_=true;
   return; // The initial draws are already queued, exactly once.
@@ -1144,9 +1266,13 @@ bool Renderer::FlushWorld() {
    // Dense crowns need not promote 90k-triangle leaf geometry merely because
    // their bounding sphere is tall. Keep authored LODs; change only selection.
    const bool tree=a>=unsigned(authored::Asset::Oak) && a<=unsigned(authored::Asset::DeadTree);
-   const unsigned level=(item.reserved&1) || portrait_?0:authored::SelectLod(pixels*(tree?.55f:1.f));
+   const unsigned requested=(item.reserved&1) || portrait_?0:authored::SelectLod(pixels*(tree?.55f:1.f));
    const unsigned costume=item.reserved>>2;
-   if(costume && level<atlas::lods)world_[atlas::Slot(atlas::Frontier(costume-1))+level].push_back(item);
+   const unsigned level=FittedBodyLevel(authored::Asset(a),requested,costume!=0);
+   if(costume) {
+    const auto fitting=atlas::Slot(atlas::Frontier(costume-1))+std::min(level,atlas::lods-1);
+    world_[fitting].push_back(item);
+   }
    if(level) world_[slot+level].push_back(item);else batch[retained++]=item;
   }
   batch.resize(retained);
@@ -1170,7 +1296,19 @@ bool Renderer::FlushWorld() {
  const std::array<visual::Frustum,passCount> frusta={visual::Frustum(shadowProjection_[0]),
    visual::Frustum(detail),visual::Frustum(viewProjection_)};
  instanceScratch_.clear();
- staticShadowFlags_.clear();
+ farCasters_.clear();
+ const bool reuseFar=cacheFar && staticShadowValid_;
+ const visual::DetailCoverage coverage(shadowProjection_[1]);
+ bool detailOnly=cacheFar && shadowVisibility_;
+ std::uint64_t staticTriangles=0;
+ const auto sourceMesh=[](unsigned mesh) {
+   return authored::firstMesh+(mesh-authored::firstMesh)/authored::lodCount*authored::lodCount;
+ };
+ const auto& sun=visual::daylightSun;
+ const XMFLOAT3 awayFromLight{-sun.x,-sun.y,-sun.z};
+ // Enclose the four-tap-wide PCF footprint, receiver normal bias and
+ // rasterization at the coarsest (360 m) shadow grid. Near uses the same sun.
+ constexpr float guard=5.f*visual::wideShadowSpan/visual::shadowSize+.5f;
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
   std::array<UINT,8> counts{},offsets{};
   for (auto& item : world_[mesh]) {
@@ -1179,6 +1317,46 @@ bool Renderer::FlushWorld() {
     if (pass<colorPass && item.instance.surface.y==0) continue;
     if (frusta[pass].VisibleSphere(item.center,item.radius))
       item.visibility|=1u<<pass;
+   }
+   // Refine the sphere only for rigid scenery. The wide cache may substitute
+   // another LOD, so its visibility must never depend on this box.
+   if(shadowVisibility_ && !portrait_ && (item.reserved&2) && (item.visibility&6u)
+       && meshes_[mesh].count>=384 && item.instance.surface.z!=-30) {
+    const auto& range=meshes_[mesh];
+    if((item.visibility&4u) && !frusta[colorPass].VisibleBox(range.center,range.half,item.instance.world)) {
+     shadowCacheStats_.culledColorTriangles+=range.count/3;
+     item.visibility&=~4u;
+    }
+    if((item.visibility&6u)==2u && !frusta[1].VisibleBox(range.center,range.half,item.instance.world)) {
+     shadowCacheStats_.culledTriangles+=range.count/3;
+     item.visibility&=~2u;
+    }
+   }
+   if(detailOnly && (item.visibility&4u) && !coverage.ReceiverSafe(item.center,item.radius)) {
+    // A high ridge or a deep valley can fall beyond the near light's depth
+    // range. One possible receiver there restores the full wide pass.
+    const auto& range=meshes_[mesh];
+    const bool rigid=(item.reserved&2) || mesh==unsigned(visual::Mesh::Terrain)
+                      || mesh==unsigned(visual::Mesh::Cliff) || mesh==unsigned(visual::Mesh::Box);
+    const auto& tag=item.instance.surface;
+    detailOnly=rigid && tag.w==0 && tag.z!=-30 && tag.z!=-20 &&
+               coverage.RigidReceiverSafe(range.center,range.half,item.instance.world);
+   }
+   if(shadowVisibility_ && !portrait_ && item.visibility && !(item.visibility&(1u<<colorPass))) {
+    const bool immutable=(item.reserved&2)!=0;
+    // Never clip the immutable wide map to today's camera. A camera turn
+    // can expose a receiver next frame without invalidating that map.
+    const unsigned live=immutable?(item.visibility&2u):item.visibility;
+    if(live && !frusta[colorPass].IntersectsSweep(item.center,item.radius+guard,awayFromLight)) {
+     shadowCacheStats_.culledTriangles+=std::uint64_t(meshes_[mesh].count/3)*((live&1)+(live>>1));
+     item.visibility&=~live;
+    }
+    if(immutable && reuseFar && item.visibility==1) {
+     const auto original=mesh>=authored::firstMesh && !(item.reserved&1)?sourceMesh(mesh):mesh;
+     staticTriangles+=meshes_[original].count/3;
+     item.visibility=0;
+    }
+    if(!item.visibility)++shadowCacheStats_.skippedUploads;
    }
    ++counts[item.visibility];
   }
@@ -1201,29 +1379,39 @@ bool Renderer::FlushWorld() {
    instanceScratch_.reserve(room);
   }
   instanceScratch_.resize(end);
-  if(!portrait_)staticShadowFlags_.resize(end);
+  if(!portrait_)farCasters_.resize(end);
   // Stable counting scatter preserves the old mask/mesh draw order in one scan.
   for (const auto& item : world_[mesh]) if (item.visibility){
     const auto index=offsets[item.visibility]++;instanceScratch_[index]=item.instance;
     // Only immutable unskinned scenery enters this cache. Character palettes
     // and deforming attachments remain dynamic even inside a StaticScene.
-    if(!portrait_)staticShadowFlags_[index]=(item.reserved&2)?
-      (mesh>=authored::firstMesh && !(item.reserved&1)?2:1):0;
+    if(!portrait_) {
+     // Keep the original visibility mask and colour draw order. Defer the
+     // decision until all potential shadow receivers have been examined.
+     if(item.reserved&2)farCasters_[index]=mesh>=authored::firstMesh && !(item.reserved&1)?
+       FarCaster::FixedSource:FarCaster::Fixed;
+     else farCasters_[index]=detailOnly && (item.visibility&3u)==3u &&
+       coverage.ContainsCaster(item.center,item.radius)?FarCaster::DetailCandidate:FarCaster::Live;
+    }
   }
  }
  // A dynamic-only scene has nothing to reuse; retain the cheap original clear.
 
- const bool reuseFar=cacheFar && staticShadowValid_;std::uint64_t staticTriangles=0;
  if(!portrait_){
   staticShadowBatches_.clear();dynamicShadowBatches_.clear();
   for(unsigned b=0;b<batchCounts[0];++b){
    const auto& batch=passes[0][b];
    for(UINT first=batch.first;first<batch.first+batch.count;){
-    const auto kind=staticShadowFlags_[first];UINT end=first+1;
-    while(end<batch.first+batch.count && staticShadowFlags_[end]==kind)++end;
-    const unsigned mesh=kind==2?authored::firstMesh+(batch.mesh-authored::firstMesh)/authored::lodCount*authored::lodCount:batch.mesh;
-    (kind?staticShadowBatches_:dynamicShadowBatches_).push_back({mesh,first,end-first});
-    if(kind)staticTriangles+=std::uint64_t(meshes_[mesh].count/3)*(end-first);
+    const auto kind=farCasters_[first];UINT end=first+1;
+    while(end<batch.first+batch.count && farCasters_[end]==kind)++end;
+    const unsigned mesh=kind==FarCaster::FixedSource?sourceMesh(batch.mesh):batch.mesh;
+    const auto triangles=std::uint64_t(meshes_[mesh].count/3)*(end-first);
+    if(kind==FarCaster::DetailCandidate && detailOnly)shadowCacheStats_.detailOnlyTriangles+=triangles;
+    else if(kind==FarCaster::Live || kind==FarCaster::DetailCandidate)dynamicShadowBatches_.push_back({mesh,first,end-first});
+    else {
+     staticShadowBatches_.push_back({mesh,first,end-first});
+     staticTriangles+=triangles;
+    }
     first=end;
    }
   }
@@ -1283,9 +1471,9 @@ bool Renderer::FlushWorld() {
  }
  context_->VSSetConstantBuffers(shader::slot::hands,1,handConstants_.GetAddressOf());
  ID3D11Buffer* buffers[]={vertices_.Get(),instances_.Get(),skinWeights_.Get()};
- const UINT strides[]={sizeof(Vertex),sizeof(Instance),sizeof(visual::SkinInfluence)},offsets[]={0,0,0};
+ const UINT strides[]={sizeof(Vertex),sizeof(Instance),sizeof(shader::JointStream)},offsets[]={0,0,0};
  context_->IASetVertexBuffers(0,3,buffers,strides,offsets);
- context_->IASetIndexBuffer(indices_.Get(),DXGI_FORMAT_R32_UINT,0);
+ DXGI_FORMAT indexFormat=DXGI_FORMAT_UNKNOWN;
  context_->IASetInputLayout(worldLayout_.Get());
  context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
  context_->OMSetDepthStencilState(depthOn_.Get(),0);
@@ -1365,7 +1553,12 @@ bool Renderer::FlushWorld() {
    if(!b || pixel!=lastPixel) {
      context_->PSSetShader(pixel,nullptr,0);lastPixel=pixel;
    }
-   context_->DrawIndexedInstanced(mesh.count,batch.count,mesh.start,0,batch.first);
+   const auto format=mesh.narrow?DXGI_FORMAT_R16_UINT:DXGI_FORMAT_R32_UINT;
+   if(indexFormat!=format) {
+    context_->IASetIndexBuffer(mesh.narrow?smallIndices_.Get():indices_.Get(),format,0);
+    indexFormat=format;
+   }
+   context_->DrawIndexedInstanced(mesh.count,batch.count,mesh.start,mesh.base,batch.first);
    ++drawCalls_; triangles_+=mesh.count/3*batch.count;
   }
   };
@@ -1801,6 +1994,14 @@ bool Renderer::EndFrame(bool vsync) {
  gpuTimer_.End(context_.Get());
  frameActive_=false;
  if(!Check(gpuQueue_.End(),L"Signal queued GPU frame"))return false;
+ // Flip presentation unbinds the back buffer behind the OM state cache.
+ // Release it explicitly so even two consecutive HUD-only frames bind it.
+ if(!Check(bindings_.Targets(0,nullptr,nullptr),L"Release frame targets"))return false;
+ // An offscreen capture has already read the whole frame. Keep one stable
+ // render surface instead of rotating invisible buffers between readbacks.
+ // Submit the completion event even without Present. Timed frames, visible
+ // windows and normal VSync runs always take the real presentation path.
+ if(offlineReadback_ && !vsync) {context_->Flush();return true;}
  return Check(swapChain_->Present(vsync?1:0,0),L"Present frame");
 }
 
@@ -1821,6 +2022,8 @@ bool Renderer::CapturePixels(std::vector<std::uint8_t>& pixels) {
   std::memcpy(pixels.data()+static_cast<std::size_t>(row)*width_*4,
    static_cast<const BYTE*>(mapped.pData)+static_cast<std::size_t>(row)*mapped.RowPitch,width_*4);
  context_->Unmap(staging.Get(),0);
+ DXGI_SWAP_CHAIN_DESC presentation{};
+ offlineReadback_=SUCCEEDED(swapChain_->GetDesc(&presentation)) && !IsWindowVisible(presentation.OutputWindow);
  for (std::size_t i=0;i<pixels.size();i+=4) std::swap(pixels[i],pixels[i+2]);
  return true;
 }

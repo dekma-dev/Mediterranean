@@ -104,7 +104,8 @@ inline void Choir(Renderer& r,const B& b,float time) {
     const auto base=At(p,.02f);
     // Recessed sockets are passable. No invisible colliders in the lane.
     r.DrawSegment(Offset(base,0,-.28f,0),Offset(base,0,.04f,0),.85f,.7f,iron,S::WornMetal);
-    Band(r,p,ready?.98f:.71f,.12f,tone,ready?.33f:.1f,yaw,ready,24);
+    if(!b.Rehearsing() || live || sounding)
+      Band(r,p,ready?.98f:.71f,.12f,tone,ready?.33f:.1f,yaw,ready,24);
     if(!show)continue;
     for(float sign:{-1.f,1.f}) {
       const auto a=At(Radial(p,yaw,.33f*sign),.11f);
@@ -197,6 +198,32 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,const rpg:
   if(b.Choir()) {
     Towers(r,b,time);
     if(gate.Finished())return;
+    P destination;
+    if(b.Guide(player,destination)) {
+      const bool setup=b.beat==Beat::Aim || b.beat==Beat::Exposed;
+      const auto tone=setup?copper:aqua;
+      const float angle=std::atan2(destination.z-player.z,destination.x-player.x);
+      // The seal height follows the floor. Its steady rim matches the
+      // trigger radius, with the pulse carried by the inner light instead.
+      Band(r,destination,.60f,.115f,tone,.19f,time,false,24);
+      const float pulse=.5f+.5f*std::sin(6*time);
+      const auto tipHeight=.36f+.16f*pulse;
+      const auto tip=At(destination,tipHeight);
+      r.AddCombatLight(At(destination,.68f),2.6f,{tone.x,tone.y,tone.z},1.2f+.45f*pulse);
+      r.DrawEffectGlow(tip,.63f+.21f*pulse,tone);
+      for(int k=0;k<4;++k) {
+        const auto corner=At(Radial(destination,k*circle*.25f+time,.21f),tipHeight+.33f);
+        r.DrawEffectStreak(corner,tip,.078f,tone);
+        r.DrawEffectStreak(corner,At(destination,tipHeight+.61f),.048f,white);
+      }
+      const float d=B::Distance(player,destination);
+      const float u=std::fmod(time*1.3f,1.f);
+      if(d>1.15f) {
+        const P arrow=Radial(player,angle,.55f+u*(d-1.1f));
+        for(float sign:{-1.f,1.f})
+          r.DrawEffectStreak(At(arrow,.16f),At(Radial(arrow,angle+sign*2.44f,.38f),.16f),.082f,tone);
+      }
+    }
     if(b.wave==1) {
       const auto a=scene.FindActor(B::cantor),d=scene.FindActor(B::cantor+1);
       if(!a || !d || !(a->health>0 && d->health>0))return;

@@ -9,3 +9,5 @@ std::vector<std::uint8_t> BuildMapArtwork(const rpg::WorldMap& world,
   const std::function<bool()>& keepLoading={});
 bool PrepareMapArtwork(Renderer& renderer,const rpg::WorldMap& world,
   const std::function<bool()>& keepLoading={});
+bool PrepareWorldArtwork(Renderer& renderer,const rpg::WorldMap& world,
+  const std::function<bool()>& keepLoading={});

@@ -18,6 +18,7 @@ struct WorldPresentation {
 class WorldView {
 public:
   void Reset() { scenery_.Invalidate(); ResetWildlife(); }
+  void PrepareScenery(Renderer&,const rpg::WorldMap&);
   void ResetWildlife() { wildlife_.Reset(); wildlifePreview_=false; }
   void UpdateWildlife(float dt,const rpg::WorldMap& map,rpg::Vec2 player,bool alive) { wildlifePreview_=true; wildlife_.Update(dt,map,player,alive); }
   void ResetResidents() { for(unsigned i=0;i<residents_.size();++i)residents_[i].Reset(4+i); }

@@ -64,24 +64,26 @@ Parts ReadParts(std::string_view bytes,unsigned magic,std::size_t budget){
 }
 Library Decode(std::string_view bytes){return ReadParts<Library>(bytes,0x3154494b,geometryByteBudget);}
 CampaignLibrary DecodeCampaign(std::string_view bytes){return ReadParts<CampaignLibrary>(bytes,0x31504d43,24*1024*1024);}
-const visual::Geometry& CampaignMesh(visual::Mesh mesh){
- Check(visual::IsCampaignMesh(mesh),"Invalid campaign mesh");
- static const auto parts=[] {
+CampaignLibrary LoadCampaign(){
   const auto module=GetModuleHandleW(nullptr);
   const auto resource=FindResourceW(module,MAKEINTRESOURCEW(313),MAKEINTRESOURCEW(10));
   Check(resource!=nullptr,"Missing campaign gear");
   const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
   Check(data!=nullptr,"Cannot read campaign gear");
   return DecodeCampaign({static_cast<const char*>(data),SizeofResource(module,resource)});
- }();
+}
+const visual::Geometry& CampaignMesh(visual::Mesh mesh){
+ Check(visual::IsCampaignMesh(mesh),"Invalid campaign mesh");
+ static const auto parts=LoadCampaign();
  const unsigned offset=unsigned(mesh)-unsigned(visual::Mesh::SaltBlade);
  return parts[offset/2][offset%2];
 }
-const Library& Collection(){static const auto library=[] {
+Library Load() {
  const auto module=GetModuleHandleW(nullptr);const auto resource=FindResourceW(module,MAKEINTRESOURCEW(305),MAKEINTRESOURCEW(10));
  Check(resource!=nullptr,"Missing Blender class art");const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
  Check(data!=nullptr,"Cannot read Blender class art");return Decode({static_cast<const char*>(data),SizeofResource(module,resource)});
-}();return library;}
+}
+const Library& Collection(){static const auto library=Load();return library;}
 visual::Mesh Mesh(Part part,unsigned lod){return visual::Mesh(unsigned(visual::Mesh::OldWarriorChest)+unsigned(part)*2+std::min(lod,1u));}
 GarmentWeights DecodeGarmentWeights(std::string_view bytes,const Library& meshes) {
  Check(bytes.size()<=weightByteBudget,"Garment weight budget exceeded");Reader r{bytes};
@@ -116,6 +118,19 @@ std::string_view GarmentWeightBytes() {
  Check(resource!=nullptr,"Missing Blender garment weights");const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
  Check(data!=nullptr,"Cannot read garment weights");return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
+std::vector<visual::SkinInfluence> FitCampaignGarment(visual::Mesh kind,const visual::Geometry& shape) {
+ using M=visual::Mesh;
+ Check(visual::IsCampaignClothing(kind),"Invalid campaign clothing");
+ std::vector<visual::SkinInfluence> result;
+ const bool belt=kind>=M::CourierSash && kind<=M::WayfarerClaspSlimLow;
+ result.reserve(shape.vertices.size());
+ for(const auto& v:shape.vertices) {
+   const float t=belt?0.f:std::clamp((v.position.y-.975f)/.19f,0.f,1.f);
+   const float chest=t*t*(3-2*t);
+   result.push_back({{0,1,0,0},{1-chest,chest,0,0}});
+ }
+ return result;
+}
 const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
  if(visual::IsCampaignClothing(mesh)) {
   // Cloth bridges the turn between waist and ribcage. Keep belt fittings
@@ -126,14 +141,7 @@ const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
    std::array<std::vector<visual::SkinInfluence>,unsigned(M::KeeperStoleLightLow)-first+1> result;
    for(unsigned part=0;part<result.size();++part) {
     const M kind=M(first+part);
-    const bool belt=kind>=M::CourierSash && kind<=M::WayfarerClaspSlimLow;
-    const auto& vertices=CampaignMesh(kind).vertices;
-    result[part].reserve(vertices.size());
-    for(const auto& v:vertices) {
-     const float t=belt?0.f:std::clamp((v.position.y-.975f)/.19f,0.f,1.f);
-     const float chest=t*t*(3-2*t);
-     result[part].push_back({{0,1,0,0},{1-chest,chest,0,0}});
-    }
+    result[part]=FitCampaignGarment(kind,CampaignMesh(kind));
    }
    return result;
   }();
@@ -141,10 +149,14 @@ const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
  }
  if(visual::IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).influences;
  Check(visual::IsGarmentMesh(mesh),"Not a skinned garment mesh");
- static const auto weights=[] {auto result=DecodeGarmentWeights(GarmentWeightBytes(),Collection());
+ static const auto weights=FitGarments(Collection());
+ const unsigned index=unsigned(mesh)-unsigned(visual::Mesh::OldWarriorChest);return weights[index/2][index%2];
+}
+GarmentWeights FitGarments(const Library& parts) {
+ auto result=DecodeGarmentWeights(GarmentWeightBytes(),parts);
   for(unsigned part=0;part<result.size();++part)for(unsigned lod=0;lod<2;++lod)
    for(std::size_t i=0;i<result[part][lod].size();++i) {
-    const auto& vertex=Collection()[part][lod].vertices[i];
+    const auto& vertex=parts[part][lod].vertices[i];
     const bool warriorChest=part==unsigned(Part::WarriorChest)||part==unsigned(Part::WarriorVeteranChest);
     // The plate and leather-faced brigandine keep their shape. The continuous
     // arming doublet underneath follows the same spine/clavicles as the body;
@@ -155,7 +167,6 @@ const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
     const bool quiver=part==unsigned(Part::ScoutBelt) && vertex.position.y>1.f;
     result[part][lod][i]=visual::ArticulateTorso(vertex.position,result[part][lod][i],quiver || (warriorChest&&!flexibleCloth));
    }
-  return result;}();
- const unsigned index=unsigned(mesh)-unsigned(visual::Mesh::OldWarriorChest);return weights[index/2][index%2];
+ return result;
 }
 }

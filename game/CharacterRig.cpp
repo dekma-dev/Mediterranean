@@ -122,7 +122,7 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
   }
   // Player underlayers use the fine arming weave, not the coarse repeating
   // cloth relief that looked like a knitted grid stretched across anatomy.
-  if(outfit.face==HumanFace::Player)for(auto& region:result.colors)
+  if(outfit.face==HumanFace::Player || outfit.workwear!=visual::Mesh::Count)for(auto& region:result.colors)
     if(region.w==float(visual::Material::Cloth))region.w=float(visual::Material::ArmingCloth);
   // The connected anatomical neck already fits inside the retained head.
   // The previous collar workaround shrank and lowered it, opening a gap when

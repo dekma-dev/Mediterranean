@@ -1,11 +1,12 @@
 #include "launcher/LaunchSupport.h"
+#include <algorithm>
 #include <cwctype>
 #include <fstream>
 #include <sstream>
 
 namespace launch {
 bool Parse(const std::vector<std::wstring>& arguments,Options& options,std::wstring& error) {
-  Options candidate; bool display=false,size=false,resume=false;
+  Options candidate; bool display=false,size=false,resume=false,limit=false;
   for(std::size_t i=0;i<arguments.size();++i) {
     const auto& value=arguments[i];
     if(value==L"--fullscreen" || value==L"--windowed") {
@@ -14,6 +15,13 @@ bool Parse(const std::vector<std::wstring>& arguments,Options& options,std::wstr
     } else if(value==L"--resume") {
       if(resume) {error=L"Duplicate resume option.";return false;}
       resume=true;candidate.resume=true;
+    } else if(value==L"--fps") {
+      if(limit || ++i==arguments.size()) {error=L"Choose one frame rate limit.";return false;}
+      limit=true;
+      candidate.fps=0;
+      for(const auto hz:frameLimits)
+        if(arguments[i]==std::to_wstring(hz)){candidate.fps=hz;break;}
+      if(!candidate.fps) {error=L"Supported frame limits: 30, 45, 60, 75, 90, 120, 144, 165, 240.";return false;}
     } else if(value==L"--resolution") {
       if(size || ++i==arguments.size()) {error=L"Choose one window size.";return false;}
       size=true;bool found=false;
@@ -29,6 +37,10 @@ std::vector<std::wstring> Arguments(const Options& options) {
   const auto& size=resolutions[options.resolution];
   std::vector<std::wstring> result{options.fullscreen?L"--fullscreen":L"--windowed",L"--resolution",std::to_wstring(size.width)+L"x"+std::to_wstring(size.height)};
   if(options.resume) result.push_back(L"--resume");
+  if(options.fps!=60) {
+    if(std::find(frameLimits.begin(),frameLimits.end(),options.fps)==frameLimits.end())return {};
+    result.insert(result.end(),{L"--fps",std::to_wstring(options.fps)});
+  }
   return result;
 }
 std::wstring Quote(const std::wstring& argument) {

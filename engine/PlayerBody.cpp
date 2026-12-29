@@ -56,16 +56,16 @@ std::string_view EmbeddedBytes(visual::BodyModel model) {
  Check(data!=nullptr,"Cannot load anatomical player body");
  return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
+Library Load(visual::BodyModel model) {
+ auto result=Decode(EmbeddedBytes(model));
+ for(auto& lod:result)for(std::size_t i=0;i<lod.influences.size();++i)
+  lod.influences[i]=visual::ArticulateTorso(lod.mesh.vertices[i].position,lod.influences[i],false,true);
+ return result;
+}
 const Library& Collection(visual::BodyModel model) {
  if(model==visual::BodyModel::Female) {
-  static const auto female=[] {auto result=Decode(EmbeddedBytes(visual::BodyModel::Female));
-   for(auto& lod:result)for(std::size_t i=0;i<lod.influences.size();++i)
-    lod.influences[i]=visual::ArticulateTorso(lod.mesh.vertices[i].position,lod.influences[i],false,true);
-   return result;}();return female;
+  static const auto female=Load(visual::BodyModel::Female);return female;
  }
- static const auto bodies=[] {auto result=Decode(EmbeddedBytes());
-  for(auto& lod:result)for(std::size_t i=0;i<lod.influences.size();++i)
-    lod.influences[i]=visual::ArticulateTorso(lod.mesh.vertices[i].position,lod.influences[i],false,true);
-  return result;}();return bodies;
+ static const auto male=Load(visual::BodyModel::Male);return male;
 }
 }

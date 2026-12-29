@@ -62,6 +62,17 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
      albedo=i.tint.rgb*lerp(float3(.95,.93,.90),1.23*lock.rgb,.54)*(.89+.115*t+.15*streak);
      roughness=.89-.14*t+.03*streak;
      slope*=.56;
+   } else {
+     // Split the ends of the longer guards. Keep the dense roots intact
+     // and integrate the strands into the underlying pelt at distance.
+     float comb=sin(filament*6.2831853+sin(t*8+23*seed)*.52);
+     float fine=1-smoothstep(.043,.16,fwidth(u));
+     float split=smoothstep(.2,.87,t)*fine;
+     coverage*=lerp(1,smoothstep(-.86,.04,comb),split);
+     float3 pigment=lerp(dye*lock.rgb,i.tint.rgb,.26);
+     albedo=pigment*(.884+.142*t+.146*fine*comb);
+     slope*=.72;
+     roughness=.86-.084*t-.048*fine*comb;
    }
    clip(lerp(1,coverage,width)-.39);
    return;
@@ -103,7 +114,7 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
      float crown=smoothstep(.87,.971,h)*smoothstep(.68,.84,p.z);
      float nose=smoothstep(.95,1.17,p.z);
      dye*=lerp(float3(1.09,1.075,1.015),float3(.65,.735,.83),mantle);
-     dye*=max(.22,1-.76*marking-.28*crown-.54*nose);
+     dye*=max(.48,1-.47*marking-.21*crown-.48*nose);
      dye*=1+.25*max(bib,chest);
      dye*=1-.22*leg-.31*(1-smoothstep(.063,.177,p.y+mottling));
      dye*=lerp(float3(1,1,1),float3(.78,.81,.84),muzzle);
@@ -114,7 +125,16 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
      dye*=lerp(float3(1.21,1.31,1.46),float3(.76,.78,.83),ridge);
      dye*=1+.26*temple-.41*mud-.45*smoothstep(1.09,1.25,p.z);
    }
-   dye*=.82+.29*coarse+.14*patches;
+   // Strands on the short undercoat follow the long guards. Work in
+   // undeformed coordinates so the roots cannot swim during a stride.
+   float2 combUV=float2(a.x*236,a.y*31);
+   float strands=Noise(combUV+swirl*34)-.5;
+   float nap=1-smoothstep(.28,1.14,fwidth(combUV.x));
+   float grain=strands*weights.x*nap;
+   float hPile=grain*.00061;
+   slope+=float2(ddx(hPile),ddy(hPile));
+   dye*=.795+.253*coarse+.159*patches+.45*grain;
+   if(wolf) dye*=1-.14*smoothstep(.87,1.03,h)*muzzle;
  }
  albedo=dye*hair.rgb*(boar?1.39:1.31);
  roughness=clamp(hair.a+.04*muzzle,.63,.97);
@@ -356,7 +376,7 @@ void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 
    // Short paired scores in bind space. Their width is in metres. Fade
    // out before a cut or its polished lip can shimmer on a moving limb.
    float pixel=max(length(ddx(q)),length(ddy(q)));
-   [branch] if(i.hero && pixel<.0036) {
+   [branch] if(pixel<.0036) {
      float2 cell=q*14.0;
      float seed=Hash(floor(cell));
      float2 local=(frac(cell)-.5)/14.0;
@@ -375,6 +395,15 @@ void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 
      roughness=max(.29,roughness-.14*strength*lip);
    }
  } else {
+   if(i.creator.z==6 || i.creator.z==3) {
+     float attenuation=1-smoothstep(.0008,.0048,max(length(ddx(q)),length(ddy(q))));
+     float nap=Noise(q*float2(289,186)+.61*grain.r)-.5;
+     float weft=sin(q.x*2080)*sin(q.y*2780)*.28;
+     float tooth=(hide?nap:nap*.7+weft)*attenuation;
+     albedo*=.97+.22*tooth;
+     float rise=tooth*(hide?.00046:.00025);
+     slope+=float2(ddx(rise),ddy(rise));
+   }
    float fading=hide?.28:.17;
    albedo*=1.09+.94*mottled;
    albedo=lerp(albedo,float3(.59,.445,.275),fading*smoothstep(.49,.87,oxide+mottled+edge*.22));

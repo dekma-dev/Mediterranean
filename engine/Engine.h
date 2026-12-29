@@ -8,6 +8,7 @@
 #include "engine/Input.h"
 #include "engine/GraphicsRecovery.h"
 #include "engine/FrameClock.h"
+#include "engine/FramePacing.h"
 #include "engine/SessionPerformance.h"
 #include <string>
 
@@ -27,7 +28,7 @@ public:
   bool SmokeTest(const std::wstring& capturePath,const std::string& snapshot = {});
   bool Benchmark(const std::wstring& reportPath,bool verifyCommands=false);
   bool BenchmarkSuite(const std::wstring& reportPath,bool fullHd=false,bool shadowCache=true);
-  int Run();
+  int Run(unsigned gameplayHz=execution::FramePacing::gameplayHz);
   const std::wstring& Error() const { return error_; }
   bool LoadingCancelled()const{return loadingCancelled_;}
   int ExitCode()const{return exitCode_;}
@@ -42,6 +43,7 @@ private:
   // callers always sample Win32 after frame admission.
   using Playback=std::function<bool(Game&,Input::Frame&,double)>;
   int RunLoop(const Playback& playback);
+  unsigned gameplayLimit_=execution::FramePacing::gameplayHz;
   bool PrepareFrame();
   void Tick(double deltaSeconds);
   std::wstring profilePath_;

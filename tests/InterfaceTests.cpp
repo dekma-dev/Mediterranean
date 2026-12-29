@@ -421,6 +421,11 @@ int main() {
       "A cancelled map survey may not publish incomplete pixels");
     Require(PrepareMapArtwork(renderer,world) && renderer.HasMapArtwork(),"Preparing map before the first frame");
     Require(PrepareMapArtwork(renderer,world,[]{return false;}),"An already resident map must never repeat preparation");
+    calls=0;
+    Require(!PrepareWorldArtwork(renderer,world,[&]{return ++calls<5;}) && calls==5 &&
+      renderer.HasMapArtwork() && !renderer.HasTerrainSurface(),"Cancelled terrain bake published partial data");
+    Require(PrepareWorldArtwork(renderer,world) && renderer.HasTerrainSurface(),"Terrain surface missing before first frame");
+    Require(PrepareWorldArtwork(renderer,world,[]{return false;}),"Resident world textures repeated their bake");
   }
   Require(renderer.InterfaceBytes()<30*1024*1024,"Interface artwork exceeds its 30 MiB texture budget with unique spell atlases.");
   // A cache hit must be pixel-identical to a fresh portrait at fractional HUD

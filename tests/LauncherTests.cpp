@@ -13,6 +13,15 @@ void Write(const std::filesystem::path& path,const std::string& text) {std::ofst
 std::string Read(const std::filesystem::path& path) {std::ifstream file(path,std::ios::binary);Check(bool(file),"Test fixture read");return {std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};}
 void Options(const std::filesystem::path& root) {
   std::wstring error;launch::Options parsed;
+  Check(launch::Parse({},parsed,error) && parsed.fps==60,"Default gameplay limit changed");
+  for(auto fps:launch::frameLimits) {
+    launch::Options source{false,false,1,fps};
+    Check(launch::Parse(launch::Arguments(source),parsed,error) && parsed.fps==fps &&
+      !parsed.fullscreen && parsed.resolution==1,"Gameplay limit did not survive argument round trip");
+  }
+  Check(!launch::Parse({L"--fps"},parsed,error) && !launch::Parse({L"--fps",L"0"},parsed,error) &&
+        !launch::Parse({L"--fps",L"60Hz"},parsed,error) &&
+        !launch::Parse({L"--fps",L"60",L"--fps",L"120"},parsed,error),"Invalid gameplay limit accepted");
   for(unsigned size=0;size<launch::resolutions.size();++size) for(bool full:{false,true}) for(bool resume:{false,true}) {
     const launch::Options source{full,resume,size};
     Check(launch::Parse(launch::Arguments(source),parsed,error) && parsed.fullscreen==full && parsed.resume==resume && parsed.resolution==size,"Launch option round-trip");

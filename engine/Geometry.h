@@ -51,6 +51,10 @@ inline bool IsAnatomicalFoot(Mesh mesh) {return mesh>=Mesh::FootLeft && mesh<=Me
 inline bool IsFaceVariant(Mesh mesh) {return mesh>=Mesh::FaceBroadHead && mesh<=Mesh::FaceElderHairLow;}
 static_assert(unsigned(Mesh::FaceElderHairLow)-unsigned(Mesh::FaceBroadHead)+1==faceVariantCount*5);
 inline bool IsClassArt(Mesh mesh) {return mesh>=Mesh::OldWarriorChest && mesh<=Mesh::OldMageCuffLow;}
+inline bool IsFittedArmor(Mesh mesh) {
+ return (mesh>=Mesh::PauldronCrown && mesh<=Mesh::PauldronSkirtLow) ||
+        mesh==Mesh::LinedBracer || mesh==Mesh::LinedBracerLow;
+}
 inline bool IsFemaleBodyMesh(Mesh mesh) {return mesh>=Mesh::FemaleBody && mesh<=Mesh::FemaleBodyFar;}
 inline bool IsBodyMesh(Mesh mesh) {return (mesh>=Mesh::Body && mesh<=Mesh::BodyFar) || IsFemaleBodyMesh(mesh);}
 inline unsigned BodyMeshLevel(Mesh mesh) {return unsigned(mesh)-unsigned(IsFemaleBodyMesh(mesh)?Mesh::FemaleBody:Mesh::Body);}
@@ -141,6 +145,9 @@ class Frustum {
 public:
   explicit Frustum(const DirectX::XMFLOAT4X4& viewProjection);
   bool VisibleSphere(const DirectX::XMFLOAT3& center,float radius) const;
+  bool VisibleBox(const DirectX::XMFLOAT3& center,const DirectX::XMFLOAT3& half,
+                  const DirectX::XMFLOAT4X4& world) const;
+  bool IntersectsSweep(const DirectX::XMFLOAT3& center,float radius,const DirectX::XMFLOAT3& direction) const;
 private:
   std::array<DirectX::XMFLOAT4,6> planes_;
   std::array<float,6> lengths_;

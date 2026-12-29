@@ -60,14 +60,18 @@ std::string_view EmbeddedBytes() {
  const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
  Check(data!=nullptr,"Cannot read fitted female wardrobe");return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
-const Library& Collection() {
- static const auto library=[] {auto result=Decode(EmbeddedBytes());
+Library Load() {
+  auto result=Decode(EmbeddedBytes());
   for(unsigned part=0;part<garmentCount;++part)for(auto& lod:result[part])for(std::size_t i=0;i<lod.influences.size();++i) {
    const auto& v=lod.mesh.vertices[i];const bool rigid=part<2 && v.color.w!=float(visual::Material::ArmingCloth);
    const bool quiver=parts[part]==unsigned(classart::Part::ScoutBelt) && v.position.y>1.f;
    lod.influences[i]=visual::ArticulateTorso(v.position,lod.influences[i],rigid || quiver);
   }
-  return result;}();return library;
+  return result;
+}
+const Library& Collection() {
+ static const auto library=Load();
+ return library;
 }
 visual::Mesh GarmentMesh(visual::Mesh original) {
  if(visual::IsFemaleGarmentMesh(original))return original;

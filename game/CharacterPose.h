@@ -9,6 +9,7 @@
 // the final IK-corrected pose into the shared body/attachment skinning palette.
 struct LimbPose { DirectX::XMFLOAT3 root,joint,end; };
 struct CharacterPose {
+  void RestArm(unsigned side,DirectX::XMFLOAT3 target);
   facial::Pose expression{};
   float bodyLift=0,upperPitch=0,upperYaw=0,upperRoll=0,bodyShift=0;
   float bodyForward=0;

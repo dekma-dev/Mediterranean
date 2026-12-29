@@ -826,6 +826,31 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
  shot(L"choir-victory.png");press(VK_F6);
  Check(s.Trials().duet && s.Trials().Ore()==11 && !s.Gate().Active(),"Choir campaign return");
  press(VK_F7);click(870,151,L"choir-reopen.png");shot(L"choir-record.png");
+ for(int part=1;part<=3;++part) {
+   if(part>1) {
+     press(VK_F7);
+     click(870,151,L"choir-return.png");
+   }
+   click(544+(part-1)*167,535,L"choir-lessons.png");
+   Check(s.Gate().bell.lesson==B::Lesson(part),"Wrong rehearsal entry");
+   for(int step=0;step<133;++step)d.game->ExecuteCommand({},1.f/60);
+   shot(part==1?L"rehearsal-duet.png":part==2?L"rehearsal-prism.png":L"rehearsal-echo.png");
+   if(part==1) {
+     for(int i=0;i<900 && !s.Gate().Finished();++i)d.game->ExecuteCommand(ChoirAct(s),1.f/60);
+     Check(s.Gate().phase==Phase::Victory && !s.Gate().bell.payout,"Duet lesson result");
+     shot(L"rehearsal-complete.png");
+   }
+   press(VK_F7);
+   Check(s.Gate().bell.lesson==B::Lesson(part) && s.Gate().time<.2f,"F7 lost rehearsal");
+   press(VK_F6);
+   Check(!s.Gate().Active() && s.Trials().duet && s.Trials().Ore()==11,"F6 lost record");
+ }
+ press(VK_F7);press(VK_TAB);press('3');
+ Check(s.Gate().bell.lesson==B::Lesson::Echo,"Keyboard rehearsal entry");
+ for(int i=0;i<360;++i)d.game->ExecuteCommand({},1.f/60);
+ Check(s.Gate().bell.cycle==1 && s.Gate().bell.beat==Beat::Exposed,"Echo did not wait for a second start");
+ shot(L"rehearsal-seal.png");
+ press(VK_F6);
  Check(renderer.ValidateDebugMessages(),"Bell D3D validation");
 }
 void GateInput(Renderer& renderer) {
@@ -1054,6 +1079,9 @@ void MageInput(){
 void Canopy(Renderer& r,const std::filesystem::path& out){
  using namespace DirectX;
  r.SetCombatLightingEnabled(false);
+ // This isolated sightline fixture does not submit a Game frame. Pin the
+ // cloud drift instead of inheriting the clock of the last gameplay capture.
+ r.SetAtmosphereTime(0);
  const auto draw=[&](const char* name,int mode){
    Check(r.BeginFrame(),"Canopy begin");
    r.SetCamera({0,2,-9},{0,1,0});

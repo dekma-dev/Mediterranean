@@ -1,5 +1,73 @@
 # Mediterranean Progress
 
+## 0.1.76 — Night Choir rehearsals (2026-12-29)
+
+The Night Choir page now opens three [standalone exercises](START_AND_DEBUG.md#rehearse-one-mechanic) before the Copper clear. F7 and Tab reach the page. Keys 1–3 and the three buttons launch the same exercises. During combat Tab again selects enemies. Each retry returns to the original campaign checkpoint and re-enters the same lesson. The practice result exits before record, unlock and ore processing. No save version change is required.
+
+Duet lends Stormstep for one session. The tracker follows the first strike, switch, charge, forecast and actual rune contacts. A single lightning target struck three times cannot earn the objective. The scored encounter also reports whether a cast missed, struck one singer or lost a second predicted contact. The crystal drill counts clean breaks. The ground marker and map share a destination computed from the actual lane.
+
+The first simulated Echo run found a spot where one sidestep avoided all three lanes. The exercise now requires the player to enter the next gold seal and hold it for 0.75 s. Each beam still has the same width and 2.1 s warning as the boss attack. A separate indicator preserves the outcome of each beat. The scored fight retains its independent timer.
+
+The Release simulation exercised all three lessons on Warrior at 30 Hz, Mage and Priest at 60 Hz and Scout at 144 Hz. Tests include a completely idle player, an invalid exercise, an attempted unlock bypass, repeated hits on one singer, retries and returning with a previously equipped inscription. The Russian coverage check passed for 4,669 source occurrences.
+
+All nine selected Release suites passed. Native camera tests exercised the menu, the loaned rune, retry and return, the second Echo seal and the result card. The isolated tree sightline test now sets its own atmosphere clock. Its byte-for-byte comparisons remain in place. The first captured rehearsal had several similar amber sockets, so inactive training rings are now dark and a floating light marks the active seal.
+
+The diagnostic reports now include local and non-local DXGI usage and budget, plus the desktop refresh setting. On this RTX 4060, four hidden 1080p workload snapshots during development showed 715–724 MiB local usage and 13–21 MiB non-local usage, with respective budgets of 7,188 and 15,531 MiB. These are end-of-scene samples. Foreground and integrated hardware measurements remain open.
+
+## 0.1.75 — Character memory and world visibility (2026-12-29)
+
+The client now decodes body, hand, class and campaign meshes into a temporary upload owner. Fitted shoulder pieces and wrist linings keep their shared source until assembly finishes. Device recreation starts from the embedded resources. Tooling can still request the persistent collections. Upload vectors reserve space for the current collection and release the smaller streams before the driver stages the vertex buffer.
+
+The renderer tests rigid scenery against its transformed local box after sphere rejection. Dynamic casters fully inside the detail shadow region can skip the wide pass, with a margin for filtering. A possible receiver outside the detail depth range restores the full pass. Static cache contents, colour order, mesh LODs, texture resolution and filter taps are unchanged.
+
+### Release measurements
+
+The RTX 4060 ran the hidden workload suite with 90 warmup and 600 measured frames per scene at each resolution. Each GPU column gives the median and p99 in milliseconds. Triangle counts include shadow passes. The comparison uses the same mesh set before and after tightening visibility.
+
+| Scene | Mean triangles before → after | GPU 1080p | GPU 720p |
+| --- | ---: | ---: | ---: |
+| Spawn and HUD | 7.87 M → 6.62 M | 5.89 / 6.82 | 4.45 / 5.21 |
+| Walk and orbit | 7.56 M → 6.52 M | 6.32 / 9.43 | 4.74 / 6.50 |
+| Combat and orbit | 6.41 M → 5.32 M | 5.50 / 8.23 | 4.06 / 5.61 |
+| Merchant, character and bag | 9.78 M → 8.01 M | 7.41 / 8.32 | 5.51 / 6.65 |
+
+The same-build visibility test alternated 48 measured GPU frames per mode at each of six locations in 1080p. All six image pairs matched exactly. Mean GPU time across views went from 8.695 to 8.362 ms with the combined visibility tests enabled. This comparison includes the earlier shadow sweep. The four final 1080p captures also matched between the temporary-upload build and the first culling build with identical artwork. Other workspace changes to assets and surface shading between builds preclude direct image comparisons against the earliest baseline.
+
+The 1080p process ended at 596 MiB resident and 833 MiB private, down from 709 and 961 MiB in the initial run. Before changing staging capacity and upload order the temporary-upload build peaked at 1,068 MiB resident. Two subsequent runs peaked at 891 and 857 MiB. Peak commit varied from 1,041 to 1,102 MiB. The immutable mesh buffers still occupy 390,289,214 bytes.
+
+Four hidden 1080p trips through the paced game loop completed in 88.23 seconds. Across 5,292 world intervals the mean was 16.667 ms at the default 60 FPS cap, p99 was 17.50 ms and the longest interval was 27.33 ms. No intervals exceeded 33.334 ms. Final memory was 603 MiB resident and 820 MiB private.
+
+Eleven Release tests passed, including byte comparisons for upload geometry and skin weights, rotated and mirrored bounds, a distant shadow receiver, device recovery, camera controls, shader contracts and a 2,880-frame memory session. GDI, user and process handle counts held steady over the second half of that session. Hardware requirements on integrated GPUs remain unverified.
+
+## 0.1.74 — Frame delivery and geometry memory (2026-12-29)
+
+The DX11 client prefers a two-buffer flip-discard chain and falls back to blit on incompatible systems. The output-merger cache releases its targets before presentation. Offline, non-VSync readbacks submit the completion fence without rotating a hidden surface. Timed frames still call Present. The 1080p suite redraws its frozen final state outside timing to capture the correct buffer. Gameplay defaults to 60 FPS with an optional [per-launch override](START_AND_DEBUG.md#choosing-a-gameplay-frame-limit). Character selection stays at 30.
+
+The terrain shelter bake and first static scene recording now run during loading. Recovery prepares the map and terrain on the replacement device. Small meshes use local 16-bit indices with a vertex offset. Large meshes keep 32-bit indices. Four joint indices occupy four bytes on the GPU, with validation before narrowing and unchanged FP32 weights. The renderer frees staging vectors after their uploads. Immutable mesh storage fell from 464,593,496 to 395,636,798 bytes.
+
+Live shadow casters are tested against the camera volume swept along the sun direction with a margin for filtering. The fixed wide map is still built for the whole island. A cache hit omits static instances used solely by that map. The six-view visibility comparison skipped 1,203–2,179 instance uploads per frame with zero changed colour channels. The GPU time difference for culling alone was small. A separate depth prepass experiment increased the cost of all six views and was removed.
+
+Release, RTX 4060, hidden 1920 × 1080, four trips through the engine loop with VSync and the default 60 FPS cap. These are CPU frame intervals. The average rate is derived from the mean interval.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Recorded intervals | 3,416 | 5,287 |
+| Average rate | 38.7 FPS | 60.0 FPS |
+| Mean interval | 25.863 ms | 16.667 ms |
+| 99th percentile interval | 38.25 ms | 17.50 ms |
+| Longest interval | 108.070 ms | 28.528 ms |
+| Intervals over 33.334 ms | 1,239 | 0 |
+| Mean submission and Present | 19.606 ms | 0.265 ms |
+| Peak scene preparation | 96.558 ms | 6.615 ms |
+| End-of-session private memory | 1,259.3 MiB | 951.8 MiB |
+| End-of-session working set | 956.5 MiB | 732.3 MiB |
+
+The presentation-only trial already reached 59.6 FPS but retained a 106 ms first-frame interval. The final run completed all four trips without a 50 ms admission clamp. Other animation and material edits were in progress in the same workspace. The full runs measure the builds as a whole. Only the shadow comparison toggles a single feature in the same binary. Process memory includes driver and allocator behaviour. Foreground presentation and integrated graphics still need separate measurements.
+
+Uncapped workload suite, four scenarios in report order, 90 warmup and 600 measured frames each. Median GPU time in milliseconds was 7.09 / 7.92 / 6.56 / 8.98 before and 6.37 / 6.78 / 6.14 / 8.25 after at 1080p. The repeat measured 6.38 / 6.81 / 6.18 / 8.09 with byte-identical final captures in both post-change runs. The 720p run on the same card measured 4.77 / 4.92 / 4.42 / 5.98. Mean process CPU time across the four 1080p workloads was 2.38 ms per frame before, 3.07 in the first final run and 2.40 on repeat. No consistent CPU reduction demonstrated.
+
+Fifteen targeted Release tests passed across two serial groups. Coverage includes device reconstruction, resource lifetime, shader layouts, camera motion, repeated captures, shadow caching, attachment LOD, frame admission, pacing, launcher arguments and UI texture preparation. The optional six-view check also passed. Reproduction instructions are in [START_AND_DEBUG.md](START_AND_DEBUG.md#choosing-a-gameplay-frame-limit).
+
 ## 0.1.73 — Night Choir (2026-12-28)
 
 The foundry now has a separate two-act encounter after Copper. Open F7 and choose Night Choir to see an animated demonstration. During the first act, hitting both singers with one active rune interrupts their attacks, stuns survivors for 2.25 seconds and exposes them for 3.5 seconds. A small counter on T and a keyboard forecast on V show when a second target is available.
