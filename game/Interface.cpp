@@ -416,8 +416,8 @@ struct Canvas {
     auto outfit=CharacterOutfit::From(s.Items(),s.Class(),s.Look());
     if(friendly>=0 || enemy) {outfit=CharacterOutfit{};outfit.weapon=false;outfit.helm=false;outfit.classId=friendly==1?rpg::ClassId::Scout:rpg::ClassId::Paladin;}
     if(friendly>=0 && unsigned(friendly)<residentAppearances.size()) {
-     outfit.face=residentAppearances[friendly].face;outfit.appearance=residentAppearances[friendly].colors;
-    } else if(enemy) {outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};}
+     outfit=CharacterOutfit::Resident(unsigned(friendly));outfit.weapon=false;outfit.helm=false;
+    } else if(enemy) {outfit=CharacterOutfit::Trainer();outfit.weapon=false;}
     DrawCharacter(r,{0,0},0,0,{s.ClassInfo().color[0],s.ClassInfo().color[1],s.ClassInfo().color[2],1},0,0,outfit,animation::Idle(0));
    }
   });
@@ -518,6 +518,17 @@ const char* RuneRule(rpg::Rune key) {
  return key==rpg::Rune::Ember?"Alternate attacks. The third hit burns the target and exposes it for 3 seconds.":
    key==rpg::Rune::Storm?"After a hit, move 2.5 m or switch foes. Your next hit calls lightning and slows for 2 seconds.":
    "Two hits raise a ward. Strike again to return twice the damage it absorbed.";
+}
+const char* InvocationRule(rpg::Rune key) {
+ return key==rpg::Rune::Ember?"After 0.68 s a meteor hits a 3.6 m area and exposes survivors for 4 s.":
+   key==rpg::Rune::Storm?"Three strikes. Jumps to a foe within 6 m deal 50% more damage.":
+   "Three pulses hit foes and heal you inside the 3.25 m circle.";
+}
+std::string InvocationPower(rpg::Rune key,float heavy,float health) {
+ using I=rpg::Invocation;
+ const auto damage=std::to_string(I::Power(key,heavy));
+ if(key==rpg::Rune::Bastion)return "3 x "+damage+"   /   +"+std::to_string(I::Mend(health))+" HP";
+ return (key==rpg::Rune::Ember?damage:"3 x "+damage)+"   /   16 m";
 }
 // The same etched profiles are legible on the small unit frame and at the forge.
 void RuneMedal(Canvas& c,float x,float y,float r,rpg::Rune key,float time,bool awake) {
@@ -1958,6 +1969,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  if(showTracker)plates.Reserve(tracker.x,tracker.y,tracker.w,tracker.h);
  const auto dockBounds=actionTransform.Map(Rect{328,592,624,118});
  plates.Reserve(dockBounds.x,dockBounds.y,dockBounds.w,dockBounds.h);
+ const bool showInvoke=combatLayout && s.Engraving().kind!=rpg::Rune::None &&
+   !s.Gate().Finished() && !s.Sparring() && s.Health()>0;
+ if(showInvoke) {
+   const auto box=actionTransform.Map(invokeButton);
+   plates.Reserve(box.x,box.y,box.w,box.h);
+ }
  if(combatLayout && (ReadPlayerCast(s).ability>=0 || castReceipt_.Opacity()>0 || releaseMeter_.Opacity()>0 || ReadWorldInteraction(s).Active() || worldInteraction_.Opacity()>0)) {
   const auto meter=castTransform.Map(s.Class()==rpg::ClassId::Priest?Rect{438,506,384,52}:Rect{445,510,360,48});plates.Reserve(meter.x,meter.y,meter.w,meter.h);
  }
@@ -2473,6 +2490,21 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Line(1170,94,1170+59*std::cos(a),94+59*std::sin(a),.9f,{.45f,.36f,.28f,.42f});
    }
    c.Ring(1170,94,59,gold,1.5f);c.Ring(1170,94,30,border,1);
+   if(trial.Choir() && trial.wave==3 && !s.Gate().Finished()) {
+     if(trial.Warning() || trial.beat==B::Beat::Aftershock) {
+       const auto tone=trial.beat==B::Beat::Aim?(trial.Aligned()?jade:gold):lava;
+       const auto p=pin(trial.BeamAt(trial.echo?-B::boundary:0)),q=pin(trial.BeamAt(B::boundary));
+       c.Line(p.x,p.z,q.x,q.z,2*k*B::lane,{tone.x,tone.y,tone.z,.29f});
+       c.Line(p.x,p.z,q.x,q.z,1.7f,tone);
+     }
+     for(int i=0;i<3;++i) {
+       const auto socket=pin(B::Prism(i));
+       const bool on=(trial.plates&(1<<i))!=0;
+       c.Diamond(socket.x,socket.z,5,8,dark);
+       c.Diamond(socket.x,socket.z,4,6,on?Color{.81f,.58f,1,1}:border);
+       if(trial.Aligned()&(1<<i))c.Ring(socket.x,socket.z,9,jade,2);
+     }
+   }
    if(trial.beat==B::Beat::Surge)c.Ring(1170,94,std::max(1.f,k*trial.Radius()),lava,2.5f);
    if(trial.beat==B::Beat::Track || trial.beat==B::Beat::Locked || trial.beat==B::Beat::Refuge) {
      const bool safe=trial.beat==B::Beat::Refuge;
@@ -2508,12 +2540,14 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const bool finished=round.Finished(),won=round.phase==Phase::Victory;
    const bool approach=round.phase==Phase::Approach;
    constexpr Color mint{.46f,.98f,.83f,1},fire{1,.51f,.26f,1};
-   const auto accent=trial.beat==Beat::Refuge || trial.beat==Beat::Exposed?mint:fire;
+   const auto accent=trial.beat==Beat::Refuge || trial.beat==Beat::Exposed ||
+     (trial.beat==Beat::Aim && trial.Aligned()) || (trial.beat==Beat::Aftershock && trial.success)?mint:fire;
    c.Frame(tracker,{.04f,.035f,.027f,.93f},border);
    layoutResult.regions.push_back({tracker,{},false});
    c.FitText(1029,204,161,B::Name(trial.tier),15,gold);
    c.Center(1194,204,58,Tenths(finished?round.time:std::max(0.f,B::Limit(trial.tier)-round.time))+"s",14,ink);
-   c.FitText(1029,228,224,std::to_string(trial.wave)+" / 3    "+localization::Translate(B::Wave(trial.wave)),14,ink);
+   const auto phase=trial.Choir()?(trial.wave==1?"1 / 2    ":"2 / 2    "):std::to_string(trial.wave)+" / 3    ";
+   c.FitText(1029,228,224,phase+localization::Translate(trial.ActName()),14,ink);
    for(int j=0;j<(trial.wave==3?1:2);++j) {
      const auto& unit=s.Combatants()[j];
      const Rect row{1026,251+j*37.f,230,35};
@@ -2526,17 +2560,27 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      if(unit.health>0)c.RectFill({1032,row.y+23,216*std::min(1.f,unit.health/unit.MaxHealth()),5},shielded?mint:fire);
      if(round.phase==Phase::Battle && unit.health>0)layoutResult.regions.push_back({row,{Action::GateTarget,int(unit.id)},true});
    }
-   if(trial.wave==3) {
+   if(trial.wave==3 && trial.Choir()) {
+     c.FitText(1032,293,135,trial.plates?"Crystals":"Ward broken",14,trial.plates?gold:mint);
+     for(int j=0;j<3;++j) {
+       const float x=1180.f+28*j;
+       const bool intact=(trial.plates&(1<<j))!=0;
+       c.Diamond(x,301,8,12,intact?Color{.8f,.6f,1,1}:border);
+       if(!intact)c.Line(x-6,301,x+5,301,2,dark);
+       if(trial.Aligned()&(1<<j))c.Ring(x,301,13,mint,1.6f);
+     }
+   } else if(trial.wave==3) {
      c.Center(1028,296,108,"Jump",14,trial.plates&1?fire:mint);
      c.Center(1140,296,108,"Seal",14,trial.plates&2?fire:mint);
      for(int j=0;j<2;++j)c.RectFill({1033+111.f*j,317,101,2},trial.plates&(1<<j)?fire:mint);
    }
-   c.Wrap(1030,333,218,won?"The forge is silent. The bell is yours.":finished?"The trial is over.":trial.Hint(),13,won?mint:accent,3);
+   c.Wrap(1030,333,218,won?(trial.Choir()?"The last note fades. Kair has fallen.":"The forge is silent. The bell is yours."):
+     finished?"The trial is over.":trial.Hint(),13,won?mint:accent,3);
    c.FitText(1030,391,220,"F7   Retry     /     F6   Return",13,gold);
    if(finished) {
-     const auto title=won?"The bell falls silent":round.phase==Phase::Defeat?"The forge claims another":
+     const auto title=won?(trial.Choir()?"The choir falls silent":"The bell falls silent"):round.phase==Phase::Defeat?"The forge claims another":
        round.phase==Phase::Boundary?"Left the ring":"Time elapsed";
-     const Rect badge{424,126,432,191};
+     const Rect badge{424,126,432,221};
      c.Frame(badge,dark,won?gold:fire);
      c.Banner({455,113,370,37},title,20);
      c.Center(439,163,402,localization::Translate(B::Name(trial.tier))+"    /    "+Tenths(round.time)+"s",16,gold);
@@ -2549,18 +2593,27 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Center(437,239,406,reward+"   /   "+localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
          Tenths(s.Trials().best[trial.tier-1]*.1f)+"s"+(trial.errors?"":"   /   "+localization::Translate("Flawless")),14,mint);
      } else c.Center(437,239,406,round.phase==Phase::Boundary?"Stay inside the outer ring.":trial.Hint(),14,fire);
-     c.Center(438,276,404,"F7   Retry     /     F6   Return",15,ink);
+     c.Center(438,268,404,localization::Translate("Hits into shields")+"   "+std::to_string(trial.wardHits)+
+       "      /      "+localization::Translate("Exposed time")+"   "+Tenths(trial.exposedTime)+"s",14,gold);
+     if(trial.Choir())c.Center(438,289,404,trial.duet?(won?"Duet completed":"Duet lost on defeat"):
+       "Duet missed",13,trial.duet && won?mint:muted);
+     c.Center(438,trial.Choir()?312:306,404,"F7   Retry     /     F6   Return",15,ink);
      layoutResult.regions.push_back({badge,{},false});
      if(s.Engraving().kind!=rpg::Rune::None) {
        const auto& rune=s.Engraving();
        const auto tint=RuneTint(rune.kind);
-       const Rect extra{424,321,432,68};
+       const Rect extra{424,351,432,126};
        c.Frame(extra,dark,tint);
-       RuneMedal(c,465,354,23,rune.kind,time,true);
-       c.FitText(505,331,333,localization::Translate(rpg::RuneState::Name(rune.kind))+"  /  "+
+       RuneMedal(c,465,384,23,rune.kind,time,true);
+       c.FitText(505,361,333,localization::Translate(rpg::RuneState::Name(rune.kind))+"  /  "+
           localization::Translate("Discharges")+"  "+std::to_string(rune.bursts),15,tint);
-       c.FitText(505,356,333,localization::Translate("Extra damage")+"  "+Number(rune.dealt)+"    /    "+
+       c.FitText(505,386,333,localization::Translate("Extra damage")+"  "+Number(rune.dealt)+"    /    "+
           localization::Translate("Blocked")+"  "+Number(rune.blocked),14,ink);
+       c.Line(443,413,837,413,1,border);
+       c.Center(435,421,410,localization::Translate(rpg::Invocation::Name(rune.kind))+"   x "+std::to_string(rune.uses)+
+          "     /     "+localization::Translate("Rune hits")+"   "+std::to_string(rune.contacts),15,tint);
+       c.Center(435,445,410,localization::Translate("Damage dealt")+"   "+Number(rune.invoked)+
+          "     /     "+localization::Translate("Health restored")+"   "+Number(rune.restored),14,ink);
        layoutResult.regions.push_back({extra,{},false});
      }
    } else if(approach || (trial.duration>0 && trial.beat!=Beat::Break)) {
@@ -2570,7 +2623,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      const float until=incomingRing?trial.duration*B::Distance(s.Player(),B::centre)/B::boundary-trial.elapsed:trial.Remaining();
      const bool jump=incomingRing && until<=.39f;
      const bool sheltered=trial.beat==Beat::Refuge && B::Distance(s.Player(),trial.mark)<=B::sanctuary;
-     const auto text=approach?B::Wave(trial.wave):sheltered?"Hold the seal!":
+     const auto text=approach?trial.ActName():sheltered?"Hold the seal!":
        jump?"SPACE    Jump!" :trial.Hint();
      c.Center(454,120,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
      c.Center(785,120,42,Tenths(std::max(0.f,until)),15,accent);
@@ -3690,6 +3743,56 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  layoutResult.regions.push_back({{328,592,624,118},{},false});
  c.Window({344,648,592,62}); c.Scroll(329,676,-1,1.5f); c.Scroll(951,676,1,1.5f);
  c.Window({344,592,592,57});
+ if(showInvoke) {
+   const auto& mark=s.Engraving();
+   const auto& call=mark.call;
+   const auto tint=RuneTint(mark.kind);
+   const bool hover=invokeButton.Contains(drawMouseX,drawMouseY);
+   const bool ready=!*s.InvocationStatus();
+   const float x=invokeButton.x,y=invokeButton.y;
+   c.Frame(invokeButton,dark,hover?gold:call.Ready()?tint:border);
+   if(ready) {
+     const float pulse=.5f+.5f*std::sin(time*5);
+     c.Gradient({x+3,y+3,60,66},{tint.x,tint.y,tint.z,.18f+.27f*pulse},dark);
+     for(int i=0;i<4;++i) {
+       const float a=time*1.76f+i*1.5707963f;
+       c.Diamond(x+33+27*std::cos(a),y+31+27*std::sin(a),2,3+pulse,tint);
+     }
+   }
+   RuneMedal(c,x+33,y+31,22,mark.kind,time,ready || hover);
+   if(call.cooldown>0) {
+     c.Oval(x+33,y+31,21,21,{.01f,.01f,.02f,.77f});
+     c.Center(x+9,y+21,48,Tenths(call.cooldown),16,ink);
+   }
+   c.Frame({x+2,y+2,16,18},dark,ready?gold:border);
+   c.Center(x+2,y+2,16,"T",13,ready?gold:ink);
+   if(call.pending) {
+     // The first glow travels towards the next contact. Diamonds count
+     // actual pulses still to come, independently of a newly banked charge.
+     const auto interval=mark.kind==rpg::Rune::Ember?rpg::Invocation::fall:
+       mark.kind==rpg::Rune::Storm?(call.count?rpg::Invocation::bolt:.12f):
+       (call.count?rpg::Invocation::beat:.08f);
+     for(int j=0;j<call.pending;++j)
+       c.Diamond(x+33+11.f*(j-(call.pending-1)*.5f),y+58,3,3,tint);
+     c.RectFill({x+6,y+65,54*(1-call.next/interval),3},tint);
+   } else if(call.stored>0) {
+     c.RectFill({x+6,y+65,54*call.stored/rpg::Invocation::bank,3},tint);
+     c.Center(x+3,y+50,60,Tenths(call.stored)+"s",12,ready?ink:tint);
+   } else c.Center(x+3,y+53,60,"F4",11,muted);
+   layoutResult.regions.push_back({invokeButton,{Action::Invoke,int(statusTips.size())},ready});
+   const auto& aim=s.InvocationAim();
+   if(aim.valid) {
+     c.Frame({x+39,y+2,25,18},dark,aim.targets>=2?gold:tint);
+     c.Center(x+39,y+3,25,std::to_string(aim.targets),12,aim.targets>=2?gold:ink);
+     c.Frame({x+3,y+34,16,16},dark,previewHeld?gold:border);
+     c.Center(x+3,y+33,16,"V",12,previewHeld?gold:ink);
+   }
+   const auto action=aim.valid?localization::Translate("Targets now")+"  "+std::to_string(aim.targets)+
+      ".  "+localization::Translate("Press T or click to invoke."):localization::Translate(s.InvocationStatus());
+   statusTips.push_back({localization::Translate(rpg::Invocation::Name(mark.kind)),
+     localization::Translate(InvocationRule(mark.kind))+" "+action+" "+localization::Translate("Hold V to preview."),
+     InvocationPower(mark.kind,s.HeavyDamage(),s.MaxHealth())});
+ }
  c.RectFill({442,650,397,2},border); c.RectFill({442,650,397*xp,2},{.55f,.63f,.29f,1});
  for (int slotIndex=0;slotIndex<hotbarSlots;++slotIndex) {
   const int i=HotbarSpell(slotIndex,s.Class());
@@ -4503,31 +4606,35 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const bool safe=budget.safe && s.CanEnterTrial();
    const int rank=s.RuneRank();
    blockWindow(WindowBounds(Panel::Runes));
-   c.Banner({379,78,522,44},"RUNES OF THE FOUNDRY",21);
-   close({1011,104,24,24},Panel::Runes);
-   c.Center(257,134,766,known?"One rune per hero. Change it freely out of combat. Each sequence lasts 6 seconds.":
+   c.Banner({379,33,522,44},"RUNES OF THE FOUNDRY",21);
+   close({1011,59,24,24},Panel::Runes);
+   c.Center(257,83,766,known?"One rune per hero. Change it freely out of combat. Each sequence lasts 6 seconds.":
      "Earn 2 ore or win the Copper bell to awaken all three runes.",15,known?ink:gold);
+   c.Center(253,107,774,"T   Complete a sequence in combat. Spend the charge within 12 s. Cooldown 8 s.",14,gold);
    for(int i=0;i<3;++i) {
      const auto key=Key(i+1);
      const auto tint=RuneTint(key);
      const float x=252+261.f*i;
      const bool active=rune.kind==key;
-     const Rect card{x,166,253,323};
+     const Rect card{x,137,253,352};
      const bool hover=card.Contains(drawMouseX,drawMouseY);
      c.Frame(card,{.055f,.041f,.024f,.96f},active?tint:border);
-     c.Gradient({x+6,172,241,132},{tint.x,tint.y,tint.z,active?.27f:hover?.18f:.11f},{.02f,.018f,.015f,.12f});
+     c.Gradient({x+6,143,241,93},{tint.x,tint.y,tint.z,active?.27f:hover?.18f:.11f},{.02f,.018f,.015f,.12f});
      for(float sign:{-1.f,1.f}) {
-       c.Line(x+126+sign*45,230,x+126+sign*108,230,1.4f,tint);
-       c.Diamond(x+126+sign*87,230,7,4,tint);
-       c.Diamond(x+126+sign*87,230,4,2,dark);
+       c.Line(x+126+sign*34,182,x+126+sign*108,182,1.4f,tint);
+       c.Diamond(x+126+sign*87,182,7,4,tint);
+       c.Diamond(x+126+sign*87,182,4,2,dark);
      }
-     RuneMedal(c,x+126,230,47,key,time,active || hover);
-     c.Center(x+6,289,241,R::Name(key),19,tint);
-     c.Line(x+21,316,x+232,316,1,border);
-     c.Wrap(x+16,325,222,RuneRule(key),14,ink,4);
+     RuneMedal(c,x+126,182,35,key,time,active || hover);
+     c.Center(x+6,222,241,R::Name(key),18,tint);
+     c.Wrap(x+14,248,226,RuneRule(key),13,ink,4);
      const int power=R::Power(key,rank,s.HeavyDamage(),s.MaxHealth());
      const auto stat=localization::Translate(key==Key::Bastion?"Shield capacity":"Extra damage");
-     c.Center(x+10,408,233,stat+"   +"+std::to_string(power),16,tint);
+     c.Center(x+10,313,233,stat+"   +"+std::to_string(power),14,tint);
+     c.Inset({x+9,335,235,99},active?1.f:0.f,active);
+     c.Center(x+10,339,233,"T   /   "+localization::Translate(rpg::Invocation::Name(key)),15,tint);
+     c.Wrap(x+16,360,221,InvocationRule(key),13,ink,3);
+     c.Center(x+10,412,233,InvocationPower(key,s.HeavyDamage(),s.MaxHealth()),13,gold);
      const int change=int(rune.kind)*4+(active?0:int(key));
      button({x+17,440,219,34},!known?"Sealed":active?"Equipped   /   Remove":"Engrave",Action::Inscribe,change,known && safe);
    }
@@ -4547,9 +4654,68 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    using B=rpg::IronBell;
    const auto& book=s.Trials();
    blockWindow(WindowBounds(Panel::Trials));
-   c.Banner({373,88,534,43},"THE BELLFOUNDER'S TRIAL",21);
+   c.Banner({373,88,534,43},choirPage?B::Name(rpg::BellRecords::choir):"THE BELLFOUNDER'S TRIAL",21);
    close({960,113,25,24},Panel::Trials);
-   c.Center(315,143,650,"Varg bound two brothers to his furnace. Silence his three bells.",16,gold);
+   if(choirPage) {
+     constexpr int id=rpg::BellRecords::choir;
+     constexpr Color ice{.39f,.96f,.90f,1},ruby{1,.33f,.22f,1},amethyst{.83f,.67f,1,1};
+     const bool open=book.Open(id);
+     button({310,138,184,31},"Three bells",Action::Trials);
+     c.FitText(513,144,450,"Kair sings through the stones. Turn his voice against him.",15,gold);
+     c.Frame({310,181,262,334},dark,border);
+     c.Gradient({314,185,254,235},{.12f,.09f,.18f,1},{.022f,.035f,.044f,1});
+     c.Center(316,192,250,"The conductor's circle",16,amethyst);
+     // A looping lesson shows the three different decisions even before
+     // Copper is complete. Use the same prism locations as the actual fight.
+     constexpr float cx=441,cy=318,scale=9.45f;
+     const float phase=std::fmod(time,6.f);
+     const bool locked=phase>=3,clear=phase>=4.65f;
+     const float turn=1.15f*std::max(0.f,1-phase*.49f);
+     const float dx=std::sin(turn),dy=std::cos(turn);
+     const bool aligned=dx*B::orbit<=B::lane;
+     const auto tint=clear?ice:locked?ruby:aligned?ice:gold;
+     c.Ring(cx,cy,B::boundary*scale,border,2);
+     c.Ring(cx,cy,B::orbit*scale,{.49f,.41f,.54f,.7f},1);
+     if(!clear) {
+       c.Line(cx,cy,cx+dx*89,cy+dy*89,2*scale*B::lane,{tint.x,tint.y,tint.z,.25f});
+       c.Line(cx,cy,cx+dx*89,cy+dy*89,2,tint);
+     }
+     for(int i=0;i<3;++i) {
+       const auto p=B::Prism(i);
+       const float x=cx+(p.x-B::centre.x)*scale,y=cy-(p.z-B::centre.z)*scale;
+       if(!i && clear) {
+         c.Ring(x,y,9+10*(phase-4.65f),ice,1.5f);
+         continue;
+       }
+       c.Diamond(x,y,10,14,dark);
+       c.Diamond(x,y,7,11,!i && aligned?ice:amethyst);
+       c.Diamond(x,y,3,7,ink);
+     }
+     const float shift=std::clamp((phase-3.19f)*1.5f,0.f,1.f);
+     const float px=cx+dx*30+41*shift,py=cy+dy*30;
+     c.Oval(cx,cy,10,10,dark);c.Diamond(cx,cy,7,10,ruby);
+     c.Oval(px,py,7,7,dark);c.Oval(px,py,4.5f,4.5f,ink);
+     c.Center(318,421,245,clear?"Ward gained":locked?"Step to the side":aligned?
+       "Wait for red":"Line up a crystal",16,tint);
+     c.RectFill({331,450,220*phase/6.f,2},tint);
+     c.Center(315,469,251,"White dot   /   Your hero",13,muted);
+     const auto lesson=[&](float y,const char* heading,const char* body,Color color) {
+       c.FitText(593,y,365,heading,16,color);
+       c.Wrap(593,y+23,365,body,14,ink,3);
+     };
+     lesson(182,"I     The cantors","Defeat both. For a Duet, hit both with one invocation. Hold V to aim, press T to cast.",amethyst);
+     lesson(265,"II    The three crystals","Guide the beam, then dodge when it turns red. Each clean break adds to your barrier.",ice);
+     lesson(348,"III   The echo","Strike Kair while he is stunned. Dodge the echoes from the empty sockets.",gold);
+     c.Line(589,420,964,420,1,border);
+     c.FitText(592,427,199,book.best[3]?localization::Translate("Best time")+"   "+Tenths(book.best[3]*.1f)+"s":
+       localization::Translate("First victory bonus")+"   +"+std::to_string(rpg::BellRecords::choirOre)+" "+localization::Translate("Ore"),14,gold);
+     c.FitText(592,450,199,book.duet?"Duet completed":"Duet   +3 ore",14,book.duet?ice:amethyst);
+     c.FitText(592,476,199,book.clean&8?"Flawless":"Try a flawless run",13,muted);
+     c.Center(792,428,174,std::to_string(int(B::Limit(id)))+"s",15,ink);
+     button({790,456,177,44},open?(book.best[3]?"Try again":"Enter the ring"):"Win Copper first",Action::EnterTrial,id,open && s.CanEnterTrial());
+   } else {
+   c.FitText(316,146,445,"Varg bound two brothers to his furnace. Silence his three bells.",16,gold);
+   button({778,137,191,31},B::Name(rpg::BellRecords::choir),Action::Trials,rpg::BellRecords::choir);
    const char* rules[]={
      "Weaken both brothers. After the first falls, the other can revive him.",
      "Lure the guards into the marked blast. Run out when the circle stops.",
@@ -4579,6 +4745,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Center(x+5,439,206,book.clean&(1u<<i)?"Flawless":"Try a flawless run",13,{.42f,.93f,.77f,1});
      } else c.Center(x+6,426,204,open?"First victory bonus":"Win the previous trial",13,muted);
      button({x+10,465,196,37},book.best[i]?"Try again":"Enter the ring",Action::EnterTrial,tier,open && s.CanEnterTrial());
+   }
    }
    c.Center(311,532,658,s.CanEnterTrial()?"Fight with your own equipment. Health and supplies return when you leave.":
      "Leave combat and stand on safe ground to train.",14,s.CanEnterTrial()?ink:gold);
@@ -5947,7 +6114,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  for (auto it=layoutResult.regions.rbegin();!dragging_ && it!=layoutResult.regions.rend();++it) if (it->Contains(drawMouseX,drawMouseY)) {
   if(it->hint) {
    const float x=std::clamp(it->rect.x-60,940.f,1090.f);c.Frame({x,636,180,30});c.Center(x+6,643,168,it->hint,13,ink);
-  } else if(it->event.action==Action::InspectStatus) {
+  } else if(it->event.action==Action::InspectStatus || it->event.action==Action::Invoke) {
    const auto& status=statusTips[it->event.value];
    const float x=std::clamp(it->rect.x-80,8.f,962.f);
    const float y=it->rect.y>300?it->rect.y-151:it->rect.y+37;

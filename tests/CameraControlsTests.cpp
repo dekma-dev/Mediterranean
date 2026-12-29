@@ -7,7 +7,7 @@
 #include <chrono>
 #include <vector>
 #include "tests/EmberFixture.h"
-#include "tests/IronBellFixture.h"
+#include "tests/ChoirFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
 #include "tests/SaltCuttersFixture.h"
@@ -705,6 +705,10 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
  const auto shot=[&](const wchar_t* file) {
    Check(renderer.BeginFrame(),"Bell frame");
    d.game->Render(renderer);
+   if(s.Gate().bell.Choir() && !s.Gate().Finished()) {
+     std::cout<<"Choir frame "<<int(s.Gate().bell.beat)<<" effects "<<renderer.EffectVertices()<<"\n";
+     Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Choir clipped a combat effect");
+   }
    Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Bell capture");
  };
  d.Button(VK_F7,true);d.Button(VK_F7,false);
@@ -750,16 +754,34 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
    press(VK_F7);click(412,483,L"runes-entry.png");
    Check(s.Gate().bell.tier==1 && s.Engraving().kind==key,"Runes trial entry");
    d.Point(24,260);
-   bool seen=false;
+   bool seen=false,cast=false,impact=false,falling=false;
    for(int tick=0;tick<10000 && !s.Gate().Finished();++tick) {
-     d.game->ExecuteCommand(Act(s),1.f/60);
      const auto& r=s.Engraving();
+     auto c=Act(s);
+     if(cast && !impact)c.ability=-1;
+     d.game->ExecuteCommand(c,1.f/60);
      const auto phase=i==1?RuneState::Flash::Ember:i==2?RuneState::Flash::Storm:RuneState::Flash::Raised;
      if(!seen && r.flash==phase && r.glow>0 && r.glow<.56f) {
        seen=true;
        shot(i==1?L"runes-ember.png":i==2?L"runes-storm.png":L"runes-guard.png");
      }
+     if(seen && !cast && !*s.InvocationStatus()) {
+       d.Point(976,621);d.Step();
+       Check(s.InvocationAim().valid,"No world preview for a ready invocation");
+       shot(i==1?L"invoke-aim.png":i==2?L"invoke-link.png":L"invoke-ready.png");
+       press(i==2?VK_LBUTTON:'T');
+       Check(r.uses==1 && r.call.pending,"Rune key or action button did not spend a charge");
+       cast=true;d.Point(24,260);d.Step();
+     }
+     if(i==1 && !falling && r.call.pending && r.call.next<.112f) {
+       falling=true;shot(L"invoke-skyfall.png");
+     }
+     if(!impact && r.call.count && r.call.hits[0].age>(i==2?.27f:.16f)) {
+       impact=true;
+       shot(i==1?L"invoke-fire.png":i==2?L"invoke-current.png":L"invoke-vigil.png");
+     }
    }
+   Check(impact && rpg::Rune(i)==s.Engraving().kind && (i!=1 || falling),"Missing invocation presentation");
    Check(seen && s.Gate().phase==Phase::Victory && !s.Gate().bell.payout,"Missing discharge or trial reward leakage");
    if(i==3)shot(L"runes-result.png");
    press(VK_F6);
@@ -767,6 +789,43 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
  }
  press(VK_F4);click(899,456,L"runes-remove.png");
  Check(s.Engraving().kind==Rune::None && s.ForgeResources().earned==2,"Removing the rune cost ore");
+ click(638,456,L"choir-rune.png");
+ Check(s.Engraving().kind==Rune::Storm,"Storm inscription");
+ press(VK_F7);click(870,151,L"choir-tab.png");
+ click(870,481,L"choir-board.png");
+ Check(s.Gate().bell.Choir(),"Choir trial entry");
+ d.Point(23,290);d.Step();
+ bool aimed=false,lock=false,shards=false,echo=false,dual=false,secondLock=false,impactSeen=false,echoStrike=false;
+ for(int i=0;i<10000 && !s.Gate().Finished();++i) {
+   auto c=ChoirAct(s);
+   const auto& b=s.Gate().bell;
+   if(!dual && c.invoke) {
+     d.Button('V',true);shot(L"choir-preview.png");d.Button('V',false);
+     Check(!s.Engraving().uses && s.InvocationAim().targets==2,"Preview spent a charge or lost a cantor");
+     press('T');dual=true;c.invoke=false;
+   }
+   // Give the last echo enough time to reach the camera even with early crits.
+   if(!b.plates && b.wave==3 && !echo)c.ability=-1;
+   d.game->ExecuteCommand(c,1.f/60);
+   if(!aimed && b.beat==Beat::Aim && b.Aligned() && b.elapsed>1.f){aimed=true;shot(L"choir-aim.png");}
+   if(!lock && b.beat==Beat::Chant && b.elapsed>.47f){lock=true;shot(L"choir-lock.png");}
+   if(!shards && b.broken && b.elapsed>.19f){shards=true;shot(L"choir-shards.png");}
+   if(!secondLock && b.cycle==1 && b.beat==Beat::Chant && b.elapsed>.43f) {
+     secondLock=true;shot(L"choir-far.png");
+   }
+   if(!impactSeen && b.cycle==2 && b.broken && b.elapsed>.18f) {
+     impactSeen=true;shot(L"choir-impact.png");
+   }
+   if(!echo && b.beat==Beat::Echo && b.elapsed>.39f){echo=true;shot(L"choir-echo.png");}
+   if(!echoStrike && b.echo && b.beat==Beat::Aftershock && b.elapsed>.08f) {
+     echoStrike=true;shot(L"choir-echo-impact.png");
+   }
+ }
+ Check(dual && aimed && lock && shards && echo && secondLock && impactSeen && echoStrike,"Missing choir presentation");
+ Check(s.Gate().phase==Phase::Victory && s.Gate().bell.payout==9,"Failed choir challenge");
+ shot(L"choir-victory.png");press(VK_F6);
+ Check(s.Trials().duet && s.Trials().Ore()==11 && !s.Gate().Active(),"Choir campaign return");
+ press(VK_F7);click(870,151,L"choir-reopen.png");shot(L"choir-record.png");
  Check(renderer.ValidateDebugMessages(),"Bell D3D validation");
 }
 void GateInput(Renderer& renderer) {

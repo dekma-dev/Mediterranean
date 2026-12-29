@@ -191,7 +191,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   }
   if (Channeling()) { channelRemaining_=0; message_="Damage interrupted stabilization."; }
   if (health_==0) {
-    chain_.Clear();discipline_.Clear();rune_.ClearChain();retreatThreat_=0;
+    chain_.Clear();discipline_.Clear();rune_.EndEncounter();retreatThreat_=0;
     frostSeconds_=0;
     classResource_=0;prayer_={};barrier_=0;evasion_=0;
     target_=-1; height_=0; velocityY_=0; attackFlash_=0; StopMovement();
@@ -204,7 +204,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if (sparring_ && health_<=1) EndSparring("Yielded");
 }
 bool Simulation::CanEnterTrial() const {
-    return !campaign_ && !(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
+    return !campaign_ && !rune_.call.pending && !(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
        Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.inquest.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy());
 }

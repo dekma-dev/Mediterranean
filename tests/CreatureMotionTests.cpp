@@ -7,6 +7,9 @@
 #include "game/Population.h"
 #include "engine/Audio.h"
 #include "engine/Renderer.h"
+#include "engine/CreatureRig.h"
+#include "engine/Polearm.h"
+#include "engine/AtlasArt.h"
 #include "platform/Win32Window.h"
 #include <wincodec.h>
 #include <chrono>
@@ -25,6 +28,68 @@ float Distance(XMFLOAT3 a,XMFLOAT3 b) {return std::sqrt((a.x-b.x)*(a.x-b.x)+(a.y
 void Finite(const visual::BodyPalette& p) {
  for(unsigned i=0;i<visual::paletteBones;++i) for(const auto* matrix:{&p.joints[i],&p.normals[i]})
    for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)Check(std::isfinite(matrix->m[r][c]),"Non-finite creature palette");
+}
+void DistalJoints() {
+ using namespace authored;
+ using quadruped::Point;
+ for(bool elite:{false,true})for(unsigned frame=0;frame<96;++frame) {
+   Gesture g;
+   const float u=frame/96.f;
+   g.beast.role=elite?bestiary::Role::Matriarch:bestiary::Role::Boar;
+   g.beast.cycle=u;g.beast.moving=1;g.beast.bound=.62f;
+   g.supportLift=.065f;g.supportPitch=.22f;g.supportRoll=-.04f;
+   const auto pose=Pose(A::Boar,u,u,0,1,g);
+   Finite(pose);
+   for(unsigned i=0;i<4;++i) {
+     const unsigned upper=articulation::shoulder+i,lower=articulation::shank+i,foot=articulation::hoof+i;
+     const float x=(i&1)?-.274f:.274f;
+     XMFLOAT3 a{x,.762f,i<2?.458f:-.406f},b{x,.369f,i<2?.342f:-.567f},c{x,.081f,i<2?.414f:-.396f};
+     auto hip=Point(pose,upper,a),knee=Point(pose,lower,b),hoof=Point(pose,foot,c);
+     Check(Distance(knee,Point(pose,upper,b))<.0001f && Distance(hoof,Point(pose,lower,c))<.0001f,"Separated boar hock or hoof");
+     Check(std::abs(Distance(hip,knee)-Distance(a,b))<.0001f &&
+           std::abs(Distance(knee,hoof)-Distance(b,c))<.0001f,"Boar segment stretched");
+     Check(Distance(hoof,Point(pose,quadruped::Limb(A::Boar,i).upper,c))<.0001f,"Hoof lost its stance driver");
+   }
+ }
+ // A fully weighted contact tracks terrain even during swing. At rest
+ // its whole cloven sole must share the plane, not just the old marker.
+ for(unsigned i=0;i<4;++i) {
+   auto rig=Pose(A::Boar,0);
+   Gesture g;
+   auto marker=quadruped::Limb(A::Boar,i);
+   g.paws[i]={quadruped::Paw(rig,A::Boar,i),1};
+   g.paws[i].target.z+=.072f;
+   quadruped::Apply(rig,A::Boar,g);
+   articulation::BoarLegs(rig,g);
+   const auto rolled=Point(rig,articulation::hoof+i,marker.paw);
+   Check(Distance(rolled,quadruped::Paw(rig,A::Boar,i))<.0001f,"Loaded hoof rolled through contact");
+   auto toe=marker.paw;toe.z+=.074f;
+   Check(std::abs(Point(rig,articulation::hoof+i,toe).y-rolled.y)<.0001f,"Loaded toe left support plane");
+ }
+ // The fitted layer is decoded from the same resource as the client.
+ // Require complete shaft attachments, unbroken robes and matching feet on both LODs.
+ auto gallery=atlas::Decode(atlas::EmbeddedBytes());
+ for(unsigned role=0;role<unsigned(atlas::Frontier::Count);++role)for(unsigned lod=0;lod<2;++lod) {
+   auto f=atlas::Frontier(role);auto asset=atlas::Base(f);
+   auto& body=gallery[atlas::Slot(f)-atlas::first+lod];
+   articulation::Fit(asset,body.mesh,body.influences.data(),true);
+   unsigned haft=0,skirt=0,shoe=0;
+   for(unsigned i=0;i<body.mesh.vertices.size();++i) {
+     const auto& v=body.mesh.vertices[i];
+     const auto& joint=body.influences[i];
+     const auto w=joint.weights;
+     Check(std::abs(w.x+w.y+w.z+w.w-1)<.0001f && std::min({w.x,w.y,w.z,w.w})>=0,"Invalid detail weights");
+     if(asset==A::Revenant && v.position.y<.45f && v.color.w==float(visual::Material::ArmingCloth)) {
+       for(unsigned j:joint.bones)Check(j<6,"An arm is pulling the revenant hem");
+       ++skirt;
+     }
+     if(polearm::Armed(asset) && joint.bones[0]==polearm::socket && w.x==1)++haft;
+     if(asset==A::Boar && v.position.y<.12f && joint.bones[3]>=articulation::hoof && w.w>.95f)++shoe;
+   }
+   if(polearm::Armed(asset))Check(haft>100,"Missing rigid shaft detail");
+   if(asset==A::Revenant)Check(skirt>20,"Missing fitted robe");
+   if(asset==A::Boar)Check(shoe>80,"Missing cloven hoof layer");
+ }
 }
 void Solvers() {
  for(auto asset:{A::Wolf,A::Boar}) {
@@ -427,6 +492,6 @@ void NativeCaptures() {
 }
 int main() {try {
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
- Solvers();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
+ Solvers();DistalJoints();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
  std::cout<<"PASS: creature joints, terrain, refresh rates, lifecycle, sound/footprint bounds and native color/shadow passes\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -168,8 +168,10 @@ bool Game::SwitchGateDrill(bool retry,int tier) {
   interface_.SetOnly(ui::Panel::None);
   interface_.noticeTime=0;
   if(simulation_.Gate().Active()) {
-    yaw_=0;pitch_=simulation_.Gate().bell.Active()?.67f:.46f;
-    distance_=simulation_.Gate().bell.Active()?10.f:8.f;
+    const auto& bell=simulation_.Gate().bell;
+    yaw_=bell.Choir()?.42f:0.f;
+    pitch_=bell.Choir()?.77f:bell.Active()?.67f:.46f;
+    distance_=bell.Choir()?12.3f:bell.Active()?10.f:8.f;
   } else {
     yaw_=gateCamera_[0];pitch_=gateCamera_[1];distance_=gateCamera_[2];
   }
@@ -271,6 +273,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   interface_.noticeTime=std::max(0.f,interface_.noticeTime-dt);
   // Engine changes the window after this update. Cancel before dispatching a
   // simultaneous mouse release, or that release would commit a stale drop.
+  interface_.previewHeld=input.Focused() && input.Held('V');
   if (input.Pressed(VK_F11)) { CancelUiGesture(); interface_.InvalidateHitRegions(); }
   if (input.Pressed(VK_F2)) { hudVisible_=!hudVisible_; interface_.InvalidateHitRegions(); }
   if (input.Pressed(VK_F3)) debugOverlay_=!debugOverlay_;
@@ -337,12 +340,18 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   case ui::Action::Runes:
     interface_.SetOnly(ui::Panel::Runes);
     break;
+  case ui::Action::Invoke:
+    if(!interface_.HasPanels())command.invoke=true;
+    break;
   case ui::Action::Inscribe:
     if(interface_.panel==ui::Panel::Runes && event.value>=0 && event.value<16)
       command.inscription={rpg::Rune(event.value/4),rpg::Rune(event.value%4)};
     break;
   case ui::Action::Trials:
-    if(!simulation_.Gate().Active())interface_.SetOnly(ui::Panel::Trials);
+    if(!simulation_.Gate().Active()) {
+      interface_.SetOnly(ui::Panel::Trials);
+      interface_.choirPage=event.value==rpg::BellRecords::choir;
+    }
     break;
   case ui::Action::EnterTrial:
     if(interface_.panel==ui::Panel::Trials && simulation_.CanEnterTrial() &&
@@ -639,6 +648,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     command.movement={std::sin(movementYaw)*forward+std::cos(movementYaw)*right,
       std::cos(movementYaw)*forward-std::sin(movementYaw)*right};
     command.firstAid|=input.Pressed('H');
+    command.invoke|=input.Pressed('T');
     command.cancelCast=input.Pressed('X');
     command.dodgeSide=int(right);
     command.sprint=input.Held(VK_SHIFT); command.jump=input.Pressed(VK_SPACE);
@@ -1417,8 +1427,19 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
   const rpg::Vec2 direction{-std::sin(cameraYaw_)*std::cos(cameraPitch_),-std::cos(cameraYaw_)*std::cos(cameraPitch_)};
   const float distance=cameraBoom_.distance;
-  frame.camera_={{player.x+direction.x*distance,cameraHeight_+std::sin(cameraPitch_)*distance,player.z+direction.z*distance},
-    {player.x,cameraHeight_,player.z},cameraYaw_};
+  auto focus=player;
+  if(hud_.Gate().bell.Choir()) {
+    // At raid distance leave room for the far side of the cast. The
+    // fixed centre cannot jump when a target dies or a crystal breaks.
+    // Zooming in returns to the ordinary over-the-shoulder framing.
+    const float extent=rpg::IronBell::Distance(player,rpg::IronBell::centre);
+    const float lead=std::clamp((distance-7.f)/5.f,0.f,1.f)*
+      std::min(.39f,1.85f/std::max(.01f,extent));
+    focus.x+=lead*(rpg::IronBell::centre.x-focus.x);
+    focus.z+=lead*(rpg::IronBell::centre.z-focus.z);
+  }
+  frame.camera_={{focus.x+direction.x*distance,cameraHeight_+std::sin(cameraPitch_)*distance,focus.z+direction.z*distance},
+    {focus.x,cameraHeight_,focus.z},cameraYaw_};
   const auto playerOutfit=scene_.Player().outfit;
   frame.player_=PrepareCharacter(rpg::DescribeClass(scene_.Player().classId).range>3?0:playerPose_.attack,
     playerPose_.gait,playerOutfit,playerAnimation_.pose);
@@ -1431,9 +1452,16 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
     target.travel=source.animation.pose.travel;target.gesture=source.Gesture();target.defeat=source.defeat;
   }
   if(scene_.Sparring()) {
-    CharacterOutfit outfit;outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};
     const auto& trainer=enemyActors_.back();
-    frame.trainer_=PrepareCharacter(trainer.motion.attack,trainer.motion.gait,outfit,trainer.animation.pose);
+    auto stance=trainer.animation.pose;
+    // A relaxed leading shoulder between practice cuts. Fade with the
+    // actual strike and recoil, leaving foot anchors and contact times intact.
+    const float ready=(1-std::clamp(stance.travel,0.f,1.f))*(1-std::clamp(stance.hit,0.f,1.f));
+    stance.motion.yaw+=ready*(.093f+.026f*stance.sway);
+    stance.motion.pitch+=ready*.024f;
+    stance.motion.reach+=ready*(.041f+.014f*stance.breath);
+    stance.lean+=.19f*stance.travel;
+    frame.trainer_=PrepareCharacter(trainer.motion.attack,trainer.motion.gait,CharacterOutfit::Trainer(),stance);
   }
   frame.effects_=effects_;frame.sustained_=sustained_;
   frame.world_=worldView_.CapturePresentation();frame.merchant_=merchantFace_.pose;frame.keeper_=keeperFace_.pose;

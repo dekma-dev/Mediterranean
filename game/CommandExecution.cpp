@@ -44,6 +44,11 @@ std::uint64_t Observe(const Simulation& state) {
     f.Add(runes.start);f.Add(runes.source);f.Add(runes.impact);f.Add(runes.left);
     f.Add(runes.ward);f.Add(runes.retort);f.Add(runes.glow);f.Add(runes.flash);
     f.Add(runes.practice);f.Add(runes.bursts);f.Add(runes.dealt);f.Add(runes.blocked);
+    const auto& call=runes.call;
+    f.Add(call.stored);f.Add(call.cooldown);f.Add(call.next);f.Add(call.count);f.Add(call.pending);
+    f.Add(call.power);f.Add(call.mend);f.Add(call.centre);f.Add(call.origin);f.Add(call.target);
+    for(const auto& h:call.hits){f.Add(h.from);f.Add(h.to);f.Add(h.actor);f.Add(h.age);}
+    f.Add(runes.uses);f.Add(runes.contacts);f.Add(runes.invoked);f.Add(runes.restored);
   }
   const auto& gate=state.Gate();
   f.Add(gate.phase);f.Add(gate.time);f.Add(gate.taken);f.Add(gate.absorbed);f.Add(gate.dealt);
@@ -53,6 +58,11 @@ std::uint64_t Observe(const Simulation& state) {
     f.Add(trial.tier);f.Add(trial.wave);f.Add(trial.beat);f.Add(trial.plates);f.Add(trial.shields);
     f.Add(trial.mark);f.Add(trial.crossed);f.Add(trial.cycle);f.Add(trial.elapsed);f.Add(trial.duration);
     f.Add(trial.errors);f.Add(trial.revivals);f.Add(trial.flash);f.Add(trial.success);
+    f.Add(trial.wardHits);f.Add(trial.exposedTime);
+    if(trial.Choir()) {
+      f.Add(trial.axis);f.Add(trial.broken);f.Add(trial.touched);
+      f.Add(trial.duet);f.Add(trial.echo);
+    }
     f.Add(trial.payout);f.Add(trial.personalBest);
   }
   const auto& care=state.Care();

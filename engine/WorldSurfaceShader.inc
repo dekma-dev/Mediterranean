@@ -350,16 +350,37 @@ void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 
    float corrosion=smoothstep(.57,.81,oxide-mottled*.66)*(1-edge);
    float polish=edge*smoothstep(.2,.69,grain.g);
    albedo*=1.07+.91*mottled;
-   albedo=lerp(albedo,float3(.354,.205,.114)*(.66+grain.r),.59*corrosion);
+   albedo=lerp(albedo,float3(.354,.205,.114)*(.66+grain.r),(i.hero?.26:.59)*corrosion);
    albedo=lerp(albedo,float3(.65,.625,.57),.53*polish);
    roughness=clamp(roughness+.25*corrosion+.065*oxide-.16*polish,.325,.92);
+   // Short paired scores in bind space. Their width is in metres. Fade
+   // out before a cut or its polished lip can shimmer on a moving limb.
+   float pixel=max(length(ddx(q)),length(ddy(q)));
+   [branch] if(i.hero && pixel<.0036) {
+     float2 cell=q*14.0;
+     float seed=Hash(floor(cell));
+     float2 local=(frac(cell)-.5)/14.0;
+     float2 along=normalize(float2(.61,frac(seed*17.1)*2-1));
+     float2 uvCut=float2(dot(local,along),dot(local,float2(-along.y,along.x)));
+     float u=uvCut.x,v=uvCut.y+.011*(frac(seed*7.59)-.5)+u*u*2.2;
+     float aa=max(.00026,pixel*.72);
+     float width=.00065*(1-smoothstep(.006,.022,abs(u)));
+     float cut=max(0,1-abs(v)/(.0001+aa+width));
+     float lip=max(0,1-abs(v-.00115)/(.0001+aa+width));
+     float second=max(0,1-abs(v+.0033-u*.061)/(.00035+aa))*(1-smoothstep(.002,.010,abs(u+.005)));
+     float strength=smoothstep(.62,.89,seed)*(1-smoothstep(.00075,.0036,pixel))*
+                    saturate(width/aa)*(1-.48*corrosion);
+     albedo*=1-strength*(.29*cut+.14*second);
+     albedo+=float3(.125,.112,.085)*(lip*strength);
+     roughness=max(.29,roughness-.14*strength*lip);
+   }
  } else {
    float fading=hide?.28:.17;
    albedo*=1.09+.94*mottled;
    albedo=lerp(albedo,float3(.59,.445,.275),fading*smoothstep(.49,.87,oxide+mottled+edge*.22));
    roughness=clamp(roughness+.09*mottled-(hide?.16*edge:0),.51,.98);
  }
- albedo=lerp(albedo,float3(.28,.207,.127)*(.49+grain.g),dust*.43);
+ albedo=lerp(albedo,float3(.28,.207,.127)*(.49+grain.g),dust*(i.hero?.16:.43));
  slope+=FieldSlope(relief,q)*(plate?.33:hide?.53:.25);
 }
 )"

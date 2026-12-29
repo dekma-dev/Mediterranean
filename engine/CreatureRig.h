@@ -1,0 +1,231 @@
+#pragma once
+#include "engine/QuadrupedRig.h"
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <vector>
+
+// Bind-space corrections for the collection actors. Keep the source animation
+// channels intact. Only otherwise unused palette entries drive the distal joints.
+namespace authored::articulation {
+using namespace DirectX;
+using Skin=visual::SkinInfluence;
+constexpr unsigned ankle=11,cape=13; // humanoid weapon socket is 10
+constexpr unsigned shoulder=6,shank=10,hoof=14; // boar, after the six clip tracks
+static_assert(hoof+4<=visual::paletteBones);
+inline float Ease(float a,float b,float t) {
+  t=std::clamp((t-a)/(b-a),0.f,1.f);return t*t*(3-2*t);
+}
+inline Skin Pair(unsigned a,unsigned b,float blend) {
+  return {{a,b,0,0},{1-blend,blend,0,0}};
+}
+inline Skin BoarSkin(XMFLOAT3 p) {
+  const float side=std::abs(p.x);
+  const unsigned i=(p.z<0?2u:0u)+(p.x<0?1u:0u);
+  // Restrict the thigh field to the limbs. The old height test also
+  // carried the belly, beard and lower muzzle along with the hocks.
+  const float limb=(1-Ease(.42f,.795f,p.y))*Ease(.068f,.202f,side)*
+    Ease(.059f,.228f,std::abs(p.z))*(1-Ease(.52f,.693f,p.z)*Ease(.26f,.51f,p.y));
+  const float head=Ease(.412f,.735f,p.z);
+  const float low=1-Ease(.265f,.479f,p.y);
+  const float foot=1-Ease(.132f,.223f,p.y);
+  if(p.y>.26f)return {{0,1,shoulder+i,shank+i},
+     {(1-head)*(1-limb),head*(1-limb),limb*(1-low),limb*low}};
+  return {{0,1,shank+i,hoof+i},{(1-head)*(1-limb),head*(1-limb),limb*(1-foot),limb*foot}};
+}
+inline void Rigid(visual::BodyPalette& out,unsigned slot,FXMVECTOR bind,FXMVECTOR posed,FXMMATRIX rotation) {
+  XMStoreFloat4x4(&out.joints[slot],XMMatrixTranslationFromVector(-bind)*rotation*XMMatrixTranslationFromVector(posed));
+  XMStoreFloat4x4(&out.normals[slot],rotation);
+}
+inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
+  const auto safe=[](float v){return std::isfinite(v)?v:0.f;};
+  const auto trunk=XMLoadFloat4x4(&out.joints[0]);
+  const auto slope=XMMatrixRotationRollPitchYaw(safe(g.supportPitch),0,safe(g.supportRoll));
+  const auto up=XMVector3TransformNormal(g_XMIdentityR1,slope);
+  for(unsigned i=0;i<4;++i) {
+    const bool front=i<2;
+    const float x=(i&1)?-.274f:.274f;
+    const auto hip=XMVectorSet(x,.762f,front?.458f:-.406f,0);
+    const auto hock=XMVectorSet(x,.369f,front?.342f:-.567f,0);
+    const auto sole=XMVectorSet(x,.081f,front?.414f:-.396f,0);
+    // Each legacy leg is now a target driver, including contact, the
+    // stopped pose, terrain roll and interrupted attacks.
+    const auto limb=quadruped::Limb(Asset::Boar,i);
+    const auto driver=limb.upper;
+    const auto track=XMLoadFloat4x4(&out.joints[driver]);
+    const auto start=XMVectorLerp(XMVector3TransformCoord(hip,track),XMVector3TransformCoord(hip,trunk),.46f);
+    // Paw targets are supplied even in flight. Measure clearance in
+    // the slope frame to free the toe as soon as the leg actually lifts.
+    const auto marker=XMLoadFloat3(&limb.paw);
+    const auto contact=XMVector3TransformCoord(marker,track);
+    const float height=XMVectorGetX(XMVector3Dot(up,contact-XMVectorSet(0,safe(g.supportLift),0,0)));
+    const float lift=Ease(.016f,.158f,height-limb.paw.y);
+    const float planted=std::clamp(safe(g.paws[i].weight),0.f,1.f)*(1-lift);
+    const auto goal=XMVectorLerp(XMVector3TransformCoord(sole,track),
+      contact+XMVector3TransformNormal(sole-marker,slope),planted);
+    const auto len=[](FXMVECTOR v){return XMVectorGetX(XMVector3Length(v));};
+    const float a=len(hock-hip),b=len(sole-hock);
+    const auto delta=goal-start;
+    const float d=len(delta);
+    const auto ray=d>.0001f?delta/d:XMVectorSet(0,-1,0,0);
+    const float reach=std::clamp(d,std::abs(a-b)+.001f,a+b-.0008f);
+    // Move the shoulder pad within the trunk at full extension instead
+    // of stretching the lower leg or lifting an already planted hoof.
+    const auto root=goal-ray*reach;
+    const float u=(a*a-b*b+reach*reach)/(2*reach);
+    const auto back=XMVector3TransformNormal(XMVectorSet(0,0,-1,0),track);
+    const auto bend=back-ray*XMVector3Dot(ray,back);
+    const auto pole=len(bend)>.001f?XMVector3Normalize(bend):XMVector3Normalize(XMVector3Orthogonal(ray));
+    const auto joint=root+ray*u+pole*std::sqrt(std::max(0.f,a*a-u*u));
+    Rigid(out,shoulder+i,hip,root,quadruped::Align(hock-hip,joint-root));
+    Rigid(out,shank+i,hock,joint,quadruped::Align(sole-hock,goal-joint));
+    const auto q=XMQuaternionSlerp(XMQuaternionRotationMatrix(slope),
+      XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[driver])),(.24f+.66f*lift)*(1-planted));
+    Rigid(out,hoof+i,sole,goal,XMMatrixRotationQuaternion(q));
+  }
+}
+
+// The palms of the original static figures were below the pole's grip.
+// Ease the last section of the forearm to the socket in bind space.
+// This affects only the upload copy and leaves the head and staff intact.
+inline void AlignHands(Asset asset,visual::Geometry& mesh) {
+  if(asset!=Asset::Skeleton && asset!=Asset::Orc)return;
+  for(auto& v:mesh.vertices) {
+    auto& p=v.position;
+    if(p.y>1.32f || p.y<.81f || std::abs(p.x)<.32f)continue;
+    if(asset==Asset::Skeleton && v.color.w==float(visual::Material::Plain)) {
+      const float hand=1-Ease(1.019f,1.293f,p.y);
+      p.x+=(p.x>0?.119f:-.023f)*hand;
+      p.z+=(p.x>0?-.033f:.029f)*hand;
+      p.y+=.109f*hand;
+    } else if(asset==Asset::Orc && p.x>.5f && v.color.w==float(visual::Material::Leather)) {
+      p.x+=.056f*(1-Ease(1.06f,1.145f,p.y));
+    }
+  }
+}
+// A sword needs a different roll from the arm that holds a shield. The
+// original hilt was almost 18 cm above the palm and the blade folded
+// toward the elbow whenever the forearm rose into guard.
+inline void Sword(visual::BodyPalette& out,const Gesture& g) {
+  const auto palm=XMVectorSet(.489f,1.08f,.109f,0);
+  const auto origin=XMVectorSet(.535f,1.257f,.119f,0);
+  const auto point=XMVector3TransformCoord(palm,XMLoadFloat4x4(&out.joints[9]));
+  const auto& q=g.frontier;
+  const auto wind=q.wind,hit=q.impact,kick=q.rebound;
+  const auto rotation=XMMatrixRotationRollPitchYaw(.41f+.27f*q.pose.shaft.z-.48f*wind+1.19f*hit-.23f*kick,
+    .11f+.24f*wind-.36f*hit,-.31f-.38f*wind+.27f*hit+.11f*q.pose.shaft.x);
+  const auto target=rotation*XMMatrixRotationX(std::clamp(g.collapse,0.f,1.f)*XM_PIDIV2);
+  const auto turn=XMQuaternionSlerp(XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[9])),
+      XMQuaternionRotationMatrix(target),std::clamp(q.weight,0.f,1.f));
+  Rigid(out,10,origin,point,XMMatrixRotationQuaternion(turn));
+}
+// Two hinged cloth sections follow the chest, then trail the rotation
+// into recovery. Sample only the published pose, never a render clock.
+inline void Mantle(visual::BodyPalette& out,const Gesture& g) {
+  const auto& f=g.frontier;
+  const float k=std::clamp(f.weight,0.f,1.f)*(1-std::clamp(g.collapse,0.f,1.f));
+  const float step=std::clamp((std::max(f.pose.limb[0].foot.y,f.pose.limb[1].foot.y)-.01f)*4.5f,0.f,1.f);
+  const float turn=std::clamp(f.pose.turn.y,-.75f,.75f);
+  const float drive=.145f*step+.14f*f.wind+.28f*f.impact+.205f*f.rebound;
+  for(unsigned i=0;i<2;++i) {
+    const auto joint=i?cape:1;
+    const auto bind=XMVectorSet(0,i?1.17f:1.63f,i?-.281f:-.226f,0);
+    const auto pivot=XMVector3TransformCoord(bind,XMLoadFloat4x4(&out.joints[joint]));
+    const float swing=i?.476f*drive+.106f*f.rebound:drive;
+    const auto rotation=XMMatrixRotationRollPitchYaw(k*swing,k*turn*(i?-.29f:-.43f),
+       k*(.077f*f.sweep*(f.wind-f.impact)-.35f*f.pose.turn.z));
+    Rigid(out,cape+i,bind,pivot,rotation*XMLoadFloat4x4(&out.normals[joint]));
+  }
+}
+inline void Feet(visual::BodyPalette& out,const Gesture& g) {
+  for(unsigned i=0;i<2;++i) {
+    const auto calf=3+2*i;
+    const auto bind=XMVectorSet(i?.2f:-.2f,.105f,0,0);
+    const auto goal=XMVector3TransformCoord(bind,XMLoadFloat4x4(&out.joints[calf]));
+    const auto& key=g.frontier.pose.limb[i].foot;
+    const float lift=Ease(.01f,.134f,key.y);
+    const float tip=lift*std::clamp(.14f-key.z*.86f,-.22f,.55f);
+    const auto step=XMMatrixRotationRollPitchYaw(tip,(i?.074f:-.074f)*lift,0);
+    const auto target=step*XMMatrixRotationX(std::clamp(g.collapse,0.f,1.f)*XM_PIDIV2);
+    const auto q=XMQuaternionSlerp(XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[calf])),
+       XMQuaternionRotationMatrix(target),std::clamp(g.frontier.weight,0.f,1.f));
+    Rigid(out,ankle+i,bind,goal,XMMatrixRotationQuaternion(q));
+  }
+}
+inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool overlay) {
+  if(asset==Asset::Boar) {
+    for(unsigned j=0;j<mesh.vertices.size();++j)weights[j]=BoarSkin(mesh.vertices[j].position);
+    return;
+  }
+  if(asset!=Asset::Orc && asset!=Asset::Skeleton && asset!=Asset::Revenant)return;
+  for(unsigned j=0;j<mesh.vertices.size();++j) {
+    const auto& v=mesh.vertices[j];const auto p=v.position;
+    if(p.y>=.3f || std::abs(p.x)>.376f || std::abs(p.z)>.37f)continue;
+    const auto material=visual::Material(unsigned(v.color.w));
+    if((asset==Asset::Revenant && overlay) || material==visual::Material::WornCloth ||
+       material==visual::Material::ArmingCloth)continue;
+    const unsigned k=p.x>0?1:0;
+    weights[j]=Pair(ankle+k,3+2*k,Ease(.123f,.28f,p.y));
+  }
+  if(overlay)return;
+  // Separate the coat and shield from the original positional arm field.
+  // Use whole connected pieces, also on the two decimated meshes.
+  using Mat=visual::Material;
+  std::vector<unsigned> parent(mesh.vertices.size());
+  std::iota(parent.begin(),parent.end(),0u);
+  const auto root=[&](unsigned a){
+    while(parent[a]!=a){parent[a]=parent[parent[a]];a=parent[a];}return a;
+  };
+  for(std::size_t i=0;i<mesh.indices.size();i+=3) {
+    unsigned r=root(mesh.indices[i]);
+    parent[root(mesh.indices[i+1])]=r;parent[root(mesh.indices[i+2])]=r;
+  }
+  struct Span {float x0=4,x1=-4,y0=4,y1=-4,z0=4,z1=-4;};
+  std::vector<Span> box(parent.size());
+  for(unsigned j=0;j<parent.size();++j) {
+    const auto p=mesh.vertices[j].position;auto& s=box[root(j)];
+    s.x0=std::min(s.x0,p.x);s.x1=std::max(s.x1,p.x);s.y0=std::min(s.y0,p.y);
+    s.y1=std::max(s.y1,p.y);s.z0=std::min(s.z0,p.z);s.z1=std::max(s.z1,p.z);
+  }
+  for(unsigned j=0;j<parent.size();++j) {
+    const auto& v=mesh.vertices[j];const auto p=v.position;const auto& s=box[root(j)];
+    const auto m=Mat(unsigned(v.color.w));
+    const bool fabric=m==Mat::WornCloth;
+    const bool shade=asset==Asset::Revenant;
+    const bool bones=asset==Asset::Skeleton;
+    const bool left=s.x0+s.x1<0;
+    const unsigned arm=left?6u:8u;
+    const float outside=std::abs(s.x0+s.x1)*.5f;
+    const bool isolated=s.x1<-.154f || s.x0>.154f;
+    // Assign a rigid island before considering any anatomical fields.
+    // A shoulder plate includes corners on both sides of the armpit.
+    if(shade && s.x1<-.296f && s.y1<1.71f && s.z0>.071f) {
+      weights[j]=Pair(7,7,0);
+    } else if(shade && s.x0>.318f && s.z0>.076f && s.z1<.173f && s.y0>1.09f) {
+      weights[j]=Pair(10,10,0);
+    } else if(shade && s.y0<.36f && s.y1>1.06f) {
+      weights[j]=Pair(0,1,Ease(.92f,1.37f,p.y));
+    } else if(fabric && s.z1<-.123f && s.y1>1.62f && s.y0<.92f) {
+      if(p.y>1.167f)weights[j]=Pair(cape,1,Ease(1.167f,1.66f,p.y));
+      else weights[j]=Pair(cape+1,cape,Ease(.73f,1.167f,p.y));
+    } else if(fabric && (s.z1<-.123f || (s.x0<0 && s.x1>0))) {
+      weights[j]=Pair(0,1,Ease(.865f,1.525f,p.y));
+    } else if(bones && isolated && s.y0>.79f && s.y1<1.70f) {
+      weights[j]=Pair(arm,arm+1,1-Ease(1.265f,1.355f,p.y));
+    } else if(isolated && s.y0>1.425f && s.y1<2.06f && outside>.247f) {
+      weights[j]=Pair(1,arm,.62f*Ease(.241f,.54f,outside));
+    } else if(isolated && s.y0>.88f && s.y1<1.615f && outside>.342f) {
+      weights[j]=Pair(arm,arm+1,1-Ease(1.322f,1.49f,p.y));
+    } else if(!bones && p.y>1.12f && p.y<1.936f && s.y0<1.86f) {
+      // In the old field the parent changed from chest to pelvis at
+      // the sleeve seam. Shares now converge to the same parent.
+      const float width=shade?1.f:1.22f;
+      const float side=Ease(.233f,.428f,std::abs(p.x)/width);
+      const float low=1-Ease(1.32f,1.49f,p.y);
+      const float upper=Ease(.972f,1.336f,p.y);
+      const unsigned b=p.x<0?6:8;
+      weights[j]={{0,1,b,b+1},{(1-side)*(1-upper),(1-side)*upper,side*(1-low),side*low}};
+    }
+  }
+}
+}

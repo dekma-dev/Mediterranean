@@ -1,5 +1,6 @@
 #include "game/Game.h"
 #include "game/CharacterView.h"
+#include "game/CampaignGear.h"
 #include "game/HandPose.h"
 #include "game/WeaponVisual.h"
 #include "game/ClassClothing.h"
@@ -24,6 +25,53 @@ std::string Fixture(ClassId id,bool veteran=false) {
     "MEDITERRANEAN 3\n-4 5.2 50 0 0 0\n2 0 0 0\n0\n0 0 0 0\n100 -4 7 80 0 0 0 0 0\n101 4 9 80 0 0 0 0 0\n102 0 12 120 0 0 0 0 0\n"),"Legacy equipment fixture");
   auto save=s.Save();const auto p=save.find("PROFILE ");
   save.replace(p,save.find('\n',p)-p,"PROFILE "+std::to_string(int(id))+" \"Tester\" 0 0 0");return save;
+}
+void CampaignEquipment() {
+  using M=visual::Mesh;
+  std::set<M> weapons,garments,workwear;
+  for(auto id:{ClassId::Warrior,ClassId::Scout,ClassId::Mage,ClassId::Priest}) {
+    Inventory items;
+    const auto dress=[&](Item piece) {
+      if(items.Worn(DescribeItem(piece).slot)==piece)return;
+      Check((items.Find(piece)>=0 || items.Add(piece)) && items.Equip(piece),"Campaign wardrobe equip");
+    };
+    for(auto it:{Item::Rustedge,Item::SignalWeapon,Item::ReefWeapon,Item::FirstLight}) {
+      dress(it);
+      auto hero=CharacterOutfit::From(items,id);
+      const auto weapon=campaignGear::Weapon(hero);
+      Check(visual::IsCampaignMesh(weapon) && weapons.insert(weapon).second,"Distinct trophy silhouette per class");
+      Check(items.Apply({InventoryAction::Unequip,int(GearSlot::Weapon),-1,it}) &&
+            campaignGear::Weapon(CharacterOutfit::From(items,id))==M::Count,"Removed trophy was drawn");
+    }
+    dress(Item::TrackerMantle);
+    for(auto chest:{Item::SignalCoat,Item::HighTide})for(auto belt:{Item::Belt,Item::MessengerBelt}) {
+      dress(chest);dress(belt);
+      for(auto sex:{Sex::Male,Sex::Female}) {
+        Appearance look;look.sex=sex;
+        const auto outfit=CharacterOutfit::From(items,id,look);
+        for(auto part:campaignGear::Layers(outfit)) {
+          Check(visual::IsCampaignClothing(part),"Missing chest, mantle or belt layer");
+          garments.insert(part);
+        }
+      }
+    }
+  }
+  for(unsigned i=0;i<residentAppearances.size();++i) {
+    const auto npc=CharacterOutfit::Resident(i);
+    Check(npc.face==residentAppearances[i].face && campaignGear::Weapon(npc)==M::Count,"Resident identity changed");
+    auto layers=campaignGear::Layers(npc);
+    Check(visual::IsCampaignClothing(layers[0]),"Missing resident workwear");
+    if(i==0 || i==2) {
+      Check(layers[0]==(i==0?M::WardenTabard:M::ArchivistLedger),"Collection costume mismatch");
+      const auto fit=campaignGear::ResidentFit(layers[0]);
+      const float shoulder=XMVectorGetY(XMVector3TransformCoord(XMVectorSet(0,1.51f,0,1),fit));
+      Check(shoulder>1.75f && shoulder<1.95f,"Collection outfit did not follow its taller rig");
+    }
+    Check(unsigned(npc.appearance.dye)<tunicDyes.size(),"Invalid resident dye");
+    workwear.insert(layers[0]);
+    Check(layers[1]==M::Count && layers[2]==M::Count,"Player gear leaked into resident");
+  }
+  Check(weapons.size()==16 && garments.size()==13 && workwear.size()==11,"Campaign fittings lost a variant");
 }
 void CatalogAndPersistence() {
   std::set<std::string> names;std::set<WeaponForm> forms;
@@ -345,6 +393,6 @@ void ShoulderArticulation() {
 }
 }
 int main() {
-  CatalogAndPersistence();LaunchContracts();ShapesAndSockets();ClothingContracts();ShoulderArticulation();MantleChecks();Captures();
+  CampaignEquipment();CatalogAndPersistence();LaunchContracts();ShapesAndSockets();ClothingContracts();ShoulderArticulation();MantleChecks();Captures();
   std::cout<<"PASS: class equipment identity, migration/trade, timed launcher release, fitted geometry, grips, clothing ownership and 101 GPU views\n";
 }

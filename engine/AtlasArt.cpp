@@ -37,7 +37,10 @@ Library Decode(std::string_view bytes) {
     if(i%lods)Check(ni<result[i-1].mesh.indices.size()/2,"Invalid VI reduced mesh");
     const bool garment=i<pieces*lods;
     const auto asset=garment?authored::Asset::Count:Base(Frontier(i/lods-pieces));
-    const unsigned bones=asset==authored::Asset::Wolf?30u:visual::sourceBodyBones;
+    // Fittings on the spear/axe follow the rigid grip socket beside the
+    // original ten deform channels. Clothing cannot use that socket.
+    const bool armed=asset==authored::Asset::Skeleton || asset==authored::Asset::Orc;
+    const unsigned bones=asset==authored::Asset::Wolf?30u:visual::sourceBodyBones+unsigned(armed);
     mesh.vertices.reserve(nv);body.influences.reserve(nv);mesh.indices.reserve(ni);
     for(unsigned j=0;j<nv;++j) {
       const auto v=r.Get<Packed>();const auto& p=v.position;

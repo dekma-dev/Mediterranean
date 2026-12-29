@@ -83,10 +83,15 @@ inline M Weapon(const frontier::Performance& p,bool axe) {
  const auto& a=p.pose.shaft;
  const float sweep=p.sweep,wind=p.wind,hit=p.impact,kick=p.rebound;
  const bool two=p.grip>0;
+ // Carry a two-handed axe low and across the body, a spear ahead
+ // of the leading shoulder. Moving the haft moves both wrists.
+ const float ready=std::clamp(1.f-wind-hit-.45f*kick,0.f,1.f);
  float x=(two?-.53f:-.13f)+.34f*a.x+(.48f+.44f*sweep)*wind-(.31f+.47f*sweep)*hit;
+ x+=ready*(two?(axe?-.42f:-.22f):.21f);
  if(two)x=std::min(x,-.22f);
- const float y=.62f+.49f*a.y+.58f*wind-.24f*hit+.32f*kick+.28f*p.overhead*wind;
- const float z=.45f+.45f*a.z-.74f*wind+.69f*hit-.38f*kick;
+ const float y=.62f+.49f*a.y+.58f*wind-(.38f+.24f*p.thrust)*hit+.25f*kick+.28f*p.overhead*wind
+               -(two?(axe?.61f:.46f):.18f)*ready;
+ const float z=.45f+.45f*a.z-.74f*wind+(.69f+.21f*p.thrust)*hit-.25f*kick+.24f*ready;
  const auto shaft=Direction(Point(x,y,z),g_XMIdentityR1);
  const auto transverse=Direction(XMVector3Cross(g_XMIdentityR0,shaft),g_XMIdentityR2);
  // Turn the cutting edge across the stroke. Keep the staff's local Y
@@ -126,8 +131,13 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
    leg.Fit(body,2+2*i,leg.base+offset,planted,Point(x*.61f,0,1));
  }
  const auto& weapon=axe?polearm::axe:polearm::spear;
- const Chain main{Point(.4f*width,1.69f,0),Point(.47f*width,1.43f,0),XMLoadFloat3(&weapon.grip)};
- const Chain support{Point(-.4f*width,1.69f,0),Point(-.47f*width,1.43f,0),Point(axe?-.598f:-.47f,1.073f,.062f)};
+ // The raider's bare humerus reaches a lower elbow than the sleeves
+ // of either armoured model. Keep the same two authored grip points.
+ const bool raider=asset==Asset::Skeleton;
+ const float sx=raider?.28f:.4f*width,sy=raider?1.63f:1.69f;
+ const float ex=raider?.38f:.47f*width,ey=raider?1.29f:1.43f;
+ const Chain main{Point(sx,sy,0),Point(ex,ey,0),XMLoadFloat3(&weapon.grip)};
+ const Chain support{Point(-sx,sy,0),Point(-ex,ey,0),Point(axe?-.598f:-.47f,1.073f,.062f)};
  const auto shoulder=[&](const Chain& arm){return hip+offset+XMVector3TransformNormal(arm.base-hip,turn);};
  const auto r=shoulder(main),l=shoulder(support);
  const auto& lead=key.limb[1];const auto& off=key.limb[0];
@@ -136,14 +146,23 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
  auto hand=r+ArmOffset(lead,main);
  // Bring a short-armed target rig into its attack plane without
  // inheriting the long source's forward root translation a second time.
+ const float carry=std::clamp(1-wind-hit-.6f*p.rebound-.52f*p.flinch,0.f,1.f);
  const float extension=.12f+.48f*hit+.18f*p.thrust*hit;
  const auto aim=Point(.20f+.13f*wind-.13f*hit,1.19f+.72f*wind+.17f*hit,.32f+.43f*hit);
  hand=XMVectorLerp(hand,aim,extension);
  if(p.grip>0) {
    const auto guide=l+ArmOffset(off,support)-span;
    hand=XMVectorLerp(hand,guide,.43f);
-   hand=XMVectorSetZ(hand,std::max(.18f+.14f*hit,XMVectorGetZ(hand)));
-   hand=SharedGrip(hand,r,l-span,main.Reach()-.001f,support.Reach()-.001f);
+   const auto low=(l+r)*.5f+Point(.158f,-.345f,.426f);
+   hand=XMVectorLerp(hand,low,(axe?.82f:.66f)*carry);
+   // Stay ahead of the breastplate on the loaded key. The shared
+   // reach projection below still takes precedence at full extension.
+   const auto centre=(l+r)*.5f;
+   hand=XMVectorLerp(hand,centre+Point(.105f,-.264f,.43f)-span*.38f,.36f*hit);
+   hand=XMVectorSetZ(hand,std::max(.25f+.091f*hit+.048f*wind,XMVectorGetZ(hand)));
+   hand=SharedGrip(hand,r,l-span,main.Reach()-.001f,support.Reach()-.004f);
+ } else {
+   hand=XMVectorLerp(hand,r+Point(.062f,-.525f,axe?.266f:.312f),.40f*carry);
  }
  V guided=hand;
  if(brace>0) {
@@ -168,9 +187,14 @@ inline void Apply(visual::BodyPalette& out,Asset asset,const Gesture& g,float br
    main.Fit(body,8,r,adjusted,Point(.86f,-.36f,-.38f)+XMLoadFloat3(&lead.upper)*.32f);
    Store(body,polearm::socket,main.end,adjusted,socket);
  }
+ // The free arm returns toward the ribs after the blow. With a
+ // shield, keep the elbow down and bring the plate ahead of the body.
+ const bool shield=asset==Asset::Revenant;
+ const auto rest=shield?Point(-.04f,-.377f,.318f):Point(-.101f,-.589f,.143f);
+ const auto reserve=XMVectorLerp(ArmOffset(off,support),rest,shield?.74f:.31f+.58f*carry);
  const auto other=p.grip>0?
    XMVector3TransformCoord(main.end+Point(0,p.grip,0),XMLoadFloat4x4(&body.joints[polearm::socket])):
-   l+ArmOffset(off,support);
+   l+reserve;
  support.Fit(body,6,l,other,Point(-.85f,-.45f,-.28f)+XMLoadFloat3(&off.upper)*.28f);
 
  // Fade through joint rotations on death. A matrix lerp would shorten the

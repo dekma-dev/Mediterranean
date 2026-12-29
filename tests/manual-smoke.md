@@ -1,3 +1,20 @@
+## Night Choir (0.1.73)
+
+1. Open F7 on a fresh hero. Preview Night Choir and return to Three bells. Check the locked entry. Win Copper and leave with F6. Reopen the choir page in Russian and English. Confirm the white dot tracks, waits, sidesteps and survives in the animated example.
+2. Enter without a rune. Kill the two singers and check the living target is selected. Attack Kair before breaking a crystal. He should take no damage. Stand between Kair and a prism, wait for red, then sidestep. Check the highlighted socket, countdown, beam edges, minimap line and new barrier. Miss one shot on purpose. Move back to a surviving prism and try again.
+3. Watch for an Echo across the whole ring after the third break. Try close zoom and free orbit. The hero should remain controllable and the lane should stay fixed in the world. Check the initial burst, debris, effects audio and the end of the stun against a normal boss attack. Complete the fight and verify six ore after F6.
+4. Equip Stormstep in F4. During the first act alternate targets, hold V, check for two targets on T and invoke. Check the interrupted attacks and Duet. Retry before victory. Verify no ore or medal, then win with a Duet. Check the remaining three ore and best time after F6, save and load. A third win should give zero ore.
+5. Repeat with Skyfall and Vigil. Check that a late strike after a singer dies and three lightning hits on a single survivor never give a Duet. Compare the T forecast with mouse hover at 80% and 120% bar scale. Try the menu, switching windows and a quick retry while holding V. Returning to the campaign must restore the prior view, health and supplies.
+
+## Rune invocations (0.1.72)
+
+1. On a new character confirm T leaves the hotbar unchanged. Earn the Copper reward, leave with F6 and engrave a rune. Check F4 in both languages. Set the bar to 80%, 100% and 120%. Hover and click T at each scale. The ornament, mouse region and ground forecast must agree.
+2. Proc Emberbrand on a hostile. Hover T, cast and change targets. Check the original marker, descending core, impact and fading cinders. Pull a foe across the boundary before contact. Verify exposure on survivors and that incoming attacks are still visible under the flare.
+3. Prime Stormstep near two raiders. Compare the first dotted link with the actual jump. Repeat with the second raider behind cover and with a single foe. Repeated T, switching targets and firing a weapon during the sequence must not duplicate a charge or redirect the first bolt.
+4. Lose health before spending a Watch chime counter. Compare staying in Vigil to leaving after the first pulse and returning before the third. Check the pulse diamonds, ground light, three sounds, healing cap and report.
+5. Try a dummy, friendly, returning foe and intact shield. Check charge retention on a rejected target. Leave a charge idle for 12 s, earn another during cooldown and retry while a spell is pending. Test death, F5/F9 and F6. Check for stray hits, duplicated rewards or effects on a new wave.
+6. On the result card compare a deliberate primary attack against a shield with a splash hit. Only the primary counts. Expose two foes simultaneously and check that elapsed time advances once. Compare the breakdown after a victory and a defeat.
+
 ## Foundry runes (0.1.71)
 
 1. Open F4 on a fresh character. Check three sealed choices. Earn two ore on the roads or win Copper. Invest the ore at the forge. Reopen Runes from the forge and confirm all three are available without a fee.

@@ -17,7 +17,18 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const float strength=performing?0.f:unit(attack)*(1-collapse);
  const auto bounded=[](float v,float limit){return std::isfinite(v)?std::clamp(v,-limit,limit):0.f;};
  const bool wolf=asset==Asset::Wolf;
- const float headAngle=(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,.18f)*(1-collapse);
+ // Transfer weight across the withers after touchdown. The skull
+ // counter-rotates while looking ahead. Neither layer enters paw IK.
+ const auto& clip=gesture.beast;
+ const bool heavy=clip.role==bestiary::Role::Leader || clip.role==bestiary::Role::Matriarch;
+ const float phase=bounded(clip.cycle,1.f)*XM_2PI;
+ const float bound=unit(clip.bound);
+ const float moving=performing?unit(clip.moving)*(1-collapse)*(1-unit(clip.attack.weight)):0.f;
+ const float cross=std::sin(phase-.45f)*(1-.62f*bound)*moving;
+ const float settle=(std::sin(2*phase-.68f)*(1-bound)+std::sin(phase-1.17f)*bound)*moving;
+ const float bank=(heavy?.053f:.039f)*cross;
+ const float nod=(wolf?.036f:.057f)*settle;
+ const float headAngle=-nod*.64f+(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,.18f)*(1-collapse);
  const auto headRotation=XMMatrixRotationX(headAngle)*XMMatrixRotationY(bounded(gesture.headYaw,.20f)*(1-collapse));
  const float neckHeight=wolf?.80f:1.f,neckForward=wolf?.29f:.45f;
  const auto head=XMMatrixTranslation(0,-neckHeight,-neckForward)*headRotation*
@@ -28,8 +39,9 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const float jawAngle=unit(gesture.jaw)*.10f*(1-collapse);
  const auto jawRotation=XMMatrixRotationX(jawAngle);
  const auto jaw=XMMatrixTranslation(0,-.83f,-.63f)*jawRotation*XMMatrixTranslation(0,.83f,.63f);
- const auto bodyRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.pitch,.22f),bounded(gesture.yaw,.18f),bounded(gesture.roll,.18f));
- const auto body=XMMatrixTranslation(0,-.75f,0)*bodyRotation*XMMatrixTranslation(0,.75f+bounded(gesture.hip,.06f),0);
+ const auto bodyRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.pitch,.22f)+nod,
+   bounded(gesture.yaw,.18f)+cross*.031f,bounded(gesture.roll,.18f)+bank);
+ const auto body=XMMatrixTranslation(0,-.75f,0)*bodyRotation*XMMatrixTranslation(0,.75f+bounded(gesture.hip,.06f)-settle*(heavy?.014f:.009f),0);
  const auto supportRotation=XMMatrixRotationRollPitchYaw(bounded(gesture.supportPitch,.38f),0,bounded(gesture.supportRoll,.30f));
  const auto push=performing?XMMatrixTranslation(0,bounded(gesture.beast.lift,.25f)*(1-collapse),
    bounded(gesture.beast.reach,1.f)*(1-collapse)):XMMatrixIdentity();
@@ -45,9 +57,18 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
     rotation*=earRotation;
   }
   if(wolf && bone>=19 && bone<=21) {
-    const auto tailRotation=XMMatrixRotationY(bounded(gesture.tail,.15f)*(1-collapse));
+    const float segment=float(bone-19);
+    const float lag=std::sin(phase-1.28f-.43f*segment)*moving;
+    const auto tailRotation=XMMatrixRotationX((.012f+.019f*segment)*settle)*
+      XMMatrixRotationY(bounded(gesture.tail,.15f)*(1-collapse)+(.037f+.047f*segment)*lag);
     transform*=XMMatrixTranslation(0,-.68f,.56f)*tailRotation*XMMatrixTranslation(0,.68f,-.56f);
     rotation*=tailRotation;
+  }
+  if(wolf && bone>=1 && bone<=3) {
+    const float section=float(bone)-2;
+    const auto twist=XMMatrixRotationRollPitchYaw(section*.43f*nod,-section*.029f*cross,section*bank);
+    transform*=XMMatrixTranslation(0,-.73f,0)*twist*XMMatrixTranslation(0,.73f,0);
+    rotation*=twist;
   }
   if((wolf && bone>=4 && bone<=8) || (!wolf && bone==1)) {transform*=head;rotation*=headRotation;}
   // Recoil/banking affects the trunk and head; planted legs keep their clip pose.

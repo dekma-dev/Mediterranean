@@ -1,3 +1,27 @@
+## Night Choir
+
+Open **F7** on safe ground. Choose **Night Choir** above the three metal cards. The white dot in the animated diagram is your hero. The diagram is available immediately. Win the Copper bell once to enter the fight. **F7** during the encounter retries the same challenge. **F6** takes you home with your original supplies, health and equipment.
+
+1. Defeat the two cantors. For an optional Duet, use **F4** before entry to engrave Stormstep. Hit one cantor, switch targets with **Tab** or the right-hand tracker, then hit the other. Let them approach each other. Hold **V** to check the jump. When the counter on **T** reads 2, press **T**. Both cantors must actually take damage from the same invocation. A shared Skyfall or Vigil also works. A successful Duet interrupts the surviving singers and exposes them.
+2. Kair is immune while any crystal remains. Move between him and a crystal. A raised shaft of light and a ring on the minimap confirm alignment. When the lane turns red, step sideways within 1.65 s. Stay inside the outer ring. Jumping cannot clear this beam. A miss costs time but leaves every remaining crystal available for another attempt.
+3. Each crystal destroyed without taking the beam grants a barrier worth one sixth of maximum health, rounded up. This bonus stops at half health. After the third break, Kair is stunned for four seconds and exposed for seven. Attack immediately. Watch for red lanes across the entire arena as well as Kair's own attacks.
+
+Finish within 150 seconds. The first victory grants six ore. Completing a Duet and winning in the same attempt grants three more once, even on a later run. Leave with **F6** and save the campaign as usual. This encounter does not grant Silver or Iron rune ranks.
+
+## Rune invocations
+
+1. Win the Copper bell through **F7** and return with **F6**, or earn two ore in the campaign. Open **F4** and engrave one rune outside combat.
+2. Follow the attack hints to complete its sequence on a real enemy. Watch chime needs a successful counterattack. The first ward alone gives no charge. Dummies and sparring cannot bank an invocation.
+3. Hold **V** or hover **T** beside the action bar to preview the footprint, current targets or next lightning link. The number on the button counts prospective targets. Press **T** or click the button. The two existing rows keep all their slots. A charge lasts 12 seconds. Completing another sequence refreshes it to 12 seconds, up to one charge. The eight-second cooldown starts on use. Diamonds count the remaining impacts and the bar fills toward the next one.
+
+| Engraving | T action | When to use it |
+| --- | --- | --- |
+| Emberbrand | Skyfall | Target an unshielded enemy within 16 m. The meteor lands at its original position after 0.68 s. Enemies within 3.6 m take 115% of heavy damage. Survivors are exposed for 4 s. |
+| Stormstep | Forked current | Select a foe within 16 m. The first bolt lands after 0.12 s. Two more follow at 0.24 s intervals. Each deals 32% of heavy damage and slows for 2 s. A jump to a different enemy within 6 m adds 50% to that hit. An isolated foe can take all three. |
+| Watch chime | Vigil | Drop a circle at your feet. Every 1.25 s after the first pulse, another pulse strikes foes for 24% of heavy damage and restores 4% of maximum health to you if you are inside. Stay within 3.25 m or step back in before the next of three pulses. |
+
+Watch enemy movement and cover. The preview is a snapshot. A target change after casting cannot move a meteor or redirect the first bolt. Each jump uses the last impact position. An invalid starting target leaves the charge available. On the trial report, shield hits count primary attacks against protected enemies. Exposure counts time with at least one living, unshielded foe exposed, even if multiple enemies are exposed at once. Active damage and effective healing appear separately from passive damage and absorption. Entering a new wave clears pending pulses. Only your engraving is saved.
+
 ## Foundry runes
 
 Press **F4**, choose **I → Forge → Runes**, or open **Runes** on the F7 board. Earn two ore from any combination of first searches and campaign rewards, or win the Copper bell. The total ever earned counts, so investing ore at the forge does not lock the runes. Out of combat, click **Engrave** to bind one rune. Choose another to replace it, or click the equipped card's button to remove it. Swaps cost nothing.

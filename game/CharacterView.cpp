@@ -6,6 +6,7 @@
 #include "game/HandPose.h"
 #include "game/WeaponVisual.h"
 #include "game/ClassClothing.h"
+#include "game/CampaignGear.h"
 #include "game/ArmorPose.h"
 #include "game/MantleFit.h"
 #include "engine/Renderer.h"
@@ -45,6 +46,30 @@ void FitMantle(visual::BodyPalette& palette,const CharacterPose& pose,float seam
   }
 }
 }
+CharacterOutfit CharacterOutfit::Trainer() {
+  CharacterOutfit outfit;
+  outfit.face=HumanFace::Broad;outfit.appearance={0,1,0};
+  outfit.workwear=visual::Mesh::EmberCoatLight;
+  outfit.gloves=true;
+  return outfit;
+}
+CharacterOutfit CharacterOutfit::Resident(unsigned i) {
+  using M=visual::Mesh;
+  constexpr std::array<M,residentAppearances.size()> work{{
+    M::WardenTabard,M::SurveyorCase,M::ArchivistLedger,M::HunterHarness,M::KeeperStoleLight,
+    M::MarshalBaldric,M::SurveyorCase,M::KeeperStoleLight,M::CaptainGorget,M::StewardApron,
+    M::SawyerHarness,M::HerbalistSatchel,M::HunterHarness,M::HerbalistSatchel,M::QuarryApron}};
+  CharacterOutfit outfit;
+  if(i>=work.size())return outfit;
+  outfit.face=residentAppearances[i].face;outfit.appearance=residentAppearances[i].colors;
+  outfit.weapon=i==0 || i==12;outfit.armor=i==0 || i==12;outfit.cloak=i<9 || i==11 || i==12;outfit.helm=i==0 || i==14;
+  outfit.classId=i==0?rpg::ClassId::Paladin:i==1 || i==12?rpg::ClassId::Scout:i==9 || i==10 || i==14?rpg::ClassId::Warrior:rpg::ClassId::Mage;
+  // Dye the base cloth only. Keep the original skin, hair, metal and trim.
+  constexpr std::array<int,residentAppearances.size()> dyes{{0,3,4,2,3,3,1,2,1,4,0,2,0,2,3}};
+  outfit.appearance.dye=dyes[i];
+  outfit.workwear=work[i];
+  return outfit;
+}
 CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::ClassId id,rpg::Appearance look) {
  return {rpg::DescribeItem(inventory.Worn(rpg::GearSlot::Chest)).armor>0,
   inventory.Rated(inventory.Worn(rpg::GearSlot::Weapon)).quality>=rpg::Quality::Uncommon,
@@ -53,7 +78,9 @@ CharacterOutfit CharacterOutfit::From(const rpg::Inventory& inventory,rpg::Class
   !look.hideHelm && inventory.Worn(rpg::GearSlot::Head)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Offhand)!=rpg::Item::None,
   inventory.Worn(rpg::GearSlot::Shoulders)!=rpg::Item::None,inventory.Worn(rpg::GearSlot::Hands)!=rpg::Item::None,
   inventory.Worn(rpg::GearSlot::Waist)!=rpg::Item::None,!look.hideCloak && inventory.Worn(rpg::GearSlot::Back)!=rpg::Item::None,id,look,HumanFace::Player,
-  look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male};
+  look.sex==rpg::Sex::Female?visual::BodyModel::Female:visual::BodyModel::Male,
+  {inventory.Worn(rpg::GearSlot::Weapon),inventory.Worn(rpg::GearSlot::Chest),inventory.Worn(rpg::GearSlot::Waist),
+   inventory.Worn(rpg::GearSlot::Shoulders),inventory.Worn(rpg::GearSlot::Offhand),inventory.Worn(rpg::GearSlot::Back)}};
 }
 PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit,animation::Sample dynamics) {
     const auto form=rpg::WeaponFor(outfit.classId).form;
@@ -183,6 +210,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       renderer.DrawGarment(classart::Mesh(classart::Part(unsigned(classart::Part::WarriorSkirt)+index)),body,
         actorTransform,fabric,dynamics.clothSide*flexibility,dynamics.clothBack*flexibility,1-lengths[index]);
     }
+    if(tailored || outfit.workwear!=M::Count) {
+      for(auto layer:campaignGear::Layers(outfit))if(layer!=M::Count)
+        renderer.DrawGarment(layer,body,actorTransform,{1,1,1,1},0,0,.8f);
+    }
     const auto fittings=clothing::Build(outfit);
     for(unsigned n=0;n<fittings.count;++n) {
       const auto& fitting=fittings.parts[n];
@@ -250,6 +281,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       // collar and ease out below it to clear the belt during a stride.
       renderer.DrawCloak(upper({0,1.49f,seam}),yaw+pose.upperYaw,pose.upperPitch+(playerFace?.068f:0.f),pose.upperRoll,
         dynamics.clothSide,dynamics.clothBack,guard,
+        outfit.pieces.back==rpg::Item::ReefCloak?XMFLOAT4{.22f,.27f,.30f,1}:
+        outfit.pieces.back==rpg::Item::TrackerCloak?XMFLOAT4{.39f,.49f,.38f,1}:
         vestments?XMFLOAT4{.70f,.31f,.23f,1}:!oldStyle?XMFLOAT4{1,1,1,1}:
         guard?XMFLOAT4{.62f,.52f,.45f,1}:outfit.classId==rpg::ClassId::Scout?XMFLOAT4{.48f,.68f,.46f,1}:XMFLOAT4{.67f,.48f,.67f,1},
         {pose.mantle.midSide,pose.mantle.midBack,pose.mantle.hemSide,pose.mantle.hemBack},
@@ -492,7 +525,10 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto weaponPart=[&](M mesh,float offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(0,offset,0)*weaponFrame,tint,material);
         };
-        if(bow)renderer.DrawBow(oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),weaponFrame,pose.bowDraw,pose.bowArrow,pose.bowPull,pose.bowNockShift);
+        const auto weapon=campaignGear::Weapon(outfit);
+        if(bow)renderer.DrawBow(weapon!=M::Count?weapon:oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),
+          weaponFrame,pose.bowDraw,pose.bowArrow,pose.bowPull,pose.bowNockShift);
+        else if(weapon!=M::Count)renderer.DrawMeshTransformed(weapon,weaponFrame,{1,1,1,1},S::Count);
         else if(playerFace && guard && oldStyle && form==rpg::WeaponForm::Blade) {
           constexpr float unit=visual::swordUnit;
           renderer.DrawMeshTransformed(outfit.rewardWeapon?M::VigilSword:M::ArmingSword,
@@ -521,7 +557,9 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto shieldPart=[&](M mesh,XMFLOAT3 offset,XMFLOAT3 scale,XMFLOAT4 tint,S material) {
           renderer.DrawMeshTransformed(mesh,XMMatrixScaling(scale.x,scale.y,scale.z)*XMMatrixTranslation(offset.x,offset.y,offset.z)*shieldFrame*actorTransform,tint,material);
         };
-        if(oldStyle)shieldPart(oldstyle::Mesh(outfit.classId,4),{-.035f,-.04f,.14f},{1,1,1},{1,1,1,1},S::Count);
+        if(outfit.pieces.offhand==rpg::Item::ReefShield)
+          shieldPart(M::ReefShield,{-.035f,-.04f,.14f},{1,1,1},{1,1,1,1},S::Count);
+        else if(oldStyle)shieldPart(oldstyle::Mesh(outfit.classId,4),{-.035f,-.04f,.14f},{1,1,1},{1,1,1,1},S::Count);
         else {
           shieldPart(M::Torso,{-.035f,-.04f,.12f},{.54f,.75f,.15f},{.66f,.49f,.22f,1},S::Metal);
           shieldPart(M::Torso,{-.035f,-.04f,.205f},{.45f,.64f,.045f},{.18f,.31f,.43f,1},S::Cloth);
@@ -529,7 +567,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         }
       }
     }
-    if(bow && outfit.shield)renderer.DrawMesh(oldstyle::Mesh(outfit.classId,4),upper({-.16f,1.21f,-.31f}),{1,1,1},{1,1,1,1},S::Count,
+    if(bow && outfit.shield)renderer.DrawMesh(outfit.pieces.offhand==rpg::Item::ReefShield?M::ReefShield:oldstyle::Mesh(outfit.classId,4),upper({-.16f,1.21f,-.31f}),{1,1,1},{1,1,1,1},S::Count,
       yaw+pose.upperYaw+DirectX::XM_PI,pose.upperPitch,visual::ShadowMode::Cast,pose.upperRoll);
     if (outfit.armor && !outfit.shoulders && !guard && !tailored) {
       const auto guardColor=outfit.shoulders?leather:steel;

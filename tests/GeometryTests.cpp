@@ -117,7 +117,7 @@ int main() {
   std::size_t cloakBytes=0,cloakTriangles=0,sabatonBytes=0,sabatonTriangles=0;
   std::size_t poleynBytes=0,poleynTriangles=0;
   std::size_t tassetBytes=0,tassetTriangles=0;
-  std::size_t swordBytes=0,swordTriangles=0;
+  std::size_t swordBytes=0,swordTriangles=0,campaignBytes=0;
   for (unsigned mesh=0;mesh<static_cast<unsigned>(visual::Mesh::Count);++mesh) {
     const auto g=visual::BuildMesh(static_cast<visual::Mesh>(mesh));
     Check(!g.vertices.empty() && !g.indices.empty() && g.indices.size()%3==0,"Missing or incomplete mesh.");
@@ -179,6 +179,42 @@ int main() {
         if(mesh==unsigned(visual::Mesh::PlayerBootLow))Check(g.indices.size()/3<=1000,"Distant boot retained unnecessary close detail");
       }
       else if(visual::IsFemaleGarmentMesh(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Female garment exceeds per-mesh budget");femaleWardrobeBytes+=cost;}
+      else if(visual::IsCampaignMesh(visual::Mesh(mesh))) {
+        using M=visual::Mesh;
+        campaignBytes+=cost;
+        const M kind=M(mesh);
+        const bool low=(mesh-unsigned(M::SaltBlade))%2!=0;
+        Check(cost<1024*1024,"Campaign attachment exceeds individual budget");
+        if(!low) {
+          const auto farMesh=visual::AttachmentMesh(kind,1);
+          Check(unsigned(farMesh)==mesh+1 && visual::AttachmentMesh(kind,2)==farMesh &&
+                classart::CampaignMesh(farMesh).indices.size()*2<g.indices.size(),
+                "Equipment is missing its reduced mesh");
+        }
+        if(visual::IsCampaignClothing(kind)) {
+          const auto& weights=classart::GarmentInfluences(kind);
+          Check(weights.size()==g.vertices.size(),"Incomplete outerwear binding");
+          for(const auto& skin:weights)
+            Check(skin.bones[0]==0 && skin.bones[1]==1 && skin.weights.x>=0 && skin.weights.y>=0 &&
+                  std::abs(skin.weights.x+skin.weights.y-1)<1e-6f,"Invalid chest or waist weights");
+        }
+        if(kind<=M::DawnReliquaryLow) {
+          const bool bow=kind>=M::SaltBow && kind<=M::BeaconBowLow;
+          bool string=false,arrow=false;
+          float handle=0,height=0;
+          for(const auto& v:g.vertices) {
+            const auto& p=v.position;
+            if(bow && v.color.w==6){arrow|=p.z>.75f;continue;}
+            if(bow && v.color.w==15){string|=std::abs(p.y)>.638f;continue;}
+            if(std::abs(p.y)<.05f && v.color.w==float(visual::Material::SaddleLeather))
+              handle=std::max(handle,std::hypot(p.x,p.z));
+            height=std::max(height,p.y);
+          }
+          Check(handle>.014f && handle<.0256f,"Campaign weapon has no fitted grip");
+          if(bow)Check(arrow && string && std::abs(height-.64f)<.006f,"Bow lost nock, arrow or working span");
+          if(kind<=M::BeaconBladeLow)Check(std::abs(height-.96f)<.002f,"Sword length disagrees with the strike trace");
+        }
+      }
       else if(visual::IsClassArt(static_cast<visual::Mesh>(mesh))) {Check(cost<4*1024*1024,"Class attachment exceeds per-mesh budget");}
       else if(mesh==unsigned(visual::Mesh::TradingPlatform)) {
         Check(cost<96*1024 && g.indices.size()/3<800,"Trading platform exceeds shared prop budget");
@@ -351,7 +387,7 @@ int main() {
       const auto normal=XMVector3Cross(XMLoadFloat3(&b.position)-XMLoadFloat3(&a.position),XMLoadFloat3(&c.position)-XMLoadFloat3(&a.position));
       // Skin, garments and fitted footwear use metre coordinates; normalized
       // props retain their larger area threshold. Hands include fine creases.
-      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsCreatorHair(static_cast<visual::Mesh>(mesh))||visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))||visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
+      const float minimumArea=visual::IsHandMesh(static_cast<visual::Mesh>(mesh))?1e-18f:visual::IsCreatorHair(static_cast<visual::Mesh>(mesh))||visual::IsSkinnedBoot(static_cast<visual::Mesh>(mesh))||visual::IsClassArt(static_cast<visual::Mesh>(mesh))||visual::IsCampaignMesh(visual::Mesh(mesh))||visual::IsGarmentMesh(static_cast<visual::Mesh>(mesh))||visual::IsBodyMesh(static_cast<visual::Mesh>(mesh))?1e-16f:1e-12f;
       if(XMVectorGetX(XMVector3LengthSq(normal))<=minimumArea)std::cerr<<"Mesh "<<mesh<<", triangle "<<i/3<<": ";
       Check(XMVectorGetX(XMVector3LengthSq(normal))>minimumArea,"Degenerate procedural triangle.");
       const auto average=XMLoadFloat3(&a.normal)+XMLoadFloat3(&b.normal)+XMLoadFloat3(&c.normal);
@@ -365,6 +401,7 @@ int main() {
   Check(sabatonBytes<=256*1024 && sabatonTriangles<=6800,"Shared sabatons exceeded their geometry budget");
   Check(poleynBytes<=384*1024 && poleynTriangles<=10240,"Shared knee plates exceeded their geometry budget");
   Check(tassetBytes<=352*1024 && tassetTriangles<=9300,"Paired tassets exceeded their geometry budget");
+  Check(campaignBytes<=24*1024*1024,"Campaign equipment exceeded its combined budget");
   Check(swordBytes<=2560*1024 && swordTriangles<=68000,"Player swords exceeded their shared geometry budget");
   for(auto part:{visual::Mesh::ArmingSword,visual::Mesh::VigilSword}) {
     const auto detail=visual::BuildMesh(part),distant=visual::BuildMesh(visual::AttachmentMesh(part,1));

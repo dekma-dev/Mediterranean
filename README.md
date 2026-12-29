@@ -1,5 +1,7 @@
 # Mediterranean
 
+**Rune invocations** — [Engrave a rune with F4](START_AND_DEBUG.md#rune-invocations), finish its combat sequence and spend the charge with **T**. Hover the rune button to preview a meteor strike, the first lightning jump or a sanctuary that heals you while you stand inside. Earn your first two ore in the campaign or win the Copper bell with **F7**.
+
 **After the bell** — [Rebuild the gate or relight the signal road](START_AND_DEBUG.md#after-the-bell) according to the siege result. Open the sawmill route, then bring the first timber cart home. Two optional crates change the load and payment.
 
 **Dawnwatch under siege** — [Hold the south barricade](START_AND_DEBUG.md#dawnwatch-under-siege) through three waves. Use a recovered seal to divert an escort, spend salvaged powder at the east winch or interrupt every ram with chain. The gate's condition determines the final payment.

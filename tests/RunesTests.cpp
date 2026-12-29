@@ -1,6 +1,7 @@
 #include "tests/FoundryFixture.h"
 #include "tests/IronBellFixture.h"
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 namespace {
@@ -82,9 +83,145 @@ void Field(const std::string& profile,int hz) {
   std::cout<<"Roadside mage "<<hz<<" Hz, hits "<<contacts<<", lightning "<<discharges<<", bonus "<<rune.dealt<<"\n";
   Check(rune.kind==Rune::Storm && contacts==2 && discharges==1 && rune.bursts==1 && rune.dealt>0,
         "Movement did not discharge Stormstep on the same enemy");
+  Check(rune.call.Ready() && !rune.uses,"Missing charge in the campaign");
+  Command focus;focus.selectActor=102;s.Update(1.f/hz,focus);
+  const auto aim=s.InvocationAim();
+  Check(aim.valid && aim.targets==2 && !rune.uses,"Storm did not predict a neighbouring conductor");
+  // A fresh selection while a bolt is travelling must not retarget the bolt.
+  Command cast;cast.invoke=true;cast.selectActor=102;s.Update(1.f/hz,cast);
+  Check(rune.uses==1 && rune.call.pending==3 && rune.call.target==102,"No field cast on captain");
+  auto restored=std::make_unique<Simulation>(s);
+  Check(restored->Load(s.Save()) && restored->Engraving().kind==Rune::Storm,"In-flight save");
+  for(int i=0;i<hz;++i) {
+    restored->Update(1.f/hz,{});
+    const auto& fresh=restored->Engraving();
+    Check(!fresh.call.pending && !fresh.call.stored && !fresh.call.Visible() &&
+          !fresh.invoked && !fresh.uses,"Reload repeated a bolt");
+  }
+  Command again;again.invoke=true;again.selectActor=101;
+  s.Update(1.f/hz,again);
+  for(int i=0;i<hz && rune.call.pending;++i)s.Update(1.f/hz,{});
+  Check(!rune.call.pending && rune.uses==1 && rune.call.count>0 && rune.call.hits[0].actor==102 &&
+        rune.invoked>0,"Selection moved a committed impact");
+  Check(rune.call.count==3 && rune.call.hits[1].actor!=102 && rune.call.hits[2].actor==102 &&
+        rune.invoked>3*rune.call.power,"Storm did not bounce and gain damage");
   Check(s.Load(s.Save()) && rune.kind==Rune::Storm && !rune.bursts && !rune.retort && !rune.glow,
         "Reload carried temporary effects into the world");
+  Check(!rune.call.stored && !rune.call.pending && !rune.uses && !rune.invoked,"Invocation survived reload");
 }
+void CheckInvocationFork(const Simulation& original,int hz) {
+  const float dt=1.f/hz;
+  auto copy=std::make_unique<Simulation>(original);
+  const auto& r=copy->Engraving();
+  const auto aim=copy->InvocationAim();
+  Check(aim.valid,"Missing invocation footprint");
+  const auto prior=copy->Save();
+  Command spend;spend.invoke=true;
+  copy->Update(dt,spend);
+  Check(!copy->InvocationAim().valid && !r.call.Ready() && r.call.pending,"Double spend");
+  Check(copy->EnterGateDrill() && !r.call.pending && !r.uses && !r.call.stored &&
+        copy->Save()==prior,"Retry retained an active invocation");
+  if(r.kind!=Rune::Bastion)return;
+  // The priest's attack can heal to full before the first charge. Let a
+  // real enemy land a blow before forking the two movement paths.
+  *copy=original;
+  for(int i=0;i<hz*10 && copy->Health()>copy->MaxHealth()-12;++i)copy->Update(dt,{});
+  Check(r.call.Ready() && copy->Health()>0 && copy->Health()<=copy->MaxHealth()-12,"Vigil setup");
+  const auto damaged=std::make_unique<Simulation>(*copy);
+  // Stay on the seal in one run. Cross its edge before beat two in the other.
+  auto recover=[&](bool leave) {
+    *copy=*damaged;
+    copy->Update(dt,spend);
+    const auto p=copy->Player();
+    for(int i=0;i<hz*3 && r.call.pending;++i) {
+      Command walk;
+      if(leave && B::Distance(copy->Player(),p)<4.2f) {
+        walk.movement={p.x<B::centre.x?1.f:-1.f,0};walk.sprint=true;
+      }
+      copy->Update(dt,walk);
+    }
+    Check(r.call.count==3 && B::Distance(p,r.call.centre)<.001f,"Vigil moved or skipped a beat");
+    std::cout<<"Vigil left="<<leave<<" start="<<damaged->Health()<<" end="<<copy->Health()
+      <<" distance="<<B::Distance(p,copy->Player())<<" healed="<<r.restored<<"\n";
+    return r.restored;
+  };
+  const float stayed=recover(false),left=recover(true);
+  Check(stayed>left && left<=Invocation::Mend(original.MaxHealth()),"Vigil followed the player");
+}
+void InvokeTrial(const std::string& profile,int hz) {
+  Simulation s;
+  Check(s.Load(profile) && s.EnterGateDrill(1),"Invocation setup");
+  const auto& r=s.Engraving();
+  const auto& call=r.call;
+  const float dt=1.f/hz;
+  int pulses=0,casts=0,invalid=0;
+  bool sawWard=false;
+  float since=-1,peak=0;
+  for(int i=0;i<hz*180 && !s.Gate().Finished();++i) {
+    auto c=Act(s);
+    const int uses=r.uses;
+    const bool active=call.pending>0;
+    if(!uses && call.Ready() && !invalid) {
+      // Captured input should neither fire a charge nor refresh it.
+      c={};c.haltMovement=true;c.invoke=true;
+      s.Update(dt,c);
+      Check(!r.uses && call.stored>0 && call.stored<Invocation::bank,"Menu invoked rune");
+      ++invalid;continue;
+    }
+    if(!uses && !*s.InvocationStatus())CheckInvocationFork(s,hz);
+    if(s.Gate().bell.wave==2 && s.Gate().bell.shields==3 && !sawWard &&
+       s.Gate().phase==Phase::Battle && !s.Attacking() && !s.Cooldown(0))
+      c.ability=0;
+    c.invoke=true; // Deliberately try every frame, including every protected target.
+    const bool unready=!call.Ready();
+    const auto before=s.Gate().bell.exposedTime;
+    s.Update(dt,c);
+    Check(s.Gate().bell.exposedTime<=before+dt+.0001f,"Double-counted exposure");
+    if(unready || active)Check(r.uses==uses,"Cast without a charge or during a cooldown");
+    if(r.uses>uses){since=0;Check(call.cooldown>0,"No lock");}
+    if(since>=0)since+=dt;
+    for(std::size_t j=0;j<s.VisualEventCount();++j) {
+      const auto& e=s.VisualEvents()[j];
+      if(e.kind==CombatVisualKind::RuneCast){++casts;Check(e.discharge==r.kind,"Cast identity");}
+      if(e.kind==CombatVisualKind::RunePulse) {
+        ++pulses;
+        Check(e.discharge==r.kind,"Impact identity");
+        const float expected=r.kind==Rune::Ember?Invocation::fall:
+          r.kind==Rune::Storm?.12f+(call.count-1)*Invocation::bolt:.08f+(call.count-1)*Invocation::beat;
+        if(call.count)Check(std::abs(since-expected)<=dt+.001f,"Beat drift");
+      }
+    }
+    if(s.Gate().bell.wardHits)sawWard=true;
+    peak=std::max(peak,r.invoked);
+  }
+  std::cout<<"T "<<int(r.kind)<<" at "<<hz<<" Hz, casts "<<casts<<" pulses "<<pulses
+    <<" hits "<<r.contacts<<" damage "<<peak<<" healed "<<r.restored
+    <<" shields "<<s.Gate().bell.wardHits<<" exposed "<<s.Gate().bell.exposedTime
+    <<" result "<<int(s.Gate().phase)<<"\n";
+  Check(invalid && casts>0 && r.uses==casts && r.contacts>0 && pulses>0 && peak>0,"No invocation hit");
+  Check(s.Gate().bell.wardHits==1,"A single shielded primary must count exactly once");
+  if(r.kind==Rune::Ember)Check(s.Gate().bell.exposedTime>0,"Exposure missing");
+  if(r.kind==Rune::Bastion)Check(r.restored>0,"No vigil recovery");
+  Check(!call.pending && !call.stored && !call.Visible(),"Finished trial retained a spell");
+  Check(s.Gate().phase==Phase::Victory,"Lost a Copper run with invocations");
+  // A faster victory legitimately changes the personal best.
+  const auto checkpoint=s.Save();
+  Check(s.LeaveGateDrill() && !r.uses && !r.contacts && !r.invoked && !r.restored &&
+        s.Save()==checkpoint && s.ForgeResources().earned==2,"Invocation leaked into campaign");
+}
+
+void Timers() {
+  Invocation a;
+  a.stored=Invocation::bank;
+  a.cooldown=Invocation::lock;
+  a.Advance(7.9f);Check(!a.Ready(),"Double cast");
+  a.Advance(.2f);Check(a.Ready(),"Buffered charge lost");
+  a.Advance(4);Check(!a.Ready(),"Stored charge did not expire");
+  RuneState r;r.kind=Rune::Ember;r.uses=1;r.call.stored=5;r.call.pending=1;
+  r.ClearChain();Check(r.call.pending && r.call.Ready(),"Ordinary combo reset killed a cast");
+  r.EndEncounter();Check(!r.call.pending && !r.call.Ready() && r.uses==1,"Transition lost totals");
+}
+
 void Unlock(ClassId id,Rune key) {
   Simulation s;
   Check(s.CreateCharacter(id,"Rook"),"Hero");
@@ -102,6 +239,7 @@ void Unlock(ClassId id,Rune key) {
   const auto engraved=s.Save();
   Check(engraved!=earned && s.Load(engraved) && s.Engraving().kind==key && s.RuneRank()==1,"Lost engraving");
   if(id==ClassId::Mage)for(int rate:{30,60,144})Field(engraved,rate);
+  for(int rate:{30,60,144})InvokeTrial(engraved,rate);
   Command stale;stale.inscription={Rune::None,Rune::Storm};s.Update(.01f,stale);
   Choose(s,Rune(44));
   Check(s.Engraving().kind==key,"Stale or invalid swap");
@@ -142,7 +280,7 @@ void TemperComparison() {
 }
 }
 int main()try {
-  Rules();
+  Rules();Timers();
   Unlock(ClassId::Warrior,Rune::Ember);
   Unlock(ClassId::Mage,Rune::Storm);
   Unlock(ClassId::Scout,Rune::Storm);

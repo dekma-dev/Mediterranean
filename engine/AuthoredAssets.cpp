@@ -3,6 +3,7 @@
 #include "engine/WolfAnimation.h"
 #include "engine/BeastMotion.h"
 #include "engine/QuadrupedRig.h"
+#include "engine/CreatureRig.h"
 #include <Windows.h>
 #include <cmath>
 #include <cstring>
@@ -98,7 +99,16 @@ visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float tr
  }
  if(gesture.frontier.weight<1)polearm::Articulate(palette,asset,attack,gesture,torsoRotation*fallRotation);
  frontierRig::Apply(palette,asset,gesture,breath,fall,fallRotation);
- if(asset==Asset::Boar) {ApplyBeastCombat(palette,asset,attack,gesture);quadruped::Apply(palette,asset,gesture);ApplyBeastCollapse(palette,asset,gesture);}
+ if(asset==Asset::Boar) {
+   ApplyBeastCombat(palette,asset,attack,gesture);
+   quadruped::Apply(palette,asset,gesture);
+   articulation::BoarLegs(palette,gesture);
+   ApplyBeastCollapse(palette,asset,gesture);
+ } else if(asset==Asset::Orc || asset==Asset::Skeleton || asset==Asset::Revenant) {
+   articulation::Feet(palette,gesture);
+   articulation::Mantle(palette,gesture);
+   if(asset==Asset::Revenant)articulation::Sword(palette,gesture);
+ }
  return palette;
 }
 static_assert(unsigned(visual::Material::Count)==22,"Update authored shader material sentinel with material layers");

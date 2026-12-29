@@ -117,6 +117,7 @@ void Interface::Show(Panel next) {
   if (before!=StateKey()) InvalidateHitRegions();
 }
 void Interface::SetOnly(Panel next) {
+  choirPage=false;
   ResetFitting();
   selectedSpell=lastSpell=0; spellFilter=SpellFilter::All; spellDetails=false; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
   CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=trophiesOpen=forgeOpen=false; panel=Panel::None; Show(next);
@@ -148,7 +149,7 @@ Rect Interface::WindowBounds(Panel panel) {
   case Panel::Character:return {12,106,438,510};
   case Panel::Inventory:return {994,186,276,462};
   case Panel::Merchant:return {470,126,506,522};
-  case Panel::Runes:return {231,92,818,506};
+  case Panel::Runes:return {231,47,818,555};
   case Panel::Trials:return {283,100,714,507};
   case Panel::Dispatch:return {16,100,450,445};
   case Panel::Quest:return {16,110,450,526};

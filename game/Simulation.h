@@ -84,6 +84,9 @@ struct Enemy {
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const {
+    if(id==IronBell::cantor)return "Sable cantor";
+    if(id==IronBell::cantor+1)return "Ash cantor";
+    if(id==IronBell::regent)return "Choirmaster Kair";
     if(id==IronBell::warden)return IronBell::Wave(3);
     if(id==IronBell::first)return "ILVAR THE YOUNGER";
     if(id==IronBell::first+1)return "ROAN THE ELDER";
@@ -153,6 +156,7 @@ struct Command {
   bool collectLoot=false; // Explicit loot-card request; never opens NPC dialogue.
   GearSlot toggleVisibility=GearSlot::None;
   Inscription inscription;
+  bool invoke=false;
   bool cancelCast=false; // Lower a drawn bow or abandon a prepared spell.
   bool firstAid=false;
   int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
@@ -180,7 +184,7 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock,MusterHorn,BallistaShot,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock,MusterHorn,BallistaShot,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,RuneCast,RunePulse };
 enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost, Damage };
 // Outcome of this specific animal's committed contact. The owning event
 // survives retargets and simultaneous hits without reading the player's HP.
@@ -470,6 +474,8 @@ public:
   }
   bool EnterGateDrill(int tier=0);
   const RuneState& Engraving()const{return rune_;}
+  const char* InvocationStatus()const;
+  RuneAim InvocationAim()const;
   int RuneRank()const{return trials_.best[2]?3:trials_.best[1]?2:1;}
   const BellRecords& Trials()const{return trials_;}
   bool CanEnterTrial() const;
@@ -557,6 +563,14 @@ private:
   BellRecords trials_;
   RuneState rune_;
   void Inscribe(Inscription);
+  void InvokeRune();
+  void PulseRune(Vec2 hero,float elapsed);
+  bool RuneVictim(const Enemy&)const;
+  bool InRuneCircle(Vec2 centre,Vec2 point,float radius)const;
+  const Enemy* NextConductor(Vec2 from,EntityId previous)const;
+  void DealContact(Enemy&,float damage,float elapsed);
+  void ApplyRuneHit(Enemy&,float power,float elapsed);
+  void ResolveDefeat(Enemy&,int previousLevel,bool trainingTarget);
   GateWatch watch_;
   std::array<Enemy,3> watchActors_{};
   unsigned WatchCount() const {
@@ -711,6 +725,7 @@ private:
   std::shared_ptr<const Simulation> campaign_;
   void AdvanceGateDrill(float dt);
   void BeginBellWave(int wave);
+  void AdvanceChoir();
   void AdvanceBell(float dt);
   void FinishBell(GateDrill::Phase result);
   LootSummary lootReport_;

@@ -739,7 +739,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     if(std::hypot(event.position.x-p.x,event.position.z-p.z)>18) continue;
     origin=event.position;
     height=std::max(event.height,map.Height(origin)+.08f);attached=~0u;
-    placed=event.kind==K::FillPail || event.kind==K::Quench || event.kind==K::Axle ||
+    placed=event.kind==K::RunePulse || event.kind==K::FillPail || event.kind==K::Quench || event.kind==K::Axle ||
       event.kind==K::HammerBrace || event.kind==K::FocusingGlass || event.kind==K::MusterHorn || event.kind==K::BallistaShot || event.kind==K::RamBrace || event.kind==K::GateImpact ||
       event.kind==K::ConvoyShot || event.kind==K::ConvoyHit || event.kind==K::ConvoyBlock || event.kind==K::WatchAlarm || event.kind==K::WatchCut || event.kind==K::WatchArrival || event.kind==K::SpellMiss || event.kind==K::BeastCollision || event.kind==K::BeastBite || event.kind==K::BeastCharge || event.kind==K::EnemyPrepare || event.kind==K::BossPrepare || event.kind==K::EnemySwing || event.kind==K::EnemyLance || event.kind==K::EnemyQuake || event.kind==K::EnemyTempest || event.kind==K::EnemyExecution || event.kind==K::Hit || event.kind==K::HeavyHit || event.kind==K::Interrupt;
     if(event.kind==K::EnemyPrepare||event.kind==K::BossPrepare||event.kind==K::EnemySwing||event.kind==K::BeastBite||event.kind==K::BeastCharge)
@@ -777,6 +777,14 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
     case K::Axle:add(Cue::Axle);break;
     case K::HammerBrace:add(Cue::HammerBrace);break;
     case K::FocusingGlass:add(Cue::FocusingGlass);break;
+    case K::RuneCast:
+      add(event.discharge==rpg::Rune::Ember?Cue::MeteorFall:
+          event.discharge==rpg::Rune::Storm?Cue::ArcaneGather:Cue::HolySanctuary);
+      break;
+    case K::RunePulse:
+      add(event.discharge==rpg::Rune::Ember?Cue::MeteorImpact:
+          event.discharge==rpg::Rune::Storm?Cue::ArcaneImpact:Cue::HolyMend);
+      break;
     case K::MusterHorn:add(Cue::MusterHorn);break;
     case K::BallistaShot:add(Cue::Ballista);break;
     case K::RamBrace:add(Cue::RamBrace);break;

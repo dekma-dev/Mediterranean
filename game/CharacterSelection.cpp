@@ -604,6 +604,7 @@ CharacterOutfit CharacterSelection::PreviewOutfit() const {
   if(page_==Page::Customize)outfit.helm=showHeadgear_;
   if(dress_==Dress::Equipped)return outfit;
   // Reuse real interchangeable pieces without granting items or modifying a save.
+  outfit.pieces={};
   const bool veteran=dress_==Dress::Veteran;
   outfit.weapon=outfit.tunic=outfit.trousers=outfit.boots=outfit.belt=true;
   outfit.armor=outfit.rewardWeapon=outfit.shoulders=outfit.gloves=outfit.cloak=veteran;

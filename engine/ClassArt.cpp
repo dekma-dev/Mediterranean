@@ -13,10 +13,11 @@ struct Reader {
  template<class T>T Get(){Check(sizeof(T)<=bytes.size()-offset,"Truncated class art");T value;std::memcpy(&value,bytes.data()+offset,sizeof(T));offset+=sizeof(T);return value;}
 };
 }
-Library Decode(std::string_view bytes){
- Check(bytes.size()<=geometryByteBudget,"Class art byte budget exceeded");Reader r{bytes};
- Check(r.Get<unsigned>()==0x3154494b && r.Get<unsigned>()==1 && r.Get<unsigned>()==unsigned(Part::Count) && r.Get<unsigned>()==2,"Invalid class art header");
- Library result;std::size_t decodedBytes=0;
+template<class Parts>
+Parts ReadParts(std::string_view bytes,unsigned magic,std::size_t budget){
+ Check(bytes.size()<=budget,"Class art byte budget exceeded");Reader r{bytes};
+ Check(r.Get<unsigned>()==magic && r.Get<unsigned>()==1 && r.Get<unsigned>()==std::tuple_size_v<Parts> && r.Get<unsigned>()==2,"Invalid class art header");
+ Parts result;std::size_t decodedBytes=0;
  for(auto& item:result)for(unsigned lod=0;lod<2;++lod){
   auto& g=item[lod];const unsigned vertices=r.Get<unsigned>(),indices=r.Get<unsigned>();
   Check(vertices>=3&&vertices<65536&&indices>=3&&indices<300000&&indices%3==0,"Invalid class art counts");
@@ -56,10 +57,25 @@ Library Decode(std::string_view bytes){
   }
   Check(std::find(missingNormal.begin(),missingNormal.end(),1)==missingNormal.end(),"Unused class art vertex has no normal");
   decodedBytes+=g.vertices.size()*sizeof(visual::Vertex)+g.indices.size()*4;
-  Check(decodedBytes<=geometryByteBudget,"Repaired class art exceeded byte budget");
+  Check(decodedBytes<=budget,"Repaired class art exceeded byte budget");
   if(lod)Check(indices<item[0].indices.size()*.65f,"Class art LOD did not reduce geometry");
  }
  Check(r.offset==bytes.size(),"Trailing class art data");return result;
+}
+Library Decode(std::string_view bytes){return ReadParts<Library>(bytes,0x3154494b,geometryByteBudget);}
+CampaignLibrary DecodeCampaign(std::string_view bytes){return ReadParts<CampaignLibrary>(bytes,0x31504d43,24*1024*1024);}
+const visual::Geometry& CampaignMesh(visual::Mesh mesh){
+ Check(visual::IsCampaignMesh(mesh),"Invalid campaign mesh");
+ static const auto parts=[] {
+  const auto module=GetModuleHandleW(nullptr);
+  const auto resource=FindResourceW(module,MAKEINTRESOURCEW(313),MAKEINTRESOURCEW(10));
+  Check(resource!=nullptr,"Missing campaign gear");
+  const auto handle=LoadResource(module,resource);const auto data=handle?LockResource(handle):nullptr;
+  Check(data!=nullptr,"Cannot read campaign gear");
+  return DecodeCampaign({static_cast<const char*>(data),SizeofResource(module,resource)});
+ }();
+ const unsigned offset=unsigned(mesh)-unsigned(visual::Mesh::SaltBlade);
+ return parts[offset/2][offset%2];
 }
 const Library& Collection(){static const auto library=[] {
  const auto module=GetModuleHandleW(nullptr);const auto resource=FindResourceW(module,MAKEINTRESOURCEW(305),MAKEINTRESOURCEW(10));
@@ -101,6 +117,28 @@ std::string_view GarmentWeightBytes() {
  Check(data!=nullptr,"Cannot read garment weights");return {static_cast<const char*>(data),SizeofResource(module,resource)};
 }
 const std::vector<visual::SkinInfluence>& GarmentInfluences(visual::Mesh mesh) {
+ if(visual::IsCampaignClothing(mesh)) {
+  // Cloth bridges the turn between waist and ribcage. Keep belt fittings
+  // on the pelvis and the upper breastplate on the chest, in both LODs.
+  using M=visual::Mesh;
+  static constexpr unsigned first=unsigned(M::EmberCoat);
+  static const auto fits=[] {
+   std::array<std::vector<visual::SkinInfluence>,unsigned(M::KeeperStoleLightLow)-first+1> result;
+   for(unsigned part=0;part<result.size();++part) {
+    const M kind=M(first+part);
+    const bool belt=kind>=M::CourierSash && kind<=M::WayfarerClaspSlimLow;
+    const auto& vertices=CampaignMesh(kind).vertices;
+    result[part].reserve(vertices.size());
+    for(const auto& v:vertices) {
+     const float t=belt?0.f:std::clamp((v.position.y-.975f)/.19f,0.f,1.f);
+     const float chest=t*t*(3-2*t);
+     result[part].push_back({{0,1,0,0},{1-chest,chest,0,0}});
+    }
+   }
+   return result;
+  }();
+  return fits[unsigned(mesh)-first];
+ }
  if(visual::IsFemaleGarmentMesh(mesh))return femaleart::Garment(mesh).influences;
  Check(visual::IsGarmentMesh(mesh),"Not a skinned garment mesh");
  static const auto weights=[] {auto result=DecodeGarmentWeights(GarmentWeightBytes(),Collection());

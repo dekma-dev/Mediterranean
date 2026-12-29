@@ -457,6 +457,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if((gate_.Active() || ReplayActive()) && enemy.Beast())return;
   // The ward is a world objective: protected hits grant no resource or status.
   if(WardProtected(enemy)) {
+    if(gate_.bell.Active() && enemy.id==attackTarget_)++gate_.bell.wardHits;
     Emit(FeedbackKind::Absorb,enemy.position,int(attackDamage_));
     EmitVisual(CombatVisualKind::BarrierHit,enemy.position,1.2f,facing_,enemy.id,elapsed);
     enemy.state=EnemyState::Pursuing;
@@ -560,6 +561,7 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     added=rune_.Hit(index,enemy.id,player_,enemy.position,dummy,
       RuneState::Power(rune_.kind,RuneRank(),HeavyDamage(),MaxHealth()));
     if(added>0) {
+      if(!dummy && !trainingTarget)rune_.call.stored=Invocation::bank;
       if(rune_.kind==Rune::Storm)enemy.snared=std::max(enemy.snared,2.f);
       if(rune_.kind==Rune::Ember)enemy.exposed=std::max(enemy.exposed,3.f);
       rune_.dealt+=std::clamp(enemy.health-(dummy?1.f:0.f)-baseDamage,0.f,added);
@@ -643,15 +645,8 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
   if(enemy.windup>0 && !enemy.Interruptible()) enemy.stunned=0;
   heal=std::min(heal,MaxHealth()-health_);health_+=heal;
   if(heal>0) Emit(FeedbackKind::Heal,player_,int(heal));
-  if(NightCrossing::Member(enemy.id))RaiseAlarm(enemy.id-NightCrossing::first);
-  if(NorthRoad::Member(enemy.id))EngageNorth(enemy.id);
-  enemy.health-=damage;
-  if(gate_.Active())gate_.dealt+=damage;
-  if(ReplayActive() && enemy.id>=100 && enemy.id<106) replayReport_.damage+=damage;
-  // A practice target accepts real damage and effects but can never die or award loot.
-  if(enemy.kind==EnemyKind::Dummy) enemy.health=std::max(1.f,enemy.health);
+  DealContact(enemy,damage,elapsed);
   if (trainingTarget) sparringDealt_+=int(damage);
-  Emit(FeedbackKind::Damage,enemy.position,static_cast<int>(damage));
   const auto eventBefore=visualEventCount_;
   EmitVisual((index==0 || index==7 || index==12)?CombatVisualKind::Hit:CombatVisualKind::HeavyHit,enemy.position,enemy.ContactHeight(),facing_,enemy.id,elapsed);
   if(visualEventCount_>eventBefore) {
@@ -661,9 +656,8 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     event.discipline=disciplineSpent || attackConfluence_;
     event.pinned=class_==ClassId::Scout && (index==5 || index==13) && enemy.health>0 && enemy.rooted>0;
   }
-  enemy.hitFlash=std::max(0.f,.2f-elapsed); enemy.damagedThisUpdate=true; attackFlash_=.2f;
+  attackFlash_=.2f;
   message_=attackEmpowered_?CombatStyleInfo().payoff:"Hit.";
-  enemy.state=enemy.kind==EnemyKind::Dummy?EnemyState::Idle:EnemyState::Pursuing;
   if ((index==1 || index==10 || (index==9 && class_==ClassId::Warrior) || ((index==6 || index==7) && class_==ClassId::Psionic) || (index==5 && (class_==ClassId::Psionic || class_==ClassId::Bard))) && enemy.windup>0 && enemy.Interruptible()) {
     enemy.windup=0; enemy.attackCooldown=class_==ClassId::Psionic?1.5f:.8f;
     if(index==10) {
@@ -681,7 +675,25 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     if(enemy.id!=GateWatch::first || watch_.delay<=0)
       message_=std::string(Spell(index).name)+" interrupted the enemy attack.";
   }
-  if (enemy.health<=0) {
+  if(enemy.health<=0)ResolveDefeat(enemy,previousLevel,trainingTarget);
+}
+
+// Rune pulses and weapon hits share aggro, damage reports and kill credit.
+// Only weapon contacts can grant class resources or advance a rune sequence.
+void Simulation::DealContact(Enemy& enemy,float damage,float elapsed) {
+  if(NightCrossing::Member(enemy.id))RaiseAlarm(enemy.id-NightCrossing::first);
+  if(NorthRoad::Member(enemy.id))EngageNorth(enemy.id);
+  enemy.health-=damage;
+  if(gate_.Active())gate_.dealt+=damage;
+  if(ReplayActive() && enemy.id>=100 && enemy.id<106)replayReport_.damage+=damage;
+  if(enemy.kind==EnemyKind::Dummy)enemy.health=std::max(1.f,enemy.health);
+  Emit(FeedbackKind::Damage,enemy.position,int(damage));
+  enemy.hitFlash=std::max(enemy.hitFlash,.2f-elapsed);
+  enemy.damagedThisUpdate=true;
+  enemy.state=enemy.kind==EnemyKind::Dummy?EnemyState::Idle:EnemyState::Pursuing;
+}
+
+void Simulation::ResolveDefeat(Enemy& enemy,int previousLevel,bool trainingTarget) {
     if (TargetActor() && TargetActor()->id==enemy.id) target_=-1;
     enemy.state=EnemyState::Dead; enemy.path.clear(); enemy.windup=0;enemy.ForgetHunt();
     if(enemy.id==TideLedger::buyer || enemy.id==SaltCutters::skipper || enemy.id==Lighthouse::clerk || enemy.id==Anchorage::captain || enemy.id==Tollhouse::orsen || enemy.id==SaltMill::radek || DrownedQuay::Member(enemy.id) || enemy.id==FeverWard::miron || DawnTrail::Member(enemy.id) || LastVigil::Member(enemy.id)){enemy.looted=true;return;}
@@ -718,7 +730,6 @@ void Simulation::ResolveContact(Enemy& enemy,float elapsed) {
     message_="Raider defeated. Press E nearby to loot.";
     if (quest_==Quest::Active) { quest_=Quest::Return; message_="Patrol complete. Return to the gold beacon and press E."; }
     RestoreForLevel(previousLevel);
-  }
 }
 
 void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHeight,bool advanceHeal) {
@@ -757,7 +768,14 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
       for (const auto& enemy : CombatantsMutable())
         if (enemy.health>0 && enemy.windup>0) step=std::min(step,enemy.windup);
       if (sparring_ && trainer_.windup>0) step=std::min(step,trainer_.windup);
+      if(rune_.call.pending)step=std::min(step,rune_.call.next);
       const float tail=std::max(0.f,remaining-step);
+      if(gate_.bell.Active()) {
+        float overlap=0;
+        for(const auto& e:enemies_)
+          if(e.health>0 && !WardProtected(e))overlap=std::max(overlap,e.exposed);
+        gate_.bell.exposedTime+=std::min(step,overlap);
+      }
       rune_.Advance(step);
       TurnShield(step,frameTail+tail);
       for (auto& enemy : CombatantsMutable()) UpdateEnemy(enemy,step,frameTail+tail);
@@ -804,6 +822,11 @@ void Simulation::UpdateCombat(float dt,bool advanceAttack,Vec2 from,float fromHe
       if(siege.Assault() && siege.bolt>0)AdvanceBolt(step);
       if(watch_.vigil.Incoming() && health_>0)AdvanceSalvo(step,frameTail+tail);
       if (sparring_) UpdateEnemy(trainer_,step,frameTail+tail);
+      // Hostile actions win exact ties, including a lethal blow at a healing beat.
+      if(health_>0 && rune_.call.pending && rune_.call.next<=.000001f) {
+        const float u=dt>0?std::clamp(1.f-(frameTail+tail)/dt,0.f,1.f):1.f;
+        PulseRune({from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u},frameTail+tail);
+      }
       for(auto& dummy:dummies_) {
         dummy.health=std::min(200.f,dummy.health+200.f*step);
         dummy.snared=std::max(0.f,dummy.snared-step); dummy.rooted=std::max(0.f,dummy.rooted-step);
@@ -931,7 +954,7 @@ const char* Simulation::AbilityStatus(int index) const {
 }
 
 void Simulation::PrepareFrontierEnemies(int rank) {
-  chain_.Clear();discipline_.Clear();rune_.ClearChain();retreatThreat_=0; // Encounter actors reuse IDs; old contacts must not follow them.
+  chain_.Clear();discipline_.Clear();rune_.EndEncounter();retreatThreat_=0; // Encounter actors reuse IDs; old contacts must not follow them.
   constexpr Vec2 west[]={{-23,15},{-19,19},{-24,23}};
   constexpr Vec2 north[]={{-6,25},{0,27},{6,25}};
   constexpr Vec2 highlands[6][6]={
@@ -1296,7 +1319,7 @@ void Simulation::Update(float seconds,const Command& command) {
     return;
   }
   if (health_<=0) {
-    chain_.Clear();discipline_.Clear();rune_.ClearChain();retreatThreat_=0;
+    chain_.Clear();discipline_.Clear();rune_.EndEncounter();retreatThreat_=0;
     CloseQuestDialogue(); jumpBuffer_=0;
     if (command.respawn) Respawn();
     else message_="You have fallen. Enter returns to Dawnwatch with progress retained. R resets all.";
@@ -1556,6 +1579,7 @@ void Simulation::Update(float seconds,const Command& command) {
       message_=std::string(Spell(command.ability).name)+" queued.";
   }
   if(command.ability!=2 && !command.haltMovement && !buffered) UseAbility(command.ability);
+  if(command.invoke && !command.haltMovement && !command.cancelCast)InvokeRune();
   if(Dashing()) {
     const float from=DashPhase(),step=std::min(dt,dashRemaining_);
     dashRemaining_=std::max(0.f,dashRemaining_-dt);
@@ -1896,6 +1920,11 @@ void Simulation::AdvanceSupplyPatrol(Enemy& enemy,float dt) {
 }
 
 void Simulation::AdvanceEnemy(Enemy& enemy,float dt,float frameTail) {
+  if(enemy.id==IronBell::regent && gate_.bell.Protected(enemy.id)) {
+    const auto dir=gate_.bell.axis;
+    enemy.facing=std::atan2(dir.x,dir.z);
+    return;
+  }
   if (enemy.health<=0) { enemy.state=EnemyState::Dead; enemy.windup=enemy.movementSpeed=0; return; }
   if (health_<=0) return;
   enemy.attackCooldown=std::max(0.f,enemy.attackCooldown-dt);

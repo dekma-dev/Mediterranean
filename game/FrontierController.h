@@ -9,7 +9,7 @@ namespace presentation {
 struct FrontierController {
  frontier::Role role=frontier::Role::Count;
  frontier::Performance performance{};
- float phase=0,forward=0,right=0,travel=0,run=0;
+ float phase=0,breath=0,forward=0,right=0,travel=0,run=0;
  float recovery=1,contact=1;
  struct Plant {rpg::Vec2 position{};float blend=0;bool fixed=false;};
  std::array<Plant,2> feet{};

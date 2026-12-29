@@ -29,11 +29,13 @@ struct BeastPerformance {
  }
  static bestiary::Layer Preparation(Role role,A action,float windup,float duration) {
    const auto& marks=bestiary::Get(role,action).marks;
+   duration=std::max(.001f,duration);
    const float progress=std::clamp(1-windup/duration,0.f,1.f);
-   const float start=1-(role<Role::Boar?.235f:.40f)/duration;
+   const float lead=role==Role::Leader?.28f:role==Role::Wolf?.228f:role==Role::Matriarch?.46f:.365f;
+   const float start=std::clamp(1-lead/duration,.14f,.92f);
    const float gather=Smooth(progress/start);
    const float drive=std::clamp((progress-start)/(1-start),0.f,1.f);
-   const float t=drive>0?Mix(float(marks[0]),float(marks[1]),drive*(.68f+.32f*drive)):gather*marks[0];
+   const float t=drive>0?Mix(float(marks[0]),float(marks[1]),drive*drive*(2.f-drive)):gather*marks[0];
    return {action,t,Smooth(progress/.27f)};
  }
  void Load(bestiary::Performance& p,bool wolf,bool elite,float remaining,float duration) {
@@ -77,7 +79,10 @@ struct BeastPerformance {
      const auto& marks=bestiary::Get(p.role,strike).marks;
      const bool missed=outcome==Outcome::Miss || outcome==Outcome::Evaded;
      const float durationOut=wolf?(missed?.59f:.41f):(missed?.77f:.56f);
-     const float recover=Smooth(recovery/durationOut);
+     // A missed tusk sweep carries farther and takes longer to arrest.
+     // Keep momentum through the impact key instead of pausing on it.
+     const float u=std::min(1.f,recovery/durationOut);
+     const float recover=Mix(Smooth(u),u*(2-u),Smooth((u-.09f)/.29f)*(missed?.28f:.46f));
      p.attack={strike,Mix(float(marks[1]),float(marks[2]),recover),
        1-Smooth((recovery/durationOut-.48f)/.52f)};
    }

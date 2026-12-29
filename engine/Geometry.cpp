@@ -613,6 +613,7 @@ static Geometry ShoulderSection(unsigned section,bool low) {
 }
 
 Geometry BuildMesh(Mesh mesh) {
+  if(IsCampaignMesh(mesh))return classart::CampaignMesh(mesh);
   if(mesh>=Mesh::PauldronCrown && mesh<=Mesh::PauldronSkirtLow) {
     const unsigned index=unsigned(mesh)-unsigned(Mesh::PauldronCrown);
     return ShoulderSection(index/2,(index&1)!=0);

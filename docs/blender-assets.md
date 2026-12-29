@@ -1,5 +1,48 @@
 # Blender collection in the native renderer
 
+## Campaign equipment and residents
+
+Edit `assets/authored/campaign.blend`. The **Close** and **Distance**
+collections each have one object per part. Distance is hidden by default.
+Keep the integer object properties `part` and `lod`. The gallery offsets
+only arrange the Blender view. Apply neither the offsets nor a second
+character scale when exporting. Work in local metres and map Blender
+coordinates and normals to (X, Z, −Y). Preserve the point attributes
+`KIT_material` (material number) and `Wear` (linear RGB). Raise each linear
+channel to the power 1/2.2 when writing the runtime colour.
+
+`assets/authored/campaign.kit` is RCDATA 313. Write little-endian uint32
+header words `CMP1` (0x31504d43), 1, 44, 2, then each part in order,
+close first and distant second. Each mesh starts with uint32 vertex and
+index counts. Write ten float32 values per vertex (position, unit normal,
+RGB, material ID), followed by uint32 triangle indices. Keep the archive
+within 24 MiB. The decoder and GeometryTests validate both detail levels.
+
+| Parts | Fitting |
+| --- | --- |
+| 0–15 | Four trophy variants each for sword, bow, staff and sceptre, in the order Rustedge, SignalWeapon, ReefWeapon, FirstLight. Keep the origin at the grip, sword tip at Y 0.96 m, bow tips at ±0.64 m, arrow material 6 and string material 15. |
+| 16–18 | Priest's ordinary and veteran weapons, then the reef shield. The shield grip matches the existing offhand socket. |
+| 19–27 | Ember coat, tide cuirass and fang mantle. Each has a warrior, light and female fit in that order. |
+| 28–31 | Courier sash and travel clasp. Each has a male and a female fit. |
+| 32–38 | Key apron, keeper's stole, survey case, herb satchel, axe harness, quarry apron and hunter harness. |
+| 39–42 | Archivist ledger, marshal baldric, captain gorget and warden tabard. |
+| 43 | Keeper stole fitted over the light coat. The giver uses the full fit in part 33. |
+
+The pelvis and chest groups in Blender preview the runtime weights.
+`classart::GarmentInfluences` blends the chest from zero at 0.975 m to
+one at 1.165 m with smoothstep. Belts follow the pelvis throughout.
+The 44 parts contain 619,136 close and 133,512 distant triangles in total.
+These are library totals. An actor draws only its selected parts at one
+level of detail.
+
+These outer layers use the same skeleton as the underlying coat.
+Elian and Serevan keep their original `collection01` actors in the world.
+The tabard and ledger share the palette returned by `DrawAnimatedAsset`.
+Apply `campaignGear::ResidentFit` only on those two taller world rigs.
+The corresponding portraits use the standard jacket and its unscaled fit.
+`game/CampaignGear.h` maps the equipped item IDs to meshes. Faces, class
+selection, loot, stats and saves are independent of this archive.
+
 ## Warrior sword and bracer fittings
 
 `assets/authored/guardian-swords.blend` contains the player's arming
@@ -438,6 +481,35 @@ contains its sequential ID, vertex and index counts, 32-byte packed vertices and
 16-bit indices. `engine/AtlasArt.cpp` validates and unpacks these records on load.
 Blender curves and Cycles shading are approximated with fitted strands, vertex colours
 and native surface materials. The game never opens a Blender scene at runtime.
+
+### Frontier fittings and pose corrections
+
+`assets/authored/frontier-fittings.blend` is the editable source for records
+32 through 55. It contains all twelve combat looks in bind pose. Each collection
+has a display-only guide from the original collection, the near parts, and a
+hidden reduced set. Object locations space out the figures on the review floor.
+Export local coordinates as (X, Z, -Y) and transform the custom normals the same
+way. Exclude the guides. Group by `VI_record` and order parts by `first_vertex`.
+`Dye` holds the RGB bytes in sRGB, `MaterialID` the surface, and `joint_NN` the
+deformation weights. `VI_joint_bytes` and `VI_weight_bytes` preserve the original
+four little-endian bytes for unedited vertices. Requantize edited groups to a
+total of 255. Keep hero records 0–31 and the helmet records 56–57 unchanged.
+
+* On raiders and axe carriers, joint 10 holds the haft, ferrules, grip and
+  cutting edges. The second hand uses the same grip span as the pose solver.
+  The hunter's sword is part of the original body and uses its own pivot.
+* On bipeds, the renderer fits cuffs and soles to joints 11–12 and the rear
+  cloak to 13–14. In a beast palette the indices have different meanings.
+  The boar's original six channels still drive stance. Upper legs, shanks
+  and hooves occupy 6–9, 10–13 and 14–17 respectively.
+* Paw details precede the continuous fur run. Keep paired strip rows together,
+  four rows near and three reduced, with the root first. The upload path uses
+  the root's fitted weights for the entire lock.
+* `FrontierController` and `BeastPerformance` sample the existing takes.
+  Secondary motion, contact and recovery live in the client. The Blender
+  fitting scene contains no replacement animation bank. `CreatureMotionTests`
+  checks the decoded fittings and the leg joints. `MovingCombatTests` measures
+  both hands and the weapon edge during strikes and blocks.
 
 For a visual check run `CharacterCreatorTests.exe --atlas` in a writable review directory.
 It captures the 12 enemies at both detail levels and both body types with every cut,

@@ -16,6 +16,15 @@ struct CharacterOutfit {
   rpg::Appearance appearance;
   HumanFace face=HumanFace::Player;
   visual::BodyModel model=visual::BodyModel::Male;
+  // Item identity is local to the presentation snapshot. The preview and
+  // the live actor can wear different gear without touching the inventory.
+  struct Pieces {
+    rpg::Item weapon=rpg::Item::None,chest=rpg::Item::None,waist=rpg::Item::None,
+              shoulders=rpg::Item::None,offhand=rpg::Item::None,back=rpg::Item::None;
+  } pieces{};
+  visual::Mesh workwear=visual::Mesh::Count;
+  static CharacterOutfit Resident(unsigned index);
+  static CharacterOutfit Trainer();
   static CharacterOutfit From(const rpg::Inventory& inventory,rpg::ClassId id=rpg::ClassId::Warrior,rpg::Appearance look={});
 };
 void DrawCharacter(Renderer& renderer,rpg::Vec2 position,float base,float yaw,DirectX::XMFLOAT4 color,

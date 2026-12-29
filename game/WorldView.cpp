@@ -1,6 +1,7 @@
 #include "game/WorldView.h"
 #include "game/WorldMap.h"
 #include "game/CharacterView.h"
+#include "game/CampaignGear.h"
 #include "game/LandmarkView.h"
 #include "game/CourtView.h"
 #include "game/ExpeditionView.h"
@@ -207,22 +208,20 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
     r.DrawMesh(M::Crystal,{o.center.x,map.Height(o.center)+3.4f+std::sin(time)*.12f,o.center.z},{.7f,1.5f,.7f},
       {.35f,.68f,.81f,1},S::Glow,time*.3f,0,visual::ShadowMode::None);
   const auto giver=rpg::WorldMap::questGiver;
-  CharacterOutfit merchant; merchant.weapon=false; merchant.helm=true;
+  CharacterOutfit merchant; merchant.weapon=false; merchant.helm=true;merchant.workwear=M::StewardApron;
   merchant.face=HumanFace::Broad;merchant.appearance={2,1,0};
   auto merchantMotion=animation::Idle(time,1.7f); merchantMotion.face=merchantFace;
   DrawCharacter(r,rpg::WorldMap::quartermaster,0,0,{.28f,.39f,.22f,1},0,0,merchant,merchantMotion,2);
-  CharacterOutfit keeper; keeper.weapon=false;
+  CharacterOutfit keeper; keeper.weapon=false;keeper.workwear=M::KeeperStole;
   keeper.face=HumanFace::Lean;keeper.appearance={1,4,0};
   auto keeperMotion=animation::Idle(time,4.1f); keeperMotion.face=keeperFace;
   DrawCharacter(r,giver,0,1.25f,{.57f,.45f,.26f,1},0,0,keeper,keeperMotion,3);
   for(unsigned i=0;i<rpg::WorldMap::residents.size();++i) {
     const auto& npc=rpg::WorldMap::residents[i];
     if(std::hypot(npc.position.x-observer.x,npc.position.z-observer.z)>42)continue;
-    const auto elevation=r.Elevate(map.Height(npc.position));CharacterOutfit outfit;
+    const auto elevation=r.Elevate(map.Height(npc.position));
     static_assert(residentAppearances.size()==rpg::WorldMap::residents.size());
-    outfit.face=residentAppearances[i].face;outfit.appearance=residentAppearances[i].colors;
-    outfit.weapon=i==0 || i==12;outfit.armor=i==0 || i==12;outfit.cloak=i<9 || i==11 || i==12;outfit.helm=i==0 || i==14;
-    outfit.classId=i==0?rpg::ClassId::Paladin:i==1 || i==12?rpg::ClassId::Scout:i==9 || i==10 || i==14?rpg::ClassId::Warrior:rpg::ClassId::Mage;
+    const auto outfit=CharacterOutfit::Resident(i);
     const DirectX::XMFLOAT4 colors[]={{.47f,.30f,.17f,1},{.26f,.46f,.34f,1},{.38f,.30f,.55f,1}};
     auto idle=animation::Idle(time,6.1f+i);idle.face=dynamic.residents[i];
     if(i==0 || i==2) {
@@ -230,7 +229,13 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
       // A small upper-body acknowledgement preserves the planted lower body.
       authored::Gesture attention;attention.yaw=idle.face.yaw*.23f;
       attention.pitch=idle.face.pitch*.18f-idle.face.smile*.025f;
-      r.DrawAnimatedAsset(i==0?authored::Asset::Guardian:authored::Asset::Mage,{npc.position.x,0,npc.position.z},3.14159f,time+i,0,0,0,3,{1,1,1,1},attention);
+      const auto body=r.DrawAnimatedAsset(i==0?authored::Asset::Guardian:authored::Asset::Mage,
+        {npc.position.x,0,npc.position.z},DirectX::XM_PI,time+i,0,0,0,3,{1,1,1,1},attention);
+      if(body<visual::maxBodies && outfit.workwear!=M::Count) {
+        const auto owner=r.AttachToBody(body);
+        const auto world=DirectX::XMMatrixRotationY(DirectX::XM_PI)*DirectX::XMMatrixTranslation(npc.position.x,0,npc.position.z);
+        r.DrawGarment(outfit.workwear,body,campaignGear::ResidentFit(outfit.workwear)*world,{1,1,1,1},0,0,.8f);
+      }
     } else DrawCharacter(r,npc.position,0,3.14159f,colors[i%3],0,0,outfit,idle,4+i);
     if(i<9) r.DrawMesh(M::Crystal,{npc.position.x,2.75f+std::sin(time*2+i)*.08f,npc.position.z},
       {.17f,.3f,.17f},{.85f,.67f,.27f,1},S::Glow,time,0,visual::ShadowMode::None);

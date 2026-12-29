@@ -20,7 +20,27 @@ enum class Mesh : unsigned { Box, Roof, Sphere, Rock, Trunk, Foliage, Torso, Lim
   HeelCounter,HeelCounterLow,AnkleCuff,AnkleCuffLow,GreaveBack,GreaveBackLow,
   Gauntlet,GauntletLow,WristLame,WristLameLow,
   MantleClasp,MantleClaspLow,MantleClaspSlim,MantleClaspSlimLow,
-  ElbowLame,ElbowLameLow,Count };
+  ElbowLame,ElbowLameLow,
+  // Campaign equipment, paired near/distant records in campaign.kit.
+  SaltBlade,SaltBladeLow,EmberBlade,EmberBladeLow,ReefBlade,ReefBladeLow,
+  BeaconBlade,BeaconBladeLow,SaltBow,SaltBowLow,EmberBow,EmberBowLow,
+  ReefBow,ReefBowLow,BeaconBow,BeaconBowLow,SaltStaff,SaltStaffLow,
+  EmberStaff,EmberStaffLow,ReefStaff,ReefStaffLow,BeaconStaff,BeaconStaffLow,
+  SaltScepter,SaltScepterLow,EmberScepter,EmberScepterLow,ReefScepter,ReefScepterLow,
+  BeaconScepter,BeaconScepterLow,DawnCenser,DawnCenserLow,DawnReliquary,DawnReliquaryLow,
+  ReefShield,ReefShieldLow,EmberCoat,EmberCoatLow,EmberCoatLight,EmberCoatLightLow,
+  EmberCoatSlim,EmberCoatSlimLow,TideCuirass,TideCuirassLow,TideCuirassLight,TideCuirassLightLow,
+  TideCuirassSlim,TideCuirassSlimLow,FangMantle,FangMantleLow,FangMantleLight,FangMantleLightLow,
+  FangMantleSlim,FangMantleSlimLow,CourierSash,CourierSashLow,CourierSashSlim,CourierSashSlimLow,
+  WayfarerClasp,WayfarerClaspLow,WayfarerClaspSlim,WayfarerClaspSlimLow,StewardApron,StewardApronLow,
+  KeeperStole,KeeperStoleLow,SurveyorCase,SurveyorCaseLow,HerbalistSatchel,HerbalistSatchelLow,
+  SawyerHarness,SawyerHarnessLow,QuarryApron,QuarryApronLow,HunterHarness,HunterHarnessLow,
+  ArchivistLedger,ArchivistLedgerLow,MarshalBaldric,MarshalBaldricLow,
+  CaptainGorget,CaptainGorgetLow,WardenTabard,WardenTabardLow,KeeperStoleLight,KeeperStoleLightLow,
+  Count };
+inline bool IsCampaignMesh(Mesh mesh){return mesh>=Mesh::SaltBlade && mesh<=Mesh::KeeperStoleLightLow;}
+inline bool IsCampaignClothing(Mesh mesh){return mesh>=Mesh::EmberCoat && mesh<=Mesh::KeeperStoleLightLow;}
+inline constexpr unsigned campaignParts=(unsigned(Mesh::KeeperStoleLightLow)-unsigned(Mesh::SaltBlade)+1)/2;
 // Fine fittings use ten local units per metre to preserve the narrow bevels.
 inline constexpr float swordUnit=.10f;
 inline constexpr unsigned faceVariantCount=5;
@@ -39,7 +59,7 @@ inline bool IsFemaleGarmentMesh(Mesh mesh) {return mesh>=Mesh::FemaleWarriorChes
 inline bool IsFemaleHeadMesh(Mesh mesh) {return mesh>=Mesh::FemaleHead && mesh<=Mesh::FemaleHeadFar;}
 inline bool IsFemaleHairMesh(Mesh mesh) {return mesh==Mesh::FemaleHair || mesh==Mesh::FemaleHairLow;}
 inline bool IsGarmentMesh(Mesh mesh) {
- return IsFemaleGarmentMesh(mesh) || (mesh>=Mesh::OldWarriorSkirt && mesh<=Mesh::OldMageBeltLow) ||
+ return IsCampaignClothing(mesh) || IsFemaleGarmentMesh(mesh) || (mesh>=Mesh::OldWarriorSkirt && mesh<=Mesh::OldMageBeltLow) ||
    (mesh>=Mesh::OldWarriorChest && mesh<=Mesh::OldWarriorVeteranChestLow) ||
    (mesh>=Mesh::OldScoutChest && mesh<=Mesh::OldScoutVeteranChestLow) ||
    (mesh>=Mesh::OldMageChest && mesh<=Mesh::OldMageVeteranChestLow);
@@ -52,6 +72,7 @@ inline bool IsHairMesh(Mesh mesh) {return IsCreatorHair(mesh) || IsFemaleHairMes
   (IsFaceVariant(mesh) && (unsigned(mesh)-unsigned(Mesh::FaceBroadHead))%5>=3);}
 inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
   if(!level) return mesh;
+  if(IsCampaignMesh(mesh))return Mesh(unsigned(Mesh::SaltBlade)+(unsigned(mesh)-unsigned(Mesh::SaltBlade))/2*2+1);
   if(IsCreatorHair(mesh))return Mesh(unsigned(Mesh::CreatorHair0)+(unsigned(mesh)-unsigned(Mesh::CreatorHair0))/2*2+1);
   if(IsFaceVariant(mesh)) {
     const unsigned index=unsigned(mesh)-unsigned(Mesh::FaceBroadHead),part=index%5;

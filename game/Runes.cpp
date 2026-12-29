@@ -9,6 +9,7 @@ void RuneState::Reset() {
   *this={};kind=equipped;
 }
 void RuneState::Advance(float dt) {
+  if(kind!=Rune::None)call.Advance(dt);
   if(glow>0) {
     glow=std::max(0.f,glow-dt);
     if(!glow)flash=Flash::None;
@@ -63,6 +64,165 @@ float RuneState::Catch(float incoming,Vec2 player) {
   ward-=caught;blocked+=caught;retort+=2*caught;
   Light(Flash::Caught,player,player);
   return caught;
+}
+
+// Select from the same live actor set as ordinary contact resolution. Practice
+// props, returning enemies and off-stage wildlife can never be secondary hits.
+bool Simulation::RuneVictim(const Enemy& e)const {
+  return e.health>0 && e.kind!=EnemyKind::Dummy && e.state!=EnemyState::Returning &&
+    !((gate_.Active() || ReplayActive()) && e.Beast()) && !WardProtected(e);
+}
+
+const char* Simulation::InvocationStatus()const {
+  using I=Invocation;
+  const auto& call=rune_.call;
+  const auto key=rune_.kind;
+  if(key==Rune::None || health_<=0 || sparring_ || Channeling() || care_.active ||
+     questDialogue_!=QuestId::None || gate_.Finished())return "Unavailable";
+  if(!call.Ready()) {
+    return call.cooldown>0?"The rune is cooling down.":
+      "Complete the rune sequence against an enemy first.";
+  }
+  const auto* e=TargetActor();
+  if(key!=Rune::Bastion) {
+    if(!e || !RuneVictim(*e) || e->Searching()) {
+      return "Choose a visible enemy without a ward.";
+    }
+    if(IronBell::Distance(player_,e->position)>I::reach) {
+      return "Move within 16 m to invoke the rune.";
+    }
+    if(!HasLineOfSight(player_,e->position))return "The target is behind an obstacle.";
+  }
+  return "";
+}
+
+bool Simulation::InRuneCircle(Vec2 centre,Vec2 point,float radius)const {
+  return IronBell::Distance(point,centre)<=radius && HasLineOfSight(centre,point);
+}
+
+const Enemy* Simulation::NextConductor(Vec2 from,EntityId previous)const {
+  const Enemy* next=nullptr;
+  const Enemy* repeat=nullptr;
+  float nearest=Invocation::jump;
+  for(const auto& e:Combatants()) {
+    if(!RuneVictim(e) || !InRuneCircle(from,e.position,nearest))continue;
+    if(e.id==previous){repeat=&e;continue;}
+    const float d=IronBell::Distance(from,e.position);
+    if(!next || d<nearest || e.id<next->id){nearest=d;next=&e;}
+  }
+  return next?next:repeat;
+}
+
+RuneAim Simulation::InvocationAim()const {
+  RuneAim aim;
+  if(!rune_.call.Ready() || *InvocationStatus())return aim;
+  aim.valid=true;
+  const auto* primary=TargetActor();
+  aim.centre=rune_.kind==Rune::Bastion?player_:primary->position;
+  if(rune_.kind==Rune::Storm) {
+    aim.Add(aim.centre);
+    const auto* other=NextConductor(aim.centre,primary->id);
+    if(other && other->id!=primary->id)aim.Add(other->position);
+  } else {
+    const float radius=rune_.kind==Rune::Ember?Invocation::blast:Invocation::halo;
+    for(const auto& e:Combatants())
+      if(RuneVictim(e) && InRuneCircle(aim.centre,e.position,radius))aim.Add(e.position);
+  }
+  return aim;
+}
+
+void Simulation::InvokeRune() {
+  using I=Invocation;
+  auto& call=rune_.call;
+  const auto key=rune_.kind;
+  if(key==Rune::None)return;
+  if(const char* reason=InvocationStatus();*reason){message_=reason;return;}
+  const auto* e=TargetActor();
+  // This is an independent instant action. It never changes the weapon's
+  // locked actor, the queued attack or the time of a projectile in flight.
+  call={};++rune_.uses;
+  gate_.bell.touched=0;
+  call.cooldown=I::lock;
+  call.origin=player_;
+  call.centre=key==Rune::Bastion?player_:e->position;
+  call.target=key==Rune::Bastion?0:e->id;
+  call.power=I::Power(key,HeavyDamage());
+  call.mend=I::Mend(MaxHealth());
+  call.next=key==Rune::Ember?I::fall:key==Rune::Storm?.12f:.08f;
+  call.pending=key==Rune::Ember?1:3;
+  const auto before=visualEventCount_;
+  EmitVisual(CombatVisualKind::RuneCast,player_,height_+1.f,facing_);
+  if(visualEventCount_>before)visualEvents_[before].discharge=key;
+  message_=I::Name(key);
+}
+
+void Simulation::ApplyRuneHit(Enemy& e,float power,float elapsed) {
+  const int previous=Level();
+  const float damage=std::min(e.health,power);
+  DealContact(e,damage,elapsed);
+  auto& trial=gate_.bell;
+  if(trial.Choir() && trial.wave==1 && damage>0 && e.id>=IronBell::cantor && e.id<IronBell::regent) {
+    trial.touched|=1<<(e.id-IronBell::cantor);
+    if(trial.touched==3 && !trial.duet) {
+      trial.duet=true;trial.flash=1.f;
+      // A shared interruption lets a melee character finish a combo, or
+      // a ranged character get clear. One cast can break the song only once.
+      for(auto& singer:enemies_)if(singer.health>0) {
+        singer.stunned=std::max(singer.stunned,2.25f);
+        singer.windup=singer.movementSpeed=0;
+        singer.exposed=std::max(singer.exposed,3.5f);
+      }
+      EmitVisual(CombatVisualKind::WatchPaid,player_,1.f,facing_);
+      message_="Duet! Defeat Kair to seal the reward.";
+    }
+  }
+  ++rune_.contacts;rune_.invoked+=damage;
+  if(e.health<=0)ResolveDefeat(e,previous,false);
+  else if(rune_.kind==Rune::Storm)e.snared=std::max(e.snared,2.f);
+  else if(rune_.kind==Rune::Ember)e.exposed=std::max(e.exposed,4.f);
+}
+
+void Simulation::PulseRune(Vec2 hero,float elapsed) {
+  using I=Invocation;
+  const auto key=rune_.kind;
+  auto& call=rune_.call;
+  auto& hit=call.hits[call.count];
+  hit.from=call.origin;hit.to=call.centre;
+  if(key==Rune::Storm) {
+    // Prefer a new neighbour each beat. A lone foe can take all three
+    // smaller hits. The preceding impact stays put even if its victim dies.
+    const bool first=!call.count;
+    if(!first)hit.from=call.hits[call.count-1].to;
+    const auto previous=first?0:call.hits[call.count-1].actor;
+    const auto* link=first?nullptr:NextConductor(hit.from,previous);
+    Enemy* next=nullptr;
+    for(auto& e:CombatantsMutable())
+      if(first?(e.id==call.target && RuneVictim(e) && InRuneCircle(hit.from,e.position,I::reach)):&e==link) {
+        next=&e;break;
+      }
+    if(!next){call.pending=0;call.next=0;return;}
+    const bool bounce=!first && next->id!=previous;
+    hit.actor=next->id;hit.to=next->position;
+    ApplyRuneHit(*next,call.power*(bounce?1.5f:1.f),elapsed);
+    call.next=I::bolt;
+  } else {
+    const bool fire=key==Rune::Ember;
+    const float radius=fire?I::blast:I::halo;
+    auto inside=[&](Vec2 p){return InRuneCircle(call.centre,p,radius);};
+    for(auto& e:CombatantsMutable())if(RuneVictim(e) && inside(e.position))
+      ApplyRuneHit(e,float(call.power),elapsed);
+    if(!fire && inside(hero)) {
+      const float health=std::clamp(MaxHealth()-health_,0.f,float(call.mend));
+      health_+=health;rune_.restored+=health;
+      if(health>0)Emit(FeedbackKind::Heal,hero,int(health));
+    }
+    call.next=I::beat;
+  }
+  ++call.count;
+  if(!--call.pending)call.next=0;
+  const auto before=visualEventCount_;
+  EmitVisual(CombatVisualKind::RunePulse,hit.to,.8f,facing_,hit.actor,elapsed);
+  if(visualEventCount_>before)visualEvents_[before].discharge=key;
 }
 
 void Simulation::Inscribe(Inscription request) {

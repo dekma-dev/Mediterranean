@@ -1,5 +1,21 @@
 # Mediterranean Roadmap
 
+## 0.1.73 — Night Choir
+
+[Night Choir](START_AND_DEBUG.md#night-choir) opens a second path after Copper. This two-act fight tests whether the player can set up a shared rune hit, redirect a tracking attack, and keep fighting once the safe space changes. A clean break builds a barrier for the last exchange. All three invocations can earn the optional Duet. The hero retains the record and ore across returns to the campaign.
+
+The local `pve_raid.mp4` frames at 96 and 104 seconds informed the space between the combatants, the energy line and the side tracker. The [Allods combat guide](https://allods.my.games/en/game/game-guide/basics) describes selecting targets with the mouse or Tab and checking ability range. Both input paths work in the new fight. Holding V shows the existing hover forecast without spending the rune. The counter on T is a prediction. Only actual hits count.
+
+Next playtest with a player who has never entered the foundry. Check whether the animated diagram teaches the difference between aiming and dodging, whether the first Echo is readable during an enemy windup, and whether a player understands why a late cast missed a Duet. Compare ranged and melee runs with three Fortitude items before changing the reward or damage values.
+
+## 0.1.72 — Rune invocations
+
+[Active runes](START_AND_DEBUG.md#rune-invocations) now give the player a decision after a successful combat sequence. Spend a short-lived charge on a delayed ground strike, a three-hit lightning chain or a stationary healing field. Hover the new T button to inspect the predicted area or the first lightning jump. Placement and timing matter in both the campaign and the foundry.
+
+The local `pve_loc2.mp4` contact sheet at 3–12 seconds guided the separation of the caster, target flash and ongoing ground effect. The first native capture showed fire across an enemy attack sector. Lower, uneven jets now leave more of that warning visible. The combat timing section in [RPG development research](docs/rpg-development-research.md) informed the separate commitment and impact checks.
+
+The trial report counts primary hits absorbed by objective shields and seconds of enemy exposure. The next playtest should compare immediate use with waiting for a second enemy to enter range. Include players using only the keyboard. Check the visibility of the next Vigil beat and hostile ground warnings together before increasing effect intensity. Run paired trials with three Fortitude items before adjusting Watch chime.
+
 ## 0.1.71 — Foundry runes
 
 [Foundry runes](START_AND_DEBUG.md#foundry-runes) bring the trial rewards back into ordinary fights. A single character slot gives a choice between alternating attacks, changing position or target, and returning absorbed damage. Compare one loadout with and without the rune using the breakdown after a trial.

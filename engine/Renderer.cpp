@@ -2,6 +2,7 @@
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
 #include "engine/Polearm.h"
+#include "engine/CreatureRig.h"
 #include "engine/Sole.h"
 #include "engine/FemaleArt.h"
 #include "engine/CreatorArt.h"
@@ -273,7 +274,13 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   const visual::Geometry* source=nullptr;
   if(atlas::IsMesh(i)) {
    auto& part=fitted[i-atlas::first].mesh;
-   if(i>=atlas::Slot(atlas::Frontier::Wolf) && i<atlas::helmet)MapLocks(part,(i-atlas::first)%atlas::lods);
+   if(i>=atlas::firstEnemy && i<atlas::helmet) {
+     auto& skin=fitted[i-atlas::first].influences;
+     const auto actor=atlas::Frontier((i-atlas::firstEnemy)/atlas::lods);
+     authored::articulation::Fit(atlas::Base(actor),part,skin.data(),true);
+     // Hooves and claws precede the contiguous strip run, like a yoke lining.
+     if(i>=atlas::Slot(atlas::Frontier::Wolf))MapLocks(part,(i-atlas::first)%atlas::lods,&skin);
+   }
    if(i<atlas::firstEnemy && (i-atlas::first)/atlas::lods%unsigned(atlas::Piece::Count)==unsigned(atlas::Piece::Yoke))
      MapLocks(part,(i-atlas::first)%atlas::lods,&fitted[i-atlas::first].influences);
    source=&part;
@@ -283,6 +290,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
    catch(const std::exception& exception){const std::string message=exception.what();error_=L"Blender mesh: "+std::wstring(message.begin(),message.end());return false;}
    const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
    const unsigned lod=(i-authored::firstMesh)%authored::lodCount;
+   authored::articulation::AlignHands(asset,generated);
    if((asset==authored::Asset::Oak && lod==0) || (asset==authored::Asset::Pine && lod<=1))
      visual::MapCanopy(generated,asset==authored::Asset::Pine);
    if(asset==authored::Asset::Cottage || asset==authored::Asset::Inn ||
@@ -298,7 +306,9 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   vertices.insert(vertices.end(),mesh.vertices.begin(),mesh.vertices.end());
   if(atlas::IsMesh(i)) {
     auto& part=fitted[i-atlas::first];
-    if(atlas::Skinned(i))influences.insert(influences.end(),part.influences.begin(),part.influences.end());
+    if(atlas::Skinned(i)) {
+      influences.insert(influences.end(),part.influences.begin(),part.influences.end());
+    }
     part={};
   } else if(visual::IsBodyMesh(static_cast<visual::Mesh>(i))) {
     const auto& weights=previewBody?previewBody->influences:visual::CharacterBody(visual::BodyMeshLevel(kind),visual::MeshBodyModel(kind)).influences;
@@ -323,6 +333,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
     const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
     const auto start=influences.size();
     for(const auto& vertex:mesh.vertices)influences.push_back(authored::Influence(asset,vertex.position));
+    authored::articulation::Fit(asset,mesh,influences.data()+start,false);
     authored::polearm::Attach(asset,mesh,influences.data()+start);
   }
  }
@@ -700,10 +711,10 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
   world_[selected].back().radius+=1.f;
  }
 }
-void Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture,atlas::Frontier model) {
+unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture,atlas::Frontier model) {
  const auto before=bodyCount_;
  DrawAuthoredAsset(asset,position,{1,1,1},yaw,detail);
- if(bodyCount_==before) return;
+ if(bodyCount_==before)return visual::maxBodies;
  auto& item=world_[authored::Slot(asset,detail>=3?0:std::min(detail,2u))].back();
  item.instance.color=tint;
  // A coat or harness follows the same palette, including the defeated pose.
@@ -726,6 +737,7 @@ void Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,
   XMStoreFloat4x4(&gpu.joints[bone],XMMatrixTranspose(XMLoadFloat4x4(&palette.joints[bone])));
   XMStoreFloat4x4(&gpu.normals[bone],XMMatrixTranspose(XMLoadFloat4x4(&palette.normals[bone])));
  }
+ return before;
 }
 void Renderer::DrawTidalBasin(const XMFLOAT3& p,float rx,float rz) {
  if(!(rx>0 && rz>0))return;
@@ -969,10 +981,12 @@ void Renderer::DrawAtlasPiece(atlas::Cut cut,atlas::Piece piece,unsigned body,co
 void Renderer::DrawGarment(visual::Mesh mesh,unsigned body,const XMMATRIX& transform,const XMFLOAT4& paint,float side,float back,float hem) {
  if(body>=bodyCount_ || !visual::IsGarmentMesh(mesh)) {error_=L"Invalid skinned garment owner.";frameFailed_=true;return;}
  const bool belt=mesh>=visual::Mesh::OldWarriorBelt && mesh<=visual::Mesh::OldMageBeltLow;
- if(bodyModels_[body]==visual::BodyModel::Female)mesh=femaleart::GarmentMesh(mesh);
+ if(!visual::IsCampaignClothing(mesh) && bodyModels_[body]==visual::BodyModel::Female)mesh=femaleart::GarmentMesh(mesh);
  Queue(mesh,transform,paint,visual::Material::Count,visual::ShadowMode::Cast,2);
  auto& item=world_[unsigned(mesh)].back();item.body=std::uint8_t(body);
- item.instance.surface.z=float(body);item.instance.surface.w=-8;
+ // The campaign overgarments were fitted to the outside of the VI tunic.
+ // Use the same skin path as that tunic, without the undercoat inset.
+ item.instance.surface.z=float(body);item.instance.surface.w=visual::IsCampaignClothing(mesh)?0.f:-8.f;
  // This component isn't used by the normal transform (direction w=0).
  item.instance.normal._44=belt?2.f:1.f;
  item.instance.normal._41=std::isfinite(side)?std::clamp(side,-.07f,.07f):0;

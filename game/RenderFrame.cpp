@@ -27,7 +27,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   renderer.SetAtmosphereTime(atmosphereTime_);
   const auto& night=scene_.World().watch.night;
   const auto shore=rpg::DrownedQuay::Distance(scene_.Player().position,rpg::DrownedQuay::centre);
-  if(hud_.Gate().bell.Active())renderer.SetNight(.59f+.085f*hud_.Gate().bell.wave);
+  if(hud_.Gate().bell.Choir())renderer.SetNight(.48f);
+  else if(hud_.Gate().bell.Active())renderer.SetNight(.59f+.085f*hud_.Gate().bell.wave);
   else if(rpg::WorldMap::Offshore(scene_.Player().position)) {
     const auto& a=scene_.World().watch.cutters;
     // Dawn breaks as the pilot takes the three runners in tow.
@@ -85,6 +86,9 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   quayview::Draw(renderer,scene_,time_);
   ledgerview::Draw(renderer,scene_,time_);
   ironview::Draw(renderer,scene_,hud_.Gate(),time_);
+  if(drawInterface_ && hud_.InvocationAim().valid &&
+     interface_.PreviewInvocation(float(renderer.Width()),float(renderer.Height())))
+    runeview::Preview(renderer,scene_.Player().position,hud_.Engraving().kind,hud_.InvocationAim(),time_);
   runeview::Draw(renderer,scene_.Player(),hud_.Engraving(),time_);
   millview::Draw(renderer,scene_,time_);
   tollview::Draw(renderer,scene_,time_);
@@ -157,10 +161,6 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       continue;
     }
     const bool captain=enemy.kind==rpg::EnemyKind::Captain;
-    CharacterOutfit enemyOutfit; enemyOutfit.armor=captain; enemyOutfit.helm=captain;
-    enemyOutfit.face=HumanFace::Broad;enemyOutfit.appearance={0,1,0};
-    if(enemy.kind==rpg::EnemyKind::Wraith) {enemyOutfit.weapon=false;enemyOutfit.cloak=true;}
-    if(enemy.Boss()) {enemyOutfit.shoulders=true;enemyOutfit.cloak=true;enemyOutfit.gloves=true;}
     const auto& pose=actors_[i];
     if(enemy.kind!=rpg::EnemyKind::Trainer) {
       const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
@@ -182,8 +182,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground+lift,enemy.position.z},yaw,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
         enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture,FrontierLook(enemy));
     } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
-      enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:enemy.kind==rpg::EnemyKind::Trainer?XMFLOAT4{.55f,.46f,.22f,1}:enemy.kind==rpg::EnemyKind::Wraith?XMFLOAT4{.35f,.30f,.61f,1}:enemy.kind==rpg::EnemyKind::Reaver?XMFLOAT4{.53f,.34f,.19f,1}:captain?XMFLOAT4{.36f,.19f,.48f,1}:XMFLOAT4{.65f,.2f,.25f,1},
-      enemyOutfit,trainer_,std::uint64_t(enemy.id)+16);
+      enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{.55f,.46f,.22f,1},
+      CharacterOutfit::Trainer(),trainer_,std::uint64_t(enemy.id)+16);
     if (scene_.Target() && enemy.id==scene_.Target()->id) {
       // An open ground outline leaves feet and shadows visible. Health belongs
       // to the target HUD instead of a floating opaque block above the head.

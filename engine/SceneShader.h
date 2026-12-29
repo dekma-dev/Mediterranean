@@ -1312,7 +1312,16 @@ float4 ShadeSurface(VOut i) {
  float3 albedo=i.tint.rgb*detail;
  float stitchPixel=clamp(max(length(ddx(i.tp)),length(ddy(i.tp))),.00045,.035);
  [branch] if(i.bodyStyle==0 && i.creator.x==-5)
+ {
    BootLeather(albedo,roughness,i.tp,i.creator.y,i.creator.z,stitchPixel);
+   // A broken dust line just above the sole and rubbed leather at the toe.
+   float grit=Noise(i.tp.xz*47+i.tp.y*21);
+   float dirt=(1-smoothstep(.017,.048+.036*grit,i.tp.y))*(.07+.17*grit);
+   float toe=smoothstep(.118,.196,i.tp.z)*(1-smoothstep(.05,.11,i.tp.y));
+   float rub=toe*smoothstep(.51,.81,grit);
+   albedo=lerp(albedo,float3(.31,.215,.13),dirt+.105*rub);
+   roughness=clamp(roughness+.22*dirt-.074*rub,.38,.98);
+ }
  else if(i.bodyStyle==0 && i.creator.x<0) {
    // A slit can open across a large angle. Inside faces show a turned
    // lining, and crossing stitches fade on overstretched triangles.

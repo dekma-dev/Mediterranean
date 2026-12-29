@@ -17,7 +17,7 @@ void RenderLoading(Renderer& renderer,LoadingStage stage);
 enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch,Trials,Runes };
 enum class SpellFilter { All, Learned, Missing };
 enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,Spellbook,FilterSpells,BindSpell,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain,Trophies,InspectTrophy,BuybackPage,ForgeWindow,ForgeStyle,ForgeGrade,Trials,EnterTrial,Runes,Inscribe };
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain,Trophies,InspectTrophy,BuybackPage,ForgeWindow,ForgeStyle,ForgeGrade,Trials,EnterTrial,Runes,Inscribe,Invoke };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -73,6 +73,12 @@ class Interface {
 public:
   static constexpr int hotbarSlots=20;
   int ActionBarPercent() const { return actionBarPercent_; }
+  static constexpr Rect invokeButton{943,593,66,72};
+  bool previewHeld=false,choirPage=false;
+  bool PreviewInvocation(float width,float height)const {
+    return !HasPanels() && !dragging_ && (previewHeld ||
+      ActionHudLayout::At(width,height,ActionBarPercent()).bars.Map(invokeButton).Contains(mouseX_,mouseY_));
+  }
   void SetActionBarPercent(int percent) {
     percent=std::clamp(percent,80,120);
     if(percent==actionBarPercent_) return;

@@ -1,4 +1,4 @@
-#include "tests/IronBellFixture.h"
+#include "tests/ChoirFixture.h"
 #include "tests/FoundryFixture.h"
 #include <iostream>
 #include <memory>
@@ -100,6 +100,108 @@ void SecondChance() {
   Check(alternate->Save()==home && alternate->LeaveGateDrill() && alternate->Save()==home,
     "Victory mutated a shared campaign checkpoint");
 }
+void Choir(Simulation& s,int hz,bool withRune) {
+  const auto base=s.Save();
+  const auto ore=s.ForgeResources().earned;
+  const int expected=(s.Trials().best[3]?0:6)+(withRune && !s.Trials().duet?3:0);
+  Check(s.EnterGateDrill(BellRecords::choir),"Choir entry");
+  const auto& t=s.Gate().bell;
+  bool checked=false;
+  int broken=0;
+  for(int tick=0;tick<hz*151 && !s.Gate().Finished();++tick) {
+    const auto before=t.plates;
+    const bool hadDuet=t.duet;
+    s.Update(1.f/hz,ChoirAct(s,withRune));
+    if(!hadDuet && t.duet && t.wave==1) {
+      Check(t.touched==3 && s.Engraving().contacts>=2,"Unconfirmed duet");
+      for(const auto& a:s.Enemies())if(a.health>0)
+        Check(a.stunned>2.f && a.exposed>3.f && !a.windup,"Duet failed to silence the pair");
+    }
+    if(before && t.plates!=before) {
+      ++broken;
+      Check(s.Barrier()>0,"Clean prism did not provide protection");
+    }
+    if(t.plates)Check(s.Enemies()[0].health==s.Enemies()[0].MaxHealth() &&
+      B::Distance(s.Enemies()[0].position,B::centre)<.001f,"Kair moved or lost health before the third prism");
+    if(t.beat==Beat::Chant && !checked) {
+      checked=true;
+      Check(t.InBeam(s.Player()) && t.Aligned(),"Lock missed the indicated crystal");
+      auto idle=std::make_unique<Simulation>(s);
+      float hp=idle->Health();
+      const auto& b=idle->Gate().bell;
+      Command attack;attack.ability=0;
+      for(int i=0;i<2*hz;++i)idle->Update(1.f/hz,attack);
+      Check(b.beat==Beat::Aftershock && b.broken && b.errors==1 && idle->Health()<hp &&
+        b.axis.x==t.axis.x && b.axis.z==t.axis.z && idle->Save()==base,"Staying in the beam");
+      Check(idle->EnterGateDrill() && idle->Gate().bell.Choir() && !idle->Gate().bell.duet &&
+        idle->LeaveGateDrill() && idle->Save()==base,"Abandoned duet paid");
+    }
+  }
+  std::cout<<"choir "<<int(s.Class())<<" at "<<hz<<" phase "<<int(s.Gate().phase)<<" wave "<<t.wave
+    <<" hp "<<s.Health()<<" duet "<<t.duet<<" shots "<<t.cycle<<" errors "<<t.errors<<" time "<<s.Gate().time
+    <<" prisms "<<broken<<" uses "<<s.Engraving().uses<<" earned "<<t.payout
+    <<" boss hp "<<s.Enemies().front().health<<" taken "<<s.Gate().taken<<"\n";
+  Check(checked && broken==3 && s.Gate().phase==Phase::Victory,"Choir victory");
+  Check(t.duet==withRune && t.payout==expected,"Wrong choir credit");
+  const auto saved=s.Save();
+  Check(s.LeaveGateDrill() && s.Save()==saved && s.Load(saved) && s.Save()==saved &&
+        s.ForgeResources().earned==ore+expected,"Lost choir record or ore");
+  const auto at=saved.find("CHOIR ");
+  Check(at!=saved.npos,"Missing optional section");
+  for(auto line:{"CHOIR 500 4","CHOIR 179 0","CHOIR 1501 1","CHOIR 490 0\nCHOIR 450 2"}) {
+    auto bad=saved;bad.replace(at,bad.find('\n',at)-at,line);
+    Check(!s.Load(bad) && s.Save()==saved,"Invalid choir section changed the campaign");
+  }
+}
+void Bearings() {
+  B b;b.tier=BellRecords::choir;b.plates=7;
+  for(int j=0;j<3;++j) {
+    b.axis=B::chords[j];b.echo=false;
+    Check(b.Aligned()==(1<<j) && b.InBeam(b.BeamAt(3.f,1.17f)) &&
+         !b.InBeam(b.BeamAt(3.f,1.19f)) && !b.InBeam(b.BeamAt(-5.f)) &&
+         !b.InBeam(b.BeamAt(9.7f)),"Projected ray disagrees with hit");
+    b.echo=true;b.plates=0;
+    Check(b.InBeam(b.BeamAt(-5.f)) && !b.Aligned(),"Echo did not span both sides");
+    b.plates=7;
+  }
+}
+void EmptyLane(const std::string& save) {
+  Simulation s;Check(s.Load(save) && s.EnterGateDrill(BellRecords::choir),"Miss setup");
+  const auto& t=s.Gate().bell;
+  for(int k=0;k<60*50 && t.beat!=Beat::Aim;++k)s.Update(1.f/60,ChoirAct(s,false));
+  Check(t.beat==Beat::Aim,"No aiming phase");
+  for(int k=0;k<60*7 && t.beat!=Beat::Aftershock;++k) {
+    Command c;
+    const auto goal=t.beat==Beat::Aim?Vec2{B::centre.x+4.f,B::centre.z}:t.BeamAt(3.f,3.f);
+    if(B::Distance(s.Player(),goal)>.25f) {
+      c.movement={goal.x-s.Player().x,goal.z-s.Player().z};c.sprint=true;
+    }
+    s.Update(1.f/60,c);
+  }
+  Check(t.plates==7 && t.errors==1 && !t.broken && s.Save()==save,"Empty lane counted as a break");
+  for(int k=0;k<600 && t.plates==7;++k)s.Update(1.f/60,ChoirAct(s,false));
+  Check(t.plates==6 && t.errors==1 && t.broken==1,"Could not retarget after a miss");
+}
+void LateInvocation(const std::string& save) {
+  // Fork at the first two-target preview and compare the same banked
+  // charge against one surviving cantor. No timer or actor edits.
+  Simulation s;Check(s.Load(save) && s.EnterGateDrill(BellRecords::choir),"Duet fork");
+  const auto& t=s.Gate().bell;
+  for(int j=0;j<900 && s.InvocationAim().targets!=2;++j)s.Update(1.f/60,ChoirAct(s));
+  Check(s.InvocationAim().targets==2 && !s.Engraving().uses,"Missed first opportunity");
+  auto early=std::make_unique<Simulation>(s);
+  Command cast;cast.invoke=true;
+  early->Update(1.f/60,cast);
+  for(int j=0;j<60;++j)early->Update(1.f/60,{});
+  Check(early->Gate().bell.duet && early->Engraving().uses==1,"Shared lightning missed");
+  for(int j=0;j<600 && s.Enemies()[0].health>0 && s.Enemies()[1].health>0;++j)
+    s.Update(1.f/60,ChoirAct(s,false));
+  Check(s.InvocationAim().targets==1 && !s.Engraving().uses,"No single-target follow-up");
+  s.Update(1.f/60,cast);
+  for(int j=0;j<60;++j)s.Update(1.f/60,{});
+  Check(!t.duet && s.Engraving().contacts==3 && s.Engraving().uses==1 &&
+        early->Save()==save && s.Save()==save,"Repeat hits paid for two voices");
+}
 void Journey(ClassId id,int hz) {
   Simulation s;Check(s.CreateCharacter(id,"Calder"),"New hero");
   const auto original=s.Save();
@@ -121,10 +223,30 @@ void Journey(ClassId id,int hz) {
   Check(start!=invalid.npos,"Trial record missing after forging");
   invalid.erase(start,invalid.find('\n',start)-start+1);
   Check(!copy.Load(invalid) && copy.Save()==upgraded,"Forged gear without supporting ore");
+  Check(!s.Trials().Open(5),"Unknown foundry tier");
+  if(id==ClassId::Warrior)EmptyLane(upgraded);
+  Choir(s,hz,false);
+  Check(!s.Trials().Open(3) && s.RuneRank()==1,"Choir bypassed silver");
+  Command engrave;engrave.inscription={Rune::None,Rune::Storm};s.Update(.01f,engrave);
+  if(id==ClassId::Warrior)LateInvocation(s.Save());
+  Choir(s,30,true);
+  Choir(s,144,true);
+}
+void OtherInvocations() {
+  for(auto key:{Rune::Ember,Rune::Bastion}) {
+    Simulation s;
+    Check(s.CreateCharacter(key==Rune::Ember?ClassId::Warrior:ClassId::Priest,"Galen"),"Choir hero");
+    Fight(s,1,60);
+    Check(s.LeaveGateDrill(),"Leave Copper");
+    Command c;c.inscription={Rune::None,key};s.Update(.01f,c);
+    Check(s.Engraving().kind==key,"No engraving");
+    Choir(s,60,true);
+  }
 }
 }
 int main()try {
+  Bearings();
   for(auto id:{rpg::ClassId::Warrior,rpg::ClassId::Mage,rpg::ClassId::Scout,rpg::ClassId::Priest})Journey(id,60);
-  Veteran();Failures();SecondChance();
+  Veteran();Failures();SecondChance();OtherInvocations();
   std::cout<<"PASS Iron Bell\n";
 } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

@@ -62,8 +62,8 @@ inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      XMStoreFloat4x4(&palette.normals[bone],XMLoadFloat4x4(&palette.normals[bone])*rotation);
    };
    if(asset==Asset::Boar) {
-     // This accepted rig has one bone per leg. Swing it about the shoulder and
-     // allow only a small vertical reach adjustment; do not invent knee weights.
+     // Correct the original clip driver first. BoarLegs then solves the
+     // hock and hoof from its corrected target before applying collapse.
      const auto rotation=Align(XMVectorSubtract(paw,hip),XMVectorSubtract(target,hip));
      const auto rotated=XMVectorAdd(hip,XMVector3TransformNormal(XMVectorSubtract(paw,hip),rotation));
      // The pastern in a full bound flexes more than this single-bone

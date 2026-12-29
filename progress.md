@@ -1,5 +1,31 @@
 # Mediterranean Progress
 
+## 0.1.73 — Night Choir (2026-12-28)
+
+The foundry now has a separate two-act encounter after Copper. Open F7 and choose Night Choir to see an animated demonstration. During the first act, hitting both singers with one active rune interrupts their attacks, stuns survivors for 2.25 seconds and exposes them for 3.5 seconds. A small counter on T and a keyboard forecast on V show when a second target is available.
+
+Kair tracks the hero and locks a one-way beam for 1.65 seconds. Align it with a live prism and step aside to stock up on protection. After three breaks, Kair leaves the centre and the broken crystals emit alternating two-way attacks. The world, minimap and damage check use the same direction and half-width. Native captures showed the nearest prism overlapping the hero and a white discharge obscuring its debris. The revised opening angle, focus at long zoom and split violet streaks address these cases.
+
+The optional CHOIR section follows the original TRIALS record. Victory credits six ore once, and a winning Duet credits three more once. Both rewards contribute to the normal forge budget. An abandoned attempt leaves the suspended campaign and its best time intact. Silver and Iron still control the higher rune ranks.
+
+Scripted victories cover Warrior, Mage, Scout and Priest at 60 steps per second without an active rune and at 30 and 144 with Stormstep. A paired test forks at a two-target forecast. A shared arc earns the Duet, while three hits against one survivor do not. Skyfall and Vigil also earned the Duet in separate runs. Additional checks cover empty casts, failed dodges, retries, first and repeat payouts, loading prior saves and malformed records. See the [manual checks](tests/manual-smoke.md#night-choir-0173) for the remaining playtest.
+
+In the first version of the floor, decorative ribbons filled the effect buffer. The minimap showed a real attack that the world could no longer display. The inlays now use solid instances and the lane is submitted before the outer decorations. In the final eight sampled combat frames the highest count was 5,304 of 6,144 effect vertices. This measures the scripted sequence only. It does not guarantee headroom during every spell combination.
+
+Seventeen selected Release suites passed. After the floor correction the native camera suite passed again with a buffer check and a capture of the first full-width Echo strike. Both Debug combat suites and the final Debug startup and rendering smoke test passed. Difficulty and sound balance still need a human playtest.
+
+## 0.1.72 — Rune invocations (2026-12-28)
+
+The first successful rune discharge against a hostile banks an active spell. Use **T** or the separate button next to the two hotbar rows. The forecast highlights the area and current recipients of Skyfall or Vigil. Forked current shows the primary and its closest valid neighbour. The simulation rechecks the relevant position, range, immunity and cover at contact. The F4 cards show damage and healing for the equipped loadout. No skill binding or save migration is required.
+
+Skyfall commits to a fixed ground point. A falling plume, impact light, molten fractures and cinders share the contact clock. Forked current follows up to three actual contact positions, with extra damage on a jump between actors. Vigil stays where it was cast. Its moving lights and action button mark the next healing pulse. Positional cast and impact sounds reuse the existing audio bank.
+
+Weapon and rune contacts share enemy aggression, damage feedback, kill handling, campaign progress and trial accounting. Secondary rune hits cannot generate further charges. The trial report separates active hits, damage and effective healing from passive discharges. The shield metric counts protected primary contacts. The exposure timer counts overlapping windows once.
+
+Scripted Copper trials covered Warrior, Mage, Scout and Priest at 30, 60 and 144 simulation steps per second. The same injured Priest received 12 health by staying in Vigil and 4 by leaving after the first pulse at each rate. These are controlled tests of spell timing. No class or gear balance changes follow from these results. The [manual checklist](tests/manual-smoke.md#rune-invocations-0172) covers gameplay, sound and UI checks.
+
+Verification covered 17 selected Release suites, the Runes and Iron Bell suites in Visual Studio Debug, the localization audit and a Release startup check on an isolated mage. The extended field case locks a lightning bolt onto the roadside captain, changes selection, verifies the return jump and reloads a snapshot from before the first impact. The restored game must emit no delayed bolts. The native camera test captures the three forecasts, meteor descent, impacts and result card using simulated key and pointer input. Subjective audio balance and player trials are still open.
+
 ## 0.1.71 — Foundry runes (2026-12-23)
 
 Press **F4** or open Runes from the forge or the trial board. Two earned ore unlock all three options, even after the ore has been spent. One rune may be active per character. Silver and Iron victories strengthen every rune. A hero with no rune retains the prior combat rules and save shape. An optional RUNE record stores the selection. Loading validates it against earned ore. Pending attacks, temporary wards and trial statistics are never restored from the record.
