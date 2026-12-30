@@ -5,7 +5,12 @@ namespace ui {
 HudActor::HudActor(const rpg::Simulation& s,const rpg::Enemy& e):ActorFrame(e),
   maximum(e.MaxHealth()),enraged(e.Enraged()),interruptible(e.Interruptible()),
   visibleCast(s.VisibleEnemyCast(e)),protectedActor(s.CourtProtected(e)),warded(s.WardProtected(e)),finisher(s.FinisherSetup(e)),elite(e.elite),
-  name(e.Name()),attackName(e.AttackName()),counterplay(e.Counterplay()) {}
+  name(e.Name()),attackName(e.AttackName()),counterplay(e.Counterplay()) {
+  if(s.Gate().bell.Peal() && warded) {
+    interruptible=false;
+    counterplay="LEAVE THE ATTACK SECTOR";
+  }
+}
 
 void HudSnapshot::Capture(const rpg::Simulation& s,std::uint64_t sequence,const rpg::StepEvents* accepted){
   if(!map_)map_=std::make_shared<const rpg::WorldMap>(s.Map());

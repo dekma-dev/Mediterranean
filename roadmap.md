@@ -1,5 +1,91 @@
 # Mediterranean Roadmap
 
+## 0.1.89 — Storm hunt
+
+The [second hunt](START_AND_DEBUG.md#storm-hunt) brings the jump from the bell trials into Greyfield. The player can line up a charge, run into the shelter of the next intact barricade and stay there to bait the next charge. Losing that shelter changes the final exchange. The crest reaches a warrior beside the beast before it reaches a mage near the fence. Survival depends on where the hero stands when the wave passes.
+
+Next for R6, compare the [first ordinary hunt](tests/manual-smoke.md#the-iron-tusker-0188) and the [first storm](tests/manual-smoke.md#storm-hunt-0189) without explaining the markers. Watch whether the player spots the next blue pad, recognises the last jump cue and finds the trophy after a return to camp. Compare the cue with the foot contact at low camera pitch. Keep the current class balance, level cap and camp supplies during these checks.
+
+## 0.1.88 — The Iron Tusker
+
+R6 now has a [field hunt](START_AND_DEBUG.md#the-iron-tusker) within walking distance of the first orchard fire. A warrior must close after a crash. A mage can keep casting from outside the stomp. Both have to read the ground and step across a locked charge. The orchard return gives the bread route a practical use after a defeat.
+
+Next, use the [first attempt checklist](tests/manual-smoke.md#the-iron-tusker-0188) to see whether players can identify the second intact stake, distinguish the jump warning from the dodge and find the return coach after the grain delivery. Keep the existing supply limit and eight camps until the wider route has also been played without coaching.
+
+## 0.1.87 — Trail bread and return fires
+
+[The baker's follow-up](START_AND_DEBUG.md#trail-bread-and-return-fires) makes both oven choices useful on long trips. The player times three strokes at the stove, marks a clearing on F8 and lights a fire in person. A loaf buys a return to that camp after a defeat. The player can always return to Dawnwatch for free.
+
+R6 still needs an [uncoached run](tests/manual-smoke.md#trail-bread-and-return-fires-0187) from Iva's first lamp through the first defeat away from town. Record where players go after the last delivery, whether they recognise the backwards pass and whether the recovery screen makes the price clear. Use those observations before changing the supply limit or the number of camps.
+
+## 0.1.86 — The grain cart
+
+R6 now links [the trip back from Greyfield](START_AND_DEBUG.md#the-grain-cart) to Iva's three defences and the south gate. A wound affects the throw at that particular stop. The road signs and F8 report preserve the outcome at the pass. The player chooses which settlement benefits from the delivery and opens a permanent route to the farm.
+
+The [first-player check](tests/manual-smoke.md#the-grain-cart-0186) remains open. Compare a new hero with a veteran who has cleared the pass. Observe whether players can read the return order, recover from a spill and predict the effect of their choice before they click. Both ovens now offer the follow-up so either choice can be tested.
+
+## 0.1.85 — Lights on the farm road
+
+[Iva's escort](START_AND_DEBUG.md#lights-on-the-farm-road) brings the floor decision from Storm bell to the road out of Dawnwatch. A player can protect a travelling ally without entering a trial, recover after a missed defence and see the consequences at the south gate. The lit posts, individual wounds, payment and one-use signal survive a return to the campaign.
+
+The [first-player check](tests/manual-smoke.md#lights-on-the-farm-road-0185) is open. Compare a fresh player with one who knows the bell. Watch whether they stay on the seal through impact and whether they understand the second alarm without an explanation.
+
+The farm and watch follow-up is implemented in 0.1.86. The original gate result and one-time payment survive either job order.
+
+## 0.1.84 — Storm bell
+
+[Storm bell](START_AND_DEBUG.md#storm-bell) carries the moving warning, ring position and counter timing into a scored fight. A rehearsal is open to a new character. Winning The Last Peal unlocks the personal record. The telegraph shows the final strike independently of the moving blades. The counter display uses the committed hit time, including projectile travel.
+
+The [first-player check](tests/manual-smoke.md#storm-bell-0184) is still open. Record whether players leave the red strip or chase the rotating gold line, when they cross the circle and how they explain a projectile lost to the returning ward. Compare a melee hero with a caster at low camera pitch. Keep ore, rune and class balance stable pending actual player observations.
+
+Next for R6, bring one of these decisions into a campaign encounter on the existing map. Give the player a reason to move before the attack, a visible consequence for an ally and a way to recover from a failed defence. Verify both outcomes through save and reload. Keep trial records optional for the campaign.
+
+## 0.1.83 — Crossed bells
+
+[Crossed bells](START_AND_DEBUG.md#crossed-bells) lets a new hero fight Kair over three health thresholds. The lesson results now lead directly into that duel or the unlocked Last Peal. The first Fight pace exchange and the first double toll in each fight can be compared in the same session. Review shows the safe gap, jump and counter timing for the recorded pattern.
+
+Next, run the [blind transfer check](tests/manual-smoke.md#crossed-bells-0183) with a new player and a veteran. Note whether players distinguish a second lane from a mistimed jump and recognise how the shrinking window affects a slow projectile. Test the six-spoke lock under a low camera with a large spell already in flight. Use those observations to decide which cues to retain in a scored encounter. Keep the current ore, rune and class rules intact.
+
+## 0.1.82 — Kair's cadence
+
+The [three exchanges](START_AND_DEBUG.md#kairs-cadence) isolate the final duel's double toll and add a timed counterattack. A new hero can practise before unlocking the duels. The first tempo teaches the sidestep. Fight pace matches the scored release. Rapid shortens the window to test whether the player can repeat the sequence. The scored duel shares the two clearance checks. The chime, foot cues and timed counter are specific to practice.
+
+Next, use the [blind play check](tests/manual-smoke.md#kairs-cadence-0182). Compare the first attempt at fight pace with the first scored Kair opening. Check whether the second chime causes an early jump, whether a low camera hides the exit and whether melee and ranged players understand when a strike counts. Keep the recorded margins separate from human observations. Leave ore, runes and class balance unchanged.
+
+## 0.1.81 — The Last Peal
+
+The [three duels](START_AND_DEBUG.md#the-last-peal) turn the last practice goal into a scored run. Roan tests evasion, Varg tests jump timing and Kair combines two threats on a single beat. His beam and the floor strike have separate checks. Each opening has a first-try seal. A mistake leaves a chance to recover and finish the run.
+
+The results table connects each opponent to the opening in the battle review. It follows a successful exercise without the trail into the next scored fight. A missed prism in the Night Choir now shows the closest surviving socket and the minimum angle needed to hit it.
+
+Next, run the [play check](tests/manual-smoke.md#the-last-peal-0181) with players who have never seen the double toll. Record whether they leave the beam early, jump at lock or wait for the floor strike. Check the timing from a low camera, in a small window and under heavy combat effects. Use those observations to decide whether the countdown needs a second cue. Keep ore and rune balance stable.
+
+## 0.1.80 — Play a warning again
+
+[Moment practice](START_AND_DEBUG.md#practise-a-moment) connects the review to the fight. Choose a contact, take control from its original warning and see whether a different action works. Review either side of a build comparison, chain the recorded mistakes with E and repeat without the route overlay. The campaign keeps the outcome of the scored run.
+
+The design references are the repeatable role challenges in [Blizzard's Proving Grounds](https://worldofwarcraft.blizzard.com/en-us/news/24264421) and the successive enemy waves in [Arena of Heroes](https://allods.ru/about.php?show=heroes_arena). The individual exercises here come from the player's own local fight.
+
+The next [play check](tests/manual-smoke.md#practise-a-moment-0180) measures what carries over into an unassisted fight. Ask a player to avoid Roan, jump Varg's wave and leave Kair's return beam. Compare the first contact, the first clean retry without a trail and the next scored attempt. Keep shielded contacts separate from dodges. Check whether someone who missed the crystal without taking damage corrects their aim. Leave the rune balance unchanged until that comparison includes actual player runs.
+
+## 0.1.79 — Battle review
+
+The [review controls](START_AND_DEBUG.md#review-a-trial) let players inspect a completed bell fight or Choir lesson and replay the lead-in to a mistake. The two builds share a stage comparison. The recorded attacks, losses, shields, mechanical errors and potion counts come from the played fight. Returning to the result keeps the real attempt and equipped side intact.
+
+The [reverse-order trials](progress.md#0179--battle-review-2026-12-29) reproduce the Mage difference in both orders. The first practical question for the [next session](tests/manual-smoke.md#battle-review-0179) is whether a player can explain the first hit, replay its warning and avoid that attack on the next attempt. Try Roan during Skyfall and the return beam in the Choir. Check whether the player recognises a mechanic failure that costs no health. Keep rune numbers unchanged until a human run separates invocation timing and Duet from passive absorption.
+
+## 0.1.78 — Combat and town readability
+
+The [December visual audit](revisor_resume/2026-12-29-visual-audit.md) identified six issues around damage boundaries, HUD placement, map lettering, equipment, the market and the pine visibility test. The [play checks](tests/manual-smoke.md#combat-and-town-readability-0178) cover the fixes at the original viewpoints.
+
+For the next player session, ask someone to leave Roan's strike during Skyfall without reading the countdown, find the quartermaster without labels and place a pin beside the northern road. Record the first wrong turn or missed boundary. Repeat the existing paired trial plan before adjusting rune balance.
+
+## 0.1.77 — The proving forge
+
+[Paired trials](START_AND_DEBUG.md#compare-two-loadouts) let a player try two sets of tempers and runes against the same enemies. The campaign keeps its original equipment and resources. A stage clock and the final comparison separate time spent on the encounter mechanics, health lost, armour reduction, total shield absorption and the rune's share. All four regular trial fights now have keyboard entry.
+
+The [first paired runs](progress.md#0177--the-proving-forge-2026-12-29) found a large difference in the health lost by a Mage using Watch chime with three Fortitude pieces. The result includes earlier kills and interruptions. Before changing the rune, have players repeat the same encounter in reverse order, then compare three Fortitude pieces with an offensive temper at the same rank. Record missed mechanics, potion use and whether the player earned a Duet. Test whether a new player can start Copper, switch to the Choir and read the checkpoint lead without consulting the manual.
+
 ## 0.1.76 — Night Choir rehearsals
 
 [Three playable lessons](START_AND_DEBUG.md#rehearse-one-mechanic) let the player practise a shared invocation, crystal alignment and the three Echo lanes before winning Copper. Each lesson uses the actual arena and combat rules. In the full trial the result now distinguishes the invocation forecast from the contacts that actually landed. Practice aids and equipment loans stay inside the rehearsal.

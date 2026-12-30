@@ -36,7 +36,8 @@ inline std::vector<Buffer> Layouts() {
         {FIELD(visual::TransientLight,positionRadius),FIELD(visual::TransientLight,colorPower)}},
       FIELD(visual::TransientLightBlock,canopyPlayer),FIELD(visual::TransientLightBlock,canopyOpponent),
       {"searchBeams",offsetof(visual::TransientLightBlock,searchBeams),sizeof(visual::TransientLightBlock::searchBeams),0,2,
-        {FIELD(visual::SearchBeam,originRadius),FIELD(visual::SearchBeam,axis)}}}},
+        {FIELD(visual::SearchBeam,originRadius),FIELD(visual::SearchBeam,axis)}},
+      {"soleContacts",offsetof(visual::TransientLightBlock,soleContacts),sizeof(visual::TransientLightBlock::soleContacts),1,16}}},
     {"SpellVolumes",slot::volumes,sizeof(Volumes),{{"spellVolumes",0,sizeof(Volumes),0,unsigned(std::tuple_size_v<Volumes>),{
       FIELD(Volume,centerKind),FIELD(Volume,rightRadius),FIELD(Volume,upRadius),FIELD(Volume,axisRadius),FIELD(Volume,clock),FIELD(Volume,tint)}}}},
     {"SpellGlow",slot::glow,sizeof(Glow),{NAMED(Glow,texel,"glowTexel"),NAMED(Glow,screen,"glowScreen"),NAMED(Glow,region,"glowRegion")}},

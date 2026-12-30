@@ -14,6 +14,8 @@ constexpr Vec2 posts[]{{20.35f,-56.72f},{21.63f,-59.62f},{20.55f,-51.45f}};
 GateWatch Simulation::Watch() const {
   if(!WatchVisible())return {};
   auto v=watch_;
+  if(health_<=0 && v.camp.home>=0)v.camp.canReturn=CampReturnSafe();
+  if(v.bread.Flying())v.bread.canCatch=CanCatchGrain() && Range(player_,v.bread.Landing())<=v.bread.Radius(v.lanterns);
   if(v.Paid()) {v.fallen=v.rung?7:3;DescribeNorth(v);DescribeConvoy(v);DescribeCrossing(v);if(v.night.Home())DescribeRaid(v);if(v.raid.Paid())DescribeDefence(v);}
   if(v.defence.Secured())DescribeAfterBell(v);
   if(v.after.cargo.Done())DescribeVigil(v);
@@ -44,7 +46,11 @@ void Simulation::SetWatchActor(unsigned i) {
   e.facing=std::atan2(W::road.x-e.position.x,W::road.z-e.position.z);
 }
 bool Simulation::CanTakeCoach() const {
-  return WatchVisible() && !watch_.inquest.Fighting() && !watch_.cutters.Busy() && !watch_.light.Busy() && !watch_.harbour.Busy() && !watch_.toll.Busy() && !watch_.mill.Fighting() && !watch_.quay.Fighting() && !watch_.fever.Fighting() && !watch_.wagon.Busy() && !watch_.vigil.InField() && !watch_.after.Busy() && !watch_.defence.Assault() && !watch_.north.Busy() && !watch_.convoy.work && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
+  return !watch_.camp.Busy() && CampSafe();
+}
+bool Simulation::CampSafe() const {
+  if(Hunting() || watch_.OtherFieldWork())return false;
+  return WatchVisible() && !sparring_ && health_>0 && Grounded() && questDialogue_==QuestId::None &&
     !care_.Threatened() && !care_.active && care_.wait<=0 && !Attacking() && !CastingRecovery() &&
     !Dashing() && !Channeling() && supplySite_<0 && courtChannelSite_<0 && watch_.work<=0 &&
     watch_.alarm<=0 && watch_.arrival<=0;
@@ -52,6 +58,14 @@ bool Simulation::CanTakeCoach() const {
 void Simulation::OrderWatch(WatchOrder order) {
   if(!WatchVisible() || sparring_ || health_<=0 || questDialogue_!=QuestId::None)return;
   const auto view=Watch();
+  if(Hunting())return;
+  if(order==WatchOrder::Rescue || order==WatchOrder::CallWolf || order==WatchOrder::RestWolf){OrderWolf(order);return;}
+  if(order==WatchOrder::Hunt || order==WatchOrder::Tempest){HuntCoach(order==WatchOrder::Tempest);return;}
+  if(order>=WatchOrder::Bread) {OrderBread(order);return;}
+  if(order==WatchOrder::Lanterns) {
+    if(view.atVillage)StartLanterns();
+    return;
+  }
   if(order==WatchOrder::Untrack) {watch_.tracking=false;return;}
   if(order==WatchOrder::TidePassage){SailToLedger();return;}
   if(order>=WatchOrder::Lightship){OrderLight(order);return;}
@@ -90,7 +104,15 @@ void Simulation::OrderWatch(WatchOrder order) {
   }
   // A lit signal opens the route permanently. Route these orders separately
   // so revisiting a post never restarts either encounter or replaces tracking.
-  if(view.north.paid) {
+  if(order==WatchOrder::Trail && view.Paid() && view.bread.phase==BreadRun::Phase::Pass) {
+    // The ordinary western approach retires after collecting the ledger.
+    // Reuse its safe landing without reposting the sentries or a new order.
+    if(!view.atVillage || !CanTakeCoach())return;
+    player_=W::trail;
+    const auto oven=view.bread.Oven();
+    facing_=std::atan2(oven.x-player_.x,oven.z-player_.z);
+    message_="The bread coach has reached the watch oven.";
+  } else if(view.north.paid) {
     const bool onward=order==WatchOrder::Infirmary && view.fever.atDriver && view.fever.phase==FeverWard::Phase::Patient;
     if(!CanTakeCoach() || !(onward || (view.cutters.Paid() && view.quay.atShore) || view.light.nearby || view.harbour.nearby || view.toll.nearby || (view.mill.nearby && view.mill.Active()) || (view.quay.Active() && (view.quay.atWreck || (view.quay.Report() && view.quay.atShore))) || view.atVillage || view.atPass || view.north.atRoad || (view.convoy.Paid() && view.convoy.atCart))) {
       message_="Travel from a watch post or Dawnwatch when safe.";return;
@@ -164,6 +186,22 @@ Vec2 Simulation::WatchObjective() const {
   return posts[2];
 }
 bool Simulation::WatchInteraction() {
+  if(watch_.rescue.Active() && WatchVisible()){message_=watch_.rescue.Cue();return true;}
+  if(Hunting() && TuskHunt::NearHorn(player_)){message_=watch_.hunt.Order();return true;}
+  if(Hunting())return false;
+  if(WatchVisible() && watch_.hunt.Won() && !watch_.rescue.Saved() && WolfRescue::Near(player_)) {
+    if(CanTakeCoach() && !watch_.HuntConflict() && !rune_.call.pending)BeginRescue();
+    else message_="Finish your action before freeing Iskra.";
+    return true;
+  }
+  if(WatchVisible() && TuskHunt::NearHorn(player_)) {
+    if(CanTakeCoach() && !watch_.HuntConflict() && !rune_.call.pending)CallTusker();
+    else message_="Finish your action before sounding the horn.";
+    return true;
+  }
+  if(WatchVisible() && !sparring_ && watch_.bread.Delivered() && TrailInteraction())return true;
+  if(WatchVisible() && !sparring_ && watch_.bread.Reachable(player_) && BreadInteraction())return true;
+  if(WatchVisible() && !sparring_ && watch_.lanterns.Near(player_) && LanternInteraction())return true;
   if(WatchVisible() && watch_.cutters.Paid() && LedgerInteraction())return true;
   if(WatchVisible() && watch_.light.Paid() && CutterInteraction())return true;
   if(WatchVisible() && watch_.harbour.Paid() && LightInteraction())return true;
@@ -215,6 +253,313 @@ void Simulation::DisruptWatch() {
   if(!watch_.Posted() || watch_.cut || watch_.rung)return;
   watch_.alarm=0;watch_.delay=4.f;
   message_="Signal interrupted. Four seconds of silence.";
+}
+void Simulation::StartLanterns() {
+  using L=LanternRun;
+  auto& l=watch_.lanterns;
+  if(!l.Offered() || !CanTakeCoach())return;
+  l.phase=L::Phase::Walk;
+  message_="Iva is taking the farm road. Follow the light and protect her at three posts.";
+  EmitVisual(CombatVisualKind::WatchArrival,l.Position(),1,0);
+}
+
+bool Simulation::LanternInteraction() {
+  using L=LanternRun;
+  auto& l=watch_.lanterns;
+  if(l.Offered()) {
+    if(!CanTakeCoach())return false;
+    StartLanterns();return true;
+  }
+  if(!l.Down() && l.phase!=L::Phase::Report)return false;
+  if(!Grounded() || Attacking() || Dashing() || CastingRecovery() || care_.Threatened()) {
+    message_="Come back to Iva on safe ground.";return true;
+  }
+  if(l.Down()) {
+    if(!l.aid) {
+      care_.Stop();StopMovement();l.aid=L::bandage;
+      EmitVisual(CombatVisualKind::WrapStart,l.Position(),.6f,0);
+      message_="Binding the wound. Stay close and still.";
+    }
+    return true;
+  }
+  l.phase=L::Phase::Paid;
+  gold_+=l.Reward();
+  EmitVisual(CombatVisualKind::WatchPaid,l.Position(),1,0);
+  message_="Iva paid you. Open F8 to bring Darya's grain to Dawnwatch.";
+  return true;
+}
+
+void Simulation::OrderBread(WatchOrder order) {
+  using B=BreadRun;
+  using P=B::Phase;
+  using O=WatchOrder;
+  auto& b=watch_.bread;
+  if(!watch_.lanterns.Paid() || !CanTakeCoach())return;
+  const bool village=Range(player_,WorldMap::spawn)<=8;
+  const bool farm=B::AtFarm(player_);
+  if(order==O::VillageOven || order==O::GateOven) {
+    if(!b.Choosing() || !village || (order==O::GateOven && !watch_.Paid()))return;
+    b.phase=order==O::VillageOven?P::Village:P::Pass;
+    EmitVisual(CombatVisualKind::WatchPaid,B::stops[3],1,0);
+    message_=order==O::VillageOven?"The village oven is lit. F8 now runs a coach to the farm.":
+      "The watch has fresh bread. F8 now runs a coach to the farm.";
+    return;
+  }
+  if(order==O::Bread) {
+    if(b.Started() || !(village || farm))return;
+    b.phase=P::Ready;
+    message_="Meet the grain cart. Press E at the axle to call for a sack.";
+    if(!village)return;
+  } else if(!b.Delivered() || !((order==O::FarmCoach && village) || (order==O::FarmHome && farm)))return;
+  player_=village?B::farm:WorldMap::spawn;
+  facing_=village?1.92f:0.f;
+  target_=friendlyTarget_=-1;
+  StopMovement();frostSeconds_=0;feedback_.clear();lootReport_={};
+  b.warmth=0;
+  if(b.Delivered())message_=village?"You arrive at the farm. F8 for the ride back.":"The grain coach has returned to Dawnwatch.";
+}
+
+bool Simulation::BreadInteraction() {
+  using P=BreadRun::Phase;
+  auto& b=watch_.bread;
+  if(!Grounded() || care_.Threatened() || care_.wait>0 || Attacking() || Dashing() || CastingRecovery() ||
+     watch_.after.Busy() || watch_.defence.Assault() || !HasLineOfSight(player_,b.Goal())) {
+    message_="Stand on safe ground beside the cargo.";return true;
+  }
+  if(b.phase==P::Ready && !CanTakeCoach())return false;
+  care_.Stop();
+  if(b.phase==P::Ready) {
+    b.phase=P::Toss;
+    EmitVisual(CombatVisualKind::FocusingGlass,b.Chute(),1,0);
+    message_=b.Torn(watch_.lanterns)?"The lamp is cracked. Hurry to the small circle!":
+      "Run into the gold circle. Catch the sack before it lands.";
+  } else if(b.Dropped()) {
+    b.phase=P::Carry;
+    EmitVisual(CombatVisualKind::FillPail,player_,.8f,facing_);
+    message_="You saved the torn sack. Take it back to the cart.";
+  } else {
+    b.phase=P::Rolling;
+    EmitVisual(CombatVisualKind::HammerBrace,b.Cart(),.84f,0);
+    message_="The sack is aboard. Stay near the cart.";
+  }
+  return true;
+}
+
+bool Simulation::CanCatchGrain() const {
+  return health_>0 && Grounded() && !Attacking() && !Dashing() && !CastingRecovery() && !damagedThisUpdate_;
+}
+
+bool Simulation::CampReturnSafe() const {
+  const auto& camp=watch_.camp;
+  if(!WatchVisible() || !watch_.bread.Delivered() || WorldMap::Offshore(player_) ||
+     camp.home<0 || !camp.loaves || sparring_)return false;
+  const Vec2 p=TrailCamp::ReturnPoint(camp.home);
+  if(!map_.CanStand(p,.5f))return false;
+  // Recovery resets living enemies to their posts. Include dormant beasts.
+  for(const auto& e:Combatants())if((e.health>0 || e.Beast()) &&
+      Range(e.home,p)<(e.Beast()?9.f:e.id>=GateWatch::first && e.id<200?16.f:10.f))return false;
+  return true;
+}
+
+bool Simulation::TrailInteraction() {
+  auto& c=watch_.camp;
+  const auto& b=watch_.bread;
+  const int site=TrailCamp::Nearby(player_);
+  if(!c.Busy() && site<0 && !b.ByHeat(player_))return false;
+  if(!CampSafe()) {
+    message_="Wait for a quiet moment on solid ground.";
+    return true;
+  }
+  if(c.kindling>=0)return true;
+  if(c.Baking()) {
+    if(c.pressed)return true;
+    c.pressed=true;
+    if(c.InTime(b)) {
+      c.good|=1<<c.stroke;
+      EmitVisual(CombatVisualKind::HammerBrace,b.Oven(),.68f,facing_);
+      message_="Good crust! Wait for the next stroke.";
+    } else {
+      EmitVisual(CombatVisualKind::GateImpact,b.Oven(),.27f,facing_);
+      message_="That loaf burned. Wait for the next stroke.";
+    }
+  } else if(site>=0) {
+    if(!TrailCamp::AtFire(site,player_))message_="Walk around the canvas to the fire.";
+    else if(c.home==site)message_="Your return fire is already here.";
+    else if(!c.loaves)message_="Bake bread at your oven before lighting a camp.";
+    else {
+      c.kindling=site;c.tending=0;
+      message_="Lighting the camp. Remain still.";
+    }
+  } else if(c.loaves==TrailCamp::capacity)message_="Your bread bag is full. F8 shows the camps.";
+  else {
+    c.stroke=0;
+    message_="Press E once in each gold band. Moving stops the batch.";
+  }
+  return true;
+}
+
+void Simulation::AdvanceCamp(float dt,const Command& cmd,Vec2 from) {
+  auto& c=watch_.camp;
+  const bool bake=c.Baking();
+  const bool inPlace=bake?watch_.bread.ByHeat(player_):TrailCamp::Nearby(player_)==c.kindling;
+  if(!inPlace || !CampSafe() || damagedThisUpdate_ || cmd.jump || cmd.ability>=0 ||
+     Range(from,player_)>.001f || std::hypot(cmd.movement.x,cmd.movement.z)>.001f) {
+    c.Stop();
+    if(health_>0)message_="Work interrupted. Your packed bread is safe.";
+    return;
+  }
+  if(!bake) {
+    c.tending+=dt;
+    if(c.tending+.00001f<TrailCamp::lighting)return;
+    c.home=c.kindling;
+    EmitVisual(CombatVisualKind::FocusingGlass,TrailCamp::sites[c.home].point,1,0);
+    c.Stop();
+    message_="Camp lit. After a fall, Shift + Enter spends one loaf to return here.";
+    return;
+  }
+  c.elapsed+=dt;
+  if(c.elapsed<c.Interval())return;
+  c.elapsed-=c.Interval();
+  c.pressed=false;
+  if(++c.stroke<3)return;
+  const int baked=c.FreshLoaves();
+  c.loaves=std::min(TrailCamp::capacity,c.loaves+baked);
+  c.Stop();
+  if(baked)EmitVisual(CombatVisualKind::FillPail,player_,1,facing_);
+  message_=baked?"Bread packed. Pick a camp on F8, then light its fire with E.":
+    "No bread this time. Press E at the oven to try again.";
+}
+
+void Simulation::AdvanceBread(float dt,const Command& c,Vec2 from) {
+  using B=BreadRun;
+  using P=B::Phase;
+  using K=CombatVisualKind;
+  auto& b=watch_.bread;
+  if(b.Delivered()) {
+    if(watch_.camp.Busy()) {b.warmth=0;AdvanceCamp(dt,c,from);return;}
+    if(!b.ByHeat(player_) || health_>=MaxHealth() || !CanTakeCoach() || damagedThisUpdate_ ||
+       c.jump || c.ability>=0 || Range(from,player_)>.0001f || std::hypot(c.movement.x,c.movement.z)>.001f) {
+      b.warmth=0;return;
+    }
+    b.warmth+=dt;
+    if(b.warmth+.00001f>=1.f) {
+      b.warmth=std::max(0.f,b.warmth-1.f);
+      const float heal=std::min(MaxHealth()-health_,float(b.Healing()));
+      health_+=heal;
+      Emit(FeedbackKind::Heal,player_,int(heal));
+      EmitVisual(K::WrapTick,player_,height_,facing_);
+    }
+    return;
+  }
+  if(b.Flying()) {
+    const float left=b.Window(watch_.lanterns)-b.elapsed;
+    if(dt<left && b.elapsed+dt<b.Window(watch_.lanterns)){b.elapsed+=dt;return;}
+    const float u=dt>0?std::clamp(left/dt,0.f,1.f):1.f;
+    const Vec2 impact{from.x+u*(player_.x-from.x),from.z+u*(player_.z-from.z)};
+    b.elapsed=0;
+    if(CanCatchGrain() && Range(impact,b.Landing())<=b.Radius(watch_.lanterns)) {
+      b.phase=P::Carry;b.caught|=b.Bit();
+      EmitVisual(K::FillPail,impact,1,0);
+      message_="Caught intact! Take the sack to the cart and press E.";
+    } else {
+      b.phase=P::Fallen;
+      EmitVisual(K::GateImpact,b.Landing(),.3f,0);
+      message_="The sack split. Press E beside it to salvage the flour.";
+    }
+  } else if(b.Carrying()) {
+    if(health_<=0 || damagedThisUpdate_ || Dashing() || Attacking() || CastingRecovery() ||
+       Range(player_,b.Cart())>B::leash) {
+      b.caught&=~b.Bit();b.phase=P::Fallen;
+      message_="The porter left your sack at the drop point. Recover it with E.";
+    }
+  } else if(b.Moving() && health_>0 && !b.Waiting(player_)) {
+    const float d=b.Mileage();
+    b.elapsed+=dt;
+    if(int(d/.7f)!=int(b.Mileage()/.7f))EmitVisual(K::Axle,b.Cart(),.4f,0);
+    if(b.elapsed>=b.Duration()) {
+      b.elapsed=0;
+      b.phase=++b.stop==3?P::Choice:P::Ready;
+      EmitVisual(K::WatchArrival,b.Cart(),.7f,0);
+      message_=b.Choosing()?"The grain is home. Open F8 in Dawnwatch and choose an oven.":
+        "The cart has stopped. Press E beside it for the next sack.";
+    }
+  }
+}
+
+void Simulation::AdvanceLanterns(float dt,const Command& c,Vec2 from) {
+  using L=LanternRun;
+  using P=L::Phase;
+  auto& l=watch_.lanterns;
+  const auto warn=[&] {
+    l.phase=P::Volley;l.elapsed=l.charge=l.aid=0;
+    message_=l.Instruction();
+    EmitVisual(CombatVisualKind::FocusingGlass,l.Ward(),.5f,0);
+  };
+  if(l.Down()) {
+    if(!l.aid)return;
+    if(health_<=0 || damagedThisUpdate_ || !Grounded() || !l.Near(player_) || care_.Threatened() ||
+       Attacking() || Dashing() || CastingRecovery() || c.haltMovement || c.cancelCast || c.jump ||
+       c.usePotion || c.ability>=0 || std::hypot(c.movement.x,c.movement.z)>.001f) {
+      l.aid=0;
+      if(health_>0)message_="Treatment interrupted. Press E by Iva to try again.";
+    } else if((l.aid-=dt)<=.00001f) {
+      EmitVisual(CombatVisualKind::WrapTick,l.Position(),1,0);
+      warn();
+    }
+    return;
+  }
+  if(l.phase==P::Walk) {
+    if(health_<=0 || l.Waiting(player_))return;
+    const float duration=l.WalkTime();
+    if(l.elapsed+dt<duration){l.elapsed+=dt;return;}
+    dt=std::max(0.f,dt-(duration-l.elapsed));
+    warn();
+  }
+  if(l.Incoming()) {
+    const float before=l.Remaining();
+    const float slice=std::min(before,dt);
+    // Sample the exact impact, even when one long frame crosses the deadline.
+    const float u=dt>0?slice/dt:1.f;
+    const Vec2 at{from.x+(player_.x-from.x)*u,from.z+(player_.z-from.z)*u};
+    const bool safe=health_>0 && Grounded() && !Dashing() && l.Conducts(at);
+    l.elapsed+=slice;
+    // Count the grounded share of the step on entry. Never turn a last-frame
+    // landing into a full tick of protection.
+    float standing=landingSpeed_>0?std::max(0.f,slice-(dt-landingElapsed_)):slice;
+    if(safe && !l.Conducts(from)) {
+      float low=0,high=1;
+      for(int i=0;i<10;++i) {
+        const float f=(low+high)*.5f;
+        if(l.Conducts({from.x+f*(at.x-from.x),from.z+f*(at.z-from.z)}))high=f;
+        else low=f;
+      }
+      standing=std::min(standing,slice*(1-high));
+    }
+    l.charge=safe?std::min(L::hold,l.charge+standing):0.f;
+    if(before>L::flight && l.Remaining()<=L::flight)
+      EmitVisual(CombatVisualKind::ConvoyShot,l.Spire(),2.5f,0);
+    if(l.Remaining()>.00001f)return;
+    const bool saved=l.Ready();
+    l.elapsed=l.charge=0;
+    if(!saved) {
+      l.phase=P::Wounded;l.wounds|=1u<<l.post;
+      EmitVisual(CombatVisualKind::ConvoyHit,l.Position(),.85f,0);
+      message_="Iva is down. Return to her and press E. The lit posts are safe.";
+      return;
+    }
+    l.phase=P::ReturnFire;
+    EmitVisual(CombatVisualKind::ConvoyBlock,l.Ward(),1,0);
+    message_=l.Lit(2)?"All three lamps lit":"The seal reflected the bolt. Follow Iva.";
+    dt=std::max(0.f,dt-slice);
+  }
+  if(l.Reflected() && (l.elapsed+=dt)>=L::recoil) {
+    l.elapsed=0;
+    if(l.post<2){++l.post;l.phase=P::Walk;}
+    else {
+      l.phase=P::Report;
+      message_="The road is lit. Speak to Iva at the last lantern.";
+    }
+  }
 }
 void Simulation::AdvanceWatch(float dt,const Command& c) {
   // Treatment is also available between waves and on the return trip.
@@ -279,6 +624,13 @@ void Simulation::AdvanceWatch(float dt,const Command& c) {
   if(w.alarm==0)message_="Lookout raising the alarm. Interrupt or break sight!";
   w.alarm+=dt;
   if(w.alarm+.00002f>=W::soundTime) {
+    if(w.lanterns.Paid() && !w.lanterns.diversionUsed) {
+      w.lanterns.diversionUsed=true;
+      w.alarm=0;w.delay=4.f;
+      EmitVisual(CombatVisualKind::WatchCut,W::bell,1,0);
+      message_="Iva sent a false signal. Four seconds before the lookout can call again.";
+      return;
+    }
     w.alarm=w.work=0;w.rung=true;w.arrival=W::arrivalTime;
     EmitVisual(CombatVisualKind::WatchAlarm,W::bell,1.8f,0);
     message_="Bell sounded! Reinforcements from the north.";
@@ -288,9 +640,33 @@ void Simulation::AdvanceWatch(float dt,const Command& c) {
 // One optional, tagged extension to the wilderness record. The reserve is
 // either en route or present, never both. Mid-cut actions restart on load.
 std::string Simulation::SaveWatch() const {
-  if(watch_.stage==W::Stage::Available)return {};
   const auto& w=watch_;
   std::ostringstream out;
+  const auto& l=w.lanterns;
+  if(!l.Offered())out<<std::setprecision(9)<<"LANTERNS "<<int(l.phase)<<' '<<l.post<<' '<<l.wounds
+    <<' '<<l.elapsed<<' '<<l.charge<<' '<<l.diversionUsed<<'\n';
+  const auto& bread=w.bread;
+  if(bread.Started())out<<"GRAIN "<<int(bread.phase)<<' '<<bread.stop<<' '<<bread.caught<<' '<<bread.elapsed<<'\n';
+  const auto& camp=w.camp;
+  if(camp.Stored())out<<"OVEN "<<camp.loaves<<' '<<camp.home<<' '<<camp.stroke<<' '<<camp.good
+    <<' '<<camp.pressed<<' '<<camp.elapsed<<'\n';
+  const auto& h=w.hunt;
+  if(h.Active() || h.Won())out<<std::setprecision(9)<<"HUNT "<<int(h.phase)<<' '<<h.broken<<' '
+    <<h.time<<' '<<h.yaw<<' '<<h.struck<<' '<<(h.Won()?0.f:fieldEnemy_.health)<<'\n';
+  const auto& storm=h.storm;
+  if(h.Challenge() || storm.best.seals) {
+    out<<"TEMPEST "<<storm.trophy<<' '<<std::setprecision(17)<<storm.elapsed<<std::setprecision(9)
+      <<' '<<storm.missed<<' '<<storm.touched<<' '<<storm.crash<<' '<<int(storm.crossing)
+      <<' '<<storm.last.seals<<' '<<storm.last.ticks<<' '<<storm.best.seals<<' '<<storm.best.ticks;
+    if(h.Challenge())out<<' '<<height_<<' '<<velocityY_;
+    out<<'\n';
+  }
+  const auto& rescue=w.rescue;
+  if(rescue.Active() || rescue.Saved()) {
+    out<<"SNARE "<<int(rescue.phase)<<' '<<rescue.lane<<' '<<rescue.broken<<' '<<rescue.wounds<<' '<<rescue.time
+       <<' '<<rescue.mark.x<<' '<<rescue.mark.z<<' '<<(rescue.Active()?fieldEnemy_.health:0.f)<<'\n';
+  }
+  if(w.stage==W::Stage::Available)return out.str();
   out<<std::setprecision(9)<<"BELL "<<int(w.stage)<<' '<<w.tracking<<' '<<w.cut<<' '<<w.rung<<' '
      <<w.alarm<<' '<<w.delay<<' '<<w.arrival<<'\n';
   if(w.north.Started())SaveNorth(out);
@@ -326,13 +702,53 @@ std::string Simulation::SaveWatch() const {
   return out.str();
 }
 bool Simulation::LoadWatch(std::istream& in) {
-  watch_={};watchActors_={};
-  if(in.peek()!='B')return true;
+  watch_={};watchActors_={};fieldEnemy_={};
   std::string tag;int stage=0;
   auto& w=watch_;
+  if(in.peek()=='L') {
+    auto& l=w.lanterns;
+    using P=LanternRun::Phase;
+    int phase=0;
+    if(!(in>>tag>>phase>>l.post>>l.wounds>>l.elapsed>>l.charge>>l.diversionUsed) ||
+       tag!="LANTERNS" || phase<int(P::Walk) || phase>int(P::Paid) || l.post>2 ||
+       l.wounds>7 || !std::isfinite(l.elapsed) || l.elapsed<0 ||
+       !std::isfinite(l.charge) || l.charge<0 || l.charge>LanternRun::hold)return false;
+    l.phase=P(phase);
+    const float duration=l.Incoming()?l.Window():l.phase==P::Walk?l.WalkTime():l.Reflected()?l.recoil:0.f;
+    if((duration>0?l.elapsed>=duration:l.elapsed!=0) || (!l.Incoming() && l.charge>0) ||
+       l.charge>l.elapsed || (l.charge>0 && !l.Conducts(player_)) ||
+       (l.wounds>>(l.post+(l.phase==P::Walk?0:1))) ||
+       (l.Down() && !(l.wounds&(1u<<l.post))) ||
+       ((l.Paid() || l.phase==P::Report) && l.post!=2) || (l.diversionUsed && !l.Paid()))return false;
+    in>>std::ws;
+  }
+  auto& bread=w.bread;
+  if(in.peek()=='G') {
+    int phase=0;
+    if(!(in>>tag>>phase>>bread.stop>>bread.caught>>bread.elapsed) || tag!="GRAIN" ||
+       phase<int(BreadRun::Phase::Ready) || phase>int(BreadRun::Phase::Pass))return false;
+    bread.phase=BreadRun::Phase(phase);
+    in>>std::ws;
+  }
+  if(in.peek()=='O' && bread.Delivered()) {
+    auto& c=w.camp;
+    if(!(in>>tag>>c.loaves>>c.home>>c.stroke>>c.good>>c.pressed>>c.elapsed) ||
+       tag!="OVEN" || !c.Valid(bread,player_))return false;
+    in>>std::ws;
+  }
+  if(in.peek()=='H') {
+    if(!ReadHunt(in))return false;
+    in>>std::ws;
+    if(in.peek()=='S') {
+      if(!ReadRescue(in))return false;
+      in>>std::ws;
+    }
+  }
+  if(in.peek()!='B')return !w.lanterns.diversionUsed && (!bread.Started() || bread.Valid(w.lanterns,false));
   if(!(in>>tag>>stage>>w.tracking>>w.cut>>w.rung>>w.alarm>>w.delay>>w.arrival) ||
       tag!="BELL" || stage<1 || stage>2 || (w.cut && w.rung))return false;
   w.stage=W::Stage(stage);
+  if(bread.Started() && !bread.Valid(w.lanterns,w.Paid()))return false;
   const auto valid=[](float value,float max){return std::isfinite(value) && value>=0 && value<=max;};
   if(!valid(w.alarm,W::soundTime) || w.alarm>=W::soundTime || !valid(w.delay,4.f) ||
      !valid(w.arrival,W::arrivalTime) || (w.arrival && !w.rung) ||

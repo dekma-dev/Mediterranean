@@ -66,7 +66,11 @@ void Lighting(Renderer& r,const std::filesystem::path& out){
  };
  for(auto material:{visual::Material::Stone,visual::Material::Metal,visual::Material::Cloth,visual::Material::Skin,visual::Material::Hair,visual::Material::Plain}){
   frame(material,false);Check(r.EndFrame(false),"Warm cloud/shadow caches");
-  const auto tag=std::to_string(int(material));frame(material,false);const auto unlit=Capture(r,out/("light-off-"+tag+".png"));const auto draws=r.LastDrawCalls();
+  // Warm the readback path as well as the material. The very first
+  // unlit capture can differ by one sky code even from a second unlit one.
+  const auto tag=std::to_string(int(material));
+  frame(material,false);Capture(r,out/("light-warm-"+tag+".png"));
+  frame(material,false);const auto unlit=Capture(r,out/("light-off-"+tag+".png"));const auto draws=r.LastDrawCalls();
   frame(material,true);const auto lit=Capture(r,out/("light-on-"+tag+".png"));
   Check(r.LastDrawCalls()==draws,"Local lighting added draw calls");
   const bool frozen=material==visual::Material::Skin || material==visual::Material::Hair || material==visual::Material::Plain;
@@ -121,8 +125,20 @@ void EnemyPreparation(Renderer& r,const std::filesystem::path& out){
   auto dead=socket;dead.alive=false;begin();castfx::PrepareEnemy(r,enemy,dead);Check(r.EffectVertices()==0 && r.EndFrame(false),"Dead enemy retained charge");
   CombatVisualEvent e;e.kind=kind==EnemyKind::Wraith?K::EnemyLance:K::EnemyExecution;e.position=enemy.position;e.facing=enemy.facing;
   auto origin=socket.focus;CombatEffects fx;fx.Emit(e,&origin);fx.Advance(.05f);
+  // Prime the first release draw and readback after the empty cancellation
+  // frames. Keep the subsequent pair bit-exact, including the sky.
+  begin();fx.Render(r);Capture(r,out/"enemy-socket-warm.png");
   begin();fx.Render(r);const auto beam=Capture(r,out/("enemy-socket-release-"+tag+".png"));origin={30,40,50};
   begin();fx.Render(r);Check(Capture(r,out/("enemy-socket-frozen-"+tag+".png"))==beam,"Resolved beam follows a later socket change");
+  // The same test must catch a real change of the launch point. Otherwise
+  // a missing beam or an ignored socket would also pass the frozen pair.
+  if(kind==EnemyKind::Wraith && mode==0) {
+    auto control=std::make_unique<CombatEffects>();
+    origin=socket.focus;origin.x+=1.f;
+    control->Emit(e,&origin);control->Advance(.05f);
+    begin();control->Render(r);
+    Check(Difference(beam,Capture(r,out/"enemy-socket-offset.png"))>.01,"Moving the launch socket did not move the beam");
+  }
  }
  // Exercise the real bind/update/render path at different frame rates and both
  // sides of contact, not only standalone particles with synthetic origins.
@@ -207,7 +223,7 @@ void ScheduledWorld(Renderer& r,const std::filesystem::path& out){
 void World(Renderer& r,const std::filesystem::path& out){
  Check(r.Resize(1600,900),"World size");
  for(unsigned mode:{0u,1u,2u}){
-  Game game;game.Initialize();Check(game.RestoreSnapshot(Hero(ClassId::Warrior).Save()),"Boss fixture");
+  auto storage=std::make_unique<Game>();auto& game=*storage;game.Initialize();Check(game.RestoreSnapshot(Hero(ClassId::Warrior).Save()),"Boss fixture");
   auto& boss=const_cast<Enemy&>(game.State().Enemies()[0]);boss.kind=EnemyKind::Captain;boss.rank=1;boss.health=boss.MaxHealth();boss.state=EnemyState::Pursuing;
   boss.windup=.01f;boss.bossAttack=mode;boss.facing=3.14159265f;game.SetCameraOrbit(.4f,.85f,11);
   game.ExecuteCommand({},.01f);bool released=false;for(std::size_t i=0;i<game.State().VisualEventCount();++i){auto k=game.State().VisualEvents()[i].kind;released|=k==K::EnemyQuake || k==K::EnemyTempest || k==K::EnemyExecution;}
@@ -220,7 +236,7 @@ void World(Renderer& r,const std::filesystem::path& out){
  }
  for(auto id:{ClassId::Mage,ClassId::Scout,ClassId::Priest})for(int ability:{0,1,5,13,14}){
   if(id==ClassId::Priest && ability>=8)continue;
-  Game game;game.Initialize();Check(game.RestoreSnapshot(Hero(id).Save()),"Player release fixture");
+  auto storage=std::make_unique<Game>();auto& game=*storage;game.Initialize();Check(game.RestoreSnapshot(Hero(id).Save()),"Player release fixture");
   auto& enemy=const_cast<Enemy&>(game.State().Enemies()[0]);enemy.position={-4,10.5f};enemy.home=enemy.position;enemy.attackCooldown=100;enemy.health=500;
   // The camera intentionally no longer collapses through roofs. The old low
   // eastern view hides this encounter behind one, so it cannot test receivers.

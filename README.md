@@ -1,5 +1,25 @@
 # Mediterranean
 
+**Storm hunt** — After the Iron Tusker falls, press **E** at the tusks or ride back with **F8 → Ехать на грозовую охоту**. The beast returns with three plates. [Shelter or jump](START_AND_DEBUG.md#storm-hunt) as the wave reaches you. Earn three marks and improve your personal time without claiming another bounty.
+
+**The Iron Tusker** — Take **F8 → Ехать на охоту** in Dawnwatch or walk south from Greyfield orchard. Sound the horn with **E**. [Line up two charges](START_AND_DEBUG.md#the-iron-tusker), dodge the rush and bring down the beast. The hunt is open to a new hero.
+
+**Trail bread and return fires** — After the grain delivery, mark your oven on **F8**. Press **E** at the oven and time three strokes to pack bread. [Light one of eight camps](START_AND_DEBUG.md#trail-bread-and-return-fires) to give your hero a choice after a fall. **Enter** returns to Dawnwatch for free. **Shift + Enter** uses one loaf to return to your camp.
+
+**The grain cart** — After collecting Iva's payment, open **F8** by the last lamp or in Dawnwatch. [Bring three sacks home](START_AND_DEBUG.md#the-grain-cart), recover any you drop and choose a village or watch oven. Each clean catch improves recovery at the oven. The delivery also opens a free coach between Dawnwatch and Greyfield.
+
+**Lights on the farm road** — In Dawnwatch, press **F8** and select [Escort Iva](START_AND_DEBUG.md#lights-on-the-farm-road). Protect the lamplighter at three posts. If a bolt gets through, dress her wound and try that post again. Finish before visiting the south gate and Iva can interrupt the lookout's first alarm.
+
+**Storm bell** — Press **F7**, then **8** to [face Kair in the storm](START_AND_DEBUG.md#storm-bell). Dodge the turning blades, cross the gold ring and jump the pulse. Any hero can rehearse. After winning The Last Peal, the same challenge records your best time and flawless victories.
+
+**Crossed bells** — Open **F7**, then press **7** to [duel Kair](START_AND_DEBUG.md#crossed-bells) with a new or veteran hero. Dodge a single beam, a cross and six spokes as the time to strike shrinks. Select a failed dodge to see a safe step on the arena map and play that moment again.
+
+**Kair's cadence** — Press **F7**, then **6** with any hero to [practise three timed exchanges](START_AND_DEBUG.md#kairs-cadence). Sidestep, jump at the chime and land a counterattack. Select a missed jump or a late strike on the results screen to replay it.
+
+**The Last Peal** — Win the Copper bell and the Night Choir. Press **F7**, then **5** to [fight three duels on one clock](START_AND_DEBUG.md#the-last-peal). Dodge a cleave, jump a moving wave and evade a beam while jumping the final toll.
+
+**Practise a missed attack** — Press **F7**, **1** for the Copper bell. After a win or loss, open the [battle review](START_AND_DEBUG.md#review-a-trial) with **R**. Select the hit, press **E**, then **Enter** to play it again. [Practise a sidestep or jump](START_AND_DEBUG.md#practise-a-moment) without losing your original result.
+
 **Rune invocations** — [Engrave a rune with F4](START_AND_DEBUG.md#rune-invocations), finish its combat sequence and spend the charge with **T**. Hover the rune button to preview a meteor strike, the first lightning jump or a sanctuary that heals you while you stand inside. Earn your first two ore in the campaign or win the Copper bell with **F7**.
 
 **After the bell** — [Rebuild the gate or relight the signal road](START_AND_DEBUG.md#after-the-bell) according to the siege result. Open the sawmill route, then bring the first timber cart home. Two optional crates change the load and payment.

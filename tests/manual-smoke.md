@@ -1,3 +1,123 @@
+## Storm hunt (0.1.89)
+
+1. Start with an ordinary win. Without describing the challenge, observe whether a player can find the trophy, travel back after the grain contract and explain what the three marks mean. Try a pre-challenge save with the trophy already earned.
+2. Face the first barricade and turn the camera with LMB through a half turn during lock. The diagram should keep the next two pads on the same sides as the view. The charge must keep its original heading.
+3. Dodge and run to the next blue circle. Listen for the release and block. The jump cue should stay silent in shelter. Wait outside on another run and compare the sound and bar to the moving crest, both near and far from the beast.
+4. Jump the last wave and try a melee strike or a ranged cast before and after the stun. Check armour, the last plate and the opening for damage. Reload in midair and immediately after a hit. The same wave must never strike twice.
+5. Follow a clean victory with one missed barricade, a hit and a defeat. Check the rack, last and best marks, quest progress and wallet. Repeat in Russian and English at 960×540 and 1280×720. Check that the character can still return to a lit camp for one loaf.
+
+## The Iron Tusker (0.1.88)
+
+1. Start a warrior at Dawnwatch. Without explaining the solution, ask a new player to find **Железный секач** on **F8**. Record what they do on arrival, when they start moving and which marker they follow after the first crash.
+2. Check the first red charge at the default camera, then on a low orbit facing the other way. Cross it late, stand still on it, jump the stomp and try a shield or evade. The lane stops following on red. Each dash hits at most once. A spent row of stakes cannot break another plate.
+3. Aim between two barricades and check for a stomp without a break. Leave the field and restart. Save during lock, immediately after taking a hit and after the second crash. Verify the endpoint, health and broken stakes on load. A spent hit must stay spent.
+4. As a mage, release a shot before the second crash. Damage depends on contact time. Finish at range, then repeat on a separate warrior at sword range. Verify the fall, paired tusks, award of 70 XP and 26 gold and the return coach. Reload and check that the reward cannot be claimed again.
+5. Repeat from a grain delivery with an orchard fire. Die, try both returns from the same save and check loaves, provisions, other quest progress and the next attempt. Inspect the lower travel strip and hotbar at 960×540 and 1280×720 in Russian and English.
+
+## Trail bread and return fires (0.1.87)
+
+1. Load a hero from before the cart and another with the oven already chosen. Compare the two ovens at 960×540 and 1280×720, in both languages. **F8** must leave the old orders usable and mark the correct oven on the atlas.
+2. Start with a nearly empty health bar. Rest, start baking, miss a stroke, tap **E** again in the same window and save. Load during the reverse pass. Check the pointer, the hero's hands, the score and the backpack. Walk or jump during another batch and check for partial awards.
+3. Mark the farm camp from the watch oven. Take both coaches and follow the pin to the grove. Interrupt the fire, then finish. Compare cold ashes with the lit fire from a low and a high orbit. Look for overlap with residents, trees and the walking route. Repeat at a distant camp and check that only one is active.
+4. Fall twice from the same saved state. Try **Enter** and **Shift + Enter**. Inspect position, number of loaves, health, immediate pursuit, gear, gold and quest progress. Run out of bread, bake again, then enter and leave F7 practice. Check that other characters have separate supplies.
+5. Ask a first-time player where the stoves are, which way the second pass moves and which recovery option costs bread. Record unaided answers. Automated delivery and recovery are separate from this playtest.
+
+`WatchPatrolTests` covers all eight clearings. `CameraControlsTests.exe --camp` extends the grain scenario through the stove, F8, walking from the coach, lighting and both recovery keys. Inspect `camera-controls-review/camp-*.png` under the build directory.
+
+## The grain cart (0.1.86)
+
+1. Compare an old save with Iva paid against a fresh escort with one failed defence at the bend. Visit the last lamp and then try the village start on a separate save. At 960×540 and 1280×720, inspect both halves of **F8** in Russian and English. The old watch orders must remain usable.
+2. At the cart press **E**. Approach a catch from the side. Watch the worker release, the timer clear the arc, the ring change colour and the hero put away the weapon before contact. Jump or leave the mark on another attempt. Compare the middle stop after a clean defence and after a wound.
+3. Miss a throw, retrieve the torn sack with **E** and load it. Try carrying a clean sack away from the cart. The lost load should return to the marked spill. Let the cart wait, find it on **M**, approach and follow the last turn past the post. Save and load during a throw, with a sack in hand and while the wheels turn.
+4. Reach the village with an unpaid gate. Leave the choice open, finish the gate contract, then return to the board. Compare the report with a hero who finished the gate first. Check the cut rope, a silenced lookout and an alarm after Iva's diversion. Verify that the watch payment never repeats.
+5. On separate profiles deliver to each oven. Check the kitchen, firelight and loaves. Stand wounded by the chosen oven, move halfway through a second, try again and check the rate against the intact sacks. The other site must stay cold. Test **F8** travel in both directions and reload. Reopening the board cannot change the choice or pay again.
+6. Supply the pass before opening the northern road. Ride to the watch oven from Dawnwatch. The camera should face open ground with the hero and fire visible on arrival. Ride home and verify the earlier bell report, XP and gold. Repeat after clearing the northern road.
+7. Let a new player try the return trip without instructions. Record how they interpret the circle, how they recover a spill and which location they expect to receive healing. Keep those observations separate from the automated checks.
+
+`WatchPatrolTests` exercises the campaign and save rules. `CameraControlsTests.exe --grain` drives two isolated clients through the board, delivery and return service. Inspect `camera-controls-review/grain-*.png` in the build directory.
+
+## Lights on the farm road (0.1.85)
+
+1. With a fresh character, open **F8** at spawn. Check the **Сопроводить Иву** button at 960×540 and 1280×720. Try walking west past the quest giver and pressing **E** beside Iva on a separate save. Neither route should start the gate contract or require trial progress.
+2. Let Iva wait, then follow the light. Compare a low orbit with a high view at each lamp. The full first seal should be clear of the cart. Test the burning centre and all four gaps around the cross. Leave the seal or jump just before impact. Watch the charge fall and Iva kneel.
+3. Save and load while she is wounded. Press **E**, move away, then return and complete the dressing. Try the same post twice. A second miss there should cost no additional gold. Save again with a charged shield. Check the live warning and the reflected bolt after loading.
+4. Collect 30 gold for a clean run, 26 for one wounded post or 18 for three. Reload at the last lamp. Verify the lamps stay on and a second interaction grants no payment. Try the escort with a completed gate contract as well.
+5. If the pass is still guarded, take the main road and allow the lookout to finish an alarm. Look for two turquoise signals over the bell. Save during the four-second delay. Reload and let the next alarm complete. Expect a reserve guard. On a separate run, cut the rope before the lookout succeeds.
+6. Run the first attempt without coaching. Record whether the player follows Iva, stands in the safe area until impact, finds the aid action and notices her help at the pass. Keep human observations separate from automated results.
+
+`WatchPatrolTests` covers the simulation. `CameraControlsTests.exe --lanterns` uses the native input and render paths with isolated characters. Inspect `camera-controls-review/lantern-*.png` beside the executable.
+
+## Storm bell (0.1.84)
+
+1. Give a fresh hero to a new player. Ask them to start **F7**, **8** with no coaching. Watch whether they follow the moving blade or leave the red impact strip. Note when they first move across the ring, take off and aim a counter. Repeat with a veteran after winning The Last Peal. Keep these observations separate from the scripted run.
+2. Test the cross from outside the gold edge. Jump clear of both beams and deliberately remain outside. Check for one floor penalty. Try the opposite in the six-spoke phase. Try moving between the two sides after lock. The impact direction must remain fixed, and the next attempt at that pattern must turn the other way.
+3. Compare a low orbit at 960×540 with a distant view. Watch the minimap during a Mage cast and check the top warning against the visible landing strips. Move to a safe opening, jump at the pulse and time two projectiles to arrive on either side of the ward deadline. Check the diamond, forecast and damage. Repeat with a melee attack just outside reach.
+4. On results, click the missed ring, then press **E** and **Enter**. Correct it with and without the trail. **Esc** should restore the first outcome. Compare the suggested step with the beam edges, the gold circle and the rim. Repeat after a late projectile.
+5. Win a rehearsal, return with **F6** and compare inventory and records. After winning The Last Peal use **8** on its result screen. Win, retry, leave, save and reload. Check that the time and flawless mark survive and that ore, seals and rune rank are unchanged. Confirm **8** still edits the loadout on the comparison page.
+
+Run `CameraControlsTests.exe --storm` for unscored play, ring correction and the small-window Mage case. Use `--bell-review` for the scored transition. The native frames are in `camera-controls-review/storm-*.png`.
+
+## Crossed bells (0.1.83)
+
+1. Start with a hero who has never entered the trials. Open **F7**, then **7**. At low camera pitch, use the banner and the minimap to find the gap. Check whether the locked pattern stays readable behind a large spell and on a small display. Repeat with sound muted. The practice jump chime and foot arrows should be absent.
+2. Dodge the first pulse and withhold the counter. Wait for the shield to return. In the next opening hit once and wait again. Verify one missed counter, no healing on Kair, and a smaller remaining damage target. Break the first ward with a heavy hit. The cross must still occur.
+3. During the cross, walk clear of the original lane, into the other one and jump. Look for one hit. Repeat with both feet on the floor and check for a single penalty. In the last phase, try dodging near the centre and further out. Win, die and leave the arena on separate runs.
+4. Inspect the phase rows and select the failed cross. Check the green recovery point against both lanes and the boundary. Choose **E**, hide the old trail with **Y**, start with **Enter** and clear the pulse. Check that **Esc** preserves the original result. Scrub to a late counter and try a projectile that lands just before or after the closing ward.
+5. For a blind test, give a new player **F7**, **6** without explaining the rhythm. Record the first Fight pace response. Retry with **F7**, then choose **7** from results. Compare the first double toll with the original response. Repeat separately with an eligible hero using **5**. Note what the player found difficult before showing them the graph. Repeat with melee and ranged characters.
+6. Check that **F6** restores the hero and camera, and that neither practice mode changes permanent records, consumables, ore or seals. Re-enter **6** from the board and verify a fresh comparison. Load another character and verify no previous measurements remain.
+
+Run `CameraControlsTests.exe --cadence` for the short input and rendering check or `CameraControlsTests.exe --bell-review` for the scored sequence. In `camera-controls-review`, compare `crossfire-six.png` with `crossfire-mage-low.png` for the 960×540 projectile stress case. Check `crossfire-review.png` for the secondary beam and `peal-transfer.png` for the first scored miss after a successful retry. A scripted success does not establish whether a new player understood the timing.
+
+## Kair's cadence (0.1.82)
+
+1. Give a fresh character to a player unfamiliar with the encounter. Ask for **F7**, **6** without explaining the timing. Note the first exit, takeoff and counter for each tempo. Record whether the player can identify why a round failed before opening review.
+2. Repeat with audio muted, a low camera and a 960×540 viewport. Strike the shield during the lock. Confirm both checks remain visible during the impact effect. Repeat in Russian and English. The arrows appear only during the first locked beam while inside it.
+3. Wait in the beam, leave and re-enter while jumping, then clear it but jump early. Check that each release counts as a single mistake. On the graph compare the blue arc to the clearance line at impact. The report must distinguish returning from never leaving.
+4. Clear the pulse and withhold the counter. Click the missed hit, press **E**, **Enter** and land a real hit. Retry with **Y** off. Press **Esc** twice and check the original miss remains. Repeat from the left tempo button to practise just the dodge. Try melee and a slow projectile released near the deadline.
+5. Win all three exchanges. Confirm the next trial suggestion follows the hero's unlocks. Leave with **F6**, reload and compare health, consumables, records, ore and seals. Win the scored Night Choir, then try **F7**, **5**. Record Kair's first opening without the training chime or floor arrows.
+
+For a repeatable native check run `CameraControlsTests.exe --cadence` from the build directory. The 1280×720 and 960×540 captures are under `camera-controls-review/cadence-*.png`. This scripted run does not assess player reactions.
+
+## The Last Peal (0.1.81)
+
+1. On a fresh hero check the locked fifth entry. Complete Copper and the three Choir rehearsals. Confirm the lock stays until a scored Choir victory. Check mouse and keyboard on both pages and key 5 in the loadout editor.
+2. Take Roan's swing on a full barrier. Check that the ward stays up. Evade the next swing, kill Roan and stand at different distances from Varg. Check that only the first crossing counts on each wave. Clear the next wave in mid-air.
+3. In Kair's duel stay still, jump inside the lane, leave the lane without jumping and finally dodge both together. Verify the verdict for each warning in review. Check that a double fault costs one impact. Compare the world, minimap and review lane at both ends.
+4. Win with a missed opening. Practise that opening with Y off from the start, then retry with F7. Check that switching the guide off mid-attempt earns no unaided mark. Leave the ring early and check that unreached opponents keep empty comparisons. Finish a clean run. Reopen F7 after F6 and a save/load. Only the best time, seals and flawless mark persist. Compare health, supplies and ore with the campaign before entry.
+
+## Practise a moment (0.1.80)
+
+1. Finish Copper with at least two hits. Rotate the camera at the end of the battle. Review Roan's first swing, click **Practise this moment** and wait. Confirm the original viewing angle returns and the windup, targets and clock stay still. Press Enter and wait for the verdict. Use F7, Y and Enter to try a sidestep without the trace. Check the health comparison and clear count. Toggle Y on the result and check that it cannot change the previous verdict.
+2. Select **Next mistake**. Check the next event, the cleared counter and the retained trace setting. Return to review, replay the lead-in with V and use E during a windup and on the actual contact. Check that a disabled button cannot start a different event.
+3. Jump early, late and on time. Miss the seal, then cross its edge just before the pulse. Lure both guards into the crucible and stay in it. Repeat while leaving the circle. Check the advice and the distance or height against the exact moment of contact.
+4. In the Choir, aim between crystals and step clear. Health should stay unchanged and the miss should count. Correct the aim on a retry. Stand inside the return beam with a shield, then sidestep it. Check the distinction between shields, losses and clean mechanics.
+5. After finishing both builds, practise A while B is equipped. Alt-Tab during the warning and return. Resume, try F5, F9 and inventory, then leave with Esc. Confirm the original build, cursor, camera, inventories, both recordings and ore. Press F6 from a separate replay and check the campaign after saving and reloading.
+6. Repeat at 960×600 and widescreen in both languages, including a defeat. Cancel loading with Esc. Check that targeting, camera input, audio and the practice overlay stop on return.
+
+## Battle review (0.1.79)
+
+1. Enter Copper with F7, 1. Stand in Roan's first swing, then dodge the next one. Complete or lose the fight. Click the review button. Use the arrows to select each swing. Compare the orange sector before release, the hero's contact position, the health curve and the damage numbers. V must stop on the selected contact. Tab out during playback and check that it stays paused.
+2. In Copper, jump the wave once and miss it once. In the Choir lessons, aim a beam between two crystals, then break one cleanly. Check the starting selection, Shift + arrows, the difference between a missed mechanic and health lost, and the last crystal at the stage boundary.
+3. Start a pair. Retry B without erasing A. Inspect the same stage in both columns, then press Tab. The real equipment and the actual next opponent must stay unchanged. Test with an early retreat before B reaches the last stage. Check that no time appears for an unplayed stage. Enter in review must leave the campaign untouched.
+4. Drag the graph at 960×600, 1280×720 and widescreen. Repeat after resizing and switching language. Verify that clicks cannot turn the camera, activate spells or leak to the result panel. Esc returns to the result. F6 restores the campaign. F7 starts a fresh attempt. Check records, potion counts and forge ore after returning.
+
+## Combat and town readability (0.1.78)
+
+1. At 960×600, 1280×720 and 1600×900, load the combat and captain previews. Select an attacker, watch the cast and inspect a status. The two unit frames must stay left of the sector. Close the bag and check both the old and new frame positions for stale mouse capture.
+2. Trigger Skyfall as Roan prepares a strike. Follow the near and far sides and the curved border during impact and decay. Repeat at 6.5 m and 12 m, then with Vigil. Walk through the safe side and verify that walls and actors still occlude the warning. Check Night Choir and simultaneous windups against the short timing banner.
+3. Open M at the keeper and on a veteran. Read Dawnwatch, the two northern districts and the current objective. Hover a named resident, then mark an empty spot beside the road. Compare the flag on the paper, the minimap and the ground. Close the atlas, approach and walk through the pin, then clear it with RMB on the atlas. Check that the flag is absent in a trial and with the HUD hidden.
+4. With C and I open in both languages, set the bars to 80%, 100% and 120%. Inspect remaining XP, compare two items, rotate the model, drag gear in both directions and use the first two Ctrl keys. Verify that the top labels do not start a window drag. Restore any moved bindings.
+5. From spawn, locate the quartermaster by the scales, turn back towards the road and approach the counter. E must open trade. Check the shuttered loft and blue standard without labels. Check that the canopy leaves the head visible from the initial view.
+6. Run `CameraControlsTests.exe --canopy-series` from the native build directory. Inspect each series for opening size, silhouette, alpha, background and maximum delta. Then orbit through trees in the game. Compare the stationary view after returning to the same zoom.
+
+## The proving forge (0.1.77)
+
+1. On a fresh hero press F7, then 4. Try selecting Silver, Iron and Night Choir using both the number keys and the four buttons. Only Copper should be available. Tab returns to the board. Enter the regular Copper fight with 1 and win it. F6 returns with the reward.
+2. Press F7, Tab, 4. Check that Night Choir is selected. Compare the three item portraits with your worn gear. Cycle through the temper and rune choices for A with 5 and 6 and for B with 7 and 8. Confirm the attack and armour values agree with the character sheet in each fight. Try swapping a weapon and changing talents during the run.
+3. Start A, leave the ring and check the incomplete stages. Press Enter to switch to B. Die, retry B with F7 and confirm A is still recorded. Health and potion counts must be fresh. Win each side, then compare stage totals and the sign of the checkpoint lead with a stopwatch. Confirm the rune absorption is a subset of total shield absorption.
+4. Repeat with three Fortitude items, one in the bag. Try a side with the current equipment and no rune. Save in the arena, return with F6 and load. Verify the same inventory, engraving, ore and records. No new trial unlocks or Duet rewards should appear.
+5. Check both languages on a narrow window and a wide monitor. Watch for clipped kit names, incorrect pointer targets after switching pages, overlapping action bars or an unreadable split timer during a red beam. Use F7, Tab, Enter for a regular Choir run. Confirm its normal rewards still work.
+
 ## Night Choir (0.1.73)
 
 1. Open F7 on a fresh hero. Preview Night Choir and return to Three bells. Check the locked entry. Win Copper and leave with F6. Reopen the choir page in Russian and English. Confirm the white dot tracks, waits, sidesteps and survives in the animated example.

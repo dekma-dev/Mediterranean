@@ -68,6 +68,61 @@ void WarehouseHoist(Renderer& r) {
 void Lantern(Renderer& r,float x,float y,float z) {
   r.DrawAuthoredAsset(authored::Asset::Lantern,{x,y-.27f,z},{1,1,1});
 }
+
+// The two sides of the square are approached both along the road and from
+// the south. Keep the details within the eaves, clear of both doorways.
+void SquareFrontage(Renderer& r,const rpg::Obstacle& o) {
+  const float x=o.center.x,z=o.center.z-o.halfZ-.11f;
+  if(o.role==rpg::BuildingRole::WatchHall) {
+    const float post=x-o.halfX-.13f;
+    const XMFLOAT4 blue{.08f,.17f,.27f,1},gold{.86f,.61f,.24f,1};
+    Box(r,{post,3.27f,z},{.13f,3.04f,.13f},wood,S::Wood);
+    r.DrawMesh(M::SphereLow,{post,4.87f,z},{.18f,.24f,.18f},brass,S::Metal);
+    Box(r,{post+.28f,4.47f,z},{.94f,.07f,.09f},brass,S::Metal);
+    Box(r,{post+.35f,3.38f,z},{.68f,2.13f,.052f},blue,S::Cloth);
+    for(float side:{-1.f,1.f}) {
+      Box(r,{post+.35f+side*.286f,3.36f,z},{.039f,2.12f,.066f},gold,S::WornCloth);
+      Box(r,{post+.35f+side*.181f,2.21f,z},{.298f,.28f,.052f},blue,S::Cloth);
+      for(float face:{-1.f,1.f}) {
+        const float y=3.52f,front=z+face*.039f;
+        r.DrawMeshBetween(M::Box,{post+.35f,y+.44f,front},{post+.35f+side*.21f,y,front},.052f,.03f,gold,S::WornCloth);
+        r.DrawMeshBetween(M::Box,{post+.35f,y-.44f,front},{post+.35f+side*.21f,y,front},.052f,.03f,gold,S::WornCloth);
+      }
+    }
+    Lantern(r,post,1.91f,z);
+  } else if(o.role==rpg::BuildingRole::Homestead) {
+    // Braced gable and a recessed, shuttered loft above the entrance.
+    const float beam=o.height-.20f;
+    Box(r,{x,beam+.60f,z},{.12f,1.60f,.10f},wood,S::Wood);
+    for(float side:{-1.f,1.f}) {
+      r.DrawMeshBetween(M::Box,{x+side*1.59f,beam,z},{x+side*.13f,beam+1.26f,z},.12f,.11f,wood,S::Wood);
+      Box(r,{x+side*.46f,beam+.42f,z-.08f},{.25f,.59f,.065f},{.20f,.27f,.21f,1},S::Wood);
+    }
+    Box(r,{x,beam+.42f,z-.09f},{.59f,.64f,.085f},{.10f,.095f,.075f,1},S::Wood);
+    for(int j=-1;j<=1;++j)Box(r,{x+j*.21f,beam+.42f,z-.15f},{.048f,.62f,.04f},wood,S::Wood);
+    Box(r,{x,beam+.10f,z-.11f},{1.28f,.084f,.19f},wood,S::Wood);
+  }
+}
+
+void TradeSign(Renderer& r,float post,float z) {
+  const XMFLOAT4 gilt{.94f,.69f,.28f,1},oak{.135f,.078f,.046f,1};
+  const float x=post-.63f,y=2.45f;
+  Box(r,{post-.55f,2.89f,z},{1.23f,.082f,.09f},wood,S::Wood);
+  r.DrawMeshBetween(M::Box,{post,2.47f,z},{post-.40f,2.89f,z},.069f,.069f,wood,S::Wood);
+  for(float side:{-1.f,1.f})Box(r,{x+side*.31f,2.804f,z},{.034f,.16f,.034f},gilt,S::Metal);
+  Box(r,{x,y,z},{.92f,.62f,.085f},brass,S::Metal);
+  Box(r,{x,y,z},{.87f,.57f,.12f},oak,S::Wood);
+  Box(r,{x,y,z},{.042f,.45f,.15f},gilt,S::Metal);
+  Box(r,{x,y+.12f,z},{.74f,.032f,.15f},gilt,S::Metal);
+  Box(r,{x,y-.205f,z},{.26f,.053f,.15f},gilt,S::Metal);
+  for(float pan:{x-.245f,x+.245f}) {
+    for(float face:{z-.073f,z+.073f}){
+      for(float side:{-1.f,1.f})
+        r.DrawMeshBetween(M::Box,{pan,y+.12f,face},{pan+side*.116f,y-.09f,face},.018f,.018f,gilt,S::Metal);
+      r.DrawMesh(M::SphereLow,{pan,y-.115f,face},{.27f,.078f,.05f},gilt,S::Metal);
+    }
+  }
+}
 }
 
 void DrawBuilding(Renderer& r,const rpg::Obstacle& o) {
@@ -81,6 +136,7 @@ void DrawBuilding(Renderer& r,const rpg::Obstacle& o) {
   const float depth=std::min(o.halfZ/.95f,(o.CameraHalfZ()-.03f)/std::max(std::abs(bounds.minimum.z),std::abs(bounds.maximum.z)));
   r.DrawAuthoredAsset(asset,{o.center.x,0,o.center.z},{width,height,depth},DirectX::XM_PI);
   GuildAwning(r,o);
+  if(o.center.z==-8 && std::abs(o.center.x)==8)SquareFrontage(r,o);
   if(o.role==rpg::BuildingRole::Storehouse && o.center.x==-10 && o.center.z==3)WarehouseHoist(r);
   Lantern(r,o.center.x+o.halfX*.55f,std::min(1.75f,o.height*.68f),o.center.z-o.halfZ-.13f);
 }
@@ -89,7 +145,11 @@ void DrawSupplyStall(Renderer& r,const rpg::Obstacle& o) {
   const auto& b=authored::Metadata()[unsigned(authored::Asset::SupplyStall)*authored::lodCount].bounds;
   const float width=std::min(o.halfX/1.15f,(o.CameraHalfX()-.03f)/std::max(std::abs(b.minimum.x),std::abs(b.maximum.x)));
   const float depth=std::min(o.halfZ/.47f,(o.CameraHalfZ()-.03f)/std::max(std::abs(b.minimum.z),std::abs(b.maximum.z)));
-  r.DrawAuthoredAsset(authored::Asset::SupplyStall,{o.center.x,0,o.center.z},{width,1,depth},DirectX::XM_PI);
+  // Lift the canopy under the existing camera bounds. Leave the trading
+  // point, collision footprint and NPC transform exactly where they were.
+  const float height=(o.CameraHeight()-.035f)/b.maximum.y;
+  r.DrawAuthoredAsset(authored::Asset::SupplyStall,{o.center.x,0,o.center.z},{width,height,depth},DirectX::XM_PI);
+  TradeSign(r,o.center.x-1.06f*width,o.center.z);
 }
 
 void DrawWatchRuin(Renderer& r,const rpg::Obstacle& o) {

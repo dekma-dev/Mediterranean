@@ -597,6 +597,331 @@ void Icon(Canvas& c,Rect rect,Item item,float alpha=1,rpg::ClassId id=rpg::Class
  }
  PaintedIcon(c,rect,tile,alpha);
 }
+constexpr Color trialTint[]={{.38f,.9f,.91f,1},{1,.71f,.38f,1}};
+const char* TrialTemper(rpg::Temper choice) {
+ return choice==rpg::Temper::None?"As equipped":rpg::TemperName(choice);
+}
+std::string TrialClock(int hundredths) {
+ std::ostringstream out;
+ out<<std::fixed<<std::setprecision(2)<<hundredths*.01;
+ return out.str();
+}
+// Records are already rounded up to a tenth on victory. Applying ceil
+// to a converted float again can turn a saved 381 into 38.2 seconds.
+std::string RecordTime(int tenths) {
+ return std::to_string(tenths/10)+"."+std::to_string(tenths%10)+"s";
+}
+template<class Button>
+void DrawTrialKits(Canvas& c,const HudSnapshot& s,const Interface& ui,float time,const Button& button) {
+ const auto& book=s.Trials();
+ const auto& items=s.Items();
+ const auto pieces=items.TrialPieces();
+ c.Banner({373,88,534,43},"The proving forge",21);
+ button({310,137,150,32},"Tab   Back",Action::CompareKits);
+ c.FitText(476,145,491,"One fight, two loadouts. Change either side before entering.",15,ink);
+ for(int tier=1;tier<=4;++tier) {
+   const float x=310+166.f*(tier-1);
+   button({x,180,162,35},std::to_string(tier)+"   "+localization::Translate(rpg::IronBell::Name(tier)),
+     Action::EditKit,tier,book.Open(tier));
+   if(tier==ui.pairTier) {
+     c.Line(x+9,214,x+153,214,2,gold);
+     c.Diamond(x+81,214,6,5,ink);
+   }
+ }
+ const auto base=items.Stats();
+ bool loan=false;
+ for(int i=0;i<2;++i) {
+   const float x=310.f+334*i;
+   const auto tint=trialTint[i];
+   const auto kit=ui.pairKits[i];
+   loan|=kit.temper!=rpg::Temper::None;
+   const auto delta=items.TrialOutfit(kit.temper).Stats()-base;
+   c.Frame({x,227,326,217},dark,tint);
+   c.Gradient({x+4,231,318,112},{.19f*tint.x,.16f*tint.y,.17f*tint.z,1},dark);
+   c.Center(x+9,237,74,i?"B":"A",21,tint,true);
+   c.Line(x+83,237,x+83,259,1,border);
+   c.Center(x+90,240,221,kit.temper==rpg::Temper::None?"Current equipment":"Three tempered pieces",15,ink);
+   if(kit.rune==rpg::Rune::None)c.Ring(x+46,308,29,border,2);
+   else RuneMedal(c,x+46,308,30,kit.rune,time,true);
+   const int key=5+2*i;
+   button({x+91,268,221,35},std::to_string(key)+"    "+localization::Translate(TrialTemper(kit.temper)),Action::EditKit,key);
+   button({x+91,308,221,35},std::to_string(key+1)+"    "+localization::Translate(rpg::RuneState::Name(kit.rune)),Action::EditKit,key+1);
+   const auto stat=[&](int col,const char* text,float value,int diff) {
+     const float sx=x+9+103.f*col;
+     c.Center(sx,353,102,text,13,muted);
+     c.Center(sx,372,102,Number(value+diff),19,tint);
+   };
+   stat(0,"Strike",s.StrikeDamage(),delta.strike);
+   stat(1,"Heavy attack",s.HeavyDamage(),delta.heavy);
+   stat(2,"Armor",s.DamageReduction(),delta.armor);
+   c.Line(x+14,400,x+312,400,1,border);
+   c.Center(x+10,411,306,kit.rune==rpg::Rune::None?"No engraving":
+     localization::Translate(rpg::Invocation::Name(kit.rune))+"   /   T",14,kit.rune==rpg::Rune::None?muted:RuneTint(kit.rune));
+ }
+ const bool ready=!loan || pieces.back()!=Item::None;
+ if(loan && ready) {
+   for(int i=0;i<3;++i) {
+     const float x=311.f+222*i;
+     c.Frame({x,456,40,40},dark,border);
+     Icon(c,{x+3,459,34,34},pieces[i],1,s.Class());
+     c.FitText(x+48,467,163,s.ItemDefinition(pieces[i]).name,14,ink);
+   }
+ } else c.Center(313,467,654,ready?"Current equipment":"Equip at least three pieces before testing a temper.",15,gold);
+ c.Center(313,506,654,loan?"A loan adds one grade to untempered gear. Existing grades stay the same.":
+   "Compare runes without changing equipment.",14,muted);
+ c.FitText(316,549,405,s.CanEnterTrial()?"Practice only. No records or ore.":
+   "Leave combat and stand on safe ground to train.",14,gold);
+ button({728,535,239,42},"Enter   Start with A",Action::StartPair,0,ready && s.CanEnterTrial());
+}
+void DrawTrialPace(Canvas& c,const rpg::GateDrill& round) {
+ const auto& pair=round.pair;
+ const int i=pair.side;
+ const auto& mine=pair.runs[i];
+ const auto& other=pair.runs[1-i];
+ const auto tint=trialTint[i];
+ const int last=mine.splits[1]?1:mine.splits[0]?0:-1;
+ const bool comparable=last>=0 && other.splits[last]>0;
+ const int diff=comparable?mine.Hundredths(mine.splits[last])-other.Hundredths(other.splits[last]):0;
+ c.Frame({1016,420,250,62},dark,border);
+ c.FitText(1029,428,222,std::string(i?"B    ":"A    ")+localization::Translate(TrialTemper(pair.kits[i].temper))+
+   "   /   "+localization::Translate(rpg::RuneState::Name(pair.kits[i].rune)),14,tint);
+ const std::string pace=comparable?localization::Translate("Checkpoint")+"   "+(diff>0?"+":"")+TrialClock(diff)+"s":
+   localization::Translate("Elapsed")+"   "+TrialClock(mine.Hundredths(round.time))+"s";
+ c.FitText(1029,454,161,pace,13,!comparable?ink:diff<=0?trialTint[0]:trialTint[1]);
+ for(int k=0;k<3;++k)c.Diamond(1205.f+19*k,462,6,8,mine.splits[k]?tint:border);
+}
+std::string HuntClock(int ticks) {
+ return std::to_string(ticks/600)+":"+(ticks%600<100?"0":"")+std::to_string(ticks%600/10)+"."+std::to_string(ticks%10);
+}
+void HuntMarks(Canvas& c,float x,float y,const char* label,rpg::TuskHunt::Result result) {
+ c.FitText(x,y,94,label,14,muted);
+ for(int i=0;i<3;++i) {
+   const bool lit=(result.seals&(1u<<i))!=0;
+   c.Diamond(x+101+15*i,y+8,6,8,lit?gold:border);
+   if(lit)c.Diamond(x+101+15*i,y+7,3,4,ink);
+ }
+ c.FitText(x+149,y,69,result.seals?HuntClock(result.ticks):"--",14,ink);
+}
+
+void DrawSnare(Canvas& c,Rect box,const rpg::WolfRescue& w,rpg::Vec2 player,float height,float yaw) {
+ using W=rpg::WolfRescue;
+ using P=W::Phase;
+ using H=rpg::TuskHunt;
+ constexpr Color teal{.42f,1,.8f,1},cyan{.45f,.88f,1,1},scarlet{1,.39f,.22f,1};
+ c.Frame(box,{.038f,.041f,.037f,.94f},border);
+ c.FitText(1029,205,220,"Iskra in chains",18,gold);
+ c.Line(1029,232,1254,232,1,border);
+ if(!w.Active()) {
+   c.Wrap(1029,243,222,"The trapper will shoot the wolf. Strike him before he fires or stand in the blue circle to turn the bolt.",15,ink,5);
+   c.Line(1029,342,1252,342,1,border);
+   c.FitText(1029,354,219,"Reward / Wolf companion",14,cyan);
+   c.Center(1028,382,220,w.Cue(),17,teal);
+   return;
+ }
+ const bool intercept=w.Aiming() && w.Blocking(player,height);
+ const bool safe=w.phase==P::Blast && H::Distance(player,w.mark)>W::blastRadius;
+ const bool danger=w.phase==P::Blast || w.phase==P::Bolt;
+ const Color tone=intercept || safe?teal:danger?scarlet:w.Aiming()?cyan:gold;
+ const char* action=intercept?"Hold the circle!":safe?"Stay clear of the mark":w.Cue();
+ c.Frame({453,91,374,52},{.052f,.034f,.023f,.94f},tone);
+ c.Center(460,99,360,action,16,tone);
+ c.RectFill({466,128,348,5},border);
+ c.RectFill({466,128,348*w.Fraction(),5},tone);
+ const auto plot=[&](rpg::Vec2 p){
+   const float x=(p.x-W::centre.x)*5.45f,z=(p.z-W::centre.z)*5.45f;
+   return rpg::Vec2{1078+x*std::cos(yaw)-z*std::sin(yaw),291-x*std::sin(yaw)-z*std::cos(yaw)};
+ };
+ c.Ring(1078,291,49,border,1.5f);
+ const auto foe=plot(w.Position()),hero=plot(player);
+ if(w.Aiming()) {
+   const auto guard=plot(w.Guard());
+   c.Line(foe.x,foe.z,1078,291,1.6f,scarlet);
+   c.Ring(guard.x,guard.z,6,intercept?teal:cyan,2.f);
+ } else if(w.phase==P::Blast || w.phase==P::Mark) {
+   const auto point=plot(w.phase==P::Blast?w.mark:player);
+   c.Ring(point.x,point.z,W::blastRadius*5.45f,danger?scarlet:gold,1.8f);
+ }
+ c.Diamond(1078,291,4,5,cyan);
+ c.Diamond(foe.x,foe.z,5,6,scarlet);
+ c.Diamond(hero.x,hero.z,3,4,teal);
+ c.FitText(1144,242,108,"Chains left",14,muted);
+ for(unsigned i=0;i<3;++i)c.Diamond(1153+i*27.f,273,7,8,i<w.broken?border:gold);
+ c.FitText(1144,288,105,"Iskra",14,cyan);
+ for(unsigned i=0;i<2;++i) {
+   const float x=1144+46.f*i;
+   c.Frame({x,311,42,12},dark,border);
+   if(i<2-w.wounds)c.RectFill({x+2,313,38,8},w.wounds?scarlet:teal);
+ }
+ c.Line(1028,348,1254,348,1,border);
+ const char* hint=w.Aiming()?intercept?"Do not jump. Wait for the bolt to strike.":w.phase==P::Bolt?
+    "Too late to interrupt. Step into the circle!":"Hit the trapper before release or cover the blue circle.":
+    w.phase==P::Mark?"Wait for red, then run clear of the mark.":w.phase==P::Blast?
+    "The red target stays where it was locked.":!w.Guarded()?"His ward has fallen. Attack while evading the blasts.":
+    w.wounds?"One more wound and Iskra will flee.":"Break all three chains to drop his ward.";
+ c.Wrap(1029,356,220,hint,14,ink,3);
+}
+void DrawHuntPanel(Canvas& c,Rect box,const rpg::TuskHunt& h,rpg::Vec2 player,float height,float yaw) {
+ using H=rpg::TuskHunt;
+ using Phase=H::Phase;
+ constexpr Color brass{1,.74f,.31f,1},green{.36f,1,.76f,1},red{1,.36f,.21f,1},ice{.38f,.81f,1,1};
+ c.Frame(box,{.045f,.036f,.028f,.94f},border);
+ c.FitText(1029,205,h.Challenge()?151.f:220.f,h.Paid()?"Storm hunt":"Iron Tusker",18,h.Paid()?ice:gold);
+ if(h.Challenge())c.FitText(1187,207,67,HuntClock(int(h.storm.elapsed*10)),15,ink);
+ c.Line(1028,231,1254,231,1,border);
+ if(h.Won()) {
+   if(h.storm.best.seals) {
+     HuntMarks(c,1029,248,"Last hunt",h.storm.last);
+     HuntMarks(c,1029,276,"Best hunt",h.storm.best);
+     c.FitText(1029,310,222,"Victory / Aim / Untouched",14,gold);
+   } else c.Wrap(1029,245,222,"The tusks call a storm. Break three plates. Blue circles stop the wave. Jump when none remain.",14,ink,5);
+   c.Line(1029,340,1252,340,1,border);
+   c.FitText(1030,355,219,H::NearHorn(player)?"E   Challenge the storm":"Return to the tusks to retry",14,ice);
+   c.FitText(1030,382,219,"F8   Return to Dawnwatch",16,green);
+   return;
+ }
+ if(!h.Active()) {
+   c.Wrap(1030,245,222,"Press E to blow the horn. Lure the tusker into two different stakes, then attack.",15,ink,5);
+   c.Line(1029,340,1252,340,1,border);
+   c.FitText(1030,355,219,"Hunting bounty",14,muted);
+   c.FitText(1030,382,219,"70 XP   /   26 gold",16,brass);
+   return;
+ }
+ const bool dodge=h.phase==Phase::Lock || h.phase==Phase::Charge;
+ const bool stomp=h.phase==Phase::Stamp;
+ const bool outside=stomp && !h.Pulse() && H::Distance(player,h.Position())>H::stomp;
+ const bool shelter=h.Pulse() && h.Sheltered(player);
+ const float eta=h.Pulse()?std::max(0.f,h.Arrival(player)):h.Remaining();
+ const char* action=outside?"Outside the shockwave":h.Order();
+ const char* help=dodge?"Move across the red lane. The tusker cannot turn.":
+   stomp?(outside?"Stay outside the red circle.":"Jump before the two circles meet."):
+   h.Armoured()?"Follow the gold arrows to an intact stake. Green means the charge is lined up.":"The plates are gone. All attacks now deal damage.";
+ Color cue=outside?green:dodge || stomp?red:!h.Armoured() || h.Aligned()?green:brass;
+ if(h.Pulse()) {
+   if(h.Passed()) {
+     const bool hit=h.storm.crossing==H::Crossing::Hit;
+     action=hit?"Caught in the wave":h.storm.crossing==H::Crossing::Jump?"Wave cleared!":"Shelter held!";
+     cue=hit?red:green;
+     help=h.LastPulse()?"Close in for the kill.":h.broken==7?"The plates are gone. All attacks now deal damage.":
+       "Stand in a gold ring for the next charge.";
+   } else {
+     if(shelter) {action="Sheltered. Hold your ground!";cue=green;}
+     else if(eta<=.39f)action=height>=H::leap?"Above the wave":"SPACE   Jump now!";
+     else cue=ice;
+     help=shelter?"Stay inside until the wave passes.":h.broken==7?
+       "Watch the time to contact. Jump when the marker turns red.":"Stand inside a blue circle or jump over the moving crest.";
+   }
+ }
+ c.Frame({453,91,374,52},{.06f,.034f,.023f,.91f},cue);
+ c.Center(460,99,360,action,16,cue);
+ c.RectFill({466,128,348,5},border);
+ const float fill=h.Pulse() && !h.Passed()?1-std::clamp(eta/2.5f,0.f,1.f):h.Fraction();
+ c.RectFill({466,128,348*fill,5},cue);
+ if(h.Pulse() && !h.Passed())c.Diamond(466+348*(1-.39f/2.5f),130,3,6,shelter?green:red);
+ // The field diagram rotates with the view. The atlas stays north up.
+ constexpr float cx=1079,cy=291,k=5.25f;
+ const float cs=std::cos(yaw),sn=std::sin(yaw);
+ const auto x=[&](rpg::Vec2 p){return cx+k*((p.x-H::centre.x)*cs-(p.z-H::centre.z)*sn);};
+ const auto y=[&](rpg::Vec2 p){return cy-k*((p.x-H::centre.x)*sn+(p.z-H::centre.z)*cs);};
+ c.Ring(cx,cy,H::rim*k,border,1.5f);
+ if(h.Aiming() || h.phase==Phase::Charge)c.Line(cx,cy,x(h.End()),y(h.End()),3,cue);
+ if(h.Pulse() && h.Front()>0) {
+   for(int i=0;i<64;++i) {
+     const auto a=H::Along(h.End(),i*.09817477f,h.Front()),b=H::Along(h.End(),(i+1)*.09817477f,h.Front());
+     if(H::InField(a) && H::InField(b))c.Line(x(a),y(a),x(b),y(b),2,red);
+   }
+ }
+ for(int j=0;j<3;++j) {
+   const auto p=H::Stake(j),pad=H::Pad(j);
+   c.Diamond(x(p),y(p),5,6,h.Broken(j)?border:brass);
+   if(!h.Broken(j) && h.Armoured())c.Ring(x(pad),y(pad),h.Pulse()?6.f:4.f,h.Pulse()?ice:brass,1.5f);
+ }
+ c.Diamond(x(h.Position()),y(h.Position()),4,5,red);
+ c.Diamond(x(player),y(player),3,4,green);
+ c.FitText(1139,246,113,h.LastPulse()?"Last wave":"Armour",14,muted);
+ const float span=108.f/h.Plates();
+ for(int j=0;j<h.Plates();++j) {
+   const float x0=1140+span*j;
+   c.Frame({x0,266,span-5,12},dark,border);
+   if(j>=h.Cracks())c.RectFill({x0+3,269,span-11,6},brass);
+   else c.Line(x0+9,276,x0+span-13,267,2,red);
+ }
+ const bool timing=h.Pulse() && !h.Passed();
+ c.FitText(1139,290,112,H::Distance(player,H::centre)>7?"Turn back!":timing?"Wave arrives":"Next move",13,ink);
+ c.FitText(1139,310,110,Tenths(timing?eta:h.Remaining())+" s",16,cue);
+ c.Wrap(1029,348,222,help,14,ink,3);
+}
+template<class Button>
+void DrawTrialResults(Canvas& c,const rpg::GateDrill& round,HudLayout& layout,const Button& button) {
+ const auto& pair=round.pair;
+ const auto& trial=round.bell;
+ const auto& a=pair.runs[0];
+ const auto& b=pair.runs[1];
+ const Rect panel{351,100,578,472};
+ c.Frame(panel,dark,border);
+ layout.regions.push_back({panel,{},false});
+ c.Banner({395,85,490,41},rpg::IronBell::Name(trial.tier),19);
+ const char* outcome=round.phase==rpg::GateDrill::Phase::Victory?"Victory":
+    round.phase==rpg::GateDrill::Phase::Defeat?"Defeat":round.phase==rpg::GateDrill::Phase::Boundary?"Left the ring":"Time elapsed";
+ c.FitText(372,142,176,std::string(pair.side?"B    /    ":"A    /    ")+localization::Translate(outcome),17,trialTint[pair.side]);
+ c.FitText(372,167,176,"Stage time, seconds",13,muted);
+ for(int i=0;i<2;++i) {
+   const auto kit=pair.kits[i];
+   const float x=550+181.f*i;
+   const auto tint=trialTint[i];
+   c.Gradient({x,129,177,62},{.18f*tint.x,.15f*tint.y,.15f*tint.z,1},dark);
+   c.Center(x+4,139,169,std::string(i?"B   ":"A   ")+localization::Translate(TrialTemper(kit.temper)),16,tint);
+   c.Center(x+4,164,169,rpg::RuneState::Name(kit.rune),14,ink);
+ }
+ const char* choirStages[]={"The two cantors","Crystals","Choirmaster Kair"};
+ for(int j=0;j<3;++j) {
+   const float y=193.f+j*29;
+   c.FitText(373,y+2,169,trial.Choir()?choirStages[j]:rpg::IronBell::Wave(j+1),14,ink);
+   const int longest=std::max(a.StageTime(j),b.StageTime(j));
+   for(int i=0;i<2;++i) {
+     const float x=555+181.f*i;
+     const auto& run=pair.runs[i];
+     c.RectFill({x,y+18,165,3},border);
+     if(run.StageTime(j)>0)c.RectFill({x,y+18,165.f*run.StageTime(j)/longest,3},trialTint[i]);
+     c.Center(x,y-1,165,run.splits[j]?TrialClock(run.StageTime(j)):"-",14,run.splits[j]?ink:muted);
+   }
+ }
+ c.Gradient({367,281,546,30},{.19f,.15f,.08f,1},{.085f,.062f,.038f,1});
+ c.FitText(374,286,165,"Finish",16,gold);
+ for(int i=0;i<2;++i) {
+   const auto& run=pair.runs[i];
+   const auto finish=TrialClock(run.Hundredths(run.elapsed))+"s";
+   c.Center(553+181.f*i,286,170,!run.elapsed?"-":run.Complete()?finish:
+     localization::Translate("Stopped")+"  "+finish,16,trialTint[i]);
+ }
+ using Run=rpg::TrialPair::Result;
+ const auto row=[&](int n,const char* title,auto value) {
+   const float y=316.f+n*20;
+   if(n%2)c.RectFill({367,y-1,546,20},{.13f,.10f,.063f,.66f});
+   c.FitText(374,y,208,title,14,muted);
+   for(int i=0;i<2;++i) {
+     const auto& run=pair.runs[i];
+     c.Center(570+181.f*i,y,136,run.elapsed?value(run):"-",14,ink);
+   }
+ };
+ row(0,"Damage dealt",[](const Run& r){return Number(r.damage);});
+ row(1,"Health lost",[](const Run& r){return Number(r.taken);});
+ row(2,"Prevented by armour",[](const Run& r){return Number(r.armour);});
+ row(3,"All shields / rune share",[](const Run& r){return Number(r.absorbed)+"  /  "+Number(r.runeBlocked);});
+ row(4,"Rune damage / healing",[](const Run& r){return Number(r.runeDamage)+"  /  "+Number(r.restored);});
+ row(5,"Mistakes / shield hits",[](const Run& r){return std::to_string(r.errors)+"  /  "+std::to_string(r.wardHits);});
+ row(6,"Potions",[](const Run& r){return std::to_string(r.potions);});
+ if(trial.Choir())row(7,"Duet",[](const Run& r){return r.duet?"Yes":"No";});
+ const bool both=a.Complete() && b.Complete();
+ const int difference=Run::Hundredths(a.elapsed)-Run::Hundredths(b.elapsed);
+ const auto summary=both?(difference?localization::Translate(difference>0?"B is faster by":"A is faster by")+"   "+
+   TrialClock(std::abs(difference))+"s":localization::Translate("Matching finish times")):
+   localization::Translate("Only completed stages have a time.");
+ c.Center(370,481,540,summary,15,gold);
+ c.FitText(373,523,274,"F7   Retry     /     F6   Return",14,ink);
+ button({650,510,254,42},pair.side?"Enter   Run A again":"Enter   Switch to B",Action::SwapKit);
+}
+#include "game/TrialReviewView.h"
+#include "game/CadenceView.h"
 void ClassSigil(Canvas& c,Rect rect,rpg::ClassId id,float alpha=1) {
  PaintedIcon(c,rect,int(rpg::WeaponFor(id).form),alpha);
 }
@@ -811,28 +1136,39 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
    c.Line(a.x+inset,a.y+inset,a.x+inset,a.y+a.h-inset,.7f,rule);
    c.Line(a.x+a.w-inset,a.y+inset,a.x+a.w-inset,a.y+a.h-inset,.7f,rule);
   }
-  lettering(a.x+15,a.y+a.h*.54f,"Astral dock",14);
-  const auto dock=MapPoint(a,{(rpg::WorldMap::dockMin.x+rpg::WorldMap::dockMax.x)*.5f,
-    (rpg::WorldMap::dockMin.z+rpg::WorldMap::dockMax.z)*.5f});
-  c.Line(a.x+92,a.y+a.h*.54f+12,dock.x-9,dock.y+8,.65f,{.40f,.32f,.20f,.65f});
-  lettering(a.x+a.w-94,a.y+a.h*.48f,"Training\ngrounds",14);
-  const auto post=MapPoint(a,rpg::WorldMap::trainingPost);
-  c.Line(post.x+12,post.y,a.x+a.w-103,a.y+a.h*.48f+17,.65f,{.40f,.32f,.20f,.65f});
-  const std::pair<const char*,rpg::Vec2> labels[]={{"THE ASHEN PASS",{0,77}},
-    {"THE SIGNAL HILLS",{-45,60}},{"THE EASTERN OBSERVATORY",{42,66}},{"DAWNWATCH VILLAGE",{0,-23}},
-    {"THE WEATHERED HEATH",{12,-58}},{"THE MISTWARD RIDGE",{-78,-113}},
-    {"THE IRON COURT",{80,-122}},{"THE BROKEN CARAVAN ROAD",{-30,-122}}};
-  for (const auto& label : labels) {
-   const auto p=MapPoint(a,label.second);
-   const float width=c.Width(label.first,11),x=std::clamp(p.x-width*.5f,a.x+10,a.x+a.w-width-10),y=p.y;
-   c.RectFill({x-4,y-2,width+8,18},{.90f,.83f,.66f,.92f});
-   lettering(x,y,label.first,11);
-   c.Line(x,y+14,x+width,y+14,.65f,{.40f,.32f,.20f,.45f});
-  }
-  const float x=a.x+20,y=a.y+a.h-34,span=5*a.h/rpg::WorldMap::atlasDepth;
+  // Order the two margins north to south. Leaders end on real survey
+  // coordinates, beneath all live markers. No text occupies the playable strip.
+  const float margin=(a.w-a.h*rpg::WorldMap::surveyWidth/rpg::WorldMap::atlasDepth)*.5f;
+  const auto note=[&](const char* name,rpg::Vec2 location,bool east,float row) {
+   const auto p=MapPoint(a,location);
+   const float edge=a.x+(east?a.w-margin:margin),w=margin-24;
+   const float left=east?edge+11:a.x+13,mid=left+w*.5f,y=a.y+row;
+   const auto lines=c.Lines(w,name,13);
+   const Color rule{.36f,.25f,.12f,.69f};
+   const float base=y+lines.size()*8+4;
+   c.Line(mid-28,base,mid+28,base,.8f,rule);
+   c.Diamond(mid,base,3,2,mapInk);
+   c.Line(mid+(east?-28:28),base,edge,base,.8f,rule);
+   c.Line(edge,base,p.x,p.y,.85f,rule);
+   c.Ring(p.x,p.y,2.8f,mapInk,1);
+   for(size_t j=0;j<lines.size();++j)
+    c.Center(left,y-lines.size()*8+j*16,w,lines[j],13,mapInk,true);
+  };
+  note("THE ASHEN PASS",{0,77},false,55);
+  note("THE SIGNAL HILLS",{-45,60},false,129);
+  note("Astral dock",{(rpg::WorldMap::dockMin.x+rpg::WorldMap::dockMax.x)*.5f,
+    (rpg::WorldMap::dockMin.z+rpg::WorldMap::dockMax.z)*.5f},false,216);
+  note("DAWNWATCH VILLAGE",{0,-23},false,300);
+  note("THE MISTWARD RIDGE",{-78,-113},false,383);
+  note("THE EASTERN OBSERVATORY",{42,66},true,142);
+  note("Training\ngrounds",rpg::WorldMap::trainingPost,true,208);
+  note("THE WEATHERED HEATH",{12,-58},true,278);
+  note("THE IRON COURT",{80,-122},true,350);
+  note("THE BROKEN CARAVAN ROAD",{-30,-122},true,425);
+  const float x=a.x+21,y=a.y+a.h-34,span=50*a.h/rpg::WorldMap::atlasDepth;
   c.Line(x,y,x+span,y,1,mapInk);
   for (float t : {0.f,.5f,1.f}) c.Line(x+span*t,y-3,x+span*t,y+3,.8f,mapInk);
-  lettering(x,y+5,"0",10); lettering(x+span-14,y+5,"5 m",10);
+  lettering(x,y+5,"0",11); lettering(x+span-14,y+5,"50 m",11);
  }
  // Ink dots follow the same clearance-tested polyline as the walking guide.
  // Clip each dot to the paper/round minimap rather than leaking into its frame.
@@ -865,10 +1201,8 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
  marker(rpg::WorldMap::quartermaster,{.95f,.57f,.22f,1},compact?3.f:5.f);
  for(int d=0;d<6;++d)if(sim.HuntState(d)==1 && rpg::HuntGather(d))for(int i=0;i<3;++i)if(!(sim.HuntMarks(d)&(1u<<i)))
   marker(rpg::population::Cache(d,i),{.35f,.69f,.88f,1},compact?2.f:4.f);
- for(const auto& npc:rpg::WorldMap::residents) {
-  marker(npc.position,{.85f,.67f,.27f,1},compact?3.f:5.f);
-  if(!compact) {const auto p=MapPoint(a,npc.position);lettering(p.x-36,p.y+9,npc.name,11);}
- }
+ for(const auto& npc:rpg::WorldMap::residents)
+  marker(npc.position,{.85f,.67f,.27f,1},compact?3.f:4.f);
  if(sim.SurveyActive()) for(unsigned i=0;i<rpg::WorldMap::surveySites.size();++i)
   marker(rpg::WorldMap::surveySites[i],sim.SurveyMask()&(1u<<i)?Color{.4f,.58f,.34f,1}:Color{.35f,.69f,.88f,1},compact?2.f:4.f);
  if(sim.ExpeditionActive()) for(int i=0;i<3;++i)
@@ -1014,18 +1348,40 @@ void Atlas(Canvas& c,const HudSnapshot& sim,Rect a,bool compact,bool waypoint,rp
    marker(rpg::NorthRoad::signal,n.paid?Color{.34f,.78f,.86f,1}:Color{.94f,.57f,.23f,1},compact?3.f:6.f);
    if(n.Active() && !n.Clear() && !(n.fallen&1))marker(n.mark,{1,.84f,.33f,1},compact?4.f:6.f);
  }
+ if(!sim.Gate().Active() && !sim.ReplayActive()) {
+   const auto& l=sim.Watch().lanterns;
+   if(l.Active() || l.Offered())marker(l.Position(),l.Down()?Color{1,.24f,.09f,1}:Color{.18f,1,.86f,1},compact?3.5f:6.f);
+   if(l.Incoming())marker(l.Guide(),{1,.73f,.13f,1},compact?3.f:6.f);
+   if(!compact)for(unsigned i=0;i<3;++i)if(l.Lit(i))marker(l.posts[i],{1,.72f,.26f,1},3.5f);
+   const auto& b=sim.Watch().bread;
+   if(l.Paid() && !b.Delivered()) {
+     marker(b.Cart(),{1,.66f,.15f,1},compact?3.f:6.f);
+     if(b.Dropped() || b.Flying())marker(b.Landing(),{.27f,1,.74f,1},compact?4.f:7.f);
+   }
+   if(b.Delivered())marker(b.Oven(),{1,.52f,.14f,1},compact?3.5f:6.f);
+   if(b.Delivered())for(int i=0;i<rpg::TrailCamp::count;++i) {
+     const auto p=rpg::TrailCamp::sites[i].point;
+     const bool lit=sim.Watch().camp.home==i;
+     if(!compact || lit || rpg::LanternRun::Distance(p,sim.Player())<16)
+       marker(p,lit?Color{1,.66f,.1f,1}:Color{.28f,.81f,.75f,1},compact?4.f:lit?7.f:5.f);
+   }
+ }
+ if(!compact || rpg::TuskHunt::Distance(sim.Player(),rpg::TuskHunt::centre)<19.f)
+   marker(rpg::TuskHunt::horn,sim.Watch().hunt.Paid()?Color{.3f,.77f,1,1}:Color{1,.37f,.13f,1},compact?4.f:6.f);
  if(sim.Watch().Posted()) {
    if(sim.Watch().CanRing())marker(rpg::GateWatch::bell,{1,.45f,.2f,1},compact?3.f:6.f);
    marker(rpg::GateWatch::ledger,{.64f,.94f,.65f,1},compact?3.f:5.f);
  }
  if (sim.Watch().tracking || sim.TrackedHunt()>=0 || sim.AnchorState()!=rpg::AnchorQuest::Complete || sim.FrontierCompleted()<rpg::frontierQuestCount) {
   const auto p=MapPoint(a,sim.ObjectivePosition());
-  c.Ring(p.x,p.y,compact?5.f:10.f,mapInk,compact?2.5f:3.5f);
-  c.Ring(p.x,p.y,compact?5.f:10.f,{.98f,.85f,.40f,1},compact?1.f:2.f);
+  c.Ring(p.x,p.y,compact?5.f:15.f,mapInk,compact?2.5f:5.f);
+  c.Ring(p.x,p.y,compact?5.f:15.f,{1,.85f,.30f,1},compact?1.f:2.5f);
  }
  if (waypoint) {
-  const auto p=MapPoint(a,pin); c.Line(p.x,p.y,p.x,p.y-12,2,{.15f,.30f,.49f,1});
-  c.Triangle({p.x,p.y-12},{p.x+9,p.y-9},{p.x,p.y-5},{.18f,.48f,.80f,1});
+  const auto p=MapPoint(a,pin);
+  const float pole=compact?12.f:p.y<a.y+27?-25.f:25.f;
+  c.Line(p.x,p.y,p.x,p.y-pole,2,{.12f,.23f,.43f,1});
+  c.Triangle({p.x,p.y-pole},{p.x+9,p.y-pole*.75f},{p.x,p.y-pole*.42f},{.14f,.44f,.81f,1});
  }
  const auto p=MapPoint(a,sim.Player()); const float angle=sim.Facing(),size=compact?5.f:8.f;
  const auto arrow=[&](float x,float y) -> Point { return {p.x+std::cos(angle)*x-std::sin(angle)*y,p.y+std::sin(angle)*x+std::cos(angle)*y}; };
@@ -1766,6 +2122,23 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  };
  layoutResult.school=s.Class();layoutResult.level=s.Level();
  layoutResult.state=StateKey(); layoutResult.width=float(renderer.Width()); layoutResult.height=float(renderer.Height());
+ const auto button=[&](Rect rect,const std::string& label,Action action,int value=0,bool enabled=true) {
+  const bool hover=rect.Contains(drawMouseX,drawMouseY);
+  c.Button(rect,enabled,false);
+  if(hover && enabled) c.RectFill({rect.x+3,rect.y+3,rect.w-6,rect.h-6},
+    {.85f,.63f,.27f,(pointerHeld_?.24f:.12f)*std::min(1.f,hoverTime_*8+.15f)});
+  const float press=hover && enabled && pointerHeld_?1.f:0.f;
+  c.Center(rect.x,rect.y+(rect.h-15)*.5f-2+press,rect.w,label,15,enabled?ink:Color{.52f,.50f,.45f,1});
+  layoutResult.regions.push_back({rect,{action,value},enabled});
+ };
+ if(review.practice.Active() && review.practice.phase!=TrialReview::Practice::Phase::Live && review.Current()) {
+   reviewview::PracticeCard(c,review,button);
+   return finish();
+ }
+ if(panel==Panel::Review && review.Current() && s.Gate().Finished()) {
+   reviewview::Draw(c,review,s.Gate().pair,layoutResult,button,drawMouseX,drawMouseY);
+   return finish();
+ }
  // Isolated previews may have no Engine loading phase.
  if (!PrepareMapArtwork(renderer,s.Map()))return false;
  // Collect projected bodies first. Near bodies win overlapping picks; visible
@@ -1876,10 +2249,25 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    (!nearbyCombat || s.Watch().wagon.atNet || s.Watch().defence.CanFire() || s.Watch().vigil.CanCounter() || s.Watch().vigil.CanRepair()) &&
    !s.Attacking() && !s.CastingRecovery();
  const auto quests=ReadQuestTracking(s);
- const bool showTracker=panel!=Panel::Build && (!inventoryOpen || panel!=Panel::None);
+ const bool showTracker=panel!=Panel::Build && (!inventoryOpen || panel!=Panel::None) &&
+   !(panel==Panel::Dispatch && s.Watch().bread.Delivered());
  const float questTextHeight=std::min(120.f,float(c.Lines(231,s.Objective(),13).size())*17);
  unsigned otherQuests=0;for(unsigned i=0;i<quests.count;++i)otherQuests+=!quests.entries[i].selected;
  const auto& northern=s.Watch().north;
+ const auto& lamps=s.Watch().lanterns;
+ const auto& grain=s.Watch().bread;
+ using Camp=rpg::TrailCamp;
+ const auto& camp=s.Watch().camp;
+ using Hunt=rpg::TuskHunt;
+ const auto& tusker=s.Watch().hunt;
+ const auto& snare=s.Watch().rescue;
+ const bool showTusker=combatLayout && s.Health()>0 && !s.Gate().Active() && !s.ReplayActive() &&
+   (tusker.Active() || Hunt::NearHorn(s.Player()) || (tusker.Won() && Hunt::InField(s.Player())));
+ const int nearCamp=grain.Delivered()?Camp::Nearby(s.Player()):-1;
+ const bool showBread=combatLayout && lamps.Paid() && s.Health()>0 && !s.Watch().defence.Assault() &&
+   (grain.Delivered()?(grain.ByHeat(s.Player()) || nearCamp>=0):rpg::LanternRun::Distance(grain.Cart(),s.Player())<(grain.Started()?19.f:6.f));
+ const bool showLamps=combatLayout && s.Health()>0 && lamps.Active() &&
+   rpg::LanternRun::Distance(lamps.Position(),s.Player())<19 && !s.Watch().defence.Assault();
  const auto& convoy=s.Watch().convoy;
  const auto& night=s.Watch().night;
  const auto& raid=s.Watch().raid;
@@ -1936,7 +2324,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const bool showConvoy=!night.Active() && combatLayout && s.Health()>0 && ((convoy.Active() && (s.Watch().tracking || convoy.distance<=14)) || (convoy.Paid() && convoy.atCart));
  const bool showNorth=!night.Active() && !showConvoy && combatLayout && northern.Started() && (northern.atRoad || s.Watch().tracking) && s.Health()>0;
  const bool showWatchReceipt=!showNorth && !northern.paid && combatLayout && s.Watch().Paid() && s.Watch().atPass && s.Health()>0;
- const Rect tracker{1016,194,250,(showLedger || showCutters || showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
+ const Rect tracker{1016,194,250,(showTusker || showBread || showLamps || showLedger || showCutters || showLight || showShip || showToll || showMill || showQuay || showFever || showWagon || showVigil || showAfter || showDefence || showRaid || showNight || showConvoy || showNorth)?222.f:showWatchReceipt?150.f:(s.Gate().Active() || (combatLayout && s.Watch().Posted() && (s.Watch().tracking || s.Watch().atPass)))?222.f:72+questTextHeight+44*otherQuests+(s.SupplyChannelSite()>=0?22.f:0.f)};
  const bool showQuestNotices=combatLayout && !s.Gate().Active() && !s.Sparring() && s.SparringReportTime()<=0 && !s.ReplayActive();
  unsigned noticeCount=0;
  if(showQuestNotices)for(const auto& n:questActivity_.Notices())if(n.remaining>0)++noticeCount;
@@ -1957,18 +2345,40 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    return actor.Interruptible()?Color{.95f,.52f,.18f,1}:Color{.76f,.51f,.95f,1};
  };
  const bool bellFight=s.Gate().bell.Active();
- const auto anchors=bellFight && combatLayout?CombatHudLayout{{18,23},{18,178}}:
-   editingSpells?CombatHudLayout{{16,562},{738,23}}:CombatHudAnchors(!combatLayout);
- if(bellFight)plates.Reserve(444,112,392,56);
- if(combatLayout && s.Engraving().kind!=rpg::Rune::None)
-   plates.Reserve(anchors.player.x-9,anchors.player.y+71,bellFight?244.f:115.f,62);
- plates.Reserve(anchors.player.x-3,anchors.player.y,246,70);
- if(s.TargetActor() || s.FriendlyTarget()>=0) plates.Reserve(anchors.target.x,anchors.target.y,257,70);
+ const bool showRehearsal=(s.ReplayActive() || s.ReplayReportTime()>0) && panel==Panel::None && !characterOpen;
+ const auto anchors=editingSpells?CombatHudLayout{{16,562},{738,23}}:
+   characterOpen?CombatHudLayout{{464,23},{726,23}}:
+   showRehearsal?CombatHudLayout{{18,184},{18,334}}:CombatHudAnchors(!combatLayout);
+ if(showRehearsal)plates.Reserve(20,24,360,148);
+ if(characterOpen){
+   const auto sheet=WindowBounds(Panel::Character);
+   plates.Reserve(sheet.x,sheet.y,sheet.w,sheet.h);
+ }
+ plates.Reserve(anchors.player.x-9,anchors.player.y,252,combatLayout && s.Engraving().kind!=rpg::Rune::None?133.f:108.f);
+ if(s.TargetActor() || s.FriendlyTarget()>=0)
+   plates.Reserve(anchors.target.x,anchors.target.y,257,s.TargetActor()?142.f:70.f);
  const auto mapBounds=mapTransform.Map(Rect{1090,3,176,178});
  plates.Reserve(mapBounds.x,mapBounds.y,mapBounds.w,mapBounds.h);
- if(showTracker)plates.Reserve(tracker.x,tracker.y,tracker.w,tracker.h);
+ const bool dispatchButton=combatLayout && s.Health()>0 && !s.ReplayActive() && !s.Sparring() &&
+   (!northern.paid || s.Watch().atPass || s.Watch().atVillage);
+ if(showTracker)plates.Reserve(tracker.x,tracker.y,tracker.w,tracker.h+(dispatchButton?48.f:0.f));
+ if(showTusker && (tusker.Active() || snare.Active()))plates.Reserve(453,91,374,52);
+ if(showLamps && lamps.Incoming())plates.Reserve(452,78,376,78);
+ if(showBread && grain.Flying())plates.Reserve(452,12,376,78);
+ if(showBread && camp.Baking())plates.Reserve(420,12,440,116);
+ if(inventoryOpen){
+   const auto bag=WindowBounds(Panel::Inventory);
+   plates.Reserve(bag.x,bag.y,bag.w,bag.h);
+ }
  const auto dockBounds=actionTransform.Map(Rect{328,592,624,118});
  plates.Reserve(dockBounds.x,dockBounds.y,dockBounds.w,dockBounds.h);
+ const bool upperPrompt=wagon.Active() || wagon.atDispensary || fever.Active() || quay.Active() ||
+   mill.Active() || toll.Active() || harbour.Active() || lamp.Active();
+ const bool castBusy=ReadPlayerCast(s).ability>=0 || castReceipt_.Opacity()>0 || releaseMeter_.Opacity()>0 ||
+   ReadWorldInteraction(s).Active() || worldInteraction_.Opacity()>0 || ReadOpportunity(s).phase!=OpportunityView::Phase::None;
+ const float promptY=upperPrompt?251.f:castBusy?castTransform.Y(506)-35:dockBounds.y-49;
+ const float promptWidth=showInteractionPrompt?std::min(characterOpen?356.f:510.f,c.Width(interactionPrompt,14)+30):0;
+ if(showInteractionPrompt)plates.Reserve(640-promptWidth/2,promptY,promptWidth,27);
  const bool showInvoke=combatLayout && s.Engraving().kind!=rpg::Rune::None &&
    !s.Gate().Finished() && !s.Sparring() && s.Health()>0;
  if(showInvoke) {
@@ -1984,6 +2394,16 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const float counterAlpha=counterReceipt_.Opacity();
  const float boardTop=s.Sparring() || s.SparringReportTime()>0?205.f:24.f;
  const float boardHeight=incoming.count?24+incoming.count*36.f:0.f;
+ const float warningBottom=warningTransform.Y(boardTop+boardHeight+(counterAlpha>0?32.f:0.f));
+ const bool doubleToll=s.Gate().bell.Peal() && s.Gate().bell.Warning();
+ const auto& bell=s.Gate().bell;
+ // A projectile already released keeps the committed target. Only
+ // compare the contact clock while the ward can still return.
+ const float impactDelay=(bell.Breached() || bell.Answering()) && !bell.phaseBroken &&
+   s.Attacking() && s.AttackTargetId()==rpg::IronBell::regent ?
+   (combat::Contact(s.HeavyAttack())-s.AttackSeconds())/s.AttackRate():-1.f;
+ const Rect bellBanner{445,std::max(88.f,warningBottom+6),390,doubleToll?73.f:impactDelay>0?62.f:39.f};
+ if(bellFight)plates.Reserve(bellBanner.x,bellBanner.y,bellBanner.w,bellBanner.h);
  if(combatLayout && (incoming.count || counterAlpha>0)) {
   const auto board=warningTransform.Map(Rect{438,boardTop,340,boardHeight+(counterAlpha>0?32.f:0.f)});
   plates.Reserve(board.x,board.y,board.w,board.h);
@@ -1991,7 +2411,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  const auto& care=s.Care();
  const bool showSignal=showFever && fever.Fighting() && !incoming.count && !noticeCount && counterAlpha<=0;
  const bool showBreaker=showQuay && quay.Fighting() && !(quay.contacts&1) && !incoming.count && !noticeCount && counterAlpha<=0;
- const bool showHunt=!ledger.Fighting() && !cutters.Busy() && !lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
+ const bool showHunt=!showTusker && !ledger.Fighting() && !cutters.Busy() && !lamp.Busy() && !harbour.Busy() && !toll.Busy() && !mill.Fighting() && !quay.Fighting() && combatLayout && s.Health()>0 && !fever.Fighting() && !s.Gate().Active() && !s.Sparring() && !s.ReplayActive() && !incoming.count &&
    counterAlpha<=0 && !noticeCount && (care.Threatened() || care.returning || care.wait>0 || care.active ||
    (s.Health()<s.MaxHealth() && !s.CastingRecovery() && !s.Attacking() && !ReadWorldInteraction(s).Active()));
  const Rect pursuitBoard{463,boardTop,290,45};
@@ -2070,6 +2490,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   const float x=c.layout.LocalX(projected.x*renderer.Width()),y=c.layout.LocalY(projected.y*renderer.Height());
   c.Center(x-14,y-14,28,s.HuntReady(d)?"?":s.HuntState(d)==0?"!":"...",25,gold);
  }
+ if(combatLayout && !s.Gate().Active() && !s.ReplayActive() && !lamps.Paid() &&
+    (lamps.Offered() || lamps.Down() || lamps.phase==rpg::LanternRun::Phase::Report || lamps.Waiting(s.Player()))) {
+   const auto p=lamps.Position();
+   DirectX::XMFLOAT2 screen;
+   if(rpg::LanternRun::Distance(p,s.Player())<22 &&
+      renderer.Project({p.x,rpg::WorldMap::Height(p)+(lamps.Down()?2.05f:2.82f),p.z},screen)) {
+     const float x=c.layout.LocalX(screen.x*renderer.Width()),y=c.layout.LocalY(screen.y*renderer.Height());
+     if(x>90 && x<1004 && y>85 && y<548)
+       c.Center(x-87,y-12,174,lamps.Down()?"Iva / wounded":lamps.Offered()?"!   Iva":lamps.Waiting(s.Player())?"Iva":"?   Iva",
+         16,lamps.Down()?Color{1,.49f,.27f,1}:gold);
+   }
+ }
  if(showAfter && (after.Offer() || after.Report() || after.range<16.f)) {
    const auto p=after.goal;
    DirectX::XMFLOAT2 projected;
@@ -2091,15 +2523,6 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Center(x-15,y-17,30,(raid.Report() || defence.Report())?"?":"!",28,gold);
    }
  }
- const auto button=[&](Rect rect,const std::string& label,Action action,int value=0,bool enabled=true) {
-  const bool hover=rect.Contains(drawMouseX,drawMouseY);
-  c.Button(rect,enabled,false);
-  if(hover && enabled) c.RectFill({rect.x+3,rect.y+3,rect.w-6,rect.h-6},
-    {.85f,.63f,.27f,(pointerHeld_?.24f:.12f)*std::min(1.f,hoverTime_*8+.15f)});
-  const float press=hover && enabled && pointerHeld_?1.f:0.f;
-  c.Center(rect.x,rect.y+(rect.h-15)*.5f-2+press,rect.w,label,15,enabled?ink:Color{.52f,.50f,.45f,1});
-  layoutResult.regions.push_back({rect,{action,value},enabled});
- };
  Item inspectedGear=dragging_?dragItem_:Item::None;
  if(!dragging_ && inventoryOpen && (panel==Panel::None || panel==Panel::Merchant))
   for(int i=0;i<rpg::Inventory::capacity;++i)
@@ -2427,7 +2850,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Center(tx+7,ty+28,193,std::to_string(int(std::ceil(target.health)))+" / "+std::to_string(int(target.MaxHealth()))+
     "  ("+std::to_string(int(std::ceil(100*std::clamp(target.health/target.MaxHealth(),0.f,1.f))))+"%)",11);
   const auto distance=std::to_string(int(std::ceil(std::hypot(s.Player().x-target.position.x,s.Player().z-target.position.z))));
-  const std::string condition=target.id==rpg::SaltMill::radek && mill.Shield()?"Pressure armour":
+  const std::string condition=target.id==rpg::WolfRescue::hunter?(snare.Guarded()?"Chain ward":"Ward shattered"):
+    target.id==Hunt::id && tusker.Armoured()?(tusker.LastPulse()?"Last wave":
+    tusker.Plates()-tusker.Cracks()==3?"Three armour plates":tusker.Plates()-tusker.Cracks()==2?"Two armour plates":"One plate left"):
+    target.id==rpg::SaltMill::radek && mill.Shield()?"Pressure armour":
     target.id==rpg::FeverWard::miron && fever.Tether()?"Bound by the bells":
     s.CourtProtected(target)?"Court ward / break seals":target.stunned>0?"Stunned  "+Seconds(target.stunned)+"s":
     target.rooted>0?"Rooted  "+Seconds(target.rooted)+"s":target.snared>0?"Snared  "+Seconds(target.snared)+"s":
@@ -2453,7 +2879,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      std::string(target.Enraged()?"ENRAGED - ":"")+target.Counterplay(),10,clear?muted:ink);
    layoutResult.regions.push_back({cast,{},false});
   }
-  else if(targetCastReceipt_.actor==target.id && targetCastReceipt_.Opacity()>0) {
+  else if(target.id!=Hunt::id && targetCastReceipt_.actor==target.id && targetCastReceipt_.Opacity()>0) {
    using R=TargetCastReceipt::Result;const auto result=targetCastReceipt_.result;const float fade=targetCastReceipt_.Opacity();
    const Rect cast{tx+8,ty+CombatHudLayout::castOffset,195,19};
    const Color color=result==R::Interrupted?Color{.90f,.28f,.18f,fade}:result==R::Released?Color{.92f,.71f,.34f,fade}:Color{.44f,.50f,.53f,fade};
@@ -2490,7 +2916,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Line(1170,94,1170+59*std::cos(a),94+59*std::sin(a),.9f,{.45f,.36f,.28f,.42f});
    }
    c.Ring(1170,94,59,gold,1.5f);c.Ring(1170,94,30,border,1);
-   if(trial.Choir() && trial.wave==3 && !s.Gate().Finished()) {
+   if((trial.Choir() || trial.Peal()) && trial.wave==3 && !s.Gate().Finished()) {
      rpg::Vec2 destination;
      if(trial.Guide(s.Player(),destination)) {
        const auto spot=pin(destination);
@@ -2499,12 +2925,15 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Diamond(spot.x,spot.z,3,4,ink);
      }
      if(trial.Warning() || trial.beat==B::Beat::Aftershock) {
+       if(trial.Storm())reviewview::StormMap(c,1170,94,k,trial.round,trial.MovingAxis(),trial.axis);
        const auto tone=trial.beat==B::Beat::Aim?(trial.Aligned()?jade:gold):lava;
-       const auto p=pin(trial.BeamAt(trial.echo?-B::boundary:0)),q=pin(trial.BeamAt(B::boundary));
-       c.Line(p.x,p.z,q.x,q.z,2*k*B::lane,{tone.x,tone.y,tone.z,.29f});
-       c.Line(p.x,p.z,q.x,q.z,1.7f,tone);
+       for(int j=0;j<trial.Lanes();++j) {
+         const auto p=pin(trial.BeamAt(trial.echo?-B::boundary:0,0,j)),q=pin(trial.BeamAt(B::boundary,0,j));
+         c.Line(p.x,p.z,q.x,q.z,2*k*B::lane,{tone.x,tone.y,tone.z,.29f});
+         c.Line(p.x,p.z,q.x,q.z,1.7f,tone);
+       }
      }
-     for(int i=0;i<3;++i) {
+     if(!trial.Peal())for(int i=0;i<3;++i) {
        const auto socket=pin(B::Prism(i));
        const bool on=(trial.plates&(1<<i))!=0;
        c.Diamond(socket.x,socket.z,5,8,dark);
@@ -2538,7 +2967,160 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
  c.Banner({1118,158,104,23},"Atlas  [M]",12);
  layoutResult.regions.push_back({{1090,13,160,168},{Action::Map},true});
  }
- if(showTracker && s.Gate().bell.Active()) {
+ if(showTracker && showTusker) {
+   layoutResult.regions.push_back({tracker,{},false});
+   if(snare.Active() || (tusker.Won() && !snare.Saved() && rpg::WolfRescue::Near(s.Player())))
+     DrawSnare(c,tracker,snare,s.Player(),s.Height(),cameraYaw);
+   else DrawHuntPanel(c,tracker,tusker,s.Player(),s.Height(),cameraYaw);
+ } else if(showTracker && showBread && grain.Delivered()) {
+   const bool site=nearCamp>=0,home=site && nearCamp==camp.home;
+   constexpr Color warm{1.f,.68f,.24f,1},teal{.45f,.94f,.78f,1},ash{.87f,.43f,.24f,1};
+   c.Frame(tracker,{.045f,.036f,.028f,.94f},border);
+   layoutResult.regions.push_back({tracker,{},false});
+   c.FitText(1028,206,218,site?Camp::sites[nearCamp].name:"Trail bread",17,gold);
+   for(int i=0;i<Camp::capacity;++i) {
+     const float x=1029.f+i*76.f;
+     const bool filled=i<camp.loaves;
+     c.Frame({x,234,68,24},dark,filled?warm:border);
+     c.Center(x,237,68,filled?"Loaf":"—",13,filled?warm:muted);
+   }
+   const char* title=site?(home?"Your camp":camp.kindling>=0?"Kindling":"Cold embers"):
+     camp.Baking()?Camp::StepName(camp.stroke):"Hot bread";
+   c.FitText(1029,268,221,title,15,home || camp.Baking()?teal:gold);
+   const char* help=site?(!Camp::AtFire(nearCamp,s.Player())?"Walk around the canvas to the fire.":
+     camp.kindling>=0?"Lighting the camp. Remain still.":!camp.loaves?"Refill your pack at the oven.":home?
+     "Shift + Enter after a fall uses one loaf to return here.":"Press E and stand still to move your camp here."):
+     camp.Baking()?"Press E once in each gold band. Moving stops the batch.":
+     camp.loaves<Camp::capacity?"Stand still to heal. Press E to bake up to three loaves.":"Full pack. Mark a camp on F8 and walk there.";
+   c.Wrap(1029,293,224,help,14,ink,3);
+   const float progress=site?(home?1.f:camp.tending/Camp::lighting):camp.Baking()?camp.elapsed/camp.Interval():grain.warmth;
+   c.RectFill({1029,361,222,5},border);c.RectFill({1029,361,222*progress,5},teal);
+   c.FitText(1029,383,158,site?"Bread in pack":camp.Baking()?"Ready to pack":"Hearth healing / sec",13,muted);
+   const int room=Camp::capacity-camp.loaves;
+   c.Center(1190,382,60,site?std::to_string(camp.loaves)+" / 3":camp.Baking()?
+     std::to_string(std::min(room,camp.FreshLoaves()))+" / "+std::to_string(room):
+     "+"+std::to_string(grain.Healing()),14,teal);
+   if(camp.Baking()) {
+     c.Frame({420,12,440,116},{.044f,.029f,.02f,.97f},border);
+     const auto accent=camp.pressed?(camp.Hit()?teal:ash):camp.InTime(grain)?teal:warm;
+     c.FitText(438,22,260,Camp::StepName(camp.stroke),17,ink);
+     for(int i=0;i<3;++i) {
+       const auto hue=camp.good&(1<<i)?teal:i<camp.stroke || (i==camp.stroke && camp.pressed)?ash:i==camp.stroke?gold:muted;
+       c.Diamond(743.f+i*42.f,34,7,8,hue);
+     }
+     const float x=440.f,span=400.f,mid=camp.Centre(grain),half=camp.Width(grain);
+     c.Frame({x-4,51,span+8,30},dark,border);
+     c.RectFill({x,55,span,22},{.28f,.11f,.052f,1});
+     c.RectFill({x+span*(mid-half),55,span*half*2,22},{.81f,.5f,.12f,1});
+     for(int i=1;i<20;++i)c.Line(x+20*i,55,x+20*i,i%5?59.f:64.f,1,ink);
+     const float needle=x+span*camp.Cursor();
+     c.RectFill({needle-2,50,4,32},ink);c.Diamond(needle,50,6,6,accent);
+     c.Center(430,91,420,camp.pressed?(camp.Hit()?"Clean stroke":"Burned"):(camp.InTime(grain)?
+       "E    NOW":camp.stroke==1?"Wait for the mark moving left":"Wait for the mark moving right"),16,accent);
+   }
+ } else if(showTracker && showBread) {
+   const auto& b=grain;
+   const auto p=s.Player(),q=b.Goal();
+   constexpr Color fresh{.37f,.97f,.75f,1},loss{1,.55f,.28f,1};
+   const bool in=b.canCatch;
+   const auto tint=b.Dropped()?loss:b.Carrying() || in?fresh:gold;
+   c.Frame(tracker,{.045f,.036f,.028f,.94f},border);
+   layoutResult.regions.push_back({tracker,{},false});
+   c.FitText(1028,204,181,"The grain cart",16,gold);
+   c.Center(1210,204,46,std::to_string(b.Loaded())+" / 3",14,ink);
+   for(unsigned k=0;k<3;++k) {
+     const float x=1029+76.f*k;
+     const auto color=k<b.Loaded()?((b.caught&(4u>>k))?fresh:loss):k==b.stop?gold:muted;
+     c.Frame({x,232,69,24},dark,color);
+     c.Center(x,235,69,k<b.Loaded()?((b.caught&(4u>>k))?"Intact":"Torn"):std::to_string(3-k),13,color);
+   }
+   const char* title=b.Choosing()?"Grain delivered":b.Moving()?(b.Waiting(p)?"Cart waiting":"On the road"):
+     b.Carrying()?"To the cart":b.Dropped()?"Salvage the flour":b.Flying()?"Catch the sack":
+     !b.Started()?"Darya needs a hand":b.Torn(lamps)?"Cracked lamp":"Steady lamp";
+   const char* hint=
+     b.Choosing()?"Open F8 in Dawnwatch. Choose where to build the oven.":
+     b.Moving()?"Walk with the porter. He will wait if you fall behind.":
+     b.Carrying()?"Press E at the cart. Stay close and avoid combat.":
+     b.Dropped()?"Go to the spilled flour and press E to pick it up.":
+     b.Flying()?"Run into the marked circle. Keep both hands free.":
+     !b.Started()?"Open F8 to take the harvest back to the village.":
+     b.Torn(lamps)?"Short throw. Press E at the cart, then run to the small ring.":
+     "Press E beside the cart. Catch the sack in the gold ring.";
+   c.FitText(1028,266,222,title,15,tint);
+   c.Wrap(1028,290,223,hint,14,ink,3);
+   {
+     const float a=std::atan2(q.x-p.x,q.z-p.z)-cameraYaw;
+     const auto turn=[&](float x,float y)->Point{return {1041+std::cos(a)*x-std::sin(a)*y,365+std::sin(a)*x+std::cos(a)*y};};
+     c.Ring(1041,365,12,border,1.5f);
+     if(in || b.Reachable(p))c.Diamond(1041,365,5,6,fresh);
+     else c.Triangle(turn(0,-9),turn(5,6),turn(-5,6),tint);
+     c.FitText(1063,355,121,b.Dropped() || b.Flying()?"Sack":"Grain cart",13,ink);
+     c.FitText(1196,355,54,std::to_string(int(std::ceil(rpg::LanternRun::Distance(p,q))))+" m",13,tint);
+   }
+   c.FitText(1029,386,158,"Hearth healing / sec",13,muted);
+   c.Center(1190,385,55,"+"+std::to_string(b.Healing()),14,fresh);
+   if(b.Flying()) {
+     const float left=b.Window(lamps)-b.elapsed;
+     c.Frame({452,12,376,78},{.046f,.033f,.023f,.95f},border);
+     c.FitText(465,21,279,in?"In position. Hold still!":"Run to the landing mark!",16,tint);
+     c.Center(749,21,66,Tenths(left)+"s",15,ink);
+     c.RectFill({464,48,352,6},border);
+     c.RectFill({464,48,352*left/b.Window(lamps),6},tint);
+     c.Center(465,61,350,b.Torn(lamps)?"Cracked lamp / short throw":"Steady lamp / wide catch",14,ink);
+   }
+ } else if(showTracker && showLamps) {
+   using L=rpg::LanternRun;
+   const auto& l=lamps;
+   const bool report=l.phase==L::Phase::Report;
+   constexpr Color frost{.33f,1,.85f,1},fire{1,.45f,.22f,1};
+   const Color shade=l.Down()?fire:l.Reflected() || l.Ready() || report?frost:gold;
+   c.Frame(tracker,{.036f,.04f,.034f,.94f},border);
+   layoutResult.regions.push_back({tracker,{},false});
+   c.FitText(1028,204,185,"Lights on the farm road",16,gold);
+   c.Center(1215,204,42,std::to_string(l.post+1)+" / 3",13,ink);
+   for(unsigned i=0;i<3;++i) {
+     const float x=1062+i*79.f;
+     if(i)c.Line(x-72,243,x-7,243,2,l.Lit(i-1)?frost:border);
+     c.Diamond(x,243,8,10,l.Lit(i)?frost:l.post==i?shade:border);
+     if(l.wounds&(1u<<i))c.Line(x-6,249,x+6,237,2,fire);
+   }
+   c.FitText(1028,264,221,l.Down()?"Iva is wounded":l.Incoming()?"The spire is firing":report?"All three lamps lit":
+     l.Reflected()?"Bolt reflected":l.Waiting(s.Player())?"Iva is waiting":"Escort Iva",15,shade);
+   c.Wrap(1028,289,222,l.aid>0?"DRESSING THE WOUND / STAND STILL":
+     l.Down()?"Go to Iva. Press E and stay still to dress her wound.":
+     l.Ready()?"Stay in the light until the bolt turns back.":l.Incoming()?l.Instruction():
+     l.Reflected()?(l.Lit(2)?"All three lamps lit":"The seal reflected the bolt. Follow Iva."):
+     report?"Talk to Iva by the last lantern.":l.Waiting(s.Player())?"Return to the light. Iva will wait for you.":
+     "Stay close. Protect Iva when the gold seal appears.",14,ink,3);
+   const auto p=s.Player(),q=l.Goal();
+   const float a=std::atan2(q.x-p.x,q.z-p.z)-cameraYaw;
+   const auto turn=[&](float x,float y)->Point{return {1041+std::cos(a)*x-std::sin(a)*y,365+std::sin(a)*x+std::cos(a)*y};};
+   c.Ring(1041,365,12,border,1.5f);
+   if(l.Incoming() && l.Conducts(p))c.Diamond(1041,365,5,6,frost);
+   else c.Triangle(turn(0,-9),turn(5,6),turn(-5,6),shade);
+   c.FitText(1062,355,126,l.Incoming()?"Seal":"Iva",13,ink);
+   c.FitText(1197,355,54,std::to_string(int(std::ceil(l.Incoming() && l.Conducts(p)?0.f:L::Distance(p,q))))+" m",13,shade);
+   if(l.aid>0) {
+     c.FitText(1028,381,225,"Dressing the wound",13,frost);
+     c.RectFill({1028,400,223*(1-l.aid/L::bandage),4},frost);
+   } else {
+     c.FitText(1028,386,130,"Escort pay",13,muted);
+     c.FitText(1182,386,72,std::to_string(l.Reward())+" "+localization::Translate("gold"),13,gold);
+   }
+   if(l.Incoming()) {
+     const float left=l.Remaining(),need=L::hold-l.charge;
+     const bool late=need>left+.00001f;
+     c.Frame({452,78,376,78},{.033f,.027f,.024f,.93f},border);
+     c.FitText(464,87,275,late?"Get ready to help Iva":l.Ready()?"Shield up. Hold until impact!":l.charge>0?
+       "Keep both feet on the seal":"Move to the gold seal",16,late?fire:shade);
+     c.Center(748,87,68,Tenths(left)+"s",15,shade);
+     c.RectFill({464,113,351,5},border);
+     c.RectFill({464,113,351*left/l.Window(),5},fire);
+     c.FitText(464,127,126,"Shield charge",13,ink);
+     c.RectFill({594,134,221,5},border);
+     if(l.charge>0)c.RectFill({594,134,221*l.charge/L::hold,5},frost);
+   }
+ } else if(showTracker && s.Gate().bell.Active()) {
    using B=rpg::IronBell;
    using Beat=B::Beat;
    using Phase=rpg::GateDrill::Phase;
@@ -2558,12 +3140,14 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const bool duetLesson=trial.lesson==B::Lesson::Duet;
    const bool echoLesson=trial.lesson==B::Lesson::Echo;
    const int score=echoLesson?trial.dodged:trial.cleanBreaks;
-   if(trial.Rehearsing()) {
+   if(trial.Cadence() || trial.Crossfire()) {
+     c.FitText(1029,228,224,std::to_string(trial.round+1)+" / 3    "+localization::Translate(trial.ActName()),14,ink);
+   } else if(trial.Rehearsing()) {
      const auto label=duetLesson?localization::Translate("Loaned rune   /   Stormstep"):
        localization::Translate(echoLesson?"Echoes dodged":"Clean breaks")+"   "+std::to_string(score)+" / 3";
      c.FitText(1029,228,224,label,14,mint);
    } else c.FitText(1029,228,224,phase+localization::Translate(trial.ActName()),14,ink);
-   for(int j=0;j<(trial.wave==3?1:2);++j) {
+   for(int j=0;j<int(s.Combatants().size());++j) {
      const auto& unit=s.Combatants()[j];
      const Rect row{1026,251+j*37.f,230,35};
      const bool selectedFoe=s.TargetActor() && s.TargetActor()->id==unit.id;
@@ -2575,7 +3159,29 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      if(unit.health>0)c.RectFill({1032,row.y+23,216*std::min(1.f,unit.health/unit.MaxHealth()),5},shielded?mint:fire);
      if(round.phase==Phase::Battle && unit.health>0)layoutResult.regions.push_back({row,{Action::GateTarget,int(unit.id)},true});
    }
-   if(echoLesson) {
+   if(trial.Crossfire()) {
+     for(int j=1;j<=2;++j)c.RectFill({1031.f+j*72,272,2,10},gold);
+     const auto& enemy=s.Combatants().front();
+     c.FitText(1032,291,150,"To next phase",14,gold);
+     c.Center(1182,291,63,std::to_string(int(std::ceil(std::max(0.f,enemy.health-trial.HealthFloor(enemy.maximum))))),15,ink);
+     for(int j=0;j<3;++j)c.RectFill({1033.f+j*73,315,68,4},j<trial.round || won?mint:j==trial.round?gold:border);
+   } else if(trial.Cadence()) {
+     c.FitText(1032,293,135,"Counters",14,gold);
+     for(int j=0;j<3;++j) {
+       const float x=1176.f+30*j;
+       const auto& row=trial.tolls[j];
+       c.Diamond(x,301,8,12,row.Returned()?mint:j<trial.round || finished?fire:border);
+       if(j==trial.round && !finished)c.Ring(x,301,12,gold,1.6f);
+     }
+   } else if(trial.Peal()) {
+     c.FitText(1032,293,135,"First-try seals",14,gold);
+     for(int j=0;j<3;++j) {
+       const float x=1180.f+28*j;
+       const auto status=trial.openings[j];
+       c.Diamond(x,301,8,12,status==B::Test::Clean?mint:status==B::Test::Pending?border:fire);
+       if(j+1==trial.wave)c.Ring(x,301,12,gold,1.5f);
+     }
+   } else if(echoLesson) {
      c.FitText(1032,293,135,"Echo sequence",14,gold);
      for(int j=0;j<3;++j) {
        const float x=1180.f+28*j;
@@ -2597,8 +3203,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      for(int j=0;j<2;++j)c.RectFill({1033+111.f*j,317,101,2},trial.plates&(1<<j)?fire:mint);
    }
    const auto advice=[&]() -> const char* {
+     if(trial.Crossfire()) {
+       if(trial.Storm() && finished)return won?"The storm subsides":"The storm returns";
+       if(trial.Storm() && approach)return trial.Rehearsing()?"Storm rehearsal":"Storm bell";
+       if(finished)return won?"Crossed bells silenced":"Crossed bells ended";
+       if(approach)return "Break three wards. Damage carries over.";
+       if(trial.phaseBroken)return "Ward broken. Prepare for the next pattern.";
+       return trial.Hint();
+     }
      if(finished && trial.Rehearsing())return won?"Lesson complete":"Rehearsal ended";
-     if(won)return trial.Choir()?"The last note fades. Kair has fallen.":"The forge is silent. The bell is yours.";
+     if(trial.Cadence() && trial.beat==Beat::Echo)return "Jump on the chime. Strike after landing.";
+     if(trial.Cadence() && approach)return "Sidestep, jump, then hit Kair.";
+     if(won)return trial.Peal()?"All three duels won.":trial.Choir()?"The last note fades. Kair has fallen.":"The forge is silent. The bell is yours.";
      if(finished)return "The trial is over.";
      if(duetLesson) {
        const auto& rune=s.Engraving();
@@ -2614,9 +3230,28 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      return trial.Hint();
    };
    c.Wrap(1030,333,218,advice(),13,won?mint:accent,3);
-   c.FitText(1030,391,220,"F7   Retry     /     F6   Return",13,gold);
-   if(finished) {
-     const auto title=trial.Rehearsing()?(won?"Lesson complete":"Rehearsal ended"):
+   c.FitText(1030,391,220,round.practice?"F7   Retry     /     Esc   Review":"F7   Retry     /     F6   Return",13,gold);
+   if(round.practice && review.Current()) {
+     const auto& d=review.practice;
+     const auto& source=review.Current()->frames;
+     const auto& target=source[d.event];
+     const float duration=target.time-source[d.start].time;
+     c.Frame({1016,419,249,83},dark,border);
+     c.Center(1029,430,222,reviewview::EventName(*review.Current(),target),15,gold);
+     c.RectFill({1031,454,218,5},border);
+     c.RectFill({1031,454,218*std::clamp(d.elapsed/std::max(.001f,duration),0.f,1.f),5},mint);
+     c.Center(1029,469,222,d.path?"Y   Hide trail":"Y   Show trail",14,ink);
+   } else if(round.pair.Active() && !finished)DrawTrialPace(c,round);
+   if(finished && !HasPanels() && review.runs[round.pair.Active()?round.pair.side:0])
+     button({1023,424,234,39},"R   Battle review",Action::Review);
+   if(finished && !HasPanels() && trial.Peal() && !trial.Storm())
+     button({1023,468,234,36},s.Trials().Open(rpg::BellRecords::storm)?"8   Storm bell":"8   Storm rehearsal",
+       Action::EnterTrial,rpg::BellRecords::storm);
+   if(finished && round.pair.Active())DrawTrialResults(c,round,layoutResult,button);
+   else if(finished) {
+     const auto title=trial.Storm()?(won?"The storm subsides":"The storm returns"):
+       trial.Crossfire()?(won?"Crossed bells silenced":"Crossed bells ended"):
+       trial.Rehearsing()?(won?"Lesson complete":"Rehearsal ended"):
        won?(trial.Choir()?"The choir falls silent":"The bell falls silent"):round.phase==Phase::Defeat?"The forge claims another":
        round.phase==Phase::Boundary?"Left the ring":"Time elapsed";
      const Rect badge{424,126,432,221};
@@ -2627,7 +3262,25 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Center(x,191,117,name,12,muted);c.Center(x,208,117,std::to_string(value),17,ink);
      };
      result(450,"Damage dealt",int(round.dealt));result(582,"Taken",int(round.taken));result(714,"Mistakes",trial.errors);
-     if(trial.Rehearsing()) {
+     if(trial.Crossfire()) {
+       c.Center(438,239,404,localization::Translate("Wards broken")+"   "+std::to_string(won?3:trial.round)+
+         " / 3     "+localization::Translate("Pulses")+"   "+std::to_string(trial.cycle),16,won?mint:gold);
+       c.Center(438,262,404,round.phase==Phase::Boundary?"Stay inside the outer ring.":
+         round.phase==Phase::Timeout?"Time elapsed":"Select a pattern or first hit to practise.",14,ink);
+       if(trial.Storm() && !trial.Rehearsing()) {
+         const int record=s.Trials().best[rpg::BellRecords::storm-1];
+         if(record)c.Center(438,284,404,localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
+           RecordTime(record)+(won && !trial.errors?"   /   "+localization::Translate("Flawless"):""),14,gold);
+         else c.Center(438,284,404,"Win to record your time",14,gold);
+       } else c.Center(438,284,404,trial.Storm()?"Win the Last Peal to record your time.":"Practice only. No records or ore.",13,muted);
+     } else if(trial.Cadence()) {
+       c.Center(438,239,404,localization::Translate("Counters")+"   "+std::to_string(trial.Replies())+" / 3",17,won?mint:fire);
+       const auto next=s.Trials().Open(rpg::BellRecords::peal)?"Three counters landed. Try the Last Peal.":
+         s.Trials().Open(rpg::BellRecords::choir)?"Win the Night Choir next.":"Win the Copper bell next.";
+       c.FitText(450,264,382,round.phase==Phase::Boundary?"Stay inside the outer ring.":
+         won?next:"Break the ward and land a hit each round.",14,ink);
+       c.Center(438,286,404,"Practice only. No records or ore.",13,muted);
+     } else if(trial.Rehearsing()) {
        const char* reason=round.phase==Phase::Boundary?"Stay inside the outer ring.":
          round.phase==Phase::Timeout?"Time elapsed":duetLesson?trial.DuetReport():
          won?"Three clean moves. Try the full encounter.":echoLesson?"Leave the red strip before each beat.":"Wait for red, then dodge all three beams.";
@@ -2637,18 +3290,56 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
        c.Center(438,289,404,"Practice only. No records or ore.",13,muted);
      } else {
      if(won) {
-       const auto reward=trial.payout?localization::Translate("Ore")+"  +"+std::to_string(trial.payout):localization::Translate("Reward claimed");
-       c.Center(437,239,406,reward+"   /   "+localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
-         Tenths(s.Trials().best[trial.tier-1]*.1f)+"s"+(trial.errors?"":"   /   "+localization::Translate("Flawless")),14,mint);
+       const auto reward=trial.Peal()?localization::Translate("First-try seals")+"   "+
+          std::to_string((trial.openings[0]==B::Test::Clean)+(trial.openings[1]==B::Test::Clean)+(trial.openings[2]==B::Test::Clean))+"/3":
+         trial.payout?localization::Translate("Ore")+"  +"+std::to_string(trial.payout):localization::Translate("Reward claimed");
+       c.FitText(443,239,395,reward+"   /   "+localization::Translate(trial.personalBest?"Personal best":"Best time")+"  "+
+         RecordTime(s.Trials().best[trial.tier-1])+(trial.errors?"":"   /   "+localization::Translate("Flawless")),14,mint);
      } else c.Center(437,239,406,round.phase==Phase::Boundary?"Stay inside the outer ring.":trial.Hint(),14,fire);
      c.Center(438,268,404,localization::Translate("Hits into shields")+"   "+std::to_string(trial.wardHits)+
        "      /      "+localization::Translate("Exposed time")+"   "+Tenths(trial.exposedTime)+"s",14,gold);
      if(trial.Choir())c.FitText(450,289,380,trial.duet?(won?"Duet completed":"Duet lost on defeat"):
        trial.DuetReport(),13,trial.duet && won?mint:muted);
      }
-     c.Center(438,trial.Choir()?312:306,404,"F7   Retry     /     F6   Return",15,ink);
+     c.Center(438,trial.Choir()?312.f:306.f,404,"F7   Retry     /     F6   Return",15,ink);
      layoutResult.regions.push_back({badge,{},false});
-     if(s.Engraving().kind!=rpg::Rune::None) {
+     if(trial.Peal() && !trial.Storm() && !trial.Cadence() && trial.wave==3 && trial.openings[trial.Crossfire()?0:2]!=B::Test::Pending)
+       cadenceview::Comparison(c,kair,trial.Crossfire(),layoutResult);
+     if(trial.Crossfire())cadenceview::CrossfireReport(c,trial,review,layoutResult,button,!HasPanels());
+     else if(trial.Cadence()) {
+       cadenceview::Results(c,trial,review,layoutResult,button,!HasPanels());
+       if(!HasPanels()) {
+         const bool unlocked=s.Trials().Open(rpg::BellRecords::peal);
+         if(unlocked)button({335,550,295,34},"5   The Last Peal",Action::EnterTrial,rpg::BellRecords::peal);
+         button({unlocked?638.f:487.f,550,307,34},"7   Crossed bells",Action::Rehearse,int(B::Lesson::Crossfire));
+       }
+     }
+     else if(trial.Peal()) {
+       const Rect table{424,351,432,154};
+       c.Frame(table,dark,border);
+       layoutResult.regions.push_back({table,{},false});
+       c.FitText(440,363,110,"Duel",14,gold);
+       c.Center(545,363,94,"First try",14,gold);
+       c.Center(642,363,101,"No trail",14,gold);
+       c.Center(745,363,96,"Next run",14,gold);
+       const auto cell=[&](float x,float y,B::Test status) {
+         using T=B::Test;
+         const auto label=status==T::Pending?"-":status==T::Clean?"Clear":status==T::Shielded?"Blocked":
+           status==T::Grounded?"No jump":status==T::Beam?"Beam":status==T::Both?"Both":"Hit";
+         c.Center(x,y,94,label,14,status==T::Pending?muted:status==T::Clean?mint:fire);
+       };
+       for(int j=0;j<3;++j) {
+         const auto& row=review.transfer.rows[j];
+         const float y=390.f+26*j;
+         c.Line(437,y-5,843,y-5,1,border);
+         const auto label=j==0?"Roan":j==1?"Varg":"Kair";
+         if(!HasPanels() && review.Current() && review.Current()->stages[j].opening>=0)
+           button({435,y-4,107,25},label,Action::Review,j+1);
+         else c.FitText(441,y,100,label,14,muted);
+         cell(545,y,row.first);cell(646,y,row.unaided?B::Test::Clean:B::Test::Pending);cell(745,y,row.next);
+       }
+       c.FitText(439,476,402,"R   Review    /    E   Practise    /    Y   Hide trail",13,gold);
+     } else if(s.Engraving().kind!=rpg::Rune::None) {
        const auto& rune=s.Engraving();
        const auto tint=RuneTint(rune.kind);
        const Rect extra{424,351,432,126};
@@ -2665,21 +3356,45 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
           "     /     "+localization::Translate("Health restored")+"   "+Number(rune.restored),14,ink);
        layoutResult.regions.push_back({extra,{},false});
      }
+   } else if(doubleToll) {
+     cadenceview::Warning(c,bellBanner,trial,s.Player(),s.Height());
+     layoutResult.regions.push_back({bellBanner,{},false});
+   } else if(trial.Breached() || trial.Answering()) {
+     const bool late=impactDelay>0 && trial.LateContact(B::regent,impactDelay,0.f);
+     c.Frame(bellBanner,dark,late?fire:mint);
+     const float limit=trial.Answering()?B::replies[trial.round]:B::breaches[trial.round];
+     const float left=std::max(0.f,limit-trial.AnswerAge());
+     const auto prompt=late?"The ward will close first!":trial.phaseBroken?"Ward broken. Prepare for the next pattern.":
+       trial.Answering()?"Strike Kair before the ward returns!":"Strike before the ward returns!";
+     c.FitText(456,bellBanner.y+4,302,prompt,15,late?fire:mint);
+     if(!trial.phaseBroken) {
+       c.Center(760,bellBanner.y+4,65,cadenceview::Time(left),15,ink);
+       c.RectFill({455,bellBanner.y+28,370,5},border);
+       c.RectFill({455,bellBanner.y+28,370*left/limit,5},mint);
+       if(impactDelay>0) {
+         const auto hue=late?fire:gold;
+         c.Diamond(455+370*std::min(1.f,impactDelay/limit),bellBanner.y+30,5,7,hue);
+         c.FitText(457,bellBanner.y+38,184,localization::Translate("Impact in")+"   "+cadenceview::Time(impactDelay),14,ink);
+         c.FitText(649,bellBanner.y+38,174,localization::Translate(late?"Late by":"Time spare")+"   "+
+           cadenceview::Time(std::abs(left-impactDelay)),14,hue);
+       }
+     }
+     layoutResult.regions.push_back({bellBanner,{},false});
    } else if(approach || (trial.duration>0 && trial.beat!=Beat::Break)) {
-     const Rect banner{445,113,390,53};
-     c.Gradient(banner,{.055f,.04f,.026f,.93f},{.03f,.027f,.02f,.76f});
+     c.Gradient(bellBanner,{.055f,.04f,.026f,.93f},{.03f,.027f,.02f,.76f});
      const bool incomingRing=trial.beat==Beat::Surge && !trial.crossed;
      const float until=incomingRing?trial.duration*B::Distance(s.Player(),B::centre)/B::boundary-trial.elapsed:trial.Remaining();
-     const bool jump=incomingRing && until<=.39f;
+     const bool jump=(incomingRing || (trial.Peal() && trial.beat==Beat::Echo)) && until<=.39f;
      const bool sheltered=trial.beat==Beat::Refuge && B::Distance(s.Player(),trial.mark)<=B::sanctuary;
      const auto text=approach?trial.ActName():sheltered?"Hold the seal!":
        jump?"SPACE    Jump!" :trial.Hint();
-     if(trial.Choir())c.FitText(456,120,315,trial.Rehearsing()?(approach?heading:advice()):text,15,ink);
-     else c.Center(454,120,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
-     c.Center(785,120,42,Tenths(std::max(0.f,until)),15,accent);
-     c.RectFill({455,148,370,5},dark);
-     c.RectFill({455,148,370*std::clamp(until/(incomingRing?1.5f:trial.duration),0.f,1.f),5},approach || jump?gold:accent);
-     layoutResult.regions.push_back({banner,{},false});
+     const float top=bellBanner.y;
+     if(trial.Choir() || trial.Peal())c.FitText(456,top+4,315,trial.Rehearsing()?(approach?heading:advice()):text,15,jump?gold:ink);
+     else c.Center(454,top+4,324,text,jump?18.f:15.f,jump?gold:sheltered?mint:ink);
+     c.Center(785,top+4,42,Tenths(std::max(0.f,until)),15,accent);
+     c.RectFill({455,top+28,370,5},dark);
+     c.RectFill({455,top+28,370*std::clamp(until/(incomingRing?1.5f:trial.duration),0.f,1.f),5},approach || jump?gold:accent);
+     layoutResult.regions.push_back({bellBanner,{},false});
    }
  } else if (showTracker && s.Gate().Active()) {
   // The rehearsal replaces the campaign tracker without moving the live
@@ -3678,6 +4393,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   if(remaining>0)c.RectFill({1027,247,227*std::clamp(1-remaining/total,0.f,1.f),5},hue);
   const char* detail=w.Clear()?(w.nearLedger?"E   TAKE THE LEDGER":"Collect the watch ledger by the eastern hall."):
     w.arrival>0?"Watch the northern road. A third guard is coming.":
+    w.alarm>0 && w.lanterns.Paid() && !w.lanterns.diversionUsed?"Iva can prevent one alarm.":
     w.alarm>0?"Break sight, interrupt the lookout or cut the rope.":
     w.work>0?"Hold still until the rope breaks.":w.nearBell && w.CanRing()?"E   CUT THE BELL ROPE":
     w.CanRing()?"West wall / E at the rope":"Defeat the remaining sentries.";
@@ -3707,7 +4423,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Center(1234,198,25,"J",12,gold);
   if(combatLayout && s.Health()>0 && !s.ReplayActive() && !s.Sparring() && !s.Care().Threatened() && s.Care().wait<=0)
     c.FitText(1028,tracker.y+tracker.h+3,229,"F6   Gate drill",12,gold);
-  if(combatLayout && s.Health()>0 && !s.ReplayActive() && !s.Sparring() && (!northern.paid || s.Watch().atPass || s.Watch().atVillage))
+  if(dispatchButton)
     button({1020,tracker.y+tracker.h+22,242,26},northern.paid?"F8   Watch road":s.Watch().Paid()?"F8   Northern orders":"F8   The silent bell",Action::Dispatch);
   c.Paragraph({1028,225,231,questTextHeight},s.Objective(),13,ink,4);
   c.Line(1020,225,1020,225+questTextHeight,2,{gold.x,gold.y,gold.z,.8f});
@@ -3772,7 +4488,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Text(485,141,"Dealt "+std::to_string(s.SparringDamageDealt())+"  /  Taken "+std::to_string(s.SparringDamageTaken())+"  /  No XP or loot",13);
   c.Text(485,164,s.Sparring()?"E stops. Nonlethal. Potions are consumed normally.":"Health and consumables are not refunded. E at the post starts again.",11,muted);
  }
- if((s.ReplayActive() || s.ReplayReportTime()>0) && panel==Panel::None && !characterOpen) {
+ if(showRehearsal) {
   const auto& report=s.ReplayReport();
   const Rect board{20,24,360,148};layoutResult.regions.push_back({board,{},false});c.Window(board);
   c.FitText(34,34,332,s.ReplayActive()?"VETERAN REHEARSAL":report.victory?"REHEARSAL COMPLETE":"REHEARSAL ENDED",16,gold);
@@ -4231,12 +4947,16 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   } else c.FitText(x+14,y+96,w-28,shown.blocked?"Unclaimed spoils remain":shown.gold || shown.potions?"Stored in your bag and purse":"No additional spoils",11,lootTint(muted));
  }
  c.Text(22,695,"WASD Move   LMB View   RMB Turn   F11 Display",11,muted);
- if (!characterOpen && panel!=Panel::Quest && panel!=Panel::Build) c.Wrap(22,614,std::min(385.f,actionTransform.X(328)-34),s.Message(),14,ink,3);
+ // The live hunt banner knows if the player has reached shelter or already
+ // crossed the wave. Never echo the stale phase-start order below it.
+ if (!characterOpen && panel!=Panel::Quest && panel!=Panel::Build &&
+     !(showTracker && showTusker && ((tusker.Active() && s.Message()==tusker.Order()) ||
+       (snare.Active() && s.Message()==snare.Cue()))))
+   c.Wrap(22,614,std::min(385.f,actionTransform.X(328)-34),s.Message(),14,ink,3);
  if (panel==Panel::None && s.Health()>0) {
   if (showInteractionPrompt) {
-   const float w=std::min(510.f,c.Width(interactionPrompt,14)+30);
-   const float promptY=wagon.Active() || wagon.atDispensary || fever.Active() || quay.Active() || mill.Active() || toll.Active() || harbour.Active() || lamp.Active()?251.f:360.f;
-   c.Frame({640-w/2,promptY,w,27});c.Center(640-w/2,promptY+5,w,interactionPrompt,14,gold);
+   c.Frame({640-promptWidth/2,promptY,promptWidth,27});
+   c.Center(648-promptWidth/2,promptY+5,promptWidth-16,interactionPrompt,14,gold);
   }
   if (s.Channeling()) {
     HudSection section(c,layoutResult.regions,drawMouseX,drawMouseY,castTransform);
@@ -4246,6 +4966,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
 
  // Independent side windows: no world dimming, keyboard movement remains live.
  if (characterOpen) {
+  HudSection sheet(c,layoutResult.regions,drawMouseX,drawMouseY,{1,0,sheetOffsetY});
   blockWindow({12,116,438,500});
   c.Banner({30,106,265,31},s.Nickname(),19,true); close({420,121,24,24},Panel::Character);
   c.Frame({65,146,188,23},{.16f,.29f,.26f,1},{.42f,.47f,.32f,1});
@@ -4340,8 +5061,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     float(s.NextLevelExperience()-s.LevelStartExperience()),0.f,1.f);
   c.Center(310,426,120,"Level "+std::to_string(s.Level()),19);
   c.Frame({314,453,112,10}); c.Gradient({317,456,106*characterXp,4},blue,{.13f,.25f,.42f,1});
-  c.Center(310,469,120,s.Level()==rpg::levelCap?"Level cap reached":std::to_string(s.NextLevelExperience()-s.Experience())+" XP to next level",10,muted);
-  c.Line(314,484,426,484,1,border);
+  const auto remaining=s.Level()==rpg::levelCap?localization::Translate("Max level"):
+    localization::Translate("XP left")+"  "+std::to_string(s.NextLevelExperience()-s.Experience());
+  c.Center(310,469,120,remaining,14,ink,true);
+  c.Line(314,490,426,490,1,border);
   c.Text(316,501,"Gold",12,muted);
   const auto wealth=std::to_string(s.Gold()); c.Text(422-c.Width(wealth,14),500,wealth,14,gold);
   c.Text(316,528,"Potions",12,muted);
@@ -4361,10 +5084,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   if(panel==Panel::None) {
    button({1010,223,91,25},localization::Translate("Trophies")+(waiting?"  ("+std::to_string(waiting)+")":""),Action::Trophies);
    if(waiting)c.Diamond(1011,235,3,5,ratedColor(rpg::TrophyItem(firstReward)));
-   button({1105,223,64,25},"Forge",Action::ForgeWindow);
+   button({1105,223,64,25},"Forge",Action::ForgeWindow,0,!s.Gate().pair.Active());
    if(forgeOpen || trophiesOpen)c.Line(forgeOpen?1110.f:1015.f,246,forgeOpen?1164.f:1096.f,246,2,gold);
   } else c.Text(1013,231,"BELONGINGS",11,gold);
-  button({1173,223,79,25},"Sort",Action::InventoryChange);
+  button({1173,223,79,25},"Sort",Action::InventoryChange,0,!s.Gate().pair.Active());
   layoutResult.regions.back().event.inventory.action=rpg::InventoryAction::Sort;
   if (!Owned(s,layoutResult.selected)) layoutResult.selected=Item::None;
   if (layoutResult.selectedBag<0 || layoutResult.selectedBag>=rpg::Inventory::capacity || s.Items().Bag()[layoutResult.selectedBag].item!=layoutResult.selected)
@@ -4394,9 +5117,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     detail=summary.stats+"\n"+summary.comparison;
   }
   if(layoutResult.selected==Item::None) detail="Click a slot to inspect. Drag gear to equip or right-click to use.";
+  if(s.Gate().pair.Active() && layoutResult.selected!=Item::Potion)detail="Loaned equipment is fixed until you leave.";
   c.Wrap(1018,518,230,detail,11,ink,3);
   const int count=layoutResult.selectedBag>=0?s.Items().Bag()[layoutResult.selectedBag].count:0;
-  const bool split=count>1 && s.Items().UsedSlots()<rpg::Inventory::capacity && s.Health()>0;
+  const bool split=count>1 && s.Items().UsedSlots()<rpg::Inventory::capacity && s.Health()>0 && !s.Gate().pair.Active();
   if (panel==Panel::Merchant) {
    const rpg::TradeCommand sale{rpg::TradeAction::Sell,layoutResult.selected,layoutResult.selectedBag};
    button({1011,574,132,27},s.Items().Invested(layoutResult.selected)?"Recover ore first":Equipped(s,layoutResult.selected)?"Unequip to sell":layoutResult.selectedBag<0?"Select bag item":"Sell one "+std::to_string(rpg::SellPrice(layoutResult.selected))+" g",
@@ -4704,8 +5428,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    using B=rpg::IronBell;
    const auto& book=s.Trials();
    blockWindow(WindowBounds(Panel::Trials));
-   c.Banner({373,88,534,43},choirPage?B::Name(rpg::BellRecords::choir):"THE BELLFOUNDER'S TRIAL",21);
    close({960,113,25,24},Panel::Trials);
+   if(pairPage)DrawTrialKits(c,s,*this,time,button);
+   else {
+   c.Banner({373,88,534,43},choirPage?B::Name(rpg::BellRecords::choir):"THE BELLFOUNDER'S TRIAL",21);
    if(choirPage) {
      constexpr int id=rpg::BellRecords::choir;
      constexpr Color ice{.39f,.96f,.90f,1},ruby{1,.33f,.22f,1},amethyst{.83f,.67f,1,1};
@@ -4757,12 +5483,12 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      lesson(265,"II    The three crystals","Guide the beam, then dodge when it turns red. Each clean break adds to your barrier.",ice);
      lesson(348,"III   The echo","Strike Kair while he is stunned. Dodge the echoes from the empty sockets.",gold);
      c.Line(589,420,964,420,1,border);
-     c.FitText(592,427,199,book.best[3]?localization::Translate("Best time")+"   "+Tenths(book.best[3]*.1f)+"s":
+     c.FitText(592,427,199,book.best[3]?localization::Translate("Best time")+"   "+RecordTime(book.best[3]):
        localization::Translate("First victory bonus")+"   +"+std::to_string(rpg::BellRecords::choirOre)+" "+localization::Translate("Ore"),14,gold);
      c.FitText(592,450,199,book.duet?"Duet completed":"Duet   +3 ore",14,book.duet?ice:amethyst);
      c.FitText(592,476,199,book.clean&8?"Flawless":"Try a flawless run",13,muted);
      c.Center(792,428,174,std::to_string(int(B::Limit(id)))+"s",15,ink);
-     button({790,456,177,44},open?(book.best[3]?"Try again":"Enter the ring"):"Win Copper first",Action::EnterTrial,id,open && s.CanEnterTrial());
+     button({790,456,177,44},open?"Enter   Fight":"Win Copper first",Action::EnterTrial,id,open && s.CanEnterTrial());
    } else {
    c.FitText(316,146,445,"Varg bound two brothers to his furnace. Silence his three bells.",16,gold);
    button({778,137,191,31},"Night Choir   /   Tab",Action::Trials,rpg::BellRecords::choir);
@@ -4791,10 +5517,11 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      c.Center(x+9,394,198,std::to_string(int(B::Limit(tier)))+"s    /    "+
        (book.best[i]?localization::Translate("Reward claimed"):localization::Translate("Ore")+"  +"+std::to_string(2*tier)),14,ink);
      if(book.best[i]) {
-       c.Center(x+5,418,206,localization::Translate("Best time")+"  "+Tenths(book.best[i]*.1f)+"s",14,gold);
+       c.Center(x+5,418,206,localization::Translate("Best time")+"  "+RecordTime(book.best[i]),14,gold);
        c.Center(x+5,439,206,book.clean&(1u<<i)?"Flawless":"Try a flawless run",13,{.42f,.93f,.77f,1});
      } else c.Center(x+6,426,204,open?"First victory bonus":"Win the previous trial",13,muted);
-     button({x+10,465,196,37},book.best[i]?"Try again":"Enter the ring",Action::EnterTrial,tier,open && s.CanEnterTrial());
+     button({x+10,465,196,37},std::to_string(tier)+"   "+localization::Translate(book.best[i]?"Try again":"Enter the ring"),
+       Action::EnterTrial,tier,open && s.CanEnterTrial());
    }
    }
    if(choirPage) {
@@ -4803,19 +5530,168 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      button({465,520,158,32},"1   Duet",Action::Rehearse,int(B::Lesson::Duet),safe);
      button({632,520,158,32},"2   Crystals",Action::Rehearse,int(B::Lesson::Prisms),safe);
      button({799,520,164,32},"3   Echo",Action::Rehearse,int(B::Lesson::Echo),safe);
-     c.FitText(317,564,467,safe?"Practice only. No records or ore.":
+     c.FitText(317,564,300,safe?"Practice only. No records or ore.":
        "Leave combat and stand on safe ground to train.",14,safe?muted:gold);
    } else {
    c.Center(311,532,658,s.CanEnterTrial()?"Fight with your own equipment. Health and supplies return when you leave.":
      "Leave combat and stand on safe ground to train.",14,s.CanEnterTrial()?ink:gold);
-   c.FitText(317,564,467,"F7   Retry     /     F6   Leave with your record and earned ore",14,muted);
+   c.FitText(317,564,300,"F7   Retry     /     F6   Return",14,muted);
    }
-   button({801,556,160,31},"Runes   /   F4",Action::Runes);
+   button({625,556,196,31},"4   Compare loadouts",Action::CompareKits);
+   button({828,556,135,31},"Runes   /   F4",Action::Runes);
+   constexpr int trialId=rpg::BellRecords::peal;
+   const bool unlocked=book.Open(trialId);
+   const Rect footer{293,597,694,66};
+   c.Frame(footer,dark,unlocked?gold:border);
+   layoutResult.regions.push_back({footer,{},false});
+   button({302,605,182,32},"5   The Last Peal",Action::EnterTrial,trialId,unlocked && s.CanEnterTrial());
+   button({490,605,164,32},"6   Kair's cadence",Action::Rehearse,int(B::Lesson::Cadence),s.CanEnterTrial());
+   button({660,605,205,32},"7   Crossed bells",Action::Rehearse,int(B::Lesson::Crossfire),s.CanEnterTrial());
+   button({871,605,107,32},"8   Storm",Action::EnterTrial,rpg::BellRecords::storm,s.CanEnterTrial());
+   c.FitText(306,640,book.best[4]?114.f:177.f,book.best[4]?localization::Translate(book.clean&16?"Flawless":"Best time")+"   "+RecordTime(book.best[4]):
+     localization::Translate(unlocked?"Roan, Varg and Kair   /   120 s":"Win the Night Choir to unlock."),12,book.clean&16?trialTint[0]:unlocked?gold:muted);
+   c.Center(490,640,164,"Practise the double toll",12,ink);
+   c.Center(660,640,205,"Three patterns, one duel",12,gold);
+   if(book.best[5])c.Center(871,640,107,RecordTime(book.best[5]),13,book.clean&32?trialTint[0]:gold);
+   else c.Center(871,640,107,book.Open(rpg::BellRecords::storm)?"Ranked duel":"Rehearse",12,gold);
+   if(book.best[4])for(int i=0;i<3;++i) {
+     const float x=431.f+21*i;
+     c.Ring(x,647,9,border,1.5f);c.Diamond(x,647,5,7,book.seals&(1u<<i)?trialTint[0]:muted);
+   }
+   }
  } else if(panel==Panel::Dispatch) {
   using O=rpg::WatchOrder;
   const auto& w=s.Watch();
   blockWindow(WindowBounds(Panel::Dispatch));
   close({429,121,24,24},Panel::Dispatch);
+  if(w.atVillage && !lamps.Paid()) {
+    const Rect invitation{16,548,450,42};
+    blockWindow(invitation);
+    if(lamps.Offered()) {
+      c.FitText(32,560,211,"Farm road / up to 30 gold",14,gold);
+      button({251,554,201,30},"Escort Iva",Action::WatchOrder,int(O::Lanterns),s.CanTakeCoach());
+    } else c.FitText(32,560,414,lamps.Down()?"Go to Iva. Press E and stay still to dress her wound.":
+      "Iva is on the farm road. Look for the turquoise mark.",14,ink);
+  }
+  if(lamps.Paid() || w.Paid()) {
+    const auto& b=w.bread;
+    const bool farm=rpg::BreadRun::AtFarm(s.Player());
+    constexpr Color wax{.99f,.59f,.29f,1},jade{.43f,.91f,.69f,1},sepia{.215f,.125f,.06f,1};
+    blockWindow({481,112,491,430});
+    c.Banner({506,103,441,42},"The grain cart",20);
+    c.Center(498,153,458,"GREYFIELD   /   DAWNWATCH",13,gold);
+    for(unsigned j=0;j<3;++j) {
+      const float x=500+j*153.f;
+      const bool repaired=lamps.wounds&(1u<<j);
+      const Color mark=!lamps.Lit(j)?muted:repaired?wax:jade;
+      c.Frame({x,178,146,60},dark,mark);
+      c.Diamond(x+13,194,5,7,mark);
+      c.Center(x+21,185,120,j==0?"Village gate":j==1?"Road bend":"Farmstead",14,ink);
+      c.Center(x+3,208,140,lamps.Lit(j)?(repaired?"Repaired":"Unbroken"):"Unlit",13,mark);
+    }
+    c.Parchment({498,248,457,123});
+    c.Wrap(514,258,426,!lamps.Paid()?"Darya needs the three lamps before she can send grain.":
+      b.Choosing()?"Both ovens bake travel bread. The pass adds a coach. Each intact sack widens the baking window.":
+      b.Delivered()?(b.phase==rpg::BreadRun::Phase::Pass?"Darya's grain feeds the watch. The oven stands by the pass.":
+        "Darya's grain feeds Dawnwatch. The oven stands at the village gate."):
+      lamps.Losses()==0?"Darya kept all three crews. Every throw has a wide catch.":
+      "Darya sent hands to mend the lamps. Expect shorter throws there.",14,sepia,2);
+    c.Line(514,307,938,307,1,{.35f,.23f,.11f,.48f});
+    c.Wrap(514,315,426,w.GateReport(),14,sepia,2);
+    const bool ready=s.CanTakeCoach();
+    if(!lamps.Paid()) {
+      c.Wrap(508,400,432,"Meet Iva west of the keeper or take her order in Dawnwatch.",15,ink,3);
+    } else if(!b.Started()) {
+      c.Wrap(508,379,432,"Catch three sacks on the way home. Choose an oven and open the farm coach.",14,ink,3);
+      button({504,448,444,39},w.atVillage?"Ride out for the harvest":"Start the grain run",Action::WatchOrder,int(O::Bread),ready && (w.atVillage || farm));
+      c.Center(500,498,450,"Start in Dawnwatch or at Iva's last lamp",13,muted);
+    } else if(b.Choosing()) {
+      c.Wrap(508,379,431,"Choose once in Dawnwatch. Rest at the oven to heal. The watch needs a cleared pass.",14,ink,3);
+      button({504,447,215,40},"Village oven",Action::WatchOrder,int(O::VillageOven),ready && w.atVillage);
+      button({731,447,218,40},"Watch oven",Action::WatchOrder,int(O::GateOven),ready && w.atVillage && w.Paid());
+    } else if(b.Delivered()) {
+      blockWindow({984,190,284,394});
+      c.Banner({1000,183,251,38},"Return fires",17);
+      c.FitText(1003,231,168,"Bread in pack",14,ink);
+      c.Center(1184,230,66,std::to_string(camp.loaves)+" / 3",15,gold);
+      for(int i=0;i<Camp::count;++i) {
+        const auto& site=Camp::sites[i];
+        const float y=256.f+33*i;
+        c.Diamond(1000,y+14,5,6,camp.home==i?gold:jade);
+        button({1010,y,181,29},site.name,Action::CampTrail,i);
+        c.FitText(1197,y+6,57,std::to_string(int(std::ceil(rpg::LanternRun::Distance(s.Player(),site.point))))+" m",13,ink);
+      }
+      c.Wrap(1003,524,248,camp.loaves?"Click to mark a camp. Light it with E. Gold marks your fire.":
+        "Press E at your oven to bake. Click a camp to mark the path.",13,ink,3);
+      button({504,374,444,34},b.phase==rpg::BreadRun::Phase::Pass?"Mark the watch oven":"Mark the village oven",Action::CampTrail,Camp::count);
+      const bool pass=b.phase==rpg::BreadRun::Phase::Pass;
+      c.Center(504,414,446,pass?"Farm and watch coaches":"Farm coach / both ways",14,ink);
+      if(pass && w.atVillage) {
+        button({504,447,215,40},"Ride to Greyfield",Action::WatchOrder,int(O::FarmCoach),ready);
+        button({731,447,218,40},"Ride to the oven",Action::WatchOrder,int(O::Trail),ready);
+      } else if(pass && w.atPass) {
+        button({504,447,444,40},"Return to Dawnwatch",Action::WatchOrder,int(O::Home),ready);
+      } else {
+        button({504,447,444,40},farm?"Return to Dawnwatch":"Ride to Greyfield",Action::WatchOrder,int(farm?O::FarmHome:O::FarmCoach),ready && (farm || w.atVillage));
+      }
+    } else {
+      c.Wrap(508,388,430,b.Carrying()?"Press E at the cart. Stay close and avoid combat.":b.Dropped()?
+        "Go to the spilled flour and press E to pick it up.":"Follow the cart on the map. The porter waits for you.",15,ink,3);
+      c.Center(503,452,444,std::to_string(b.Loaded())+" / 3",17,gold);
+    }
+    if(b.Started()) {
+      c.FitText(511,499,295,"Hearth healing / sec",14,ink);
+      c.Center(850,498,90,"+"+std::to_string(b.Healing()),15,jade);
+    }
+  }
+  const bool field=Hunt::InField(s.Player());
+  const bool huntSafe=s.CanTakeCoach() && !w.HuntConflict();
+  const bool huntRide=field || w.atVillage || rpg::BreadRun::AtFarm(s.Player()) ||
+     Hunt::Distance(s.Player(),Camp::sites[0].point)<=4.f;
+  if(tusker.Won() && (huntRide || snare.Saved())) {
+    // Keep the farm receipt, camp list and the original coach hit boxes.
+    blockWindow({481,49,491,47});
+    const bool found=snare.Saved(),following=snare.phase==rpg::WolfRescue::Phase::Follow;
+    const Color mark=found?Color{.43f,.91f,.69f,1}:gold;
+    c.Diamond(500,72,6,9,mark);
+    c.FitText(516,62,201,found?(following?"Iskra / Scouting":"Iskra / Orchard"):"Iskra in chains",15,mark);
+    button({717,56,241,33},found?(following?"Send to the orchard":"Call Iskra"):snare.Active()?"Rescue in progress":"Go to the trapped wolf",
+      Action::WatchOrder,int(found?(following?O::RestWolf:O::CallWolf):O::Rescue),huntSafe);
+  }
+  if(!lamps.Paid() && !w.Paid() && (huntRide || tusker.Active())) {
+    constexpr Color cocoa{.205f,.10f,.037f,1};
+    blockWindow({481,112,491,430});
+    c.Banner({506,103,441,42},tusker.Paid()?"Storm hunt":"Iron Tusker",20);
+    c.Center(499,154,453,tusker.Paid()?"GREYFIELD   /   TROPHY CHALLENGE":"GREYFIELD   /   HUNTING BOUNTY",14,gold);
+    c.Parchment({498,182,457,130});
+    c.Paragraph({514,195,425,105},tusker.Paid()?
+      "Darya heard thunder in the tusks. Press E at the rack to call the beast again. Break all three plates. The blue circles shield you from the wave. Jump the last one.":
+      "The tusker tore through our fences like straw. We drove iron stakes into the clearing south of the orchard. Let him break his own armour on them.",16,cocoa,3);
+    if(tusker.Paid()) {
+      c.Inset({500,326,454,105});
+      HuntMarks(c,514,343,"Last hunt",tusker.storm.last);
+      HuntMarks(c,514,380,"Best hunt",tusker.storm.best);
+      c.Line(742,334,742,421,1,border);
+      for(int i=0;i<3;++i) {
+        c.Diamond(758,350.f+i*27,5,7,gold);
+        c.FitText(773,342.f+i*27,167,i==0?"Slay the tusker":i==1?"Three clean charges":"Avoid every hit",14,ink);
+      }
+    } else for(int i=0;i<3;++i) {
+      const float y=330+32.f*i;
+      c.Diamond(517,y+10,5,7,i<tusker.Cracks()?muted:gold);
+      c.FitText(534,y,408,i==0?"Sound the horn. Stand in a gold ring.":i==1?
+        "Sidestep when the lane turns red.":"Break two plates, then finish the beast.",15,ink);
+    }
+    button({504,447,444,40},field?"Return to Dawnwatch":tusker.Won()?"Ride to the storm":"Ride to the hunt",
+      Action::WatchOrder,int(!field && tusker.Won()?O::Tempest:O::Hunt),huntSafe);
+    c.Center(504,499,444,tusker.Paid()?"Personal records only. No second bounty.":"70 XP   /   26 gold",15,gold);
+  } else if(huntRide) {
+    blockWindow({481,548,491,42});
+    if(tusker.storm.best.seals)HuntMarks(c,493,560,"Best hunt",tusker.storm.best);
+    else c.FitText(497,560,197,tusker.Paid()?"Storm hunt":"Iron Tusker",14,gold);
+    button({719,554,239,30},field?"Return to Dawnwatch":tusker.Won()?"Ride to the storm":"Ride to the hunt",
+      Action::WatchOrder,int(!field && tusker.Won()?O::Tempest:O::Hunt),huntSafe);
+  }
   const auto& caseFile=w.raid;
   const auto& wall=w.defence;
   const auto& job=w.after;
@@ -5499,7 +6375,8 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Line(48,297,430,297,1,umber);
   c.FitText(47,305,382,"40 XP / 15 gold / 10 extra for silence",14,umber);
   const auto ready=s.CanTakeCoach();
-  const char* info=w.atVillage?"Choose an approach or travel on foot":
+  const char* info=lamps.Paid() && !lamps.diversionUsed && !w.cut && !w.rung?
+      "Iva can prevent one alarm.":w.atVillage?"Choose an approach or travel on foot":
       w.atPass?"Return coach available outside combat":"The coach departs from Dawnwatch.";
   c.FitText(39,349,402,info,14,gold);
   if(w.atVillage) {
@@ -6092,7 +6969,19 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const Color surveyInk=accessible?Color{.22f,.31f,.18f,1}:Color{.51f,.19f,.10f,1};
    c.Frame({151,82,653,32},{.07f,.06f,.04f,1});
    if(surveying) {
-    c.FitText(164,90,626,std::string(s.Map().AreaName(surveyed))+" / "+
+    // Only the nearest name is printed, on the survey strip. Hovering a
+    // resident never changes the cursor-to-world conversion for a waypoint.
+    float nearest=9;const char* resident=nullptr;
+    const auto inspect=[&](rpg::Vec2 at,const char* name){
+     const auto point=MapPoint(mapRect,at);
+     const float distance=std::hypot(point.x-drawMouseX,point.y-drawMouseY);
+     if(distance<nearest){nearest=distance;resident=name;}
+    };
+    inspect(rpg::WorldMap::questGiver,"Beacon keeper");
+    inspect(rpg::WorldMap::quartermaster,"Quartermaster");
+    for(const auto& npc:rpg::WorldMap::residents)inspect(npc.position,npc.name);
+    const auto area=localization::Translate(s.Map().AreaName(surveyed));
+    c.FitText(164,90,626,(resident?localization::Translate(resident)+" / "+area:area)+" / "+
       std::to_string(int(std::ceil(std::hypot(s.Player().x-surveyed.x,s.Player().z-surveyed.z))))+
       " m away / "+(accessible?"Click to mark":"Cannot place a waypoint here"),13,accessible?ink:Color{1,.65f,.43f,1});
     // Keep the survey reticle inside the paper even at the sheet edges.
@@ -6238,11 +7127,13 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
    const std::string quantity=it->bag>=0?"Stack "+std::to_string(s.Items().Bag()[it->bag].count):"Owned "+std::to_string(s.Items().Count(item));
    c.FitText(x+14,y+198,281,purchase?"Price "+std::to_string(rpg::shopOffers[it->event.value].price)+" gold":buyback?
      "Reclaim "+std::to_string(rpg::SellPrice(item))+" gold / Held "+std::to_string(s.BuybackCount(item)):
+     s.Gate().pair.Active()?"The proving forge":
      s.Items().Invested(item)?localization::Translate("Ore invested")+"   "+std::to_string(s.Items().Invested(item)):
      quantity+"   |   Sell "+std::to_string(rpg::SellPrice(item))+" gold each",12,gold);
    const std::string action=purchase?(it->enabled?"Click Buy to purchase one":s.PurchaseStatus(it->event.value)):
      buyback?(it->enabled?"Click to reclaim one into your bag":s.TradeStatus({rpg::TradeAction::Buyback,item})):
      s.Health()<=0?"Recover before using equipment/items":item==Item::Potion?(s.Health()>=s.MaxHealth()?"Health is full":s.PotionCooldown()>0?"Potion is cooling down":"Right-click: drink  /  Drag: move"):
+     s.Gate().pair.Active()?"Loaned equipment is fixed until you leave.":
      Equipped(s,item)?"Right-click: remove  /  Drag: move":"Right-click: equip  /  Drag: move";
    c.FitText(x+14,y+221,281,action,12,ink);
   } else if (panel!=Panel::Merchant && it->event.action==Action::Hotbar && hoverTime_>.35f && !dragging_) {
@@ -6314,9 +7205,18 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
   c.Wrap(477,top+12,486,inventoryNotice,14,ink,2);
  }
  if (s.Health()<=0 && panel==Panel::None && !s.Gate().Active()) {
-  c.Window({460,285,510,146}); c.Banner({481,276,468,37},"Return to Dawnwatch",23);
-  c.Center(460,336,510,"Press Enter to recover with your progress intact.",17);
-  c.Center(460,374,510,"Quests, equipment and collected loot are retained.",14,muted);
+  if(camp.canReturn) {
+    c.Window({460,265,510,190});c.Banner({481,256,468,37},"Choose where to recover",21);
+    c.Center(460,309,510,"Enter    Dawnwatch, keep your bread",16,ink);
+    c.Center(460,345,510,"Shift + Enter    Camp, spend one loaf",17,gold);
+    c.Center(460,377,510,Camp::sites[camp.home].name,16,ink);
+    c.Center(545,412,245,"Bread in pack",14,muted);c.Center(798,411,75,std::to_string(camp.loaves)+" / 3",15,gold);
+  } else {
+    c.Window({460,285,510,146}); c.Banner({481,276,468,37},"Return to Dawnwatch",23);
+    c.Center(460,336,510,"Press Enter to recover with your progress intact.",17);
+    c.Center(460,374,510,camp.home<0?"Quests, equipment and collected loot are retained.":
+      camp.loaves?"Camp unavailable. Your bread is safe.":"No bread left. Bake more at your oven.",14,muted);
+  }
  }
  if(debug)drawMetrics();
  return finish();

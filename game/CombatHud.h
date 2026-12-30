@@ -41,7 +41,7 @@ struct CombatHudLayout {
   static constexpr float statusOffset=73,castOffset=109;
 };
 inline CombatHudLayout CombatHudAnchors(bool panels) {
-  return panels?CombatHudLayout{{18,23},{475,23}}:CombatHudLayout{{318,399},{778,405}};
+  return panels?CombatHudLayout{{18,23},{475,23}}:CombatHudLayout{{18,23},{18,178}};
 }
 
 struct OpportunityView {
@@ -334,7 +334,8 @@ struct WorldPlate {
 struct WorldPlates {
   static constexpr std::size_t capacity=24;
   std::array<WorldPlate,capacity> rows{};
-  std::array<WorldPlate,8> reserved{};
+  static constexpr std::size_t maxReserved=20;
+  std::array<WorldPlate,maxReserved> reserved{};
   std::size_t count=0;
   std::size_t reservedCount=0;
   void Reserve(float x,float y,float width,float height) {
@@ -364,7 +365,7 @@ struct WorldPlates {
       const float desired=plate.anchorY-plate.height;
       // Candidate edges move continuously with their actors, avoiding the
       // staircase motion of quantized vertical packing.
-      std::array<float,(capacity+8)*2+1> candidates{};std::size_t choices=1;
+      std::array<float,(capacity+maxReserved)*2+1> candidates{};std::size_t choices=1;
       candidates[0]=desired;
       for(std::size_t j=0;j<reservedCount;++j) {
         candidates[choices++]=reserved[j].y-plate.height-4;

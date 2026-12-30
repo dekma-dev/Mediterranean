@@ -797,6 +797,7 @@ void Events::Update(const presentation::SceneSnapshot& state,const rpg::WorldMap
         if(state.World().watch.fever.Duel())add(Cue::WatchBell);
       } else add(Cue::ShieldBlock);
       break;
+    case K::TollCue:add(Cue::EchoWarning);break;
     case K::WatchAlarm: {
       const auto& f=state.World().watch.fever;
       if(event.actor!=rpg::FeverWard::miron)add(Cue::WatchBell);

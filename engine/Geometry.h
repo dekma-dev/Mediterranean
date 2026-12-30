@@ -37,6 +37,8 @@ enum class Mesh : unsigned { Box, Roof, Sphere, Rock, Trunk, Foliage, Torso, Lim
   SawyerHarness,SawyerHarnessLow,QuarryApron,QuarryApronLow,HunterHarness,HunterHarnessLow,
   ArchivistLedger,ArchivistLedgerLow,MarshalBaldric,MarshalBaldricLow,
   CaptainGorget,CaptainGorgetLow,WardenTabard,WardenTabardLow,KeeperStoleLight,KeeperStoleLightLow,
+  WardenMace,GuildSleeve,GuildSleeveLow,RoadCowl,RoadCowlLow,PilgrimPin,PilgrimPinLow,
+  GothicTippet,GothicTippetLow,PorterGuard,PorterGuardLow,
   Count };
 inline bool IsCampaignMesh(Mesh mesh){return mesh>=Mesh::SaltBlade && mesh<=Mesh::KeeperStoleLightLow;}
 inline bool IsCampaignClothing(Mesh mesh){return mesh>=Mesh::EmberCoat && mesh<=Mesh::KeeperStoleLightLow;}
@@ -96,6 +98,11 @@ inline Mesh AttachmentMesh(Mesh mesh,unsigned level) {
     case Mesh::GuardPlate: return Mesh::GuardPlateLow;
     case Mesh::GuardShoulderLeft: return Mesh::GuardShoulderLeftLow;
     case Mesh::Rerebrace: return Mesh::RerebraceLow;
+    case Mesh::GuildSleeve: return Mesh::GuildSleeveLow;
+    case Mesh::RoadCowl: return Mesh::RoadCowlLow;
+    case Mesh::PilgrimPin: return Mesh::PilgrimPinLow;
+    case Mesh::GothicTippet: return Mesh::GothicTippetLow;
+    case Mesh::PorterGuard: return Mesh::PorterGuardLow;
     case Mesh::Couter: return Mesh::CouterLow;
     case Mesh::ElbowLame: return Mesh::ElbowLameLow;
     case Mesh::Instep: return Mesh::InstepLow;

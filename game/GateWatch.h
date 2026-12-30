@@ -14,13 +14,18 @@
 #include "game/Anchorage.h"
 #include "game/SaltCutters.h"
 #include "game/TideLedger.h"
+#include "game/LanternRun.h"
+#include "game/BreadRun.h"
+#include "game/TrailCamp.h"
+#include "game/WolfRescue.h"
 
 namespace rpg {
 // Optional expedition in the ordinary world. Its roster never replaces
 // the current quest, hunt, or the two actors used by the F6 rehearsal.
 enum class WatchOrder { None, Road, Trail, Track, Untrack, Home, North, Trace, Ridge, Hollow, Rejoin, Infirmary, Night,
   Investigate, SealLead, TrackLead, OuterRing, MiddleRing, InnerRing, WestRoad, EastYard, Muster, DivertBow, DivertBlade, JoinWork, Sawmill, MillHome,
-  LampOil, SplitStores, RepairKits, Bearings, WheelTracks, Manifest, Refuge, Thunder, Chart, Ford, Beacon, SaltRoad, Warrant, Medicine, TollRoad, Trial, Informant, BlackSail, Lightship, Publish, Decoy, TidePassage };
+  LampOil, SplitStores, RepairKits, Bearings, WheelTracks, Manifest, Refuge, Thunder, Chart, Ford, Beacon, SaltRoad, Warrant, Medicine, TollRoad, Trial, Informant, BlackSail, Lightship, Publish, Decoy, TidePassage, Lanterns,
+  Bread, VillageOven, GateOven, FarmCoach, FarmHome, Hunt, Tempest, Rescue, CallWolf, RestWolf };
 inline bool TurnSeal(WatchOrder o){return o>=WatchOrder::OuterRing && o<=WatchOrder::InnerRing;}
 // The gate ledger unlocks a second encounter on the existing northern road.
 // Positions and timers belong to the simulation. The renderer consumes a copy.
@@ -72,6 +77,11 @@ struct GateWatch {
   Lighthouse light;
   SaltCutters cutters;
   TideLedger inquest;
+  LanternRun lanterns;
+  BreadRun bread;
+  TrailCamp camp;
+  TuskHunt hunt;
+  WolfRescue rescue;
   unsigned Ambushers() const {
     if(!convoy.Defending())return 0;
     return !convoy.cleared && north.phase==NorthRoad::Phase::Password?1u:2u;
@@ -84,6 +94,26 @@ struct GateWatch {
   bool nearBell=false,nearLedger=false,atVillage=false,atPass=false;
   bool Posted() const {return stage==Stage::Posted;}
   bool Paid() const {return stage==Stage::Paid;}
+  // A field hunt shares the campaign roster. Do not strand an escort,
+  // accept a second timed encounter or change the slot of a selected actor.
+  bool OtherFieldWork()const {
+    return lanterns.Busy() || bread.Busy() || inquest.Fighting() || cutters.Busy() || light.Busy() ||
+      harbour.Busy() || toll.Busy() || mill.Fighting() || quay.Fighting() || fever.Fighting() ||
+      wagon.Busy() || vigil.InField() || after.Busy() || defence.Assault() || north.Busy() || convoy.work>0;
+  }
+  bool HuntConflict()const {
+    return OtherFieldWork() || camp.Busy() || convoy.Defending() || night.Active() || raid.Fighting() ||
+      work>0 || alarm>0 || arrival>0 || delay>0;
+  }
+  const char* GateReport()const {
+    if(rung)return lanterns.diversionUsed?"Iva bought us time. The second alarm brought the reserve.":
+      "The bell rang. Reinforcements reached the pass.";
+    if(cut)return lanterns.diversionUsed?"Iva stalled the lookout. You cut the rope.":"You cut the rope. No one heard the bell.";
+    if(Paid() || (fallen&1))return lanterns.diversionUsed?"Iva sent the false signal. You silenced the lookout.":
+      "You brought the lookout down before the bell rang.";
+    if(lanterns.diversionUsed)return "Iva sent her signal. The lookout can call again.";
+    return lanterns.Paid()?"Iva will mislead the lookout once.":"The watch is waiting for news.";
+  }
   bool Called() const {return rung && arrival<=0;}
   bool CanRing() const {return Posted() && !cut && !rung && !(fallen&1);}
   int Required() const {return rung?3:2;}

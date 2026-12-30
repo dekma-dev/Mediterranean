@@ -51,6 +51,16 @@
 #include "ShoulderLeft.generated.h"
 #include "Rerebrace.generated.h"
 #include "RerebraceLow.generated.h"
+#include "GuildSleeve.generated.h"
+#include "GuildSleeveLow.generated.h"
+#include "RoadCowl.generated.h"
+#include "RoadCowlLow.generated.h"
+#include "PilgrimPin.generated.h"
+#include "PilgrimPinLow.generated.h"
+#include "GothicTippet.generated.h"
+#include "GothicTippetLow.generated.h"
+#include "PorterGuard.generated.h"
+#include "PorterGuardLow.generated.h"
 #include "WingedCouter.generated.h"
 #include "WingedCouterLow.generated.h"
 #include "ElbowLame.generated.h"
@@ -449,6 +459,67 @@ std::vector<XMFLOAT3> SphereProfile() {
   }
   return p;
 }
+// A six-flanged mace for the watch. The broad sides hollow towards a spine,
+// leaving polished arrises on both edges. Dimensions are local to the palm.
+Geometry WatchMace() {
+  Geometry g;
+  auto fit=[&](const std::vector<XMFLOAT3>& profile,Material material,XMFLOAT3 dye) {
+    auto fitting=Lathe(profile,16);
+    const auto start=std::uint32_t(g.vertices.size());
+    for(auto v:fitting.vertices) {
+      const float y=v.position.y;
+      const float patina=.92f+.055f*std::sin(156*y+47*v.position.x)+.025f*std::sin(387*v.position.z);
+      const float wear=patina+.22f*std::abs(v.normal.y);
+      v.color={dye.x*wear,dye.y*wear,dye.z*wear,float(material)};
+      g.vertices.push_back(v);
+    }
+    for(auto i:fitting.indices)g.indices.push_back(start+i);
+  };
+  const XMFLOAT3 brass{.58f,.382f,.175f},steel{.28f,.287f,.30f};
+  fit({{-.103f,.023f,.021f},{-.094f,.024f,.022f},{-.087f,.021f,.019f},
+       {-.065f,.020f,.018f},{-.01f,.019f,.017f},{.056f,.020f,.018f},
+       {.085f,.022f,.020f},{.101f,.025f,.022f}},Material::SaddleLeather,{.255f,.145f,.086f});
+  fit({{-.146f,.013f,.013f},{-.141f,.023f,.023f},{-.128f,.034f,.034f},{-.12f,.034f,.034f},
+       {-.108f,.024f,.024f},{-.1f,.024f,.024f},{-.095f,.027f,.026f},{-.09f,.023f,.022f}},
+      Material::WornMetal,brass);
+  fit({{.096f,.021f,.021f},{.103f,.026f,.026f},{.114f,.026f,.026f},{.122f,.021f,.021f},
+       {.345f,.018f,.018f},{.376f,.022f,.022f},{.391f,.031f,.031f},{.401f,.032f,.032f},
+       {.420f,.028f,.028f},{.544f,.030f,.030f},{.583f,.034f,.034f},{.61f,.025f,.025f},
+       {.632f,.024f,.024f},{.661f,.007f,.007f}},Material::ForgedSteel,steel);
+  for(float y:{.105f,.393f,.606f}) {
+    const float r=y<.15f?.027f:y<.45f?.034f:.031f;
+    fit({{y-.006f,r-.003f,r-.003f},{y-.003f,r,r},{y+.004f,r,r},{y+.007f,r-.003f,r-.003f}},
+        Material::WornMetal,brass);
+  }
+  // Ten stations from the lower barb to the upper point, with rolled
+  // bevels. The first and last sections terminate inside the steel socket.
+  constexpr float stations[][3]={{.405f,.028f,.007f},{.422f,.048f,.010f},
+    {.439f,.074f,.011f},{.444f,.075f,.011f},{.464f,.066f,.013f},{.514f,.083f,.014f},
+    {.555f,.097f,.013f},{.566f,.093f,.012f},{.59f,.051f,.010f},{.608f,.024f,.007f}};
+  constexpr float bevel[][3]={{0,-1,.56f},{.44f,-.47f,.85f},{.89f,-.61f,1.06f},
+    {1,-.19f,1.62f},{1,.19f,1.54f},{.89f,.61f,1.04f},{.44f,.47f,.83f},{0,1,.55f}};
+  Geometry vane;
+  for(const auto& s:stations)for(const auto& b:bevel) {
+    const float r=.016f+b[0]*(s[1]-.016f),v=b[2];
+    vane.vertices.push_back({{b[1]*s[2],s[0],r},{},{v*.363f,v*.36f,v*.344f,float(Material::ForgedSteel)}});
+  }
+  for(unsigned i=0;i<72;++i) {
+    const unsigned j=i%8==7?i-7:i+1;
+    Triangle(vane,i,j,i+8);Triangle(vane,j,j+8,i+8);
+  }
+  Normals(vane);
+  for(int n=0;n<6;++n) {
+    const auto offset=std::uint32_t(g.vertices.size());
+    const auto spin=XMMatrixRotationY((n+.5f)*XM_PI/3);
+    for(auto v:vane.vertices) {
+      XMStoreFloat3(&v.position,XMVector3TransformCoord(XMLoadFloat3(&v.position),spin));
+      XMStoreFloat3(&v.normal,XMVector3TransformNormal(XMLoadFloat3(&v.normal),spin));
+      g.vertices.push_back(v);
+    }
+    for(auto ix:vane.indices)g.indices.push_back(offset+ix);
+  }
+  return g;
+}
 // Complete, immutable weapons in grip-local metres. Parts are merged once at
 // startup: worn trim and fitted hardware do not multiply per-frame draw calls.
 Geometry Equipment(Mesh mesh) {
@@ -662,6 +733,17 @@ Geometry BuildClassMesh(Mesh mesh,const classart::Library& parts) {
   return parts[index/2][index%2];
 }
 Geometry BuildMesh(Mesh mesh) {
+  if(mesh==Mesh::WardenMace)return WatchMace();
+  if(mesh==Mesh::GuildSleeve)return compiled_mesh::GuildSleeve();
+  if(mesh==Mesh::GuildSleeveLow)return compiled_mesh::GuildSleeveLow();
+  if(mesh==Mesh::RoadCowl)return compiled_mesh::RoadCowl();
+  if(mesh==Mesh::RoadCowlLow)return compiled_mesh::RoadCowlLow();
+  if(mesh==Mesh::PilgrimPin)return compiled_mesh::PilgrimPin();
+  if(mesh==Mesh::PilgrimPinLow)return compiled_mesh::PilgrimPinLow();
+  if(mesh==Mesh::GothicTippet)return compiled_mesh::GothicTippet();
+  if(mesh==Mesh::GothicTippetLow)return compiled_mesh::GothicTippetLow();
+  if(mesh==Mesh::PorterGuard)return compiled_mesh::PorterGuard();
+  if(mesh==Mesh::PorterGuardLow)return compiled_mesh::PorterGuardLow();
   if(IsCampaignMesh(mesh))return classart::CampaignMesh(mesh);
   if(IsClassArt(mesh) || IsFittedArmor(mesh))return BuildClassMesh(mesh,classart::Collection());
   if(mesh==Mesh::ArmingSword || mesh==Mesh::ArmingSwordLow)

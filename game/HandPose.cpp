@@ -220,7 +220,15 @@ visual::HandPalette BuildHandRig(const HandPose& pose) {
   visual::HandPalette result; XMStoreFloat4x4(&result.joints[0],XMMatrixIdentity());
   for(unsigned finger=0;finger<5;++finger) for(unsigned bone=0;bone<3;++bone) {
     const unsigned index=1+finger*3+bone; const auto& chain=pose.fingers[finger];
-    const auto local=visual::HandBoneFrame(chain.joints[bone],chain.joints[bone+1],finger,pose.mirrored);
+    auto local=visual::HandBoneFrame(chain.joints[bone],chain.joints[bone+1],finger,pose.mirrored);
+    // The palm and the joint centres must stay at the solved sockets.
+    // Give working hands more pad volume across each finger, never along it.
+    const float reference=finger==3?.020f:.023f;
+    if(chain.width>reference) {
+      const float pad=std::min(.25f,chain.width/reference-1.f);
+      local.r[0]*=1.f+pad*(bone==0?.58f:1.f);
+      local.r[2]*=1.f+pad;
+    }
     XMStoreFloat4x4(&result.joints[index],XMLoadFloat4x4(&inverseBind[pose.mirrored][index])*local);
   }
   return result;

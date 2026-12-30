@@ -55,6 +55,32 @@ void ReceiptsAndReplay() {
   Check(admission.Stats().emptySteps==4 && admission.VerifyTrace().matched,"Zero-time replay/admission accounting");
   Check(admission.Advance(state,4.f,{}).seconds==.05f,"Existing variable-step cap changed");
 }
+void TrialContacts() {
+  auto game=std::make_unique<Game>();game->Initialize();
+  const auto& s=game->State();
+  const auto save=s.Save();
+  Check(game->SwitchGateDrill(false,1),"Copper entry");
+  game->BeginCommandTrace(230);
+  int contacts=0;
+  for(int i=0;i<230;++i) {
+    game->ExecuteCommand({},.05f);
+    for(const auto& h:s.BellStrikes())if(h.id)++contacts;
+  }
+  const auto replay=game->VerifyCommandTrace();
+  Check(contacts>0 && replay.valid && replay.sealed && replay.matched,"Bell release trace diverged");
+  for(int i=0;i<400 && !s.Gate().Finished();++i)game->ExecuteCommand({},.05f);
+  const auto frozen=game->HudInterface().review.runs[0];
+  Check(frozen && frozen->Duration()==s.Gate().time,"Missing published defeat");
+  const auto size=frozen->frames.size();
+  rpg::Command retry;retry.respawn=true;game->ExecuteCommand(retry,.05f);
+  Check(!game->HudInterface().review.Current() && !s.BellStrikes()[0].id && s.Gate().time==0,
+        "Command retry retained previous contacts");
+  for(int i=0;i<400 && !s.Gate().Finished();++i)game->ExecuteCommand({},.05f);
+  const auto replacement=game->HudInterface().review.runs[0];
+  Check(replacement && frozen!=replacement && frozen->frames.size()==size &&
+    replacement->frames.size()==size && replacement->Duration()==frozen->Duration() &&
+    game->SwitchGateDrill() && s.Save()==save,"Retry mutated a published recording or campaign");
+}
 sound::Events One(sound::Cue cue,float x=0) {
   sound::Events events;events.count=1;events.cues[0]=cue;events.origins[0]={x,2};events.heights[0]=3;
   events.spatial[0]=events.environmental[0]=true;events.attachedActors[0]=100;return events;
@@ -281,6 +307,6 @@ void EventCapacity() {
 }
 }
 int main()try {
-  ReceiptsAndReplay();Delivery();GameBoundary();EventCapacity();SceneOwnership();SceneWarnings();SceneLifecycle();FrameScheduling();ScheduledCadence();
+  ReceiptsAndReplay();TrialContacts();Delivery();GameBoundary();EventCapacity();SceneOwnership();SceneWarnings();SceneLifecycle();FrameScheduling();ScheduledCadence();
   std::cout<<"PASS: owned step receipts, bounded replay, one-shot sound delivery, overload, expiry and lifecycle resets\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

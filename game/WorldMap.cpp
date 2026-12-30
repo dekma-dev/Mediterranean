@@ -1,5 +1,6 @@
 #include "game/WorldMap.h"
 #include "game/Population.h"
+#include "game/TuskHunt.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -270,6 +271,22 @@ GroundSurface WorldMap::SurfaceAt(Vec2 p) const {
     paving=std::max(paving,edge(r-10.45f)*(.86f+.12f*std::cos(r*2.7f)));
   }
   dirt=std::max(dirt,edge(std::hypot(p.x-trainingPost.x,p.z-trainingPost.z)-2.8f));
+  // The churned ground feeds the same material, footprints and step sounds
+  // as the trails. Keep the grass between the three worn approaches.
+  const float hx=p.x-TuskHunt::centre.x,hz=p.z-TuskHunt::centre.z;
+  if(std::abs(hx)<7.5f && std::abs(hz)<7.5f) {
+    const float marks=.27f*std::sin(hx*2.3f+hz)+.15f*std::sin(hz*4.f-hx*.72f);
+    const float distance=std::hypot(hx,hz);
+    float ground=edge(distance-1.86f+marks);
+    for(float angle:TuskHunt::bearings) {
+      const float along=hx*std::sin(angle)+hz*std::cos(angle);
+      const float cross=hx*std::cos(angle)-hz*std::sin(angle);
+      const float end=along-std::clamp(along,0.f,TuskHunt::radius-.6f);
+      ground=std::max(ground,edge(std::hypot(cross,end)-.84f+marks));
+    }
+    const float wear=.48f*edge(std::abs(distance-3.83f+marks)-.59f);
+    dirt=std::max(dirt,std::max(wear,ground*(.84f+.31f*marks)));
+  }
   // Worn service yards and bare earth around the ritual/court mark habitation.
   for(unsigned i=6;i<residents.size();++i)
     dirt=std::max(dirt,edge(std::hypot(p.x-residents[i].position.x,p.z-residents[i].position.z)-2.4f)*.8f);
@@ -479,6 +496,7 @@ std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
 }
 
 const char* WorldMap::AreaName(Vec2 p) const {
+  if(TuskHunt::InField(p))return "HUNTER'S CLEARING";
   if(Offshore(p))return "THE GLASS LIGHT";
   if(p.z>=85 && p.x>=41 && p.x<=67)return "CUSTOMS ANCHORAGE";
   if(p.z>=73 && p.x>=-65 && p.x<=-39)return "THE BLACK TOLLHOUSE";

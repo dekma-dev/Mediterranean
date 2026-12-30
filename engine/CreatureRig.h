@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/QuadrupedRig.h"
+#include "engine/SkinBlend.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -18,6 +19,28 @@ inline float Ease(float a,float b,float t) {
 }
 inline Skin Pair(unsigned a,unsigned b,float blend) {
   return {{a,b,0,0},{1-blend,blend,0,0}};
+}
+// Hind leg envelope in the Frostfang bind frame. Carry the outer thigh
+// with the femur when it folds against the abdomen. The inner seam goes
+// back to the pelvis, never to a tail joint or the opposite knee.
+inline Skin WolfHind(XMFLOAT3 p) {
+  const auto leg=quadruped::Limb(Asset::Wolf,p.x>0?2:3);
+  const float thigh=Ease(leg.knee.y-.094f,leg.knee.y+.13f,p.y);
+  const float hock=Ease(leg.wrist.y-.071f,leg.wrist.y+.078f,p.y);
+  const float toe=1-Ease(leg.paw.y-.020f,leg.paw.y+.093f,p.y);
+  const auto chain=p.y<.325f?Skin{{leg.lower,leg.ankle,leg.toe,0},
+    {hock,(1-hock)*(1-toe),toe,0}}:Pair(leg.lower,leg.upper,thigh);
+  const float width=.103f+.042f*Ease(.329f,.55f,p.y);
+  const float side=Ease(.012f,width,std::abs(p.x));
+  const float femur=Ease(-.66f,-.521f,p.z)*(1-Ease(-.254f,-.067f,p.z));
+  const float tail=(1-Ease(-.723f,-.53f,p.z))*Ease(.391f,.554f,p.y);
+  const float limb=(1-Ease(.485f,.819f,p.y))*side*
+                   (1-Ease(.397f,.65f,p.y)*(1-femur))*(1-tail);
+  const float spine=Ease(-.294f,-.039f,p.z);
+  const Skin trunk={{1,2,19,0},{(1-tail)*(1-spine),(1-tail)*spine,tail,0}};
+  if(limb>=1)return chain;
+  if(limb<=0)return trunk;
+  return visual::MixSkin(trunk,chain,limb);
 }
 inline Skin BoarSkin(XMFLOAT3 p) {
   const float side=std::abs(p.x);
@@ -182,11 +205,47 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
         const float keep=(1-support)/std::max(.00001f,w[first]+w[second]);
         weights[j]={{spine,spine+1,src.bones[first],src.bones[second]},
                     {support*(1-u),support*u,keep*w[first],keep*w[second]}};
-        continue;
+      } else if(p.z<-.653f && p.y<=.62f) {
+        const float curve=-p.z+.53f*(.53f-p.y);
+        weights[j]=curve<.86f?Pair(19,20,Ease(.61f,.86f,curve)):Pair(20,21,Ease(.86f,1.152f,curve));
       }
-      if(p.z>=-.653f || p.y>.62f)continue;
-      const float curve=-p.z+.53f*(.53f-p.y);
-      weights[j]=curve<.86f?Pair(19,20,Ease(.61f,.86f,curve)):Pair(20,21,Ease(.86f,1.152f,curve));
+      // Use the same envelope on the hide and the coat. Fade across
+      // the sacrum, where the old spatial field also picked up the tail.
+      const float start=-.72f-.07f*Ease(.49f,.554f,p.y);
+      const float hind=Ease(start,-.661f,p.z)*(1-Ease(-.166f,-.034f,p.z));
+      if(hind>0) {
+        const auto adjusted=WolfHind(p);
+        weights[j]=hind>=1?adjusted:visual::MixSkin(weights[j],adjusted,hind);
+      }
+      // Bind the carpal pad and its hair to the same short distal lever.
+      // The original field blended the radius directly into the toes,
+      // pinching the wrist as soon as the foreleg reached forwards.
+      if(p.z>.08f && p.z<.56f && p.y<.59f) {
+        const auto leg=quadruped::Limb(Asset::Wolf,p.x>0?0:1);
+        const float carpus=Ease(.108f,.201f,p.y);
+        const float pad=1-Ease(.056f,.122f,p.y-.24f*(p.z-.34f));
+        const float elbow=Ease(.383f,.547f,p.y);
+        const float arm=(1-Ease(.45f,.59f,p.y))*Ease(.08f,.173f,p.z)*
+                        (1-Ease(.43f,.56f,p.z))*Ease(.022f,.094f,std::abs(p.x));
+        const Skin adjusted=p.y>.30f?Pair(leg.lower,leg.upper,elbow):
+          Skin{{leg.lower,leg.ankle,leg.toe,0},{carpus*(1-pad),(1-carpus)*(1-pad),pad,0}};
+        if(arm>=1)weights[j]=adjusted;
+        else if(arm>0)weights[j]=visual::MixSkin(weights[j],adjusted,arm);
+      }
+      // The throat and leading edge of the scapula share one continuous
+      // surface. A switch from the nearest front leg to a neck joint pulls
+      // the coat away from the chest when the stride reaches forward.
+      const float collar=Ease(.30f,.67f,p.y)*(1-Ease(.846f,1.055f,p.y))*
+                         Ease(.19f,.43f,p.z)*(1-Ease(.54f,.672f,p.z));
+      if(collar>0) {
+        const float arm=Ease(.045f,.178f,std::abs(p.x))*(1-Ease(.544f,.921f,p.y))*
+                        (1-Ease(.282f,.601f,p.z));
+        const float blade=Ease(.629f,.902f,p.y);
+        const float neck=Ease(.26f,.587f,p.z+.43f*(p.y-.635f));
+        const auto upper=quadruped::Limb(Asset::Wolf,p.x>0?0:1).upper;
+        const Skin bridge={{3,4,upper-1,upper},{(1-neck)*(1-arm),neck*(1-arm),arm*blade,arm*(1-blade)}};
+        weights[j]=collar>=1?bridge:visual::MixSkin(weights[j],bridge,collar);
+      }
     }
     return;
   }
@@ -202,6 +261,9 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
     if((asset==Asset::Revenant && overlay) || material==visual::Material::WornCloth ||
        material==visual::Material::ArmingCloth)continue;
     const unsigned k=p.x>0?1:0;
+    // Gilded edges on long tabards also enter the boot volume. Only
+    // skinned shin fittings should acquire the ankle correction.
+    if(overlay && weights[j].bones[0]!=3+2*k)continue;
     weights[j]=Pair(ankle+k,3+2*k,Ease(.123f,.28f,p.y));
   }
   if(overlay)return;

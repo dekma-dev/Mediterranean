@@ -3,6 +3,7 @@
 #include "engine/Renderer.h"
 #include "engine/Polearm.h"
 #include "engine/CreatureRig.h"
+#include "engine/FrontierDetail.h"
 #include "engine/Sole.h"
 #include "engine/FemaleArt.h"
 #include "engine/CreatorArt.h"
@@ -48,7 +49,7 @@ void MarkRails(visual::Geometry& mesh) {
 // Coats and shoulder pelts use pairs of vertices along each lock. Reserve
 // the fractional bits of the GPU material word for strip coordinates. Neither
 // the RGB dye nor the serialized material IDs and bone weights are changed.
-void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInfluence>* mantle=nullptr) {
+void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInfluence>* mantle=nullptr,bool wolf=false) {
  const unsigned rows=lod?3:4,stride=rows*2;
  // A yoke also contains lining and metalwork. Only the final run of
  // paired, tapered strips is a pelt. Leave ordinary triangles alone.
@@ -70,6 +71,17 @@ void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInflue
    const unsigned row=(j%stride)/2,seed=1+(j/stride)%63;
    const unsigned code=seed*16+(j%2)*8+row*6/(rows-1);
    dye.w+=code/1024.f;
+   if(wolf) {
+     // Use the same pixel coverage filter as the near fibres. Each distant
+     // tuft is one broad strip. Thin its edges and tips in strip space so
+     // the guard hairs do not turn into solid white needles at the switch.
+     // Four-row guides also render alone between the close fibre
+     // cutoff and the actual mesh LOD transition. Comb replaces this
+     // field with each individual fibre width for the close pass.
+     const unsigned fill=lod?(row==0?219u:row==1?178u:97u):
+                               (row==0?212u:row==1?172u:row==2?125u:74u);
+     dye.w+=fill/524288.f;
+   }
  }
 }
 }
@@ -324,10 +336,10 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  // Capacity hints for the shipped collection, rounded up from the upload
  // counts. These aren't limits. Preview meshes and future exports can grow.
  // In particular, avoid copying the whole vertex buffer near the end of load.
- vertices.reserve(6700000);
+ vertices.reserve(14400000);
  smallIndices.reserve(19200000);
- indices.reserve(5500000);
- joints.reserve(2550000);
+ indices.reserve(40000000);
+ joints.reserve(10200000);
  visual::MeshUpload upload;
  for(unsigned group=0;group<2;++group) for (unsigned i=0;i<meshCount;++i) {
   if(!ContinueLoading(keepLoading))return false;
@@ -344,7 +356,18 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
      const auto actor=atlas::Frontier((i-atlas::firstEnemy)/atlas::lods);
      authored::articulation::Fit(atlas::Base(actor),part,skin.data(),true);
      // Hooves and claws precede the contiguous strip run, like a yoke lining.
-     if(i>=atlas::Slot(atlas::Frontier::Wolf))MapLocks(part,(i-atlas::first)%atlas::lods,&skin);
+     const bool animal=i>=atlas::Slot(atlas::Frontier::Wolf);
+     if(animal)MapLocks(part,(i-atlas::first)%atlas::lods,&skin,actor<atlas::Frontier::Boar);
+     // The authored cage retains the full silhouette. Reuse its indices
+     // for both shadow cascades, without drawing individual hairs there.
+     if(i==atlas::Slot(actor) && part.vertices.size()>UINT16_MAX) {
+       meshes_[i].controlStart=UINT(indices.size());
+       meshes_[i].controlCount=UINT(part.indices.size());
+       indices.insert(indices.end(),part.indices.begin(),part.indices.end());
+       auto& surface=fitted[i-atlas::first];
+       if(animal)meshes_[i].fibreCount=atlas::detail::Comb(surface,actor>=atlas::Frontier::Boar);
+       else atlas::detail::Forge(surface);
+     }
    }
    if(i<atlas::firstEnemy && (i-atlas::first)/atlas::lods%unsigned(atlas::Piece::Count)==unsigned(atlas::Piece::Yoke))
      MapLocks(part,(i-atlas::first)%atlas::lods,&fitted[i-atlas::first].influences);
@@ -481,7 +504,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  instanceCapacity_=initialWorldInstances;
  b.ByteWidth=instanceCapacity_*sizeof(Instance);
  if (!Check(device_->CreateBuffer(&b,nullptr,instances_.GetAddressOf()),L"Create bounded instance buffer")) return false;
- instanceScratch_.reserve(instanceCapacity_); hud_.reserve(16380); effects_.reserve(maxEffectVertices); groundMarks_.reserve(3600);
+ instanceScratch_.reserve(instanceCapacity_); hud_.reserve(16380); effects_.reserve(maxEffectVertices);
+ groundMarks_.reserve(1536);attackMarks_.reserve(3600);
  cloudSprites_.reserve(96);cloudVertices_.reserve(96*6);
  D3D11_RASTERIZER_DESC r{}; r.FillMode=D3D11_FILL_SOLID; r.CullMode=D3D11_CULL_BACK; r.DepthClipEnable=TRUE;
  if (!Check(device_->CreateRasterizerState(&r,rasterizer_.GetAddressOf()),L"Create rasterizer")) return false;
@@ -648,7 +672,7 @@ bool Renderer::BeginFrame() {
  frameActive_=true;
  offlineReadback_=false;
  bindings_.ResetStatistics();
- combatLights_.Reset();night_=0;searchBeams_={};
+ combatLights_.Reset();soleContacts_.Reset();night_=0;searchBeams_={};
  drawCalls_=0; stageDraws_={}; portrait_=false; skyPending_=true;
  cloudLightUpdates_=0;
  shadowCacheStats_={};
@@ -656,7 +680,7 @@ bool Renderer::BeginFrame() {
  triangles_=0;
  gpuTimer_.Begin(context_.Get(),measureGpuPasses_);
  hud_.clear();
- effects_.clear(); groundMarks_.clear();cloudSprites_.clear();cloudVertices_.clear(); effectVertices_=0;
+ effects_.clear();groundMarks_.clear();attackMarks_.clear();cloudSprites_.clear();cloudVertices_.clear();effectVertices_=0;
  spellVolumeCount_=0;spellVolumeCoverage_=0;
  spellGlowPasses_=0;
  pressureCount_=pressureSubmitted_=pressurePasses_=0;pressureClosed_=false;
@@ -821,9 +845,16 @@ void Renderer::DrawAuthoredAsset(authored::Asset asset,const XMFLOAT3& position,
 // and double axe. Select a compatible body for both manual and camera LOD.
 static unsigned FittedBodyLevel(authored::Asset asset,unsigned level,bool dressed) {
  const bool resident=asset==authored::Asset::Guardian || asset==authored::Asset::Mage;
- return resident || (dressed && asset==authored::Asset::Orc)?std::min(level,atlas::lods-1):level;
+ // Field guides are rooted on the field hide. The coarser bare hide
+ // has no matching groom and pulls away at the crest and lower legs.
+ const bool coat=asset==authored::Asset::Wolf || asset==authored::Asset::Boar;
+ return resident || (dressed && (asset==authored::Asset::Orc || coat))?std::min(level,atlas::lods-1):level;
 }
 unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& position,float yaw,float time,float gait,float attack,float travel,unsigned detail,const XMFLOAT4& tint,authored::Gesture gesture,atlas::Frontier model) {
+ if(model==atlas::Frontier::Count) {
+   if(asset==authored::Asset::Wolf)model=atlas::Frontier::Wolf;
+   if(asset==authored::Asset::Boar)model=atlas::Frontier::Boar;
+ }
  const bool dressed=model<atlas::Frontier::Count && atlas::Base(model)==asset;
  if(detail<authored::lodCount)detail=FittedBodyLevel(asset,detail,dressed);
  const auto before=bodyCount_;
@@ -835,20 +866,30 @@ unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& posit
  // Defer automatic LOD until the final camera, just like its parent.
  if(asset==authored::Asset::Guardian || asset==authored::Asset::Mage)
    item.instance.normal._14=6.f; // outfitted residents, in bind space
- if(model==atlas::Frontier::Count) {
-   if(asset==authored::Asset::Wolf)model=atlas::Frontier::Wolf;
-   if(asset==authored::Asset::Boar)model=atlas::Frontier::Boar;
- }
- if(model<atlas::Frontier::Count && atlas::Base(model)==asset) {
+ if(dressed) {
    // Both mesh and fittings share the same bind-space texture family.
    // Normal columns' w components are unused by the direction transform.
    item.instance.normal._14=asset==authored::Asset::Wolf?1.f:asset==authored::Asset::Boar?2.f:3.f;
+   if(asset==authored::Asset::Wolf || asset==authored::Asset::Boar)
+     item.instance.normal._24=(model==atlas::Frontier::Leader || model==atlas::Frontier::Matriarch)?1.f:0.f;
    item.radius=std::max(item.radius,meshes_[atlas::Slot(model)].radius+1.f);
    if(detail>=3)item.reserved|=std::uint8_t((unsigned(model)+1)<<2);
    else world_[atlas::Slot(model)+std::min(detail,atlas::lods-1)].push_back(item);
  }
  const auto palette=authored::Pose(asset,time,gait,attack,travel,gesture);
  auto& gpu=bodyPalettes_[before];
+ if(asset==authored::Asset::Wolf && dressed) {
+   // Flex of each femur relative to the pelvis, after terrain IK. The
+   // quadriceps corrective is shared by the skin, guard hairs and shadow.
+   const auto flex=[&](unsigned side) {
+     const auto leg=authored::quadruped::Limb(asset,side);
+     const auto axis=XMVector3TransformNormal(XMLoadFloat3(&leg.knee)-XMLoadFloat3(&leg.hip),
+                                             XMLoadFloat4x4(&palette.joints[leg.upper]));
+     const auto up=XMVector3Normalize(XMLoadFloat4x4(&palette.joints[1]).r[1]);
+     return authored::articulation::Ease(-.185f,-.015f,XMVectorGetX(XMVector3Dot(up,axis)));
+   };
+   gpu.deformation={0,0,flex(2),flex(3)};
+ }
  for(unsigned bone=0;bone<visual::paletteBones;++bone) {
   XMStoreFloat4x4(&gpu.joints[bone],XMMatrixTranspose(XMLoadFloat4x4(&palette.joints[bone])));
   XMStoreFloat4x4(&gpu.normals[bone],XMMatrixTranspose(XMLoadFloat4x4(&palette.normals[bone])));
@@ -1309,6 +1350,10 @@ bool Renderer::FlushWorld() {
  // Enclose the four-tap-wide PCF footprint, receiver normal bias and
  // rasterization at the coarsest (360 m) shadow grid. Near uses the same sun.
  constexpr float guard=5.f*visual::wideShadowSpan/visual::shadowSize+.5f;
+ // Between close and field LOD the original control surface is sufficient.
+ // Decide per visible batch, so actors of the same kind stay instanced.
+ std::array<bool,meshCount> closeSurface{};
+ const float closeDistance=projectionScale*height_*.5f/155.f;
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
   std::array<UINT,8> counts{},offsets{};
   for (auto& item : world_[mesh]) {
@@ -1348,7 +1393,7 @@ bool Renderer::FlushWorld() {
     // can expose a receiver next frame without invalidating that map.
     const unsigned live=immutable?(item.visibility&2u):item.visibility;
     if(live && !frusta[colorPass].IntersectsSweep(item.center,item.radius+guard,awayFromLight)) {
-     shadowCacheStats_.culledTriangles+=std::uint64_t(meshes_[mesh].count/3)*((live&1)+(live>>1));
+     shadowCacheStats_.culledTriangles+=std::uint64_t(meshes_[mesh].ShadowIndices()/3)*((live&1)+(live>>1));
      item.visibility&=~live;
     }
     if(immutable && reuseFar && item.visibility==1) {
@@ -1357,6 +1402,11 @@ bool Renderer::FlushWorld() {
      item.visibility=0;
     }
     if(!item.visibility)++shadowCacheStats_.skippedUploads;
+   }
+   if(meshes_[mesh].controlCount && (item.visibility&(1u<<colorPass)) && !closeSurface[mesh]) {
+     const float dx=item.center.x-eye_.x,dy=item.center.y-eye_.y,dz=item.center.z-eye_.z;
+     closeSurface[mesh]=portrait_ || (item.reserved&1) || !attachmentLodEnabled_ ||
+                        dx*dx+dy*dy+dz*dz<closeDistance*closeDistance;
    }
    ++counts[item.visibility];
   }
@@ -1405,7 +1455,7 @@ bool Renderer::FlushWorld() {
     const auto kind=farCasters_[first];UINT end=first+1;
     while(end<batch.first+batch.count && farCasters_[end]==kind)++end;
     const unsigned mesh=kind==FarCaster::FixedSource?sourceMesh(batch.mesh):batch.mesh;
-    const auto triangles=std::uint64_t(meshes_[mesh].count/3)*(end-first);
+    const auto triangles=std::uint64_t(meshes_[mesh].ShadowIndices()/3)*(end-first);
     if(kind==FarCaster::DetailCandidate && detailOnly)shadowCacheStats_.detailOnlyTriangles+=triangles;
     else if(kind==FarCaster::Live || kind==FarCaster::DetailCandidate)dynamicShadowBatches_.push_back({mesh,first,end-first});
     else {
@@ -1424,6 +1474,7 @@ bool Renderer::FlushWorld() {
   if(combatLightingEnabled_)combatLightBlock=combatLights_.Block();
   combatLightBlock.count.y=night_;combatLightBlock.searchBeams=searchBeams_;
   combatLightBlock.canopyPlayer=canopyPlayer_;combatLightBlock.canopyOpponent=canopyOpponent_;
+  soleContacts_.Write(combatLightBlock);
  }
  context_->UpdateSubresource(combatLightConstants_.Get(),0,nullptr,&combatLightBlock,0,0);
  context_->PSSetConstantBuffers(shader::slot::lights,1,combatLightConstants_.GetAddressOf());
@@ -1517,14 +1568,29 @@ bool Renderer::FlushWorld() {
    BindSamplers(RenderBindings::Stage::Pixel,shader::sampler::font,1,fontSampler_.GetAddressOf());
   }
   if(!FrameActive())return false;
-  const auto draw=[&](const auto& batches,unsigned count,bool strands=false){
+  bool hasFibres=false;
+  const auto draw=[&](const auto& batches,unsigned count,bool strands=false,bool fibres=false){
   unsigned skinActive=~0u;
   ID3D11PixelShader* lastPixel=nullptr;
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
-   const auto& mesh=meshes_[batch.mesh];
+   auto mesh=meshes_[batch.mesh];
+   if(mesh.controlCount && (shadowPass || !closeSurface[batch.mesh])) {
+     mesh.start=mesh.controlStart;
+     mesh.count=mesh.controlCount;
+     mesh.fibreCount=0;
+   }
    const auto kind=static_cast<visual::Mesh>(batch.mesh);
    if(strands && !visual::IsCreatorHair(kind))continue;
+   if(fibres) {
+     if(!mesh.fibreCount)continue;
+     mesh.start+=mesh.count-mesh.fibreCount;
+     mesh.count=mesh.fibreCount;
+   } else if(mesh.fibreCount) {
+     hasFibres=true;
+     mesh.count-=mesh.fibreCount;
+     if(!mesh.count)continue;
+   }
    const bool cardHair=visual::IsCreatorHair(kind)||kind==visual::Mesh::Hair||kind==visual::Mesh::HairLow||visual::IsFemaleHairMesh(kind);
    // One far-cascade texel covers a whole spray. Its fixed hull is stable
    // across camera LOD changes. Resolve individual gaps on the near map.
@@ -1558,7 +1624,13 @@ bool Renderer::FlushWorld() {
     context_->IASetIndexBuffer(mesh.narrow?smallIndices_.Get():indices_.Get(),format,0);
     indexFormat=format;
    }
+   // The lower detail coat uses broad cutout locks. Close fibres are
+   // drawn once, separately from their opaque teeth, feet and fittings.
+   const bool coat=!shadowPass && !fibres && !mesh.fibreCount &&
+     batch.mesh>=atlas::Slot(atlas::Frontier::Wolf) && batch.mesh<atlas::helmet;
+   if(coat)context_->OMSetBlendState(hudBlend_.Get(),nullptr,0xffffffff);
    context_->DrawIndexedInstanced(mesh.count,batch.count,mesh.start,mesh.base,batch.first);
+   if(coat)context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
    ++drawCalls_; triangles_+=mesh.count/3*batch.count;
   }
   };
@@ -1598,6 +1670,19 @@ bool Renderer::FlushWorld() {
    const auto before=drawCalls_;
    draw(passes[pass],batchCounts[pass],true);
    stageDraws_.strands+=drawCalls_-before;
+   context_->OMSetDepthStencilState(depthOn_.Get(),0);
+   context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
+  }
+  if(hasFibres && !shadowPass) {
+   // Composite against the actual background. A nearly transparent
+   // hair must not write a solid depth sample over its neighbours.
+   if(!portrait_)DrawSky();
+   if(!FrameActive())return false;
+   data.eyeAndHud.w=stage?-2.f:portrait_?-1.f:0.f;
+   context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
+   context_->OMSetDepthStencilState(effectDepth_.Get(),0);
+   context_->OMSetBlendState(hudBlend_.Get(),nullptr,0xffffffff);
+   draw(passes[pass],batchCounts[pass],false,true);
    context_->OMSetDepthStencilState(depthOn_.Get(),0);
    context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
   }
@@ -1765,7 +1850,7 @@ void Renderer::DrawSpellVolume(SpellMedium medium,XMFLOAT3 center,XMFLOAT3 direc
 bool Renderer::FlushEffects() {
  if(!FrameActive())return false;
  if(!CompositePressure())return false;
- if(groundMarks_.empty() && effects_.empty() && cloudSprites_.empty())return true;
+ if(groundMarks_.empty() && attackMarks_.empty() && effects_.empty() && cloudSprites_.empty())return true;
  const bool glow=spellGlowEnabled_ && (!effects_.empty() || !cloudSprites_.empty());
  if(glow){if(!CreateSpellGlow())return false;const float black[4]={};context_->ClearRenderTargetView(glowTargets_[0].Get(),black);}
  // Read-only DSV allows soft intersections to sample the same depth safely.
@@ -1804,6 +1889,12 @@ bool Renderer::FlushEffects() {
  const bool ok=flush(groundMarks_,hudBlend_.Get(),false) && flush(cloudVertices_,hudBlend_.Get(),true) && flush(effects_,effectBlend_.Get(),true);
  if(ok && glow)CompositeSpellGlow();
  if(!FrameActive())return false;
+ // A warning is part of the terrain, but must survive additive spells and
+ // their bloom. Reattach read-only depth so actors and cover still occlude it.
+ if(ok && !attackMarks_.empty()){
+  if(!BindTargets(1,target_.GetAddressOf(),effectDepthView_.Get()))return false;
+  if(!flush(attackMarks_,hudBlend_.Get(),false))return false;
+ }
  if(!BindTargets(1,target_.GetAddressOf(),depth_.Get()))return false;
  return ok;
 }

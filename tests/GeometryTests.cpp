@@ -3,6 +3,7 @@
 #include "engine/MailLinks.h"
 #include "engine/MeshUpload.h"
 #include "engine/ShadowCoverage.h"
+#include "engine/TransientLights.h"
 #include "engine/Landscape.h"
 #include "engine/InstanceTransform.h"
 #include "game/WorldMap.h"
@@ -56,6 +57,28 @@ bool Covers(const visual::Geometry& g,DirectX::XMFLOAT3 p) {
 }
 }
 int main() {
+  {
+    visual::SoleContacts marks;
+    visual::TransientLightBlock block{};
+    block.count.x=2;
+    for(int n=5;n>0;--n) {
+      std::array<DirectX::XMFLOAT3,4> steps{};
+      for(int k=0;k<4;++k)steps[k]={float(n),0,.01f*k};
+      marks.Add({},steps);
+    }
+    std::array<DirectX::XMFLOAT3,4> invalid{};
+    invalid[3].y=std::numeric_limits<float>::quiet_NaN();
+    marks.Add({},invalid);
+    marks.Write(block);
+    Check(block.count.z==8 && block.count.x==2,"Boot contacts changed lighting or exceeded the pair budget");
+    for(unsigned i=0;i<16;++i) {
+      const auto p=block.soleContacts[i];
+      Check(p.x>=1 && p.x<=4 && p.z==.01f*(i%4) && p.w==1,"Lost a sole endpoint or retained a distant boot");
+    }
+    marks.Reset();
+    marks.Write(block);
+    Check(block.count.z==0,"Stale footwear in a new frame");
+  }
   CheckMeshUpload();
   using namespace DirectX;
   // Compare the optimized instance path to the general inverse, including
@@ -396,6 +419,63 @@ int main() {
                 std::abs(depth(x,.30f)-(x==0?.458f:.444f))<.010f,
                 "The leather pad detached from a retaining strap");
         }
+      }
+      else if(mesh==unsigned(visual::Mesh::RoadCowl) || mesh==unsigned(visual::Mesh::RoadCowlLow)) {
+        const bool close=mesh==unsigned(visual::Mesh::RoadCowl);
+        Check(cost<=(close?132u:32u)*1024 && g.indices.size()/3<=(close?4096u:900u),"Road cowl exceeds its dressing budget");
+        float bottom=1,top=0,width=0;
+        for(const auto& v:g.vertices) {
+          const auto p=v.position;
+          bottom=std::min(bottom,p.y*.8f);
+          top=std::max(top,p.y*.8f);
+          width=std::max(width,std::abs(p.x)*.8f);
+          Check(p.y<.19f && p.y>-.23f && std::abs(p.z)<.40f,"Cowl leaves collar space");
+        }
+        Check(bottom<-.11f && top>.082f && width>.29f && width<.33f,"Lost the cowl overhang");
+      }
+      else if(mesh==unsigned(visual::Mesh::PilgrimPin) || mesh==unsigned(visual::Mesh::PilgrimPinLow)) {
+        const bool close=mesh==unsigned(visual::Mesh::PilgrimPin);
+        Check(cost<=(close?68u:16u)*1024 && g.indices.size()/3<=(close?2100u:450u),"Cloak pin exceeds its budget");
+        Check(visual::AttachmentMesh(visual::Mesh::PilgrimPin,1)==visual::Mesh::PilgrimPinLow,"No field cloak pin");
+        float inner=1,outer=0;
+        for(const auto& v:g.vertices) {
+          const float x=.8f*v.position.x-.113f,y=.8f*v.position.y-.012f,z=.8f*v.position.z-.236f;
+          const float radius=std::sqrt(x*x+y*y+z*z);
+          inner=std::min(inner,radius);outer=std::max(outer,radius);
+          Check(std::abs(.38f*x+.329f*y+.862f*z)<.016f,"Cloak pin outside the cloth seat");
+        }
+        Check(inner<.022f && outer>.034f && outer<.05f,"Cloak pin lost its tongue or rim");
+      }
+      else if(mesh>=unsigned(visual::Mesh::GothicTippet) && mesh<=unsigned(visual::Mesh::PorterGuardLow)) {
+        using M=visual::Mesh;
+        const bool cape=mesh<=unsigned(M::GothicTippetLow);
+        const auto nearMesh=cape?M::GothicTippet:M::PorterGuard;
+        const auto fieldMesh=cape?M::GothicTippetLow:M::PorterGuardLow;
+        const bool close=mesh==unsigned(nearMesh);
+        Check(visual::AttachmentMesh(nearMesh,1)==fieldMesh,"Missing workwear field mesh");
+        Check(cost<=(close?300u:44u)*1024 && g.indices.size()/3<=(close?9300u:1300u),"Town outerwear budget");
+        float top=-1,bottom=1,width=0;
+        for(const auto& point:g.vertices) {
+          const auto p=point.position;
+          top=std::max(top,p.y*.8f);bottom=std::min(bottom,p.y*.8f);
+          width=std::max(width,std::abs(p.x*.8f));
+          Check(std::abs(p.z*.8f)<(cape?.305f:.133f),"Town outerwear depth");
+        }
+        if(cape)Check(width>.35f && width<.395f && bottom>-.425f && bottom<-.33f &&
+                      top>.04f && top<.085f,"Cape disconnected from folded collar");
+        else Check(width>.114f && width<.13f && bottom>.05f && bottom<.082f &&
+                   top>.29f && top<.325f,"Leather guard leaves sleeve frame");
+      }
+      else if(mesh==unsigned(visual::Mesh::GuildSleeve) || mesh==unsigned(visual::Mesh::GuildSleeveLow)) {
+        const bool closeSleeve=mesh==unsigned(visual::Mesh::GuildSleeve);
+        Check(cost<=(closeSleeve?132u:25u)*1024 && g.indices.size()/3<=(closeSleeve?4096u:800u),"Resident sleeve exceeded its own clothing budget");
+        float lower=1,upper=0;
+        for(const auto& v:g.vertices) {
+          const auto p=v.position;
+          lower=std::min(lower,p.y*.8f);upper=std::max(upper,p.y*.8f);
+          Check(p.x*p.x+p.z*p.z<.16f*.16f,"Guild sleeve projects through the work harness");
+        }
+        Check(lower<.018f && lower>-.015f && upper>.29f && upper<.34f,"Sleeve moved off the elbow pivot");
       }
       else if(mesh==unsigned(visual::Mesh::Ridge)) {ridgeBytes+=cost;ridgeTriangles+=g.indices.size()/3;}
       else if(mesh>=unsigned(visual::Mesh::GuardCuirass) && mesh<=unsigned(visual::Mesh::GuardCloak)) {armorBytes+=cost;armorTriangles+=g.indices.size()/3;}

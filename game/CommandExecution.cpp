@@ -23,6 +23,9 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
   f.Add(state.PrayerWard());f.Add(state.PrayerSeconds());f.Add(state.PrayerAnswered());
   const auto watch=state.Watch();
+  f.Add(watch.lanterns.aid);
+  f.Add(watch.bread.warmth);
+  f.Add(watch.camp.kindling);f.Add(watch.camp.tending);
   f.Add(watch.stage);f.Add(watch.tracking);f.Add(watch.cut);f.Add(watch.rung);
   f.Add(watch.alarm);f.Add(watch.delay);f.Add(watch.arrival);f.Add(watch.work);f.Add(watch.fallen);
   const auto& courier=watch.north;
@@ -55,10 +58,41 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(gate.dodges);f.Add(gate.interrupts);f.Add(gate.cover);
   const auto& trial=gate.bell;
   if(trial.Active()) {
+    f.Add(gate.practice);
+    for(const auto& hit:state.BellStrikes()) {
+      f.Add(hit.id);
+      if(!hit.id)continue;
+      f.Add(hit.origin);f.Add(hit.player);f.Add(hit.facing);f.Add(hit.reach);f.Add(hit.halfAngle);
+      f.Add(hit.taken);f.Add(hit.blocked);f.Add(hit.ring);f.Add(hit.connected);
+    }
     f.Add(trial.tier);f.Add(trial.wave);f.Add(trial.beat);f.Add(trial.plates);f.Add(trial.shields);
     f.Add(trial.mark);f.Add(trial.crossed);f.Add(trial.cycle);f.Add(trial.elapsed);f.Add(trial.duration);
     f.Add(trial.errors);f.Add(trial.revivals);f.Add(trial.flash);f.Add(trial.success);
     f.Add(trial.wardHits);f.Add(trial.exposedTime);
+    if(gate.pair.Active()) {
+      f.Add(gate.pair.side);
+      for(auto kit:gate.pair.kits){f.Add(kit.temper);f.Add(kit.rune);}
+      for(const auto& run:gate.pair.runs) {
+        for(float time:run.splits)f.Add(time);
+        f.Add(run.elapsed);f.Add(run.taken);f.Add(run.absorbed);f.Add(run.armour);
+        f.Add(run.damage);f.Add(run.runeDamage);f.Add(run.runeBlocked);f.Add(run.restored);
+        f.Add(run.errors);f.Add(run.wardHits);f.Add(run.potions);f.Add(run.duet);
+      }
+    }
+    if(trial.Peal()) {
+      for(auto outcome:trial.openings)f.Add(outcome);
+      f.Add(trial.last);f.Add(trial.axis);f.Add(trial.echo);
+      f.Add(trial.lesson);f.Add(trial.round);
+      if(trial.Crossfire()) {
+        f.Add(trial.phaseBroken);
+        for(auto n:trial.pulses)f.Add(n);
+      }
+      for(const auto& toll:trial.tolls) {
+        f.Add(toll.lock);f.Add(toll.exit);f.Add(toll.jump);f.Add(toll.edge);
+        f.Add(toll.height);f.Add(toll.counter);f.Add(toll.verdict);f.Add(toll.sounded);
+        if(trial.Crossfire())f.Add(toll.lateShot);
+      }
+    }
     if(trial.Choir()) {
       f.Add(trial.axis);f.Add(trial.broken);f.Add(trial.touched);
       f.Add(trial.duet);f.Add(trial.echo);

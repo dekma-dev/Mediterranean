@@ -1,6 +1,7 @@
 #pragma once
 #include "game/LastVigilView.h"
 #include "game/IronBell.h"
+#include "game/TrialReview.h"
 
 namespace ironview {
 using namespace northview;
@@ -64,14 +65,87 @@ inline void Towers(Renderer& r,const B& b,float time) {
   }
 }
 
-// The tuning fork below each floating crystal remains after it shatters.
-// Its two prongs mark the socket that will sound again in the finale.
-inline void Choir(Renderer& r,const B& b,float time) {
-  const bool show=b.wave==3;
+inline void Lane(Renderer& r,const B& b,float time) {
   const bool burst=b.beat==Beat::Aftershock;
   const float fade=burst?std::max(0.f,1.f-b.Fraction()):0.f;
   const bool tracing=b.beat==Beat::Aim;
-  const int aligned=b.Aligned();
+  const int aligned=b.Peal()?0:b.Aligned();
+  if(!b.Warning() && !burst)return;
+  if(burst)for(int i=b.echo?-1:0;i<=1;++i)
+    r.AddCombatLight(At(b.BeamAt(i*5.f),1.16f),4.7f,{.88f,.19f,.52f},3.3f*fade*fade);
+  const float from=b.echo?-B::boundary:0.f;
+  const float length=B::boundary-from;
+  const auto tone=tracing?(aligned?aqua:copper):burst?violet:red;
+  const auto at=[&](float d,float s,float h=.112f){return At(b.BeamAt(d,s),h);};
+  const float opacity=burst?fade:1.f;
+  const C rail{tone.x,tone.y,tone.z,opacity};
+  const C fill{tone.x,tone.y,tone.z,opacity*(tracing?.14f:.34f)};
+  const int steps=b.Peal()?16:b.echo?24:12;
+  for(int i=0;i<steps;++i) {
+    const float a=from+length*i/steps,z=from+length*(i+1)/steps;
+    r.DrawEffectRibbon(at(a,-B::lane),at(a,B::lane),at(z,B::lane),at(z,-B::lane),fill);
+    for(float side:{-B::lane,B::lane})
+      r.DrawEffectStreak(at(a,side),at(z,side),.089f,rail);
+    if(i%4==2 && !burst)for(float side:{-1.f,1.f})
+      r.DrawEffectStreak(at(a,side*.49f),at(z,0),.083f,rail);
+    if(burst) {
+      const float h=1.26f+.14f*std::sin(17*time+3*i);
+      const float fork=.28f*std::sin(2.37f*i+time*19.f);
+      const float next=.28f*std::sin(2.37f*(i+1)+time*19.f);
+      r.DrawEffectStreak(at(a,fork,h),at(z,next,h),.19f*fade,{.88f,.18f,.79f,.81f*fade});
+      r.DrawEffectStreak(at(a,0,1.25f),at(z,0,1.25f),.12f*fade,{.56f,.82f,1.f,fade});
+      if(i%4==0)r.DrawEffectGlow(at(a,0,1.25f),.87f*fade,{.5f,.29f,.91f,.71f*fade});
+    }
+  }
+  if(!burst) {
+    const float edge=from+length*b.Fraction();
+    r.DrawEffectStreak(at(edge,-B::lane),at(edge,B::lane),.12f,white);
+    r.DrawEffectStreak(at(from,0,1.27f),at(B::boundary,0,1.27f),tracing?.042f:.083f,rail);
+  }
+}
+
+// Additional lanes share the first lane's lock and the same floor impact.
+// Use ground-following strips to leave the player silhouette readable.
+inline void Crossfire(Renderer& r,const B& b) {
+  if(!b.Crossfire())return;
+  if(b.Breached() && !b.phaseBroken) {
+    const float life=std::clamp(1-b.AnswerAge()/B::breaches[b.round],0.f,1.f);
+    const auto tip=[](float f){return At(Radial(B::centre,circle*(f-.25f),1.75f),.14f);};
+    for(int j=0;j<32 && j<32*life;++j)
+      r.DrawEffectStreak(tip(j/32.f),tip(std::min(life,(j+1)/32.f)),.125f,aqua);
+    r.DrawEffectGlow(tip(life),.58f,white);
+  }
+  const bool burst=b.beat==Beat::Aftershock;
+  if(!b.Warning() && !burst)return;
+  const float fade=burst?1-b.Fraction():1;
+  const auto hue=b.beat==Beat::Aim?copper:burst?violet:red;
+  for(int j=1;j<b.Lanes();++j) {
+    const auto at=[&](float d,float w,float h=.12f){return At(b.BeamAt(d,w,j),h);};
+    const C edge{hue.x,hue.y,hue.z,fade};
+    const C body{hue.x,hue.y,hue.z,(b.beat==Beat::Aim?.13f:.33f)*fade};
+    for(int k=0;k<12;++k) {
+      const float d=B::boundary*(k/6.f-1),end=B::boundary*((k+1)/6.f-1);
+      r.DrawEffectRibbon(at(d,-B::lane),at(d,B::lane),at(end,B::lane),at(end,-B::lane),body);
+      for(float side:{-B::lane,B::lane})r.DrawEffectStreak(at(d,side),at(end,side),.094f,edge);
+      if(burst) {
+        const float h=.25f+1.5f*std::sin(3.14159f*b.Fraction());
+        r.DrawEffectStreak(at(d,0,h),at(end,0,h),.17f*fade,edge);
+        if(k%3==0)r.DrawEffectGlow(at(d,0,h),.87f*fade,edge);
+      }
+    }
+    if(!burst) {
+      for(float sign:{-1.f,1.f}) {
+        const float d=B::boundary*sign;
+        const float h=.4f+1.6f*b.Fraction();
+        r.DrawEffectStreak(at(d,0),at(d,0,h),.14f,edge);
+        r.DrawEffectGlow(at(d,0,h),.71f,edge);
+        r.DrawEffectStreak(at(d,0,1.05f),at(0,0,1.05f),.055f,edge);
+      }
+    }
+  }
+}
+
+inline void Inlays(Renderer& r) {
   // Dull metal inlays catch the light between the three crystal mounts.
   // Their spokes stop short of the centre, leaving enemy casts unobstructed.
   r.AddCombatLight(At(B::centre,3.7f),10.7f,{.54f,.72f,1.f},2.f);
@@ -94,6 +168,16 @@ inline void Choir(Renderer& r,const B& b,float time) {
       r.DrawSegment(floor(a+.06f*sign,4.34f),floor(a,reach),.037f,.016f,bronze,S::WornMetal);
     }
   }
+}
+
+// The tuning fork below each floating crystal remains after it shatters.
+// Its two prongs mark the socket that will sound again in the finale.
+inline void Choir(Renderer& r,const B& b,float time) {
+  const bool show=b.wave==3;
+  const bool burst=b.beat==Beat::Aftershock;
+  const float fade=burst?std::max(0.f,1.f-b.Fraction()):0.f;
+  const int aligned=b.Aligned();
+  Inlays(r);
   for(int i=0;i<3;++i) {
     const auto p=B::Prism(i);
     const bool live=(b.plates&(1<<i))!=0;
@@ -154,38 +238,237 @@ inline void Choir(Renderer& r,const B& b,float time) {
     }
     Band(r,B::centre,1.24f,.22f,violet,.23f,-time,true,28);
   }
-  if(!b.Warning() && !burst)return;
-  if(burst)for(int i=b.echo?-1:0;i<=1;++i)
-    r.AddCombatLight(At(b.BeamAt(i*5.f),1.16f),4.7f,{.88f,.19f,.52f},3.3f*fade*fade);
-  const float from=b.echo?-B::boundary:0.f;
-  const float length=B::boundary-from;
-  const auto tone=tracing?(aligned?aqua:copper):burst?violet:red;
-  const auto at=[&](float d,float s,float h=.112f){return At(b.BeamAt(d,s),h);};
-  const float opacity=burst?fade:1.f;
-  const C rail{tone.x,tone.y,tone.z,opacity};
-  const C fill{tone.x,tone.y,tone.z,opacity*(tracing?.14f:.34f)};
-  const int steps=b.echo?24:12;
-  for(int i=0;i<steps;++i) {
-    const float a=from+length*i/steps,z=from+length*(i+1)/steps;
-    r.DrawEffectRibbon(at(a,-B::lane),at(a,B::lane),at(z,B::lane),at(z,-B::lane),fill);
-    for(float side:{-B::lane,B::lane})
-      r.DrawEffectStreak(at(a,side),at(z,side),.089f,rail);
-    if(i%4==2 && !burst)for(float side:{-1.f,1.f})
-      r.DrawEffectStreak(at(a,side*.49f),at(z,0),.083f,rail);
-    if(burst) {
-      const float h=1.26f+.14f*std::sin(17*time+3*i);
-      const float fork=.28f*std::sin(2.37f*i+time*19.f);
-      const float next=.28f*std::sin(2.37f*(i+1)+time*19.f);
-      r.DrawEffectStreak(at(a,fork,h),at(z,next,h),.19f*fade,{.88f,.18f,.79f,.81f*fade});
-      r.DrawEffectStreak(at(a,0,1.25f),at(z,0,1.25f),.12f*fade,{.56f,.82f,1.f,fade});
-      if(i%4==0)r.DrawEffectGlow(at(a,0,1.25f),.87f*fade,{.5f,.29f,.91f,.71f*fade});
+  Lane(r,b,time);
+}
+
+// Armour is tethered to the actual duellist. On a clean response the
+// bronze vanes shear off, exposing the enemy's silhouette during the stun.
+inline void Vanes(Renderer& r,const B& b,P p,float time) {
+  if(!b.plates && b.flash<=0)return;
+  const float u=b.plates?0.f:1.f-b.flash/.85f;
+  const float d=.91f+2.1f*u;
+  const C base=b.success?aqua:b.wave==3?violet:copper;
+  const C line{base.x,base.y,base.z,.87f*(1-u)};
+  const C glass{base.x,base.y,base.z,.19f*(1-u)};
+  for(int i=0;i<6;++i) {
+    const float a=i*circle/6+.75f*time;
+    const float h=1.12f+.16f*std::sin(time*3+i)+u*(3.5f-4.5f*u);
+    const auto left=At(Radial(p,a-.37f,d),h),right=At(Radial(p,a+.37f,d),h);
+    const auto top=At(Radial(p,a,d),h+.66f),tip=At(Radial(p,a,d+.12f),h-.81f);
+    r.DrawEffectRibbon(left,top,right,tip,glass);
+    r.DrawEffectStreak(left,top,.064f,line);
+    r.DrawEffectStreak(top,right,.064f,line);
+    r.DrawEffectStreak(tip,At(Radial(p,a,d+.1f),h-.15f),.05f,line);
+    r.DrawEffectGlow(top,.32f,line);
+  }
+  if(!b.plates) {
+    Band(r,p,d,.24f,line,.24f*(1-u),time,false,32);
+    r.AddCombatLight(At(p,1.4f),4.8f,{.2f,1.f,.74f},3.f*(1-u));
+  }
+}
+
+// Personal coaching uses the same locked normal, release clock and hit
+// window as the encounter. The centre of each floor mark remains open.
+inline void Cadence(Renderer& r,const B& b,P hero,P foe) {
+  if(b.Answering()) {
+    const float remaining=b.AnswerLeft()/B::replies[b.round];
+    const auto ring=[&](float t){return At(Radial(foe,-circle*(.25f+t),1.47f),.19f);};
+    for(int i=0;i<36 && i<36*remaining;++i)
+      r.DrawEffectStreak(ring(i/36.f),ring(std::min(remaining,(i+1)/36.f)),.116f,aqua);
+    r.DrawEffectGlow(ring(remaining),.52f,white);
+    return;
+  }
+  if(b.beat!=Beat::Echo)return;
+  if(b.InBeam(hero)) {
+    // The first round teaches both exits. In the next two the player
+    // reads the beam itself. Pull tips inwards at the edge of the arena.
+    if(b.round)return;
+    const float d=(hero.x-B::centre.x)*b.axis.x+(hero.z-B::centre.z)*b.axis.z;
+    const float along=std::clamp(d,1.f-B::boundary,B::boundary-1.f);
+    for(float sign:{-1.f,1.f})for(int i=0;i<2;++i) {
+      const float width=B::lane+.72f-.48f*i+.13f*std::sin(10*b.elapsed);
+      const auto tip=At(b.BeamAt(along,width*sign),.25f);
+      for(float end:{-1.f,1.f})
+        r.DrawEffectStreak(At(b.BeamAt(along+end*.37f,(width-.34f)*sign),.25f),tip,.12f,aqua);
+    }
+    return;
+  }
+  const float until=b.Remaining()-B::cueLead;
+  const float progress=std::clamp(-until/B::cueLead,0.f,1.f);
+  const float radius=.58f+.67f*std::max(0.f,until)/(b.duration-B::cueLead);
+  const auto color=until>0?aqua:white;
+  for(int i=0;i<8;++i) {
+    const float a=circle*i/8+.42f*b.elapsed;
+    const auto p=Radial(hero,a,radius);
+    r.DrawEffectStreak(At(Radial(hero,a-.23f,radius),.14f),At(p,.14f),.095f,color);
+    if(until<=0) {
+      const float h=.16f+.72f*progress;
+      const auto tip=At(p,h);
+      r.DrawEffectStreak(At(p,std::max(.14f,h-.28f)),tip,.083f,color);
+      r.DrawEffectGlow(tip,.23f,color);
     }
   }
-  if(!burst) {
-    const float edge=from+length*b.Fraction();
-    r.DrawEffectStreak(at(edge,-B::lane),at(edge,B::lane),.12f,white);
-    r.DrawEffectStreak(at(from,0,1.27f),at(B::boundary,0,1.27f),tracing?.042f:.083f,rail);
+}
+
+// Pale stakes mark the impact axes throughout the sweep. The copper
+// perimeter stays visible even when the outer floor is burning.
+inline void Storm(Renderer& r,const B& b,float time) {
+  const bool release=b.beat==Beat::Aftershock;
+  if(!b.Warning() && !release)return;
+  const float fade=release?std::clamp(1-b.Fraction(),0.f,1.f):1.f;
+  const float turn=b.beat==Beat::Echo?std::max(0.f,1-b.elapsed/B::turnTime):0.f;
+  if(b.round) {
+    const bool inside=b.round==1;
+    const float radius=inside?B::innerLimit:B::outerLimit;
+    const float farSide=inside?B::boundary:.35f;
+    const int slices=release?28:44;
+    const float pulse=.5f+.5f*std::sin(time*6.f);
+    const C fire{1.f,.20f,.052f,(.20f+.055f*pulse)*fade};
+    const C rim{1,.77f,.23f,fade};
+    for(int i=0;i<slices;++i) {
+      const float u=circle*i/slices,v=circle*(i+1)/slices;
+      const auto p=At(Radial(B::centre,u,radius),.135f),q=At(Radial(B::centre,v,radius),.135f);
+      r.DrawEffectRibbon(p,q,At(Radial(B::centre,v,farSide)),At(Radial(B::centre,u,farSide)),fire);
+      r.DrawEffectStreak(p,q,.115f,rim);
+      if(!release && !(i%4)) {
+        // Small chevrons on the safe side point across the border.
+        const float sign=inside?-1.f:1.f;
+        const auto point=At(Radial(B::centre,u,radius+sign*(.64f+.17f*pulse)),.16f);
+        for(float side:{-.056f,.056f})
+          r.DrawEffectStreak(point,At(Radial(B::centre,u+side,radius+.19f*sign),.16f),.104f,aqua);
+      }
+    }
   }
+  if(b.beat==Beat::Aim)return;
+  const auto movingAxis=b.MovingAxis();
+  for(int i=0;i<b.Lanes();++i)for(float side:{-1.f,1.f}) {
+    const auto tip=b.BeamAt(side*(B::boundary-.23f),0,i);
+    if(turn>0) {
+      const C preview{.76f,.49f,1,1};
+      const auto dir=B::LaneAxis(movingAxis,b.Lanes(),i);
+      const auto at=[&](float d,float h){return At({B::centre.x+side*dir.x*d,B::centre.z+side*dir.z*d},h);};
+      const C blade{1,.73f,.24f,.94f};
+      r.DrawEffectStreak(at(.9f,.22f),at(9.1f,.22f),.086f,blade);
+      r.DrawEffectStreak(at(9.1f,.22f),at(9.1f,1.55f),.138f,blade);
+      r.DrawEffectGlow(at(9.1f,1.55f),.62f,white);
+      r.DrawEffectGlow(At(tip,.32f),1.f,preview);
+      r.DrawEffectStreak(At(tip),At(tip,2.4f),.16f,preview);
+    }
+    if(release && b.elapsed>.32f)continue;
+    // A forked lightning channel grounded at each final impact point.
+    auto p=At(tip,.12f);
+    const int seed=i*11+(side>0?9:1);
+    const float strength=release?std::max(0.f,1-b.elapsed/.32f):.75f;
+    const C arc{.51f,.79f,1,strength};
+    for(int j=1;j<=5;++j) {
+      const float a=j*2.71f+seed+std::floor(time*18.f)*1.17f;
+      const auto q=At(Radial(tip,a,.16f*j),j*(release?1.44f:.56f));
+      r.DrawEffectStreak(p,q,release?.16f:.065f,arc);p=q;
+    }
+  }
+}
+
+inline void Peal(Renderer& r,const B& b,P foe,P hero,float time) {
+  if(b.Storm())Storm(r,b,time);
+  Crossfire(r,b);
+  if(b.wave==2 && (b.beat==Beat::Gather || b.beat==Beat::Surge)) {
+    const bool moving=b.beat==Beat::Surge;
+    const float radius=moving?b.Radius():.6f+.66f*b.Fraction();
+    const C rim=moving?(b.crossed?copper:red):white;
+    Band(r,B::centre,radius,.46f,rim,.36f,time*.32f,true,64);
+    if(moving)Band(r,B::centre,radius-.37f,.11f,white,.2f,time,false,48);
+    for(int i=0;i<32;++i) {
+      const float a=circle*i/32;
+      const auto p=Radial(B::centre,a,radius);
+      const float h=moving?B::jumpClearance:.22f+1.55f*b.Fraction();
+      r.DrawEffectStreak(At(p),At(p,h),.081f,rim);
+      if(i%4==0)r.DrawEffectGlow(At(p,h),.42f,rim);
+    }
+  }
+  if(b.wave==3 && (b.Warning() || b.beat==Beat::Aftershock)) {
+    Lane(r,b,time);
+    // The entire floor fires at once. A descending cage and a shadow
+    // on the floor show the time to contact, never a false moving edge.
+    const bool hit=b.beat==Beat::Aftershock;
+    const float u=b.Fraction(),charge=b.beat==Beat::Aim?0.f:hit?1.f:u;
+    const float fade=hit?1-u:1;
+    const float h=B::jumpClearance+3.2f*(1-charge);
+    const C glow{1,.49f+.38f*charge,.09f+.42f*charge,fade*(.32f+.61f*charge)};
+    const int columns=b.Storm()?16:24;
+    for(int i=0;i<columns;++i) {
+      const float a=circle*i/columns;
+      const auto rim=Radial(B::centre,a,B::boundary);
+      const auto inside=Radial(B::centre,a,1.12f);
+      r.DrawEffectStreak(At(rim),At(rim,h),.059f,glow);
+      r.DrawEffectStreak(At(rim,h),At(Radial(B::centre,a+circle/columns,B::boundary),h),.102f,glow);
+      if(i%3==0)r.DrawEffectGlow(At(rim,h),.77f,glow);
+      if(!hit && charge<.01f)continue;
+      if(!hit && i%2==0)r.DrawEffectStreak(At(inside,.08f),At(rim,.08f),.045f,glow);
+      if(hit) {
+        // Sheets of incandescent scale skim the stone. Their leading
+        // edges scatter fragments with different velocities and lifetimes.
+        const float seed=.5f+.5f*std::sin(42.6f*i+1.7f*b.cycle);
+        const float twist=(seed-.5f)*.34f+.13f*u;
+        const float end=6.65f+seed*1.53f+u*1.32f;
+        const auto sheet=[&](float angle,float radius){return At(Radial(B::centre,angle,radius),h);};
+        r.DrawEffectSurface(E::Flame,sheet(a-.19f,1.1f),sheet(a+twist-.16f,end),
+          sheet(a+twist+.16f,end),sheet(a+.19f,1.1f),{1,.50f,.12f,.88f*fade*fade});
+        const float release=1.35f+5.9f*seed;
+        const auto ember=[&](float t) {
+          const float rise=t*(1.6f+3.3f*seed)-4.9f*t*t;
+          return At(Radial(B::centre,a+twist,release+t*(2.3f+.91f*std::cos(i*11.f))),.15f+rise);
+        };
+        if(u<(1.6f+3.3f*seed)/9.8f) {
+          const auto p=ember(u);
+          r.DrawEffectStreak(ember(std::max(0.f,u-.038f)),p,.052f,glow);
+          r.DrawEffectGlow(p,.24f,glow);
+        }
+        if(i%2==0)r.DrawEffectSprite(E::Sparks,At(Radial(B::centre,a,release),.35f+.8f*u),
+          1.29f+u,1.43f+u,6.28f*seed,{1,.63f,.27f,fade*fade});
+      }
+    }
+    if(charge>0) {
+      Band(r,B::centre,1.65f,.17f,glow,.25f*fade,time,false,28);
+      r.AddCombatLight(At(B::centre,1.25f),8.5f,{1,.37f,.085f},charge*fade*(hit?4.1f:1.8f));
+    }
+  }
+  Vanes(r,b,foe,time);
+  if(b.Cadence())Cadence(r,b,hero,foe);
+}
+
+// Optional reference path is submitted after real attacks. Never take
+// effect capacity away from a live warning or the player's cast.
+inline void PracticeTrail(Renderer& r,const ui::TrialReview& review) {
+  const auto& d=review.practice;
+  const auto* tape=review.Current();
+  if(!d.path || !tape || d.event>=tape->frames.size() || r.EffectVertices()+420>Renderer::maxEffectVertices)return;
+  const auto& frames=tape->frames;
+  const auto& target=frames[d.event];
+  const float begin=frames[d.start].time,end=target.time;
+  const auto point=[&](float at) {
+    const auto i=tape->Index(at);
+    const auto& a=frames[i];
+    const auto& b=frames[std::min(i+1,d.event)];
+    const float u=std::clamp((at-a.time)/std::max(.00001f,b.time-a.time),0.f,1.f);
+    return P{a.player.x+u*(b.player.x-a.player.x),a.player.z+u*(b.player.z-a.player.z)};
+  };
+  const float now=std::min(end,begin+d.elapsed);
+  constexpr C trail{.085f,.68f,1,.83f};
+  for(int j=0;j<24;++j) {
+    const float t=begin+(end-begin)*j/24;
+    const auto a=point(t),b=point(begin+(end-begin)*(j+.79f)/24);
+    if(B::Distance(a,b)>.012f)r.DrawEffectStreak(At(a,.145f),At(b,.145f),.105f,
+      t<now?C{.04f,.34f,.84f,.48f}:trail);
+  }
+  const auto spot=target.player;
+  for(int j=0;j<20;++j) {
+    const float angle=circle*j/20;
+    r.DrawEffectStreak(At(Radial(spot,angle,.50f),.13f),At(Radial(spot,angle+circle/20,.50f),.13f),.086f,copper);
+    if(j%5==0)r.DrawEffectStreak(At(Radial(spot,angle,.67f),.13f),At(Radial(spot,angle,.36f),.13f),.078f,white);
+  }
+  const auto ghost=point(now);
+  r.DrawEffectGlow(At(ghost,.22f),.72f,trail);
+  r.DrawEffectStreak(At(ghost,.12f),At(ghost,.61f),.15f,trail);
 }
 
 inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,const rpg::GateDrill& gate,float time) {
@@ -193,8 +476,16 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& scene,const rpg:
   if(!b.Active())return;
   const auto player=scene.Player().position;
   if(b.Choir() && !gate.Finished())Choir(r,b,time);
+  if(b.Peal()) {
+    Inlays(r);
+    r.AddCombatLight(At(player,2.8f),5.8f,{1,.77f,.54f},2.3f);
+  }
   if(!b.Choir())Towers(r,b,time);
-  Band(r,B::centre,B::boundary,.16f,B::Distance(player,B::centre)>8.35f?red:copper,.22f,0,true,b.Choir()?56:80);
+  Band(r,B::centre,B::boundary,.16f,B::Distance(player,B::centre)>8.35f?red:copper,.22f,0,true,(b.Choir() || b.Peal())?56:80);
+  if(b.Peal()) {
+    if(!gate.Finished())if(const auto* enemy=scene.FindActor(b.FirstActor()))Peal(r,b,enemy->position,player,time);
+    return;
+  }
   if(b.Choir()) {
     Towers(r,b,time);
     if(gate.Finished())return;

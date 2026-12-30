@@ -454,6 +454,23 @@ bool Finite(DirectX::XMFLOAT3 p) { return std::isfinite(p.x) && std::isfinite(p.
 float Distance(DirectX::XMFLOAT3 a,DirectX::XMFLOAT3 b) {
   return std::sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));
 }
+void StandingTransferChecks() {
+  for(float shift:{-.043f,-.024f,.019f,.043f}) {
+    auto pose=BuildCharacterPose(0,0,false);
+    const auto previous=pose;
+    pose.ShiftStance(shift);
+    Require(std::abs(pose.bodyShift-previous.bodyShift-shift)<1e-5f,"No standing weight transfer");
+    for(unsigned foot=0;foot<2;++foot) {
+      const auto& leg=pose.legs[foot];
+      Require(Distance(leg.end,previous.legs[foot].end)<.0001f,"Standing shift moved a planted foot");
+      Require(std::abs(Distance(leg.root,leg.joint)-CharacterPose::thigh)<.0001f &&
+              std::abs(Distance(leg.joint,leg.end)-CharacterPose::shin)<.0001f,
+              "Shifting weight stretched a leg");
+      Require(Distance(leg.root,pose.PelvisPoint({foot?CharacterPose::hipHalfWidth:
+              -CharacterPose::hipHalfWidth,.93f,0}))<.0001f,"Standing hip separated from the pelvis");
+    }
+  }
+}
 void RepeatTakeoffRegressions() {
   float worstHip=0,worstHand=0,worstClipTiming=0;
   for(int hz : {22,30,60,144,1000}) for(float delay : {0.f,.03f,.06f,.09f,.15f,.25f,.4f}) {
@@ -833,6 +850,7 @@ void TransitionRegressions() {
 }
 }
 int main() {
+  StandingTransferChecks();
   CloakInertiaChecks();
   ClassContactRegressions();
   {

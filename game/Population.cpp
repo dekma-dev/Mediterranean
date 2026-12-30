@@ -39,6 +39,8 @@ bool Simulation::HuntReady(int i) const {
 }
 int Simulation::WildernessGold() const {
   int result=2*Bits(beastLoot_)+(watch_.Paid()?watch_.Reward():0)+(watch_.north.paid?watch_.north.Reward():0)
+    +(watch_.hunt.Paid()?TuskHunt::gold:0)
+    +(watch_.lanterns.Paid()?watch_.lanterns.Reward():0)
     +(watch_.convoy.Paid()?watch_.convoy.Reward():0)+(watch_.night.Home()?watch_.night.Reward():0)
     +(watch_.raid.Paid()?watch_.raid.Reward():0)
     +(watch_.defence.Secured()?watch_.defence.Reward():0)
@@ -56,6 +58,7 @@ int Simulation::WildernessGold() const {
 }
 int Simulation::WildernessExperience() const {
   int result=(watch_.Paid()?GateWatch::xp:0)+(watch_.north.paid?NorthRoad::xp:0)
+    +(watch_.hunt.Paid()?TuskHunt::xp:0)
     +(watch_.convoy.Paid()?ReliefConvoy::xp:0)+(watch_.night.Home()?NightCrossing::xp:0)
     +(watch_.raid.Paid()?BrokenSeal::xp:0)
     +(watch_.defence.Secured()?VillageDefence::xp:0)

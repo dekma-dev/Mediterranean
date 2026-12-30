@@ -10,15 +10,18 @@
 #include "engine/CreatureRig.h"
 #include "engine/Polearm.h"
 #include "engine/AtlasArt.h"
+#include "engine/FrontierDetail.h"
 #include "platform/Win32Window.h"
 #include <wincodec.h>
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 
 namespace {
 using namespace DirectX;
@@ -30,6 +33,80 @@ void Finite(const visual::BodyPalette& p) {
    for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)Check(std::isfinite(matrix->m[r][c]),"Non-finite creature palette");
 }
 void DistalJoints() {
+ // Both variants lead with different legs. The loaded hock must stay
+ // open through recovery, including the interval after the hit marker.
+ for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader})
+   for(auto action:{bestiary::Action::Maul,bestiary::Action::Snap,bestiary::Action::Stagger})
+     for(unsigned frame=0;frame<32;++frame) {
+       authored::Gesture g;
+       auto& b=g.beast;
+       b.role=role;
+       auto& layer=action==bestiary::Action::Stagger?b.reaction:b.attack;
+       layer.weight=1;layer.action=action;
+       const float phase=float(frame)/31;
+       layer.frame=phase*bestiary::Get(role,action).End();
+       const auto rig=authored::Pose(A::Wolf,1.37f+phase,0,0,0,g);
+       if(role==bestiary::Role::Leader && action==bestiary::Action::Snap && frame==15) {
+         const auto fore=authored::quadruped::Paw(rig,A::Wolf,1);
+         Check(std::abs(fore.y-.065f)<.003f,"Scapula lift pulled the lead paw off the ground");
+       }
+       for(unsigned i:{2u,3u}) {
+         const auto leg=authored::quadruped::Limb(A::Wolf,i);
+         const auto knee=authored::quadruped::Point(rig,leg.lower,leg.knee);
+         const auto heel=authored::quadruped::Point(rig,leg.ankle,leg.wrist);
+         const auto paw=authored::quadruped::Paw(rig,A::Wolf,i);
+         const auto shin=XMVector3Normalize(XMLoadFloat3(&knee)-XMLoadFloat3(&heel));
+         const auto foot=XMVector3Normalize(XMLoadFloat3(&paw)-XMLoadFloat3(&heel));
+         Check(XMVectorGetX(XMVector3Dot(shin,foot))<.8192f,"Wolf hock closed below 35 degrees");
+       }
+     }
+ // A leather strip trailing a thigh can enter the boot envelope. Only
+ // the greave beside it belongs to the ankle.
+ {
+   visual::Geometry detail;
+   detail.vertices.assign(2,{{.146f,.183f,.064f},{0,0,1},{1,1,1,float(visual::Material::SaddleLeather)}});
+   visual::SkinInfluence skin[2]={{{4,0,0,0},{1,0,0,0}},{{5,0,0,0},{1,0,0,0}}};
+   authored::articulation::Fit(A::Skeleton,detail,skin,true);
+   Check(skin[0].bones[0]==4 && skin[0].weights.x==1,"Tabard caught the ankle when the knee flexed");
+   Check(skin[1].bones[0]==authored::articulation::ankle+1,"Shin plate missed its boot");
+ }
+ // Adjacent throat vertices can arrive with radically different dominant
+ // joints after decimation. They must still move as one piece of skin.
+ for(float sign:{-1.f,1.f}) {
+   visual::Geometry neck;
+   neck.vertices={{{sign*.1479f,.7694f,.5222f},{0,0,1},{}},
+                  {{sign*.1278f,.7923f,.5534f},{0,0,1},{}}};
+   const unsigned leg=sign>0?10u:15u;
+   visual::SkinInfluence w[2]={{{leg,leg-1,0,0},{.477f,.523f,0,0}},{{4,5,0,0},{.6f,.4f,0,0}}};
+   authored::articulation::Fit(A::Wolf,neck,w,false);
+   for(unsigned frame=0;frame<32;++frame) {
+     authored::Gesture g;
+     g.beast.role=bestiary::Role(0);g.beast.cycle=float(frame)/32;g.beast.moving=1;g.beast.bound=1;
+     const auto rig=authored::Pose(A::Wolf,1.37f+g.beast.cycle,0,0,0,g);
+     const auto eval=[&](unsigned i) {
+       const auto& wi=w[i].weights;
+       const float weight[4]={wi.x,wi.y,wi.z,wi.w};
+       auto q=XMVectorZero();
+       for(unsigned j=0;j<4;++j) {
+         const auto v=authored::quadruped::Point(rig,w[i].bones[j],neck.vertices[i].position);
+         q+=XMLoadFloat3(&v)*weight[j];
+       }
+       return q;
+     };
+     Check(XMVectorGetX(XMVector3Length(eval(1)-eval(0)))<.08f,"Wolf throat splits at full reach");
+   }
+ }
+ for(unsigned side=0;side<2;++side) {
+   const auto leg=authored::quadruped::Limb(A::Wolf,side);
+   visual::Geometry detail;
+   for(float h:{.042f,.151f,.25f})
+     detail.vertices.push_back({{leg.paw.x,h,.323f},{0,1,0},{}});
+   visual::SkinInfluence skin[3]{};
+   authored::articulation::Fit(A::Wolf,detail,skin,true);
+   Check(skin[0].bones[2]==leg.toe && skin[0].weights.z>.99f,"Forepaw pad stretched with the radius");
+   Check(skin[1].bones[1]==leg.ankle && skin[1].weights.y>.5f,"Forepaw carpal bridge missing");
+   Check(skin[2].bones[0]==leg.lower && skin[2].weights.x>.99f,"Forelimb is attached to the toes");
+ }
  // The lowered brush sits beside the hock. A hind-leg weight at its
  // root makes the silhouette split when that paw leaves the ground.
  for(unsigned lod=0;lod<3;++lod) {
@@ -67,6 +144,30 @@ void DistalJoints() {
            std::abs(Distance(knee,hoof)-Distance(b,c))<.0001f,"Boar segment stretched");
      Check(Distance(hoof,Point(pose,quadruped::Limb(A::Boar,i).upper,c))<.0001f,"Hoof lost its stance driver");
    }
+ }
+ // Both rear soles must land on the sockets used by the contact solver.
+ // A correct joint palette alone can hide a displaced bind mesh.
+ for(unsigned lod=0;lod<3;++lod) {
+   auto mesh=DecodeMesh(A::Wolf,lod);
+   for(unsigned i:{2u,3u}) {
+     const auto leg=quadruped::Limb(A::Wolf,i);
+     float nearest=1;
+     for(auto& v:mesh.geometry.vertices)nearest=std::min(nearest,Distance(leg.paw,v.position));
+     Check(nearest<.087f,"Wolf rear pad does not cover the contact socket");
+   }
+ }
+ for(float side:{-1.f,1.f}) {
+   visual::Geometry mesh;
+   for(float y:{.064f,.48f,.828f,.830f})
+     mesh.vertices.push_back({{.167f*side,y,y<.1f?-.33f:y<.6f?-.266f:-.386f},{0,1,0},{}});
+   visual::SkinInfluence skin[4]{};
+   for(auto& w:skin)w={{side>0?22u:26u,0,0,0},{1,0,0,0}};
+   articulation::Fit(A::Wolf,mesh,skin,true);
+   const auto leg=quadruped::Limb(A::Wolf,side>0?2:3);
+   Check(skin[0].bones[2]==leg.toe && skin[0].weights.z>.91f,"Paw curls around the hock");
+   Check(skin[1].bones[1]==leg.upper && skin[1].weights.y>.6f,"Knee pinned to abdomen");
+   Check(skin[2].bones[0]==1 && skin[3].bones[0]==1 &&
+         std::abs(skin[2].weights.x-skin[3].weights.x)<.01f,"Hard seam across the pelvis");
  }
  // A fully weighted contact tracks terrain even during swing. At rest
  // its whole cloven sole must share the plane, not just the old marker.
@@ -109,6 +210,26 @@ void DistalJoints() {
  }
 }
 void Solvers() {
+ // The hind paw must pass outside the forepaw when the body gathers.
+ // Check both wolves on the actual clip keys, before terrain contacts.
+ for(unsigned role=0;role<2;++role) {
+   unsigned passes[2]={};
+   for(unsigned frame=0;frame<32;++frame) {
+     authored::Gesture g;
+     g.beast.role=bestiary::Role(role);
+     g.beast.cycle=float(frame)/32;
+     g.beast.moving=1;g.beast.bound=1;
+     const auto rig=authored::Pose(A::Wolf,1.37f+g.beast.cycle,0,0,0,g);
+     for(unsigned side=0;side<2;++side) {
+       const auto fore=authored::quadruped::Paw(rig,A::Wolf,side);
+       const auto hind=authored::quadruped::Paw(rig,A::Wolf,side+2);
+       if(std::abs(fore.z-hind.z)>=.12f || std::abs(fore.y-hind.y)>=.16f)continue;
+       ++passes[side];
+       Check((hind.x-fore.x)*(side?-1.f:1.f)>.035f,"Gallop folds both paws onto one track");
+     }
+   }
+   Check(passes[0] && passes[1],"Missing gather phase on one side of the gallop");
+ }
  for(auto asset:{A::Wolf,A::Boar}) {
    const auto base=authored::Pose(asset,0);auto unchanged=base;
    authored::quadruped::Apply(unchanged,asset,{});
@@ -258,6 +379,131 @@ void Workload() {
  }
  const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()/120;
  std::cout<<"36 near creatures, presentation CPU average: "<<ms<<" ms/update (not whole-game FPS)\n";
+}
+void CloseFittings() {
+ visual::BodyGeometry sample;
+ for(auto p:{XMFLOAT3{0,0,0},XMFLOAT3{1,0,0},XMFLOAT3{0,1,0},XMFLOAT3{1,1,0}})
+   sample.mesh.vertices.push_back({p,{0,0,1},{.2f,.3f,.4f,18}});
+ sample.mesh.indices={0,1,2,2,1,3};
+ sample.influences.resize(4,{{1,2,0,0},{.75f,.25f,0,0}});
+ sample.influences[2]={{2,1,0,0},{.75f,.25f,0,0}};
+ atlas::detail::Forge(sample);
+ const auto& faces=sample.mesh.indices;
+ Check(sample.mesh.vertices.size()==9 && sample.influences.size()==9 && faces.size()==24,
+       "Lost a fitting vertex or failed to weld an edge");
+ Check(faces[5]==faces[13],"Neighbouring plates split their shared edge");
+ const auto& w=sample.influences[faces[5]];
+ Check(w.bones[0]!=w.bones[1] && w.weights.x==.5f && w.weights.y==.5f,
+       "Interpolated weights by slot instead of joint");
+ // A chased metal strip can be much narrower than the half-edge
+ // displacement implied by the surface normals at its two ends.
+ visual::BodyGeometry rim;
+ rim.mesh.vertices={{{0,0,0},{0,.8f,.6f},{1,1,1,18}},
+                    {{1,0,0},{.48f,.64f,.6f},{1,1,1,18}},
+                    {{.4f,.004f,0},{0,.8f,.6f},{1,1,1,18}}};
+ rim.mesh.indices={0,1,2};
+ rim.influences.assign(3,{{1,0,0,0},{1,0,0,0}});
+ atlas::detail::Forge(rim);
+ for(unsigned k=0;k<12;k+=3) {
+   const auto p=rim.mesh.vertices.at(rim.mesh.indices.at(k)).position;
+   const auto q=rim.mesh.vertices.at(rim.mesh.indices.at(k+1)).position;
+   const auto r=rim.mesh.vertices.at(rim.mesh.indices.at(k+2)).position;
+   Check((q.x-p.x)*(r.y-p.y)-(r.x-p.x)*(q.y-p.y)>.00019f,"Curvature folded a narrow metal rim");
+ }
+ visual::BodyGeometry tuft;
+ for(unsigned j=0;j<8;++j) {
+   const float code=float(16+(j%2)*8+j/2*2)/1024;
+   tuft.mesh.vertices.push_back({{.01f*(j%2),.028f*(j/2),0},{0,0,1},{.4f,.5f,.6f,17+code}});
+   tuft.influences.push_back({{j+1,0,0,0},{1,0,0,0}});
+ }
+ tuft.mesh.indices={2,1,0,3,1,2,4,3,2,5,3,4,6,5,4,7,5,6};
+ auto fans=tuft;
+ for(unsigned j=0;j<8;++j) {
+   auto v=tuft.mesh.vertices[j];
+   v.position.x=.03f+v.position.x*2;
+   fans.mesh.vertices.push_back(v);
+   fans.influences.push_back({{12,0,0,0},{1,0,0,0}});
+ }
+ for(auto j:tuft.mesh.indices)fans.mesh.indices.push_back(j+8);
+ const auto fibreCount=atlas::detail::Comb(fans,true);
+ Check(fibreCount==fans.mesh.indices.size(),"Wrong translucent index range");
+ unsigned wide=0,narrow=0;
+ for(auto j:fans.mesh.indices) {
+   Check(j>=16 && j<fans.mesh.vertices.size(),"Bristle index outside expanded groom");
+   const auto& v=fans.mesh.vertices[j];
+   const auto root=fans.influences.at(j).bones[0];
+   Check(root==1 || root==12,"Bristle borrowed a joint from another guide");
+   (root==12?wide:narrow)++;
+   Check(v.color.w>17 && v.color.w<18 && std::abs(Distance(v.normal,{})-1)<1.e-4f,
+         "Invalid groom UV packing or fibre normal");
+   const auto code=unsigned(std::lround((v.color.w-17.f)*524288.f));
+   const unsigned corner=(j-16)%8;
+   Check((code&255)!=0 && (code&256)==0 && ((code>>9)&15)==(corner%2)*8+(corner/2)*2,
+         "Coverage bits corrupted the groom texture coordinates");
+ }
+ Check(narrow && wide==2*narrow,"Root width lost during coat expansion");
+ // In the game a solid claw or piece of a muzzle precedes the fibres.
+ tuft.mesh.indices.insert(tuft.mesh.indices.begin(),{0,1,2});
+ const auto coatCount=atlas::detail::Comb(tuft,false);
+ Check(coatCount+3==tuft.mesh.indices.size(),"Claw blended with the fur");
+ tuft.mesh.indices.erase(tuft.mesh.indices.begin(),tuft.mesh.indices.begin()+3);
+ Check(tuft.mesh.indices.size()>18 && tuft.influences.size()==tuft.mesh.vertices.size(),"Missing guard hairs");
+ for(auto j:tuft.mesh.indices) {
+   Check(j>=8 && j<tuft.mesh.vertices.size(),"Guard hair index outside its fan");
+   Check(tuft.influences[j].bones[0]==1,"Guard hair tip slipped to another joint");
+ }
+}
+void AtlasIndexPages() {
+ // A synthetic VI01 archive keeps this boundary test independent of the current art.
+ struct Packed {
+   XMFLOAT3 position;
+   std::int16_t normal[3]{0,0,32767};
+   std::uint16_t material=0;
+   std::uint8_t color[4]{},joints[4]{},weights[4]{255};
+ };
+ static_assert(sizeof(Packed)==32);
+ constexpr unsigned slot=atlas::Slot(atlas::Frontier::Wolf)-atlas::first;
+ constexpr unsigned firstPage=65535,vertices=firstPage+3;
+ std::size_t lastPage=0;
+ const auto fixture=[&](unsigned version,bool large) {
+   std::string bytes="VI01";
+   const auto put=[&](const auto& v){bytes.append(reinterpret_cast<const char*>(&v),sizeof(v));};
+   put(version);put(atlas::models);put(atlas::lods);
+   for(unsigned i=0;i<atlas::models*atlas::lods;++i) {
+     const bool paged=large && i==slot;
+     const unsigned count=paged?vertices:i%atlas::lods?3u:9u;
+     put(i);put(count);put(count); // one index per vertex
+     for(unsigned j=0;j<count;j+=3) {
+       const float x=float(j/3%256)/256,y=float(j/3/256)/256;
+       for(auto p:{XMFLOAT3{x,y,0},XMFLOAT3{x+.001f,y,0},XMFLOAT3{x,y+.001f,0}})put(Packed{p});
+     }
+     if(paged){put(0u);put(firstPage);}
+     for(unsigned j=0;j<(paged?firstPage:count);++j)put(std::uint16_t(j));
+     if(paged) {
+       lastPage=bytes.size();
+       put(firstPage);put(3u);
+       for(unsigned j=0;j<3;++j)put(std::uint16_t(j));
+     }
+   }
+   return bytes;
+ };
+ Check(atlas::Decode(fixture(1,false))[slot].mesh.indices.size()==9,"Legacy VI archive rejected");
+ const auto bytes=fixture(2,true);
+ const auto library=atlas::Decode(bytes);
+ const auto& mesh=library[slot].mesh;
+ Check(mesh.vertices.size()==vertices && mesh.indices.size()==vertices,"Lost VI page geometry");
+ for(unsigned j=0;j<vertices;++j)Check(mesh.indices[j]==j,"Incorrect VI page index rebasing");
+ const auto reject=[&](std::size_t offset,auto value,const char* message) {
+   auto broken=bytes;std::memcpy(broken.data()+offset,&value,sizeof(value));
+   try {(void)atlas::Decode(broken);}catch(const std::runtime_error&){return;}
+   Check(false,message);
+ };
+ reject(4,1u,"Legacy VI accepted a paged mesh");
+ reject(lastPage,vertices,"Accepted VI page base outside mesh");
+ reject(lastPage+4,0u,"Accepted empty VI page");
+ reject(lastPage+4,2u,"Accepted partial triangle in VI page");
+ reject(lastPage+4,6u,"Accepted VI page longer than remaining indices");
+ reject(lastPage+8,std::uint16_t(3),"Accepted VI index outside rebased mesh");
 }
 void Archive() {
  const auto bytes=bestiary::Embedded();
@@ -509,6 +755,6 @@ void NativeCaptures() {
 }
 int main() {try {
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
- Solvers();DistalJoints();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
+ Solvers();DistalJoints();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();CloseFittings();AtlasIndexPages();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
  std::cout<<"PASS: creature joints, terrain, refresh rates, lifecycle, sound/footprint bounds and native color/shadow passes\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

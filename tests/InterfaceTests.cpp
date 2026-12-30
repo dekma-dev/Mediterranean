@@ -568,13 +568,13 @@ int main() {
       renderer.BeginFrame(); game.Render(renderer); Require(renderer.EndFrame(false),"Fullscreen drag render failed.");
     };
     step(); frame.down[VK_LBUTTON]=true; step();
-    frame.client={277,210}; frame.screen=frame.client; step();
+    frame.client={277,210+ui::Interface::sheetOffsetY}; frame.screen=frame.client; step();
     const auto before=game.State().Save();
     frame.down[VK_LBUTTON]=false; frame.down[VK_F11]=true; step();
     Require(game.State().Save()==before,
       "F11 on the drop frame must cancel the drag before equipment changes, not afterward in Engine.");
     frame.down[VK_F11]=false; frame.client={1068,274}; frame.screen=frame.client; step();
-    frame.down[VK_LBUTTON]=true; step(); frame.client={277,210}; frame.screen=frame.client; step();
+    frame.down[VK_LBUTTON]=true; step(); frame.client={277,210+ui::Interface::sheetOffsetY}; frame.screen=frame.client; step();
     frame.down[VK_LBUTTON]=false; step();
     Require(game.State().Items().Worn(rpg::GearSlot::Weapon)==rpg::Item::Starter,
       "A fresh drag after display cancellation must still equip normally.");
@@ -630,7 +630,7 @@ int main() {
   }
   {
     auto gameStorage=std::make_unique<Game>(); Game& game=*gameStorage; game.Initialize(); game.OpenPanel(ui::Panel::Character);
-    Input input; Input::Frame frame; frame.focused=true; frame.client={40,210}; frame.screen=frame.client;
+    Input input; Input::Frame frame; frame.focused=true; frame.client={40,210+ui::Interface::sheetOffsetY}; frame.screen=frame.client;
     input.Update(frame); game.Update(.01,input,0);
     renderer.BeginFrame(); game.Render(renderer); Require(renderer.EndFrame(false),"Pre-load layout render failed.");
     const auto initial=game.State().Save(); Require(game.RestoreSnapshot(initial),"Snapshot reload must succeed.");
@@ -833,8 +833,33 @@ int main() {
     Require(screen.Pointer(layout.x+1228*layout.scale,layout.y+400*layout.scale,float(size.first),float(size.second),false,true).action==ui::Action::None,
       "Right-clicking an empty bag cell must not issue an item-use command");
     screen.Show(ui::Panel::Character);
+    const auto savedLanguage=localization::Current();
+    for(const auto language:{localization::Language::Russian,localization::Language::English}) {
+      localization::language=language;
+      for(int percent:{80,100,120}) {
+        ui::Interface equipment=screen;
+        equipment.SetActionBarPercent(percent);
+        for(int j=0;j<2;++j)equipment.MoveHotbar(j,10+j,simulation.Class());
+        const auto bar=ui::ActionHudLayout::At(float(size.first),float(size.second),percent).bars;
+        const auto sheet=ui::Interface::WindowBounds(ui::Panel::Character);
+        Require(sheet.y+sheet.h<bar.Y(592),"Equipment covers the upper action row");
+        Require(renderer.BeginFrame(),"Dressing room scale start");
+        equipment.Render(renderer,simulation,0,false);
+        const auto lang=language==localization::Language::Russian?L"ru":L"en";
+        Require(renderer.Capture(std::wstring(L"gear-bars-")+lang+L"-"+std::to_wstring(percent)+L"-"+
+          std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),"Dressing room capture");
+        for(int j=0;j<2;++j) {
+          const float x=layout.x+bar.X(366+j*58.f)*layout.scale,y=layout.y+bar.Y(603)*layout.scale;
+          const auto section=equipment.HotbarSpell(10+j,simulation.Class());
+          equipment.Pointer(x,y,float(size.first),float(size.second),false,true);
+          Require(!equipment.PointerOverWindow() && section==j && equipment.HotbarSpell(10+j,simulation.Class())<0,
+            "First two Ctrl labels must belong to the bar with C and I open");
+        }
+      }
+    }
+    localization::language=savedLanguage;
     renderer.BeginFrame(); screen.Render(renderer,simulation,0,false); Require(renderer.EndFrame(false),"Combined equipment/bag render failed.");
-    Require(click(40,210).action==ui::Action::SelectItem && screen.inventoryOpen,"Worn gear inspection must leave the bag open.");
+    Require(click(40,210+ui::Interface::sheetOffsetY).action==ui::Action::SelectItem && screen.inventoryOpen,"Worn gear inspection must leave the bag open.");
     const auto closeBag=click(1250,213);
     Require(closeBag.action==ui::Action::Close && closeBag.value==int(ui::Panel::Inventory),"Bag close must identify only the bag.");
     Require(click(1040,580).action==ui::Action::None && screen.PointerOverWindow(),"Blank bag surface must capture its pointer.");
@@ -948,6 +973,14 @@ int main() {
     const auto beforeAtlasRead=simulation.Save();
     Require(click(970,284).action==ui::Action::Journal,"Atlas assignment card must open the journal at every scale");
     Require(simulation.Save()==beforeAtlasRead,"Reading the atlas assignment must not advance a quest");
+    const auto site=rpg::WorldMap::residents[1].position;
+    const float px=477.5f+site.x*480/rpg::WorldMap::atlasDepth,py=366-site.z*480/rpg::WorldMap::atlasDepth;
+    screen.Pointer(layout.x+px*layout.scale,layout.y+py*layout.scale,float(size.first),float(size.second),false,false);
+    renderer.BeginFrame();screen.Render(renderer,simulation,0,false);
+    Require(renderer.Capture(L"atlas-resident-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),"Resident survey");
+    Require(click(px,py).action==ui::Action::PlaceWaypoint &&
+      std::hypot(screen.pendingWaypoint.x-site.x,screen.pendingWaypoint.z-site.z)<.001f,
+      "Inspecting a name displaced the world waypoint");
     Require(click(477.5f,366).action==ui::Action::PlaceWaypoint,"Atlas must accept a map click.");
     Require(std::abs(screen.pendingWaypoint.x)<.001f && std::abs(screen.pendingWaypoint.z)<.001f,"Waypoint coordinates must match the world map.");
     screen.hasWaypoint=true; screen.waypoint={0,0}; click(160,366);
@@ -1199,14 +1232,14 @@ int main() {
     render();
     apply(drag(1068,274,1228,400));
     Require(simulation.Items().Bag()[23].item==rpg::Item::Starter && simulation.Items().Count(rpg::Item::Starter)==1,"Dragging to an empty cell must move, not duplicate, a sword.");
-    render(); apply(drag(1228,400,277,210));
+    render(); apply(drag(1228,400,277,210+ui::Interface::sheetOffsetY));
     Require(simulation.Items().Worn(rpg::GearSlot::Weapon)==rpg::Item::Starter && simulation.Items().Bag()[23].item==rpg::Item::Watchguard,"Dropping onto main hand must swap the previous sword into the source cell.");
-    render(); apply(drag(40,210,1188,400));
+    render(); apply(drag(40,210+ui::Interface::sheetOffsetY,1188,400));
     Require(!simulation.WardArmorEquipped() && simulation.DamageReduction()==0 && simulation.Level()==3,"Dragging armor off must update protection without removing quest XP.");
     render();
-    const auto invalid=drag(1028,274,277,210); const auto before=simulation.Save(); apply(invalid);
+    const auto invalid=drag(1028,274,277,210+ui::Interface::sheetOffsetY); const auto before=simulation.Save(); apply(invalid);
     Require(simulation.Save()==before,"Potion dropped on a weapon slot must preserve all inventory state.");
-    render(); const auto rightUse=pointer(40,338,false,false,false,true); rpg::Command removeBoots;
+    render(); const auto rightUse=pointer(40,338+ui::Interface::sheetOffsetY,false,false,false,true); rpg::Command removeBoots;
     ui::ApplyItem(removeBoots,simulation,ui::Item(rightUse.value)); simulation.Update(.01f,removeBoots);
     Require(rightUse.action==ui::Action::UseItem && simulation.Items().Worn(rpg::GearSlot::Feet)==rpg::Item::None,"Right-clicking worn boots must remove them.");
     render(); pointer(1028,274,true,true,false); pointer(1100,350,false,true,false); screen.Escape();
@@ -1221,19 +1254,19 @@ int main() {
     command={}; command.purchase=purchase.value; simulation.Update(.01f,command); render();
     Require(click(900,293).action==ui::Action::None,"Sold-out Buy must be disabled.");
     const int helmCell=simulation.Items().Find(rpg::Item::Helm);
-    apply(drag(1028+float(helmCell%6)*40,274+float(helmCell/6)*42,277,338));
+    apply(drag(1028+float(helmCell%6)*40,274+float(helmCell/6)*42,277,338+ui::Interface::sheetOffsetY));
     Require(simulation.Items().Worn(rpg::GearSlot::Head)==rpg::Item::Helm && screen.panel==ui::Panel::Merchant,
       "Bought helm must drag into Head while trade remains open.");
     render(); purchase=click(900,363); command={}; command.purchase=purchase.value; simulation.Update(.01f,command); render();
     const int shieldCell=simulation.Items().Find(rpg::Item::Shield); Require(shieldCell>=0,"Shield purchase must reach the bag.");
-    apply(drag(1028+float(shieldCell%6)*40,274+float(shieldCell/6)*42,277,274));
+    apply(drag(1028+float(shieldCell%6)*40,274+float(shieldCell/6)*42,277,274+ui::Interface::sheetOffsetY));
     Require(simulation.Items().Worn(rpg::GearSlot::Offhand)==rpg::Item::Shield && simulation.DamageReduction()==5,"Off-hand drag must update actual defense.");
     render(); Require(click(493,681).action==ui::Action::None,"Trade must block the underlying action bar.");
-    const auto rotate=click(147,593); Require(rotate.action==ui::Action::RotatePreview && rotate.value==1,"Portrait turn control must be clickable at every scale.");
+    const auto rotate=click(147,593+ui::Interface::sheetOffsetY); Require(rotate.action==ui::Action::RotatePreview && rotate.value==1,"Portrait turn control must be clickable at every scale.");
     for (auto item : {rpg::Item::Shoulders,rpg::Item::Gloves,rpg::Item::Belt,rpg::Item::Cloak}) {
       const auto gear=ui::Describe(item).slot;
       const float gx=(item==rpg::Item::Shoulders || item==rpg::Item::Cloak)?40.f:277.f;
-      const float gy=(item==rpg::Item::Shoulders || item==rpg::Item::Gloves)?402.f:466.f;
+      const float gy=ui::Interface::sheetOffsetY+((item==rpg::Item::Shoulders || item==rpg::Item::Gloves)?402.f:466.f);
       render(); const auto remove=pointer(gx,gy,false,false,false,true);
       Require(remove.action==ui::Action::UseItem && remove.value==int(item),"Each added slot must route its own right-click.");
       command={}; ui::ApplyItem(command,simulation,item); simulation.Update(.01f,command);
@@ -1504,7 +1537,7 @@ int main() {
     const std::pair<float,float> points[]={{370,190},{370,280},{335,350},{400,350},{370,440}};
     int stat=0;
     for(const auto point:points) {
-      const auto event=sheet.Pointer(layout.x+point.first*layout.scale,layout.y+point.second*layout.scale,
+      const auto event=sheet.Pointer(layout.x+point.first*layout.scale,layout.y+(point.second+ui::Interface::sheetOffsetY)*layout.scale,
         float(size.first),float(size.second),true,false);
       Require(event.action==ui::Action::None,"Inspecting a stat must not issue a gameplay command");
       renderer.BeginFrame();sheet.Render(renderer,hero,0,false);
@@ -1512,7 +1545,7 @@ int main() {
         renderer.EndFrame(false),"Character stat tooltip capture");
       Require(hero.Save()==saved,"Character stat tooltip changed gameplay");
     }
-    const auto build=sheet.Pointer(layout.x+370*layout.scale,layout.y+557*layout.scale,
+    const auto build=sheet.Pointer(layout.x+370*layout.scale,layout.y+(557+ui::Interface::sheetOffsetY)*layout.scale,
       float(size.first),float(size.second),true,false);
     Require(build.action==ui::Action::Build,"Character sheet talent shortcut must open Build");
   }
@@ -1545,18 +1578,22 @@ int main() {
     ui::Interface hud;const auto before=state.Save();
     renderer.BeginFrame();hud.Render(renderer,state,0,false);Require(renderer.EndFrame(false),"Status HUD layout");
     const ui::Layout layout(float(size.first),float(size.second));
-    const auto event=hud.Pointer(layout.x+800*layout.scale,layout.y+488*layout.scale,
+    const auto anchor=ui::CombatHudAnchors(false).target;
+    const float statusX=layout.x+(anchor.x+22)*layout.scale;
+    const float statusY=layout.y+(anchor.y+ui::CombatHudLayout::statusOffset+10)*layout.scale;
+    const float castY=layout.y+(anchor.y+ui::CombatHudLayout::castOffset+6)*layout.scale;
+    const auto event=hud.Pointer(statusX,statusY,
       float(size.first),float(size.second),true,false);
     Require(event.action==ui::Action::None,"Status inspection must be read-only");
     renderer.BeginFrame();hud.Render(renderer,state,0,false);
     Require(renderer.Capture(L"status-hud-"+std::to_wstring(size.first)+L".png") && renderer.EndFrame(false),"Status tooltip capture");
     Require(state.Save()==before,"Status rendering must not change gameplay");
-    hud.Pointer(layout.x+800*layout.scale,layout.y+520*layout.scale,float(size.first),float(size.second),false,false);
+    hud.Pointer(statusX,castY,float(size.first),float(size.second),false,false);
     Require(hud.PointerOverUi(),"Visible enemy windup must block camera gestures through its cast bar");
     target.windup=0;
     renderer.BeginFrame();hud.Render(renderer,state,0,false);Require(renderer.EndFrame(false),"Enemy cast expiry redraw");
     Require(!hud.PointerOverUi(),"Expired enemy windup must remove its cast hit region");
-    hud.Pointer(layout.x+800*layout.scale,layout.y+488*layout.scale,float(size.first),float(size.second),false,false);
+    hud.Pointer(statusX,statusY,float(size.first),float(size.second),false,false);
     target.stunned=target.rooted=target.snared=target.exposed=0;
     renderer.BeginFrame();hud.Render(renderer,state,0,false);Require(renderer.EndFrame(false),"Status expiry redraw");
     Require(!hud.PointerOverUi(),"Expired badges must release their pointer regions");

@@ -20,8 +20,41 @@ struct TransientLightBlock {
  // Colour-pass sight lines, independent of the optional light budget.
  DirectX::XMFLOAT4 canopyPlayer{},canopyOpponent{};
  std::array<SearchBeam,2> searchBeams{};
+ // Heel and ball of each of the four nearest pairs of work boots.
+ std::array<DirectX::XMFLOAT4,16> soleContacts{};
 };
-static_assert(sizeof(TransientLightBlock)==240);
+static_assert(sizeof(TransientLightBlock)==496);
+class SoleContacts {
+ struct Pair { DirectX::XMFLOAT3 position[4]; float distance; };
+ std::array<Pair,4> pairs_{};
+ unsigned size_=0;
+public:
+ void Reset(){size_=0;}
+ void Add(DirectX::XMFLOAT3 eye,const std::array<DirectX::XMFLOAT3,4>& points) {
+   for(const auto& q:points)if(!std::isfinite(q.x)||!std::isfinite(q.y)||!std::isfinite(q.z))return;
+   const float x=points[0].x-eye.x,y=points[0].y-eye.y,z=points[0].z-eye.z;
+   const float d=x*x+y*y+z*z;
+   if(!(d<144.f))return;
+   unsigned slot=size_;
+   if(size_==pairs_.size()) {
+     slot=0;
+     for(unsigned k=1;k<size_;++k)if(pairs_[k].distance>pairs_[slot].distance)slot=k;
+     if(d>=pairs_[slot].distance)return;
+   } else ++size_;
+   auto& p=pairs_[slot];p.distance=d;
+   std::copy(points.begin(),points.end(),p.position);
+ }
+ void Write(TransientLightBlock& b)const {
+   b.count.z=float(size_*2);
+   for(unsigned j=0;j<size_;++j) {
+     const float fade=std::clamp((144.f-pairs_[j].distance)/80.f,0.f,1.f);
+     for(unsigned k=0;k<4;++k) {
+       const auto p=pairs_[j].position[k];
+       b.soleContacts[j*4+k]={p.x,p.y,p.z,fade};
+     }
+   }
+ }
+};
 // A frame-local top four. Stable geometric tie breaking makes dense effects
 // independent of event submission order; no per-light textures or shadow maps.
 class TransientLights {

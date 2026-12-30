@@ -118,6 +118,9 @@ public:
   void DrawGarment(visual::Mesh mesh,unsigned body,const DirectX::XMMATRIX& transform,
     const DirectX::XMFLOAT4& paint,float side,float back,float hem);
   void DrawBoot(unsigned side,unsigned body,const DirectX::XMMATRIX& transform,const DirectX::XMFLOAT4& color,float flex=0);
+  void AddSoleContacts(const std::array<DirectX::XMFLOAT3,4>& points) {
+    if(!portrait_)soleContacts_.Add(eye_,points);
+  }
   void DrawHand(const DirectX::XMMATRIX& transform,const visual::HandPalette& palette,bool mirrored,
     const DirectX::XMFLOAT4& color,visual::Material material);
   // Only mesh draws belong inside this scope; flushes/portraits begin outside.
@@ -241,7 +244,7 @@ public:
   void DrawEffectSurface(EffectArt art,DirectX::XMFLOAT3 a,DirectX::XMFLOAT3 b,DirectX::XMFLOAT3 c,
     DirectX::XMFLOAT3 d,DirectX::XMFLOAT4 color);
   std::size_t EffectTextureBytes() const {return effectTextureBytes_;}
-  unsigned EffectVertices() const { return effectVertices_+static_cast<unsigned>(effects_.size()+groundMarks_.size()+cloudSprites_.size()*6); }
+  unsigned EffectVertices() const { return effectVertices_+static_cast<unsigned>(effects_.size()+groundMarks_.size()+attackMarks_.size()+cloudSprites_.size()*6); }
   UINT LastDrawCalls() const { return lastDrawCalls_; }
   // Top-down BGRA8. Reuses caller storage for offline recording.
   bool CapturePixels(std::vector<std::uint8_t>& pixels);
@@ -255,7 +258,7 @@ public:
   bool DrawHudPortrait(float x,float y,float width,float height,float closeup,float scale,
                        const ui::PortraitIdentity& identity,const std::function<void()>& submit);
   unsigned HudPortraitHits() const {return portraitHits_;}
-  UINT DrawCalls() const { return drawCalls_ + static_cast<UINT>((hud_.size()+16379)/16380) + UINT(!effects_.empty())+UINT(!cloudSprites_.empty())+UINT(!groundMarks_.empty()); }
+  UINT DrawCalls() const { return drawCalls_ + static_cast<UINT>((hud_.size()+16379)/16380) + UINT(!effects_.empty())+UINT(!cloudSprites_.empty())+UINT(!groundMarks_.empty())+UINT(!attackMarks_.empty()); }
   void DrawHudRect(float x, float y, float width, float height, const DirectX::XMFLOAT4& color);
   void DrawHudGradient(float x,float y,float width,float height,DirectX::XMFLOAT4 top,DirectX::XMFLOAT4 bottom);
   void DrawHudTriangle(DirectX::XMFLOAT2 a,DirectX::XMFLOAT2 b,DirectX::XMFLOAT2 c,const DirectX::XMFLOAT4& color);
@@ -302,6 +305,7 @@ private:
   bool CreatePipeline(const visual::BodyGeometry* previewBody,resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
   visual::TransientLights combatLights_;
   std::array<visual::SearchBeam,2> searchBeams_{};
+  visual::SoleContacts soleContacts_{};
   bool combatLightingEnabled_=true;
   Microsoft::WRL::ComPtr<ID3D11Buffer> combatLightConstants_;
   bool FlushHud();
@@ -350,6 +354,8 @@ private:
   using Item=visual::SceneItem;
   struct MeshRange {
     UINT start=0,count=0;
+    UINT controlStart=0,controlCount=0,fibreCount=0;
+    UINT ShadowIndices() const {return controlCount?controlCount:count;}
     INT base=0;
     float radius=0;
     DirectX::XMFLOAT3 center{},half{};
@@ -399,7 +405,7 @@ private:
   Microsoft::WRL::ComPtr<ID3D11InputLayout> bodyLayout_;
   std::vector<visual::Vertex> hud_;
   std::vector<visual::Vertex> effects_;
-  std::vector<visual::Vertex> groundMarks_;
+  std::vector<visual::Vertex> groundMarks_,attackMarks_;
   struct CloudSprite {std::array<visual::Vertex,6> vertices;float depth;};
   std::vector<CloudSprite> cloudSprites_;
   using SpellVolume=shader::Volume;

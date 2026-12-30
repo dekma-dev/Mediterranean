@@ -4,6 +4,31 @@
 #include "game/HandPose.h"
 #include "game/ArmorPose.h"
 
+HandPose CharacterHand(const CharacterPose& pose,const CharacterOutfit& outfit,unsigned side) {
+  using namespace DirectX;
+  using M=visual::Mesh;
+  const bool bow=outfit.classId==rpg::ClassId::Scout && outfit.weapon;
+  auto hand=BuildHandPose(pose,side,outfit.weapon,outfit.shield&&!bow,pose.handCast);
+  if(outfit.face==HumanFace::Player || outfit.workwear==M::Count || outfit.weapon || outfit.shield)
+    return hand;
+  const auto job=outfit.workwear;
+  const bool trade=job==M::StewardApron || job==M::QuarryApron || job==M::SawyerHarness;
+  for(auto& finger:hand.fingers)finger.width*=trade?1.215f:1.136f;
+  const bool carry=side?(job==M::HunterHarness || (job==M::HerbalistSatchel && outfit.cloak) || job==M::CaptainGorget):
+    (job==M::SurveyorCase || job==M::ArchivistLedger);
+  // Keep the wrist fixed in both skin palettes. A free palm rests at a
+  // slight angle to the thigh. Never twist a hand off a strap or book.
+  const auto wrist=XMMatrixTranslation(0,-.055f,-.043f);
+  const bool satchel=side && (job==M::HunterHarness || (job==M::HerbalistSatchel && outfit.cloak));
+  const float contact=satchel?animation::SmoothStep((pose.arms[side].end.y-1.02f)*8.f):0.f;
+  const bool herbs=job==M::HerbalistSatchel;
+  const float twist=carry?(herbs?.052f:-.298f)*contact:(side?.209f:-.209f)*(1-animation::SmoothStep(pose.handCast));
+  const auto fit=XMMatrixScaling(trade?1.146f:1.086f,carry?.95f:.913f,trade?1.36f:1.24f);
+  XMStoreFloat4x4(&hand.frame,XMMatrixTranslation(0,.055f,.043f)*fit*
+    XMMatrixRotationY(twist)*XMMatrixRotationZ((herbs?.257f:-.211f)*contact)*wrist*XMLoadFloat4x4(&hand.frame));
+  return hand;
+}
+
 namespace {
 struct BindTransform { DirectX::XMFLOAT4X4 inverse,normal; };
 const std::array<BindTransform,visual::bodyBones>& BindTransforms() {
@@ -43,10 +68,9 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     const auto clavicle=pose.UpperTransform()*XMMatrixTranslation(offset.x,offset.y,offset.z);
     store(12+i,clavicle,torso);
   }
-  const bool bow=outfit.classId==rpg::ClassId::Scout&&outfit.weapon;
   std::array<XMFLOAT4X4,2> palms;
   for(unsigned side=0;side<2;++side)
-    palms[side]=BuildHandPose(pose,side,outfit.weapon,outfit.shield&&!bow,pose.handCast).frame;
+    palms[side]=CharacterHand(pose,outfit,side).frame;
   for(unsigned side=0;side<2;++side) for(unsigned limb=0;limb<2;++limb) {
     const auto& chain=limb?pose.arms[side]:pose.legs[side];
     // The same anatomical hinge drives the fitted armour and the skin.
@@ -119,6 +143,19 @@ visual::BodyPalette BuildCharacterRig(const CharacterPose& pose,const CharacterO
     if(outfit.tunic)result.colors[0]=result.colors[1]=result.colors[2]=fabric;
     if(outfit.trousers){auto pants=fabric;pants.x*=.72f;pants.y*=.72f;pants.z*=.72f;result.colors[3]=result.colors[6]=pants;}
     if(outfit.boots){result.colors[4]=leather;result.colors[4].w=float(visual::Material::WornLeather);}
+  }
+  // Keep the guild colour on the outer garment. A darker, undyed lining
+  // remains visible at the elbow and in the split above the boot.
+  if(outfit.face!=HumanFace::Player && outfit.workwear!=visual::Mesh::Count) {
+    const auto weave=float(visual::Material::ArmingCloth);
+    if(outfit.tunic) {
+      auto wool=result.colors[1];
+      const float value=.24f*wool.x+.63f*wool.y+.13f*wool.z;
+      wool={.43f*wool.x+.24f*value,.43f*wool.y+.21f*value,.43f*wool.z+.19f*value,weave};
+      if(outfit.workwear==visual::Mesh::WardenTabard)wool={.145f,.165f,.183f,weave};
+      result.colors[0]=result.colors[1]=result.colors[2]=wool;
+    }
+    if(outfit.trousers)result.colors[3]=result.colors[6]={.17f,.147f,.125f,weave};
   }
   // Player underlayers use the fine arming weave, not the coarse repeating
   // cloth relief that looked like a knitted grid stretched across anatomy.

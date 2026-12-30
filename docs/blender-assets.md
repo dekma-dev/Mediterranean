@@ -45,6 +45,12 @@ Elian and Serevan keep their original `collection01` actors in the world.
 The tabard and ledger share the palette returned by `DrawAnimatedAsset`.
 Apply `campaignGear::ResidentFit` only on those two taller world rigs.
 The portraits have the smaller resident rig and a separate outer garment fit.
+`WardenTabard` sits behind the guardian's original medallion at Y 1.085 m.
+Keep the contrasting trim above the belt on the portrait rig. The town
+watch portrait uses articulated shoulder, elbow, wrist and knee fittings
+and the grip-local six-flanged `WardenMace` built in `Geometry.cpp`.
+The other paladins retain their existing mace. The archivist's ledger is
+tilted towards the sternum on the taller rig only.
 `game/CampaignGear.h` maps the equipped item IDs to meshes. Faces, class
 selection, loot, stats and saves are independent of this archive.
 
@@ -482,9 +488,16 @@ and the existing interchangeable equipment remain the sources for subsequent edi
   the legacy third body carries incompatible gear. The wolf's brush follows
   joints 19–21. Each fur lock takes the fitted weights at its root.
 
-The archive starts with `VI01`, version 1, 29 parts and two detail levels. Each record
-contains its sequential ID, vertex and index counts, 32-byte packed vertices and
-16-bit indices. `engine/AtlasArt.cpp` validates and unpacks these records on load.
+The archive starts with `VI01`, version 2, 29 parts and two detail levels. Each record
+contains its sequential ID, vertex and index counts, then 32-byte packed vertices.
+Records with up to 65,535 vertices retain the version 1 stream of uint16 indices.
+Only the near records for parts 16–27 can exceed that limit. In those records,
+when the vertex count exceeds 65,535, write consecutive pages of whole triangles.
+Each page contains a uint32 base vertex, a uint32 nonzero index count divisible
+by three, then that many uint16 offsets relative to the base. Counts across the
+pages must sum to the record's index count. All words are little-endian.
+`engine/AtlasArt.cpp` accepts both versions. It limits close enemy fittings to
+180,000 vertices and 300,000 triangles each, and the version 2 file to 112 MiB.
 Blender curves and Cycles shading are approximated with fitted strands, vertex colours
 and native surface materials. The game never opens a Blender scene at runtime.
 
@@ -503,6 +516,85 @@ corners through `VI_vertex` before writing the indices. In particular, retain
 the ordered strip layout of the animal coats and the vertex order required
 by `frostfang.motion`. The nearest and reduced parts are separate collections.
 
+Nightwatch IX uses the Blender mesh as the control surface. The game expands
+large close fittings once during upload. Each shared armour edge gets a single
+curved midpoint and a blend of the four strongest joint contributions. Keep
+deliberately sharp seams split. On the new axe heads and pauldrons preserve
+the bevels, blade edges and undercuts when adjusting the silhouettes.
+The subdivision step bounds displacement against the projected areas of
+all four child triangles. Inspect thin filigree at the close level before
+adjusting the smoothing across an edge shared by two narrow facets.
+
+The Township collection also holds the two fitted guild sleeves. Export
+these in their local frame with the filenames in `obj_name` under
+`assets/characters`. Divide coordinates in metres by `obj_unit` (0.8)
+for the OBJ positions. Both use the same shoulder and elbow anchors. The
+workwear follows the torso, the sleeve follows the upper arm and the cuff
+follows the forearm. Use the same `CharacterHand` transform for the wrist
+palette and the resident's palm. Check the thumb against the ledger and
+the relaxed fingers against the apron in the resting pose.
+
+The Road cowl and Pilgrim pin each have a close and field mesh. All
+four share a torso pivot at 1.459 m. Keep the pressed area of the wool
+under the clasp, centred at (0.113, 0.012, 0.236) metres. The front of the
+pin points along (0.38, 0.329, 0.862) in the local pattern. Export them
+without the gallery translation, using the same 0.8 m OBJ unit as the
+sleeves. Keep the inner lining and the rolled lower edge together. Check
+the tallest fold against the chin in the book and gathering poses. Keep
+the occupant's original head, hair and expression data intact.
+The workwear includes baked contact shading under the straps and fittings.
+Check the hand at the sawyer's baldric and the hunter's shoulder strap from
+both sides. The resting stance uses the upper body transform for the hand
+targets and a two-segment solve from the pelvis to both planted ankles.
+
+The Township collection includes the Gothic tippet and the porter's upper
+arm guard. Export both detail levels from each object's local coordinates
+using the stored `obj_name` and `obj_unit` values. The tippet has a folded
+lining and two woven stripes. It shares the Road cowl's sternum transform.
+The leather guard has three overlapping lames and uses the Guild sleeve's
+elbow frame. Its gallery height only separates parts for inspection. Do
+not apply that offset when exporting. Check the top layer with the elbow
+forward and the cloth edge under the book, harness and pin.
+
+When changing a kneecap, preserve the blend of thigh and shin influences
+on the inner surface. Test at maximum knee flexion as well as at rest.
+Check the wild boar's entire outer canine curve across the two detail
+levels. Compare the cheek crossing, root and point independently. Retain
+the eye centres in the shader's local corneal frame.
+
+The last run of material 17 on an animal overlay consists of paired guide
+edges. Use four rows for the close mesh and three for the field mesh. The
+first pair sits just inside the hide. Preserve both its width and its skin
+weights. The renderer apportions up to 136,000 fibres per close coat by
+root width, with a shorter undercoat and longer guard hairs sampled along
+each guide. Check the guides in Blender and the expanded coat in DirectX.
+The upload step stores the ratio of fibre width to sampling width in the
+low eight fractional bits of the packed fur code. The Blender data uses
+the integer material ID. During upload, MapLocks also supplies a tapered
+fill for both wolf guide meshes. The renderer can switch to four-row
+guides before selecting the three-row field mesh. Comb writes individual
+coverage values on the expanded fibres. Compare the same strike with
+automatic selection at 8, 10 and 14 metres at 1120 pixels high, then
+force the field mesh to inspect its roots. Draw only the expanded
+index range in the late colour pass with depth testing and no depth
+writes. Opaque body parts and the sky must already be present. The shadow passes keep the guide
+geometry. A visible instance at 155 projected
+pixels per metre or higher promotes its batch to the expanded surface.
+Forced close views also use the expanded mesh. Dressed animals use the
+matching field hide with the field coat at both lower detail settings.
+The bare distant hide stays available for standalone asset previews.
+
+Check both wolves through the gathered phase of the gallop. The hind paw
+passes outside the foreleg. The lateral correction rotates each unloaded
+chain around its socket before terrain contacts are solved. In profile
+the paws can still overlap, so check the lateral positions in the rig.
+On release the forearm rotates around the elbow, carrying the toe without
+changing its pitch. During a stationary bite or recoil the two stifles
+drive a shared lift. The shoulders can slide to preserve planted feet at
+full extension. Review both leads through the contact and recovery frames
+of Snap, Maul and Stagger. The corresponding checks live in
+`CreatureMotionTests`.
+
 The current Nightwatch pass adds a return at the toe and a curved shin
 plate fitted to each boot centre. Keep the two boot axes independent of the
 hip centres. The engine refits the lower part to the ankle palette. The
@@ -510,9 +602,75 @@ back of the guardian's shield carries two enarmes, both following the
 shield arm. Resident patterns include role-specific split fronts. The
 campaign gear before part 32 still uses the original fit and colours.
 
+For the near resident meshes, fit the skirt first, then the overlapping
+panel with its piping and studs. Check the depth along each edge and at
+the centre of the triangles between the folds. The steward's three keys
+and the quarry worker's two tools pivot out from the belt to clear the
+panel. Check the separate runtime buckle in `DrawPreparedCharacter` after
+changing the cloth. The trainer wears a short coat over trousers.
+
+#### Reviewing a character revision
+
+1. The artist preserves the previous export and records the candidate at
+   the same camera, pose, light and detail level. Include the creator hero
+   beside the opponents and keep a view of each silhouette at game distance.
+2. The technical reviewer checks mesh and skin data, fur attachment, foot
+   contacts and the near-to-field transition. Sample both leads through the
+   full action. A planted foot can lift between the contact and impact marks.
+3. The art reviewer compares the silhouette, layering, material response
+   and wear against the approved hero. Check that different ranks and
+   occupations remain distinguishable in subdued light.
+4. A separate viewer sees the moving subjects at game distance first, then
+   the close-ups. Shuffle the left and right versions independently for each
+   pair and keep the key out of the review folder. Record ties as well as
+   preferences before sharing earlier verdicts. When a new silhouette wins
+   at range but loses in close-up, keep the silhouette and rework the
+   offending seam, highlight or overlap. Recheck both distances.
+5. The final reviewer reproduces each reported defect by actor, camera,
+   detail level and motion phase. Return unresolved frames to the artist.
+   After a correction, inspect adjacent parts in the same frame and replay
+   the full motion. Repeat the affected checks on packed client resources.
+
+Keep visual observations separate from archive checks. A successful
+decode alone cannot detect an occluded buckle or a misplaced joint.
+Keep the previous build and the rejected candidate available as separate
+comparisons. For the final replay, check the exact list of captures in each
+series, including both detail levels of the strike. Compare the embedded
+resources against the reviewed files and the rendered frames against the
+candidate under identical lighting. Include the hero's boots in the
+unchanged region of each class comparison.
+
+Ground contact on townsfolk follows the heel and ball of each boot in
+the posed sole frame. Inspect the shadow on a level stone floor first,
+then check a banked sole on a slope. Only the nearest four pairs within
+12 metres contribute to this shading. World-space terrain contacts take
+precedence over the relaxed foot positions for each occupation.
+
 In `CreatureRig.h`, the abdominal wall and sternum of the wolf share a
-soft support region between spine joints 1–3. Check both the bare mesh
-and the roots of the coat in a gallop. Keep the boar nostril depressions
+soft support region between spine joints 1–3. Match the rear pad, hock and
+knee to the landmarks in `quadruped::Limb` before fitting the coat. The
+throat transitions from the breastbone into the neck and scapula using
+the same position-dependent weights on the coat and hide. Preserve this
+transition at both levels of detail when changing the shoulder contour.
+The hind leg envelope blends back into the pelvis across the haunch and inner
+thigh. The forepaw has separate pad, wrist and forearm weights. Check the
+carpal bend on reach and the hock on recovery. In `QuadrupedRig.h` both
+corrections fade with clearance before ground contact. The digital pad
+retains its clip pitch. For dressed wolves, the two unused tailoring
+channels carry left and right thigh flexion relative to the pelvis.
+`SkinBody` applies the same local volume correction to the thigh, fur
+and shadow vertices before blending the joint transforms. Inspect the
+inside contour of the stifle in profile during full recovery. A closed
+mesh alone cannot rule out an apparent notch in a moving silhouette.
+In the field mesh preserve the six cross sections through each rear
+pastern and all 33 attachment edges around its patch. The index of each
+vertex still addresses the original Frostfang weight bank. The fitted
+hind leg takes over the patch in bind space. Check both legs at full
+compression in Snap, near phase 19/31, and in the gathered gallop.
+Preserve the wolf iris centre near (±0.123, 1.039,
+0.716) in local metres when refitting the lids and brow markings.
+Compare the skinned coat roots with the underlying triangle at both
+distances across all seven beast actions. Keep the boar nostril depressions
 and tusks in the muzzle section before the first fur strip. Changing strip
 lengths or order breaks both the shader interpolation and the shadow pass.
 

@@ -279,10 +279,13 @@ void CombatEffects::TrackProjectiles(const presentation::SceneSnapshot& state) {
 }
 void CombatEffects::Emit(const rpg::CombatVisualEvent& incoming,const XMFLOAT3* spellOrigin) {
   auto event=incoming;
+  // The clearing already draws its own terrain-following contact line.
+  // A generic tempest would draw a second, unrelated radius under the jump.
+  if(event.actor==rpg::TuskHunt::id && event.kind==K::EnemyTempest)return;
   if(event.kind==K::SpellMiss && event.castFailure==rpg::CastFailure::Lost)return;
   if(event.kind==K::WrapStart || event.kind==K::WrapTick || event.kind==K::FillPail ||
      event.kind==K::Quench || event.kind==K::Axle || event.kind==K::HammerBrace || event.kind==K::FocusingGlass ||
-     event.kind==K::RuneCast || event.kind==K::RunePulse)return;
+     event.kind==K::RuneCast || event.kind==K::RunePulse || event.kind==K::TollCue)return;
   if(event.kind==K::UiClick || event.kind==K::CastStart || event.kind==K::ReserveReady ||
     (event.kind==K::CastCancelled && ((event.school!=rpg::ClassId::Mage && event.school!=rpg::ClassId::Scout && event.school!=rpg::ClassId::Priest) || event.castFailure==rpg::CastFailure::None)) ||
     event.kind==K::EnemyPrepare || event.kind==K::BossPrepare) return;

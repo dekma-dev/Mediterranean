@@ -26,6 +26,7 @@ template<class State> const char* ReadLoadoutStatus(const State& s,const BuildCo
   if(!ValidBuild(unsigned(command.mask),levelCap))return "Invalid talents or prerequisites";
   if(!ValidBuild(unsigned(command.mask),s.Level()))return "Earn more levels to use this build";
   if(s.Health()<=0)return "Recover before managing builds";
+  if(s.Gate().pair.Active())return "Finish combat before changing talents";
   if(command.action==BuildAction::Store)return s.Loadout(command.slot)==command.mask?"Already saved in this slot":"Ready to store";
   if(unsigned(command.mask)==s.BuildMask())return "Already your active build";
   const auto blocked=s.BuildChangeStatus();return *blocked?blocked:"Ready to apply";

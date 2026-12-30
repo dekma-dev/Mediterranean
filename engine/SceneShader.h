@@ -47,7 +47,13 @@ Texture2DArray surfaceNormalSmall : register(t20);
 cbuffer CloudField : register(b3) { float4 cloudField; };
 struct CombatLight { float4 positionRadius; float4 colorPower; };
 struct SearchBeam { float4 originRadius; float4 axis; };
-cbuffer CombatLights : register(b4) { float4 combatLightCount; CombatLight combatLights[4]; float4 canopyPlayer; float4 canopyOpponent; SearchBeam searchBeams[2]; };
+cbuffer CombatLights : register(b4) {
+ float4 combatLightCount;
+ CombatLight combatLights[4];
+ float4 canopyPlayer,canopyOpponent;
+ SearchBeam searchBeams[2];
+ float4 soleContacts[16];
+};
 struct SpellVolume { float4 centerKind; float4 rightRadius; float4 upRadius; float4 axisRadius; float4 clock; float4 tint; };
 cbuffer SpellVolumes : register(b5) { SpellVolume spellVolumes[24]; };
 SamplerState fontSampler : register(s2);
@@ -704,6 +710,7 @@ VOut VSWorld(InstanceIn i) {
     if(o.material==3 && i.tint.r<0){o.tint.r=-o.tint.r;o.creator.z=1;}
   }
  }
+ if(i.surface.x==20 && i.surface.w==0 && i.surface.z==0)o.creator.x=-9;
  o.tp=undeformed*size; o.tn=normalize(undeformedNormal/max(size,.00001));
  if(i.surface.w>0)o.tint.a=1; // The opaque cloak stores binding distance in vertex alpha.
  if(o.hero && i.surface.w>0 && o.material==15) {
@@ -879,6 +886,20 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
   float3 dz=(CoveredBodyPoint(i.p+float3(0,0,e),fitted)-CoveredBodyPoint(i.p-float3(0,0,e),fitted))/(2*e);
   i.n=i.n.x*cross(dy,dz)+i.n.y*cross(dz,dx)+i.n.z*cross(dx,dy);i.p=p;
  }
+ // A tucked knee rolls into the flank. Redistribute the outer quadriceps
+ // in bind space before skinning. The inverse transpose of this rank-one
+ // displacement keeps the folds lit continuously across the transition.
+ [branch] if(i.surface.x==22 && i.surface.w==0 && i.n0.w==1 && bind.z<.05 && bind.y>.24) {
+   float2 flex=bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW].zw;
+   float side=bind.x>0?1:-1;
+   float3 radii=float3(.184,.262,.282);
+   float3 q=(bind-float3(.186*side,.566,-.289))/radii;
+   float cap=saturate(1-dot(q,q));
+   float3 offset=float3(.012*side,.011,.068)*(side>0?flex.x:flex.y);
+   float3 grad=-4*cap*q/radii;
+   i.p+=offset*cap*cap;
+   i.n-=grad*(dot(offset,i.n)/max(.1,1+dot(offset,grad)));
+ }
  float3 p=0,n=0;
  [unroll] for(uint k=0;k<4;++k) {
   p+=mul(float4(i.p,1),BodyMatrix(actor,joints[k],false)).xyz*weights[k];
@@ -929,14 +950,19 @@ VOut VSBody(SkinIn v) {
  VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle;
  if(v.object.surface.x==22 && o.material>17 && o.material<18) {
    // MapLocks stores side, distance from root and the lock's stable seed.
-   uint bits=(uint)round(frac(o.material)*1024);
+   uint packedLock=(uint)round(frac(o.material)*524288);
+   uint bits=packedLock>>9;
+   o.hairDirection.x=(packedLock&255)/255.0;
    o.material=17;
    o.hair=float3((bits>>3)&1,(bits&7)/6.0,(bits>>4)/64.0);
  }
  if(v.object.surface.x==22 && v.object.surface.w==0 && v.object.n0.w>0) {
    o.creator.z=v.object.n0.w;
    // The export split the very same pelt into Hair (front) and Fur (rear).
-   if(o.creator.z<=2 && o.material==12)o.material=17;
+   if(o.creator.z<=2) {
+       o.creator.w=v.object.n1.w;
+       if(o.material==12)o.material=17;
+     }
    if(o.creator.z==5 && o.material!=17)o.creator.z=0;
  }
  if(v.object.surface.w==-17)
@@ -1310,23 +1336,54 @@ float4 ShadeSurface(VOut i) {
  float3 slope=weights.x*float3(0,gx.y,gx.x)+weights.y*float3(gy.x,0,gy.y)+weights.z*float3(gz.x,gz.y,0);
  float2 heightDerivative=float2(dot(slope,ddx(i.tp)),dot(slope,ddy(i.tp)))*scale;
  float3 albedo=i.tint.rgb*detail;
+ // Woven wool on rigid resident fittings. The body, creator and cloak
+ // materials reach this shader through a different instance family.
+ [branch] if(i.creator.x==-9 && i.material==20) {
+   float2 plane=float2(i.tp.x+.33*i.tp.z,i.tp.y-.65*i.tp.z);
+   float k=Noise(plane*float2(28,68)+Noise(plane*6));
+   float wool=Noise((plane+.0022*k)*float2(149,342));
+   float fade=1-smoothstep(.13,.74,length(fwidth(plane*112)));
+   float thread=sin((plane.x*1.6+plane.y+k*.0027)*1370);
+   float mottle=.34*(k-.5)+(.46*(wool-.5)+.122*thread)*fade;
+   albedo=i.tint.rgb*(.815+mottle);
+   float nap=.00102*mottle;
+   heightDerivative=heightDerivative*.31+float2(ddx(nap),ddy(nap));
+   roughness=.897-.054*wool;
+ }
  float stitchPixel=clamp(max(length(ddx(i.tp)),length(ddy(i.tp))),.00045,.035);
  [branch] if(i.bodyStyle==0 && i.creator.x==-5)
  {
    if(i.hero) {
      BootLeather(albedo,roughness,i.tp,i.creator.y,i.creator.z,stitchPixel);
    } else {
-     // Town boots have a plain vamp. The saddle lacing on the player's
-     // last would project through the differently fitted calf.
-     float h=i.tp.y,side=i.tp.z;
-     float grain=Noise(i.tp.xy*136+side*63);
-     float welt=BraidLine(h-.022,.003,stitchPixel);
-     float strap=BraidLine(h-.154+.14*side,.018,stitchPixel);
-     float rolled=BraidLine(abs(h-.154+.14*side)-.015,.002,stitchPixel);
-     float crease=sin(237*h+22*side+2*grain)*BraidLine(h-.212,.045,stitchPixel);
-     albedo*=.97+.19*grain-.27*strap+.09*crease;
-     albedo=lerp(albedo,float3(.34,.207,.13),.44*max(welt,rolled));
-     roughness=clamp(roughness-.079*strap+.085*grain,.49,.95);
+     // The fitted town last has a turned sole and a separate piece of
+     // leather over the toes. Stay in bind metres across toe roll and LOD.
+     float h=i.tp.y,z=i.tp.z*(1+.075*i.creator.z);
+     float x=abs(i.tp.x)-.18;
+     float grain=Noise(i.tp.xy*136+z*63);
+     float close=1-smoothstep(.002,.009,stitchPixel);
+     float sole=1-smoothstep(.016-stitchPixel,.021+stitchPixel,h);
+     float welt=BraidLine(h-.023,.0032,stitchPixel);
+     float vamp=smoothstep(.058,.081,z)*(1-smoothstep(.092,.119,h))*smoothstep(.022,.041,h);
+     float edge=z-.122+4*x*x+.0011*(grain-.5);
+     float cap=smoothstep(-.005,.006,edge)*vamp;
+     float seam=BraidLine(edge,.0024,stitchPixel)*vamp;
+     float stepAlong=(x+10.67*x*x*x)*94+.09*grain;
+     float thread=close*smoothstep(.12,.24,abs(frac(stepAlong)-.5))*
+                  BraidLine(edge-.006,.0011,stitchPixel)*vamp;
+     float keep=h-.156+.14*z+.055*x;
+     float strap=BraidLine(keep,.017,stitchPixel);
+     float rolled=BraidLine(abs(keep)-.014,.0019,stitchPixel);
+     float crease=sin(237*h+22*z+2*grain)*BraidLine(h-.212,.045,stitchPixel);
+     float fold=BraidLine(z-.087+.23*abs(x),.021,stitchPixel)*vamp*
+                sin(344*z+57*abs(x)+1.7*grain);
+     albedo*=(.96+.18*grain+.08*crease+.08*fold)*(1-.64*sole-.17*cap-.34*strap);
+     albedo*=1-.52*seam;
+     albedo=lerp(albedo,float3(.39,.241,.134),.56*max(welt,rolled));
+     albedo=lerp(albedo,float3(.59,.422,.251),.84*thread);
+     roughness=clamp(roughness-.088*strap-.11*cap+.16*sole+.08*grain,.46,.95);
+     float relief=.00145*welt-.0016*seam+.00074*thread+.0019*strap+.00056*fold;
+     heightDerivative+=float2(ddx(relief),ddy(relief));
    }
    // A broken dust line just above the sole and rubbed leather at the toe.
    float grit=Noise(i.tp.xz*47+i.tp.y*21);
@@ -1336,7 +1393,7 @@ float4 ShadeSurface(VOut i) {
    albedo=lerp(albedo,float3(.31,.215,.13),dirt+.105*rub);
    roughness=clamp(roughness+.22*dirt-.074*rub,.38,.98);
  }
- else if(i.bodyStyle==0 && i.creator.x<0) {
+ else if(i.bodyStyle==0 && i.creator.x<0 && i.creator.x!=-9) {
    // A slit can open across a large angle. Inside faces show a turned
    // lining, and crossing stitches fade on overstretched triangles.
    float area=length(cross(ddx(i.wp),ddy(i.wp)));
@@ -1348,7 +1405,40 @@ float4 ShadeSurface(VOut i) {
  // Dedicated high resolution surfaces leave skin, scalp and all facial
  // expression paths on their frozen original material layers.
  int surfaceLayer=i.material==2?0:i.material==3?1:i.material==4?2:i.material==16?3:-1;
- [branch] if(i.material==17)Pelt(i,weights,albedo,roughness,heightDerivative);
+ [branch] if(i.material==17) {
+   Pelt(i,weights,albedo,roughness,heightDerivative);
+   if((i.creator.z==1 || i.creator.z==2) && i.hair.z>0 && i.hairDirection.x>0) {
+     // Intersect the hair interval with the pixel's footprint measured
+     // across the ribbon. Both distances are in interpolated strip UV.
+     float2 gradient=float2(ddx(i.hair.x),ddy(i.hair.x));
+     float pixel=max(.085,length(gradient));
+     float centre=abs(i.hair.x-.5);
+     float radius=.5*i.hairDirection.x;
+     float overlap=min(2*radius,min(pixel,max(0,radius+.5*pixel-centre)));
+     // A diffuse undercoat shows through near the tips. Staggering the
+     // fade in lock space avoids a paintbrush edge across neighbouring tufts.
+     float tip=smoothstep(.42+.27*i.hair.z,1,i.hair.y);
+     float soft=1-smoothstep(.18,.5,centre);
+     strandOpacity=saturate(overlap/pixel)*(.66+.21*soft)*(1-.63*tip);
+   } else if((i.creator.z==1 || i.creator.z==2) && i.hair.z>0) {
+     float footprint=max(.0001,fwidth(i.hair.x));
+     float edge=min(i.hair.x,1-i.hair.x);
+     float opacity=clamp(.5+edge/footprint,.45,1)*clamp(1.12/footprint,.32,1);
+     // Keep long guards visible on the neck, flanks and brush. A softer
+     // edge works better on the short hair around the eyes and ankles.
+     float neck=smoothstep(.35,.76,i.tp.y);
+     float shortHair=smoothstep(.49,.76,i.tp.z);
+     float pile=max(neck*(1-shortHair),1-smoothstep(-.78,-.54,i.tp.z));
+     strandOpacity=lerp(opacity,1,.17+.54*pile+.14*(1-smoothstep(.06,.76,i.hair.y)));
+   }
+   if(i.hair.z>0 && (i.creator.z==1 || i.creator.z==2)) {
+     // Soft roots blend into the pigmented skin. The coarse guide and
+     // its close fibres share the same fade in their own arc coordinates.
+     float ruff=smoothstep(.22,.55,i.tp.z)*smoothstep(.47,.85,i.tp.y);
+     float fade=smoothstep(.015,.33+.09*i.hair.z,i.hair.y);
+     strandOpacity*=lerp(.49-.365*ruff,1,fade);
+   }
+ }
  else if(i.material==5)Slate(i,albedo,roughness,heightDerivative);
  else if(surfaceLayer>=0) {
   // Poly Haven measured coverage. Offset repeating patches per instance.
@@ -1588,18 +1678,83 @@ float4 ShadeSurface(VOut i) {
              (((i.creator.z==3 || (i.creator.z==6 && i.material!=14)) && ((i.material>=13 && i.material<=15) || (i.material>=18 && i.material<=21))) ||
               (i.hero && i.creator.z==0 && (i.material==13 || i.material==18 || i.material==19))))
   CampaignWear(i,albedo,roughness,heightDerivative);
+ // Rhinarium on the fitted muzzle. The relief follows the skin in its
+ // local frame. Keep nostril recesses dark and exclude lips and claws.
+ [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==14 && (i.creator.z==1 || i.creator.z==2)) {
+   bool canine=i.creator.z==1;
+   float nose=canine?smoothstep(.926,.957,i.tp.z)*smoothstep(.909,.933,i.tp.y):smoothstep(1.205,1.265,i.tp.z);
+   float2 st=i.tp.xy+i.tp.z*float2(.49,-.69);
+   float2 uv=st*(canine?387:310);
+   float fine=1-smoothstep(.49,1.56,max(fwidth(uv.x),fwidth(uv.y)));
+   float pebble=Noise(uv+Noise(uv*.43)*.78)-.5;
+   float pores=smoothstep(.12,.4,pebble);
+   float crack=Noise(st*float2(94,73)+.26*pebble)-.5;
+   float relief=(pebble*.00063-.00042*pores)*fine+.00036*crack;
+   heightDerivative=lerp(heightDerivative,float2(ddx(relief),ddy(relief)),nose);
+   float3 hide=i.tint.rgb*(canine?float3(.905,.998,1.072):float3(.977,.919,.916));
+   // A thin damp rim around the nostril, broken where the boar has been rooting.
+   float pad=canine?smoothstep(.949,.985,i.tp.z):smoothstep(1.265,1.337,i.tp.z);
+   float wet=pad*smoothstep(.042,.19,dot(hide,float3(.27,.61,.12))+.091*crack);
+   float soil=canine?0:pad*(1-smoothstep(.619,.722,i.tp.y+.12*crack+.043*pebble));
+   hide=lerp(hide,float3(.259,.18,.111),soil*.38);
+   hide*=1+(.33*pebble-.096*pores)*fine+.18*crack;
+   albedo=lerp(albedo,hide,nose);
+   roughness=lerp(roughness,clamp(.49-.144*pebble+.19*crack-.172*wet+.16*soil,.235,.76),nose);
+ }
  // Pigmented iris and a small corneal catchlight on the authored eyes.
  // Bound the effect to the two orbital sockets, leaving teeth and claws matte.
  [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==0 && (i.creator.z==1 || i.creator.z==2)) {
    bool canine=i.creator.z==1;
-   float3 local=float3(abs(i.tp.x),i.tp.yz)-(canine?float3(.111,.949,.704):float3(.182,.938,.931));
-   if(length(local)<(canine?.025:.043)) {
+   // Project onto each animal's own corneal plane in the undeformed mesh.
+   // The globe on the boar is set farther out and points more to the side.
+   float3 local=float3(abs(i.tp.x),i.tp.yz)-(canine?float3(.1321,1.0406,.7171):float3(.1938,.9288,.9392));
+   if(length(local)<(canine?.022:.028)) {
+     float2 plane=float2(dot(local.xz,canine?float2(.61,-.792):float2(.534,-.846)),local.y);
+     float2 uv=plane/(canine?float2(.0097,.0084):float2(.01055,.00893));
+     float r=length(uv);
+     float blur=clamp(fwidth(r),.024,.39);
+     float edge=1-smoothstep(.91-blur,1.09+blur,r);
+     float pupil=1-smoothstep(.362-blur*.46,.491+blur*.46,r);
+     float spokes=Noise(uv/max(.035,r)*26.8+.38*r)-.5;
+     float lid=smoothstep(-.002,.009,local.y+.0016*uv.x);
+     float3 ring=canine?float3(.426,.277,.117):float3(.368,.229,.128);
+     ring*=.66+.37*smoothstep(.46,1.16,1.0-local.y*74)+.51*spokes*(1-smoothstep(.11,.34,blur));
+     ring*=1-.69*smoothstep(.74,.977,r);
+     albedo=lerp(float3(.018,.014,.012),ring,edge);
+     albedo=lerp(albedo,float3(.006,.006,.005),pupil)*(1-.54*lid);
      float3 ray=normalize(eyeAndHud.xyz-i.wp);
-     float gleam=saturate(dot(geometric,normalize(ray+float3(-.26,.78,.26))));
-     float iris=smoothstep(.094,.29,i.tint.r);
-     albedo*=lerp(float3(.64,.62,.63),float3(1.11,1.02,.92),iris);
-     albedo+=float3(.63,.69,.74)*pow(gleam,95);
+     float sky=saturate(dot(geometric,normalize(ray+float3(-.26,.78,.26))));
+     float ground=saturate(dot(geometric,normalize(ray+float3(.27,.43,.52))));
+     float film=smoothstep(-.39,.43,uv.y)*(1-lid);
+     // A reflected opening in the sky, filtered by projected pupil size.
+     float2 highlight=uv-float2(i.tp.x>0?-.276:.276,.257);
+     float reflection=exp(-dot(highlight,highlight)/((canine?.013:.018)+.38*blur*blur));
+     // Preserve a reflected skylight as the cornea drops below a few pixels.
+     // Warm lower iris, cooler upper reflection under the eyelid.
+     float horizon=exp(-abs(uv.y-.145+.226*uv.x*uv.x)*7.6)*edge;
+     float lower=smoothstep(.13,.8,-uv.y)*edge*(1-pupil);
+     albedo+=float3(.93,.96,1)*reflection*(1-.57*blur)+float3(.117,.143,.176)*(film+.58*horizon);
+     albedo+=float3(.114,.067,.023)*lower;
+     albedo+=ring*.207*edge*(1-pupil)*(1-.61*lid);
+     albedo+=float3(.94,.966,1)*pow(sky,83)+float3(.34,.32,.27)*pow(ground,112);
+     heightDerivative=0;
      roughness=.19;
+   } else if(!canine && i.tp.y>.528 && i.tp.y<.842 && i.tp.z>.925 && abs(i.tp.x)>.067) {
+     // Follow the curve of the lower canine, with dentine at the gum,
+     // longitudinal scoring and a smoother, ivory-coloured working edge.
+     float3 p=float3(abs(i.tp.x),i.tp.y,i.tp.z);
+     float u=length(float2(p.y-.757,p.z-1.056));
+     float phase=p.x+.21*p.z-.29*u;
+     float aa=1-smoothstep(.0011,.0063,fwidth(phase));
+     float grain=Noise(float2(phase*317,p.y*27))-.5;
+     float fine=(Noise(float2(phase*743,p.z*54))-.5)*aa;
+     float wear=smoothstep(.151,.258,p.x+.19*(p.y-.631)+.014*grain);
+     float collar=1-smoothstep(.108,.191,p.x+.061*grain);
+     float3 ivory=lerp(float3(.365,.241,.13),float3(.85,.737,.532),wear);
+     albedo=lerp(i.tint.rgb,ivory,.56)*(1-.37*collar+.115*grain+.14*fine);
+     float score=.00031*grain+.00021*fine;
+     heightDerivative=float2(ddx(score),ddy(score));
+     roughness=.66-.245*wear+.06*grain;
    }
  }
  bool facade=i.creator.x==25 || i.creator.x==26;
@@ -1824,6 +1979,20 @@ float4 ShadeSurface(VOut i) {
   if(i.creator.y==2)sheen=.09;
   specular=(specular*.04+fresnel*(longitudinal*.55+secondary*.25)*sqrt(saturate(nv)))*sheen;
  }
+ // Follow constant-U curves of the deformed coat in screen space.
+ // The two-sided cylinder lobe is insensitive to ribbon winding.
+ [branch] if(i.material==17 && (i.creator.z==1 || i.creator.z==2)) {
+   specular*=.27;
+   if(i.hair.z>0) {
+     float3 axis=ddx(i.wp)*ddy(i.hair.x)-ddy(i.wp)*ddx(i.hair.x);
+     float q=dot(axis,axis);
+     float th=dot(halfVector,axis)*rsqrt(max(1e-18,q));
+     float glint=pow(saturate(1-th*th),i.creator.z==1?17:26);
+     float fade=smoothstep(1e-17,1e-14,q)*smoothstep(.03,.83,i.hair.y);
+     float sheen=(i.creator.z==1?.135:.23)*fade;
+     specular+=float3(.034,.033,.031)*glint*sheen*sqrt(nv);
+   }
+ }
  float3 diffuseWeight=(1-fresnel)*(1-metal);
  float3 diffuseLight=diffuse;
  if (i.material==9) {
@@ -1917,6 +2086,27 @@ float4 ShadeSurface(VOut i) {
    }
   }
  }
+ // Local occlusion from the articulated sole on upward-facing ground,
+ // paving and floorboards. Fade above the surface as the foot rises.
+ [branch] if(combatLightCount.z>0 && geometric.y>.56 &&
+             (i.material==1 || i.material==2 || i.material==3)) {
+   float occlusion=0;
+   [loop] for(uint foot=0;foot<(uint)combatLightCount.z;foot++) {
+     float4 heel=soleContacts[2*foot];
+     float3 axis=soleContacts[2*foot+1].xyz-heel.xyz;
+     float3 offset=i.wp-heel.xyz;
+     [branch] if(dot(offset,offset)<.24) {
+       float along=saturate(dot(offset.xz,axis.xz)/max(.001,dot(axis.xz,axis.xz)));
+       float3 d=offset-along*axis;
+       float height=abs(d.y);
+       float radius=.085+.017*along+.29*height;
+       float r2=dot(d.xz,d.xz)/(radius*radius);
+       float proximity=(1-smoothstep(.016,.154,height))*heel.w;
+       occlusion=max(occlusion,proximity*(.55*exp2(-1.15*r2)+.319*exp2(-.28*r2)));
+     }
+   }
+   result*=1-occlusion*smoothstep(.56,.93,geometric.y);
+ }
  if (i.material==10) result=base*2.3;
  if (eyeAndHud.w<0) return float4(pow(max(0,result/(1+result)),1/2.2),strandOpacity);
  // Extinction and in-scattered sky light mix before tone mapping, not in display RGB.
@@ -1925,7 +2115,7 @@ float4 ShadeSurface(VOut i) {
  float3 haze=SkyRadiance(normalize(float3(sight.x,max(sight.y,.035),sight.z)));
  haze=lerp(haze,float3(.029,.049,.103),night);
  result=lerp(haze,result,lerp(transmission,transmission*transmission,night));
- return float4(DisplayDaylight(result),1);
+ return float4(DisplayDaylight(result),strandOpacity);
 }
 )" R"(
 // The same material equations serve every pass. For rigid instance groups

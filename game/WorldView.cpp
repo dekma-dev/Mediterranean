@@ -41,8 +41,18 @@ void DrawScenery(Renderer& r,const rpg::WorldMap& map) {
     const auto elevation=r.Elevate(map.Height(cover.position));
     const float scale=cover.scale;
     if (cover.shrub) {
-      const auto plant=int(std::abs(cover.position.x*7+cover.position.z*11))%3==0?authored::Asset::Fern:authored::Asset::Shrub;
-      r.DrawAuthoredAsset(plant,{cover.position.x,0,cover.position.z},{scale,scale,scale},cover.yaw);
+      const float x=cover.position.x,z=cover.position.z;
+      if(std::abs(x)<20 && z<-4 && z>-36) {
+        // Irregular low patches at the approaches to the square. Leave the
+        // walkable verge clear and keep the original planted centres.
+        const float patch=.5f+.5f*std::sin(x*.85f+z*.31f+std::sin(z));
+        const float height=scale*(.43f+.56f*patch);
+        const auto plant=patch<.57f?authored::Asset::Fern:authored::Asset::Shrub;
+        r.DrawAuthoredAsset(plant,{x,0,z},{scale*(1-.37f*patch),height,scale*.84f},cover.yaw+patch);
+      } else {
+        const auto plant=int(std::abs(x*7+z*11))%3==0?authored::Asset::Fern:authored::Asset::Shrub;
+        r.DrawAuthoredAsset(plant,{x,0,z},{scale,scale,scale},cover.yaw);
+      }
     } else {
       const bool meadow=cover.position.z<-19;
       r.DrawMesh(M::Grass,{cover.position.x,0,cover.position.z},{scale,(meadow?.55f:.42f)*scale,scale},
@@ -214,7 +224,7 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
   CharacterOutfit merchant; merchant.weapon=false; merchant.helm=true;merchant.workwear=M::StewardApron;
   merchant.face=HumanFace::Broad;merchant.appearance={2,1,0};
   auto merchantMotion=animation::Idle(time,1.7f); merchantMotion.face=merchantFace;
-  DrawCharacter(r,rpg::WorldMap::quartermaster,0,0,{.28f,.39f,.22f,1},0,0,merchant,merchantMotion,2);
+  DrawCharacter(r,rpg::WorldMap::quartermaster,0,-1.97f,{.28f,.39f,.22f,1},0,0,merchant,merchantMotion,2);
   CharacterOutfit keeper; keeper.weapon=false;keeper.workwear=M::KeeperStole;
   keeper.face=HumanFace::Lean;keeper.appearance={1,4,0};
   auto keeperMotion=animation::Idle(time,4.1f); keeperMotion.face=keeperFace;

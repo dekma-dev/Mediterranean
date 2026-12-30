@@ -87,6 +87,14 @@ float4 AttackFieldRadiance(EffectOut i,SpellFieldData f) {
   color=lerp(color,float3(1,.21,.055),threat*urgency*wave*.82);
   alpha=max(alpha,inside*(.13+wave*.2+.11*threat));
  }
+ // Centre both strokes on the physical edge. The ink cuts through a flash
+ // while the coloured core stays legible against dark soil and shadow.
+ float pixel=min(aa,.08);
+ float stroke=1-smoothstep(1.85*pixel,3*pixel,abs(sd));
+ float core=1-smoothstep(.62*pixel,1.32*pixel,abs(sd));
+ float3 edgeLight=lerp(light,float3(1,.95,.78),.27+.33*threat+.15*urgency);
+ color=lerp(color,lerp(float3(.065,.018,.035),edgeLight,core),stroke);
+ alpha=max(alpha,stroke*(.87+.13*threat));
  if(f.cover0.z>f.cover0.x) {
   alpha*=CoverMask(p,f.cover0)*CoverMask(p,f.cover1)*CoverMask(p,f.cover2)*CoverMask(p,f.cover3);
  }

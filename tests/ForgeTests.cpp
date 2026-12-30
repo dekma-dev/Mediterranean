@@ -43,6 +43,38 @@ void Grades() {
     bag.TotalInvested()==investment+5 && bag.Stats().armor==2,"Change path without free rank or stacking");
   Check(!bag.ValidForge({investment,Quality::Legendary,true}),"Overspend");
 }
+void Loans() {
+  constexpr ForgeBudget rich{300,Quality::Legendary,true};
+  Inventory bag;
+  Check(bag.Add(Item::ReefCloak),"Spare cloak");
+  for(auto item:{Item::Gloves,Item::ReefCloak,Item::Starter}) {
+    auto c=Request(bag,item,Temper::Guard);
+    c.target=Quality::Legendary;
+    Check(bag.Forge(c,rich),"Veteran temper");
+  }
+  std::ostringstream original;
+  bag.Write(original);
+  const auto selected=bag.TrialPieces();
+  Check(selected[0]==Item::Gloves && selected[1]==Item::Starter && selected[2]==Item::Tunic,
+        "Prefer worn guard pieces, then fill from armour");
+  for(auto path:{Temper::Guard,Temper::Edge,Temper::Force}) {
+    const auto loan=bag.TrialOutfit(path);
+    Check(loan.ValidForge(rich) && loan.GuardCount()==(path==Temper::Guard?3:0) &&
+          loan.Rated(Item::Gloves).quality==Quality::Legendary &&
+          loan.Rated(Item::Starter).quality==Quality::Legendary &&
+          loan.Rated(Item::Tunic).quality==Quality::Uncommon,"Loan cap or grade drift");
+    // Build the same outfit at the ordinary forge and check the preview.
+    auto smith=bag;
+    Check(smith.Forge(Request(smith,Item::ReefCloak,Temper::None),rich),"Clear spare guard");
+    for(auto item:selected)if(smith.Tempering(item).temper!=path)
+      Check(smith.Forge(Request(smith,item,path),rich),"Permanent retemper");
+    const auto delta=loan.Stats()-smith.Stats();
+    Check(!delta.strike && !delta.heavy && !delta.armor,"Loan differs from the forge");
+  }
+  std::ostringstream after;
+  bag.TrialOutfit(Temper::None).Write(after);
+  Check(original.str()==after.str(),"Loan rewrote original inventory");
+}
 void Catalogue() {
   constexpr ForgeBudget rich{100,Quality::Legendary,true};
   int tested=0;
@@ -124,5 +156,5 @@ void Campaign() {
   Check(!restored.Items().TotalInvested() && restored.Save().find("FORGE ")==std::string::npos,"Empty optional record");
 }
 }
-int main()try {Grades();Catalogue();SelectGrade();Campaign();std::cout<<"PASS forge grades, scarcity, stale commands, legacy saves and combat totals\n";}
+int main()try {Grades();Loans();Catalogue();SelectGrade();Campaign();std::cout<<"PASS forge grades, scarcity, stale commands, legacy saves and combat totals\n";}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

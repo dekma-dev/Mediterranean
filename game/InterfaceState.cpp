@@ -116,8 +116,26 @@ void Interface::Show(Panel next) {
   if(panel!=Panel::None)trophiesOpen=forgeOpen=false;
   if (before!=StateKey()) InvalidateHitRegions();
 }
+void Interface::CompareKits(const rpg::BellRecords& book) {
+  if(panel!=Panel::Trials)return;
+  pairPage=!pairPage;
+  if(pairPage)pairTier=choirPage && book.Open(rpg::BellRecords::choir)?rpg::BellRecords::choir:1;
+  InvalidateHitRegions();
+}
+void Interface::EditKit(int key,const rpg::BellRecords& book) {
+  if(panel!=Panel::Trials || !pairPage || key<1 || key>8)return;
+  if(key<=4) {
+    if(!book.Open(key))return;
+    pairTier=key;
+  } else {
+    auto& kit=pairKits[(key-5)/2];
+    if(key%2)kit.temper=rpg::Temper((int(kit.temper)+1)%int(rpg::Temper::Count));
+    else kit.rune=rpg::Rune((int(kit.rune)+1)%(int(rpg::Rune::Bastion)+1));
+  }
+  InvalidateHitRegions();
+}
 void Interface::SetOnly(Panel next) {
-  choirPage=false;
+  choirPage=pairPage=false;
   ResetFitting();
   selectedSpell=lastSpell=0; spellFilter=SpellFilter::All; spellDetails=false; CancelBuildConfirmation(); loadoutsPage=false; planningBuild=false; previewBuild=-1; selectedLoadout=0;
   CancelDrag(); InvalidateHitRegions(); characterOpen=inventoryOpen=trophiesOpen=forgeOpen=false; panel=Panel::None; Show(next);
@@ -146,11 +164,12 @@ bool Interface::PointerOverWindow() const {
 }
 Rect Interface::WindowBounds(Panel panel) {
   switch(panel) {
-  case Panel::Character:return {12,106,438,510};
+  case Panel::Character:return {12,106+sheetOffsetY,438,510};
   case Panel::Inventory:return {994,186,276,462};
   case Panel::Merchant:return {470,126,506,522};
   case Panel::Runes:return {231,47,818,555};
   case Panel::Trials:return {283,100,714,507};
+  case Panel::Review:return {184,51,912,606};
   case Panel::Dispatch:return {16,100,450,445};
   case Panel::Quest:return {16,110,450,526};
   case Panel::Build:return {96,52,1088,595};
@@ -192,6 +211,7 @@ template<class State> bool EquippedValue(const State& s,Item item) {
 }
 template<class State> bool CanUseValue(const State& s,Item item) {
   if (!Owned(s,item) || s.Health()<=0) return false;
+  if(s.Gate().pair.Active() && item!=Item::Potion)return false;
   return item==Item::Potion?s.PotionCooldown()==0 && s.Health()<s.MaxHealth():Describe(item).slot!=rpg::GearSlot::None;
 }
 template<class State> ItemSummary SummarizeItemValue(const State& s,Item item) {
@@ -245,6 +265,8 @@ Event Interface::Pointer(float x,float y,float width,float height,bool clicked,b
   }
   const Region* hit=nullptr;
   for (auto it=regions_.rbegin();it!=regions_.rend();++it) if (it->Contains(mouseX_,mouseY_)) { hit=&*it; break; }
+  if(panel==Panel::Review && hit && hit->event.action==Action::ReviewSeek && (held || clicked))
+    return {Action::ReviewSeek,int(std::round(10000*(mouseX_-reviewClock.x)/reviewClock.w))};
   if(EditingSpells() && !spellDetails && !held && !clicked && !released && !rightClicked && dragSpell_<0 &&
      std::isfinite(wheel) && wheel!=0 && buildlayout::Spells.Contains(mouseX_,mouseY_)) {
     const int id=ListedSpells(renderedClass_,renderedLevel_).Turn(selectedSpell,wheel<0?1:-1);

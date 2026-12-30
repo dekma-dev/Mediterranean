@@ -44,11 +44,11 @@ void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const Attack
   // Signed distances are conservative at cone corners. The half-diagonal
   // bound retains every intersecting cell, including narrow crossing lances.
   if(distance(surface.origin.x+(x+.5f)*surface.step-center.x,surface.origin.y+(z+.5f)*surface.step-center.y)>
-    surface.step*.707107f+.16f)continue;
+    surface.step*.707107f+.24f)continue;
   const auto a=vertex(x,z),b=vertex(x,z+1),c=vertex(x+1,z+1),d=vertex(x+1,z);
   for(const auto& v:{a,b,d,b,c,d})patch[count++]=v;
  }
- if(count==0 || groundMarks_.size()+count>3600 || EffectVertices()+count>maxEffectVertices)return;
+ if(count==0 || attackMarks_.size()+count>3600 || EffectVertices()+count>maxEffectVertices)return;
  const auto box=[&](unsigned i){const auto& a=f.cover[i];return XMFLOAT4{a[0],a[1],a[2],a[3]};};
  const auto tint=f.trace==AttackTrace::Lance?XMFLOAT4{.76f,.48f,1,1}:
    f.trace==AttackTrace::Bite?XMFLOAT4{.52f,.86f,1,1}:
@@ -57,6 +57,6 @@ void Renderer::DrawAttackField(XMFLOAT2 center,const AttackField& f,const Attack
  spellFields_[spellFieldCount_]={{f.progress,f.reach-f.advance,f.Extent(),4},tint,
    {sx,cx,f.inner,f.outer},{f.halfAngle,f.threatens?1.f:0.f,f.advance,float(f.trace)},
    box(0),box(1),box(2),box(3)};
- groundMarks_.insert(groundMarks_.end(),patch.begin(),patch.begin()+count);
+ attackMarks_.insert(attackMarks_.end(),patch.begin(),patch.begin()+count);
  ++spellFieldCount_;
 }

@@ -25,14 +25,16 @@ inline visual::Mesh Weapon(const CharacterOutfit& outfit) {
 }
 
 // The collection guardian and mage are taller than the portrait rig.
-// Align with the belt at 1.26 m and the shoulder seam at roughly 1.79 m.
+// Seat the watch belt under the original medallion. The archivist's
+// satchel follows the slope from the abdomen up to the sternum.
 // Only their clothing is scaled. The authored actor keeps its own pose.
 inline DirectX::XMMATRIX ResidentFit(visual::Mesh layer) {
   using namespace DirectX;
   if(layer==visual::Mesh::WardenTabard)
-    return XMMatrixScaling(1.21f,1.19f,1.05f)*XMMatrixTranslation(0,.135f,.009f);
+    return XMMatrixScaling(1.134f,1.425f,1.022f)*XMMatrixTranslation(0,-.266f,.014f);
   if(layer==visual::Mesh::ArchivistLedger)
-    return XMMatrixScaling(1.17f,1.10f,1.09f)*XMMatrixTranslation(0,.105f,.031f);
+    return XMMatrixScaling(1.17f,1.10f,1.07f)*XMMatrixTranslation(0,-1.09f,0)*
+      XMMatrixRotationX(-.097f)*XMMatrixTranslation(0,1.195f,.024f);
   return XMMatrixIdentity();
 }
 

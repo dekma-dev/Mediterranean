@@ -64,6 +64,11 @@ void CampaignEquipment() {
     if(i==0 || i==2) {
       Check(layers[0]==(i==0?M::WardenTabard:M::ArchivistLedger),"Collection costume mismatch");
       const auto fit=campaignGear::ResidentFit(layers[0]);
+      if(i==0) {
+        const auto buckle=XMVector3TransformCoord(XMVectorSet(0,.943f,.259f,1),fit);
+        Check(std::abs(XMVectorGetY(buckle)-1.085f)<.025f && XMVectorGetZ(buckle)<.285f,
+              "Watch tabard belt must sit behind the original medallion");
+      }
       const float shoulder=XMVectorGetY(XMVector3TransformCoord(XMVectorSet(0,1.51f,0,1),fit));
       Check(shoulder>1.75f && shoulder<1.95f,"Collection outfit did not follow its taller rig");
     }

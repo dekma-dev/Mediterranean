@@ -15,6 +15,7 @@
 #include "game/SceneSnapshot.h"
 #include "game/CommandSchedule.h"
 class Renderer;
+namespace trainer {struct PracticeSession;}
 namespace presentation {class RenderFrame;}
 namespace ui {class SelectionFrame;struct SelectionLayout;}
 
@@ -57,7 +58,7 @@ public:
     selection_.SuspendPreview();
     interface_.CancelDrag(); interface_.CancelBuildConfirmation(); interface_.InvalidateHitRegions(); CancelOrbit();
   }
-  void SuspendInput() { execution_.InvalidateTrace(); soundDelivery_.Reset();soundEvents_.Reset();CancelUiGesture(); creatureSteps_.Reset(); simulation_.StopMovement(true); effects_.CancelDash(); playerAnimation_.CancelDash();
+  void SuspendInput() { SuspendTrialPractice();execution_.InvalidateTrace(); soundDelivery_.Reset();soundEvents_.Reset();CancelUiGesture(); creatureSteps_.Reset(); simulation_.StopMovement(true); effects_.CancelDash(); playerAnimation_.CancelDash();
     shieldTransferTime_=0;
     effects_.CancelTrail(0); playerAnimation_.pose.attackSeconds=-1; playerPose_.attack=playerPose_.attackVelocity=0;
     playerAnimation_.authoredWeapon={};playerAnimation_.pose.authoredStrikeWeight=0;
@@ -108,6 +109,8 @@ public:
   float EffectsVolume() const { return interface_.effectsVolume/100.f; }
   void SetAudioAvailable(bool value) { InvalidateRenderLayout();interface_.audioAvailable=value; }
 private:
+  void ResetTrialView(bool inside);
+  bool CompareTrial(bool swap);
   const std::uint64_t renderSource_;
   std::uint64_t renderRevision_=0,appliedRenderLayout_=0;
   int renderWidth_=0,renderHeight_=0;
@@ -136,6 +139,16 @@ private:
   mutable RenderPublicationStats renderStats_;
   unsigned audioGeneration_=0;
   std::array<float,3> gateCamera_{};
+  std::unique_ptr<ui::TrialTape> trialTape_;
+  std::unique_ptr<trainer::PracticeSession> practice_;
+  void SuspendTrialPractice();
+  void RequestTrialPractice();
+  void RestoreTrialResult();
+  void PrepareTrialAttempt();
+  bool UpdateTrialPractice(const Input&);
+  void BeginTrialRecording();
+  bool OpenTrialReview();
+  void UpdateTrialReview(const Input&,float dt);
   float yaw_ = 0, pitch_ = .45f, distance_ = 10, time_ = 0;
   double atmosphereTime_=0;
   motion::Actor playerPose_;

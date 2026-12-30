@@ -183,15 +183,23 @@ void CreaturePoses() {
   for(auto asset:{Asset::Wolf,Asset::Boar}) {
     Gesture bite;bite.jaw=1;Gesture dead;dead.collapse=1;
     const auto rest=Pose(asset,0),strike=Pose(asset,0,0,.9f,0,bite),fallen=Pose(asset,0,0,0,0,dead);
-    float change=0,low=100,high=-100;
-    for(unsigned lod=0;lod<3;++lod)for(const auto& vertex:Collection()[unsigned(asset)*3+lod].geometry.vertices) {
-      const auto weights=Influence(asset,vertex.position);
-      const auto a=visual::SkinVertex(vertex,weights,rest),b=visual::SkinVertex(vertex,weights,strike),c=visual::SkinVertex(vertex,weights,fallen);
-      change+=std::abs(a.position.y-b.position.y)+std::abs(a.position.z-b.position.z);
-      low=std::min(low,c.position.y);high=std::max(high,c.position.y);
+    for(unsigned lod=0;lod<lodCount;++lod) {
+      const auto& mesh=Collection()[unsigned(asset)*lodCount+lod];
+      float change=0,low=100,high=-100;
+      for(const auto& vertex:mesh.geometry.vertices) {
+        const auto weights=Influence(asset,vertex.position);
+        const auto a=visual::SkinVertex(vertex,weights,rest),b=visual::SkinVertex(vertex,weights,strike),c=visual::SkinVertex(vertex,weights,fallen);
+        change+=std::abs(a.position.y-b.position.y)+std::abs(a.position.z-b.position.z);
+        low=std::min(low,c.position.y);high=std::max(high,c.position.y);
+      }
+      // A quarter roll puts the lateral extent upright. A boar is wider than a metre.
+      const float width=mesh.bounds.maximum.x-mesh.bounds.minimum.x;
+      if(!(low>=-.001f && low<.04f && std::abs((high-low)-width)<.005f))
+        std::cerr<<Name(asset)<<" LOD "<<lod<<" floor "<<low<<" top "<<high<<" width "<<width<<'\n';
+      Check(change>1,"Combat creature mesh remains in its idle pose");
+      Check(low>=-.001f && low<.04f,"Defeated beast is not on the floor");
+      Check(std::abs((high-low)-width)<.005f,"Defeated beast did not roll onto its side");
     }
-    Check(change>1,"Combat creature mesh remains in its idle pose");
-    Check(low>=-.001f && low<.04f && high<1,"Defeated beast stands upright or sinks below the floor");
   }
 }
 void Views() {

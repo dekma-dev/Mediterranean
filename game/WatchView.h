@@ -46,6 +46,19 @@ inline void Draw(Renderer& r,const presentation::SceneSnapshot& s,float time) {
     const float k=w.rung?1.f:w.alarm/W::soundTime;
     const float pulsing=.53f+.27f*std::sin(time*13.f);
     r.DrawEffectSprite(Renderer::EffectArt::Flame,b(0,2.08f,-.34f),.25f+.40f*k,.56f+.44f*k,0,{1,.42f,.09f,pulsing});
+    if(w.alarm && w.lanterns.Paid() && !w.lanterns.diversionUsed) {
+      // The farm signal converges on the bell at exactly the lookout deadline.
+      const float angle=time*3.5f;
+      const auto spark=[&](float u,float a) {
+        return b(std::cos(a)*1.6f*(1-u),2.15f+3.8f*(1-u),std::sin(a)*1.6f*(1-u));
+      };
+      for(float sign:{-1.f,1.f})for(int i=0;i<10;++i) {
+        const float f=i*.1f;
+        const auto point=spark(k,sign*(angle-f));
+        if(!i)r.DrawEffectGlow(point,.47f,{.22f,1,.8f,.83f});
+        r.DrawEffectStreak(point,spark(k,sign*(angle-f-.1f)),.115f*(1-f),{.29f,1,.91f,.84f});
+      }
+    }
     if(w.rung) {
       const float rise=std::min(1.f,age*2);
       r.DrawEffectStreak(b(0,2.38f),b(0,2.38f+rise*4),.085f,{1,.38f,.074f,.7f});

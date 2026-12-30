@@ -1,3 +1,193 @@
+## Storm hunt
+
+1. Win [the ordinary hunt](#the-iron-tusker) once. After combat, press **E** at the trophy rack in the clearing. From Dawnwatch, Greyfield farm or the orchard camp, use **F8 → Ехать на грозовую охоту** to return. If the grain contract is on screen, use the travel strip below it.
+2. Stand on a gold circle. When the lane turns green, wait. When it turns red, sidestep. During the rush the beast cannot turn. The small diagram follows the camera. The atlas stays north up.
+3. After the crash, run to the blue circle by a different intact barricade. Stay inside until the crest passes. You can jump instead. The countdown estimates arrival at your current position. It changes as you move. Jump on the red cue with **Space**.
+4. When the third barricade falls there is no shelter. Jump the wave. The beast is vulnerable after that surge. Move in for melee or finish a cast from a distance. If it recovers, keep dodging. The plates stay broken.
+5. **F8** returns you to Dawnwatch after combat. The three marks on the rack stand for victory, breaking three plates without a wasted rush, and avoiding every contact. The record favours more marks, then a faster time. The first hunt pays once. Retries use real health and supplies. Leaving the clearing or dying preserves the original trophy and previous scores.
+
+The optional `TEMPEST` save record keeps the last and best runs per hero. Saves made before the rematch was introduced unlock it automatically if that hero already has the tusks. Use the current executable for saves made during a rematch.
+
+## The Iron Tusker
+
+1. At Dawnwatch, open **F8** and click **Ехать на охоту**. With the grain cart open, look below its contract. The farm and orchard camp also offer the ride. On foot, look for the horn between three rows of sharpened stakes south of **Сад Серого Поля**.
+2. Press **E** by the horn. The tusker targets you. The first stake is behind your character when you arrive by coach. Stay between it and the beast until the lane turns red, then run sideways across the lane. A red line stays fixed even if you turn the camera.
+3. During the stagger, run to a gold circle in front of a different row of stakes. On the small diagram, green is your hero, red is the tusker and gold marks intact stakes. Stay inside the clearing. The tusker escapes if you leave.
+4. Stay out of the red stomp circle or jump just before the expanding ring reaches its edge. Line up a second crash. Both plates must break before attacks deal damage. Then close for a melee strike or stay at spell range. The armour stays broken for the rest of the attempt.
+5. Victory awards **70 XP and 26 gold** once per hero. The two tusks hang at the horn. Wait for combat to clear, then take the **F8** coach back. After a defeat, **Enter** returns to Dawnwatch. **Shift + Enter** can return you to a [lit camp](#trail-bread-and-return-fires) for one loaf. A new attempt restores all stakes.
+
+The hidden DirectX 11 check `CameraControlsTests.exe --tusk` plays both hunts with a warrior at 1280×720 and a mage at 960×540. It writes stills under `camera-controls-review/tusk-*.png` in the working directory. It uses temporary hero snapshots and leaves the player's profiles alone.
+
+## Trail bread and return fires
+
+Complete [The grain cart](#the-grain-cart) and pick an oven. A hero who has already delivered the sacks can begin immediately.
+
+1. Open **F8**. **Отметить деревенскую печь** or **Отметить печь дозора** places a waypoint. Walk to the village oven or use **К печи дозора** if you supplied the pass. The warm circle still heals when you are resting.
+2. Stop in the circle and tap **E** to bake. As the white pointer crosses the gold band, tap **E** once. Repeat for each of the three passes. The second pass runs backwards. The pass oven has different timing. Each intact grain sack makes the band wider. A missed stroke costs one loaf. You can try again for free.
+3. Wait for the last pass to end. The bag holds three loaves per hero. Leaving early cancels the whole batch and preserves packed bread. The oven does not heal while you work.
+4. On **F8**, click a site under **Привалы** to mark the walk. To try the nearest farm camp, choose **Сад Серого Поля**, ride to Greyfield and follow the marker south. Press **E** by the cold fire and stand still for 1.6 seconds. Lighting a fire is free. It moves your return point only after the work finishes.
+5. After a fall on the mainland, **Enter** returns to Dawnwatch and keeps your bread. **Shift + Enter** spends one loaf to recover at the lit camp. When the bag is empty or a return is unsafe, the village remains available. Baking more bread restores the option without another trip to light the fire.
+
+**F5** and **F9** preserve the oven clock, resolved strokes, bread and the last completed camp. A partial fire needs relighting after a load. Previous saves need no conversion. Keep a separate copy if using older executables that predate the optional `OVEN` record.
+
+## The grain cart
+
+1. Finish [Lights on the farm road](#lights-on-the-farm-road) and collect payment from Iva with **E**. An existing hero with a paid escort can go straight to the cart. Open **F8** at the last lamp and pick **Собрать обоз**. From Dawnwatch use **Поехать за зерном** to reach the same cart.
+2. At the axle, press **E** once. Run into the gold circle. When the mark turns green, keep your feet down and your hands free until the sack lands. You do not need to press a catch button. The first throw on the return trip corresponds to the last lamp on the way out. An earlier wound at that lamp reduces both the time and the catch radius.
+3. On a miss, press **E** at the spilled grain. A torn sack still counts towards the delivery. If you fight, take a hit or stray too far while carrying, look for the flour back at the landing mark. Return to the cart and press **E** to load. Follow the cart to the next stop. If you lose sight of it, check **M**. It waits when you fall more than 7.5 metres behind.
+4. After the third load, follow the cart into Dawnwatch. Open **F8**. **Печь в деревне** puts the oven near Iva's starting point. **Печь у ворот** supplies the south gate and requires payment for [The silent bell](#the-silent-bell). You can leave the decision open and finish the gate job first. **The choice is permanent for this hero.**
+5. Stand still within 2.85 metres of the lit oven outside combat. Each full second restores 6 HP plus 2 HP for every intact sack, up to 12 HP. Moving interrupts the current second. Both choices unlock free travel on **F8** from Dawnwatch to the farm and back.
+6. If you supplied the watch, select **К печи дозора** in Dawnwatch. The coach takes you directly to the hot oven even before the northern road opens. Use **F8** at the pass to return. Visiting the oven leaves your other orders and the bell result intact.
+
+**F5** and **F9** preserve the throw, cargo, cart position and decision. Partial rest starts over. Older profiles still load. Once you start the cart, an older executable may reject the new `GRAIN` record. Keep a separate profile if switching between builds.
+
+## Lights on the farm road
+
+At the Dawnwatch starting point, press **F8** and select **Сопроводить Иву** at the bottom. You can also walk west past the quest giver, approach the lamplighter and press **E**. Begin on safe ground. Any class can take this job, including a new character with no trial records. Your current campaign quest stays active.
+
+Follow the turquoise mark. Iva waits if you fall more than 6.5 m behind on the walk. At each post, move into the gold seal, keep your feet on the safe floor for at least **0.4 seconds** and hold your position until impact. The shield turns turquoise when ready. A jump or a step into red breaks the charge.
+
+| Post | Where to stand | Warning |
+| --- | --- | ---: |
+| Village exit | Anywhere inside the circle | 3.65 s |
+| Bend | On the outer band, clear of the burning centre | 3.25 s |
+| Farm approach | In any of the four sectors between the red strips | 2.85 s |
+
+If Iva falls, approach her, press **E** once and stand still for 1.3 seconds. Movement or combat interrupts treatment. After recovery the same post fires again. Lit lamps stay on. If you save during treatment, press **E** again after loading.
+
+At the third lamp, press **E** beside Iva for 30 gold, less 4 per post where she was wounded. Multiple hits at the same post count once. A finished route stays lit. At [the south gate](#the-silent-bell) Iva can stop one completed alarm and buy four seconds before the next attempt. You can still cut the rope yourself. Finishing the escort after the gate contract leaves its original result intact.
+
+**F5** saves the route, including a live volley or an unused signal. **F9** restores it. Existing saves need no conversion. Older executables may reject a profile saved after accepting the escort.
+
+## Storm bell
+
+Stand on safe ground and press **F7**, then **8** on either trials page. The first visit can be a rehearsal with a fresh hero. Win [The Last Peal](#the-last-peal) to unlock a scored attempt. **8** also works from the results of that fight, [Kair's cadence](#kairs-cadence) and [Crossed bells](#crossed-bells). The loadout comparison page keeps its usual number keys.
+
+Kair has three wards and a 120-second clock. While the beams are amber, he follows your movement. At lock the red strips mark the final impact and violet stakes light at their ends. The thin golden blades turn toward those marks for 1.05 seconds. They stop 0.70 seconds before impact. Keep moving if you are in a red strip. Watch the jump indicator, then press **Space** to clear the floor pulse.
+
+| Phase | Where to stand at impact | Time to hit |
+| --- | --- | ---: |
+| Turning blade | Step across the edge of the red strip | 5.00 s |
+| Closing eye | Inside the gold circle, within 4.65 m of Kair and clear of both beams | 4.50 s |
+| Breaking eye | Outside the gold circle, at least 5.25 m from Kair and between two spokes | 4.00 s |
+
+Turquoise arrows point to the safe side. Keep inside the outer arena rim throughout. A single pulse can catch you on the burning floor, in a beam or on the ground. It costs one penalty even when several checks fail. The next sweep reverses if the ward returns during the same phase.
+
+When the ward opens, close the distance or start a ranged attack. A diamond on the bar shows when your committed attack will arrive. An orange warning means the ward will return first. A projectile can leave your hand in time and still arrive late. The prediction assumes the attack continues and remains in range. Actual contact decides damage. Partial damage survives a returning ward.
+
+Select a phase or response on the result screen. **R** opens battle review. Look for the shaded floor, final lanes, your jump and the green correction point. The point leaves room on both sides of a gap. The review distinguishes a late projectile from an unanswered opening. **E**, then **Enter** lets you play the moment again. **Y** toggles the earlier route. **Esc** restores the original review.
+
+**F7** retries the current mode. **F6** returns to the campaign. Rehearsals grant no rewards. A scored victory keeps the best time and whether you have ever won without a mistake. Ore, rune ranks and Last Peal seals are unchanged. Existing saves load without a Storm record. An older executable may reject a save after your first scored Storm victory.
+
+## Crossed bells
+
+On safe ground press **F7**, then **7** on either page of the trials board. Any character can challenge Kair. The duel lasts up to 120 seconds and ends if you die or leave the ring. **F7** retries the duel. **F6** restores your campaign. This exercise grants no seals, ore, records or unlocks.
+
+1. Wait for the amber beams to lock red. You have 1.75 seconds from lock to impact. Move into a gap, check that the first indicator turns green, then jump as the meter reaches the gold zone. The floor strikes everywhere at once. Jumping inside a beam still hurts.
+2. Hit Kair while the turquoise bar lasts. Watch the remaining damage on the right. If the ward returns, damage already dealt stays on Kair. Clear the same pattern again to keep fighting. A very large hit stops at the next mark on his health bar.
+3. In the last phase move away from the centre before the lock. The gaps widen toward the rim. A melee fighter can close in while landing. A ranged attack must reach Kair before his ward returns.
+
+| Pattern | Safe direction after lock | Time to deal damage |
+| --- | --- | ---: |
+| Single beam | Across either edge | 5.00 s |
+| Crossed beams | Diagonally between the two lanes | 4.50 s |
+| Six spokes | Halfway between adjacent spokes | 4.00 s |
+
+**Review a mistake.** Select a pattern on the result screen for its first pulse or select the first response to inspect the counterattack. **R** opens the full review. A green marker on a missed beam shows a nearby gap with room to spare. The distance to the marker can exceed the distance to the edge of one beam. The blue curve tracks jump height. Vertical lines show pulses and diamonds show responses. Red indicates a mistake. Use **Shift + arrow keys** to find another mistake. Press **E**, then **Enter** to try a contact again. **Esc** restores the original review.
+
+**Compare with training.** Start [Kair's cadence](#kairs-cadence) with **F7**, **6**. From the results press **7** for Crossed bells or **5** for [The Last Peal](#the-last-peal) if unlocked. You can also return with **F6** and enter from the board. The comparison uses the first Fight pace attempt and the first double toll you face in each mode. It shows time to leave the beam, jump lead, time to hit and the dodge result. A dash means no corresponding event was recorded. Retrying with **F7** keeps the originals. Entering **6** again from the board starts a new comparison. Loading a save clears it.
+
+## Kair's cadence
+
+On safe ground open **F7**, then press **6** on either trial page. A new character can enter immediately. The separate scored duel on **5** still requires a Night Choir victory.
+
+1. Let Kair track you. When the beam locks red, move sideways until the first check turns green. Stay outside the beam. In the first exchange, turquoise arrows point across both edges.
+2. The small circle at your feet closes as the floor strike approaches. Press **Space** when it rises in sparks and you hear the second bell. With audio off, watch for the gold zone in the top bar. Both checks must be green at impact. Jumping when the beam first turns red usually lands you too soon.
+3. When the shield breaks, land one hit before the turquoise arc runs out. A swing or a projectile still in flight earns no credit. Close the gap as you land or start a ranged attack in time for its travel.
+
+| Exchange | Lock to impact | Impact to hit |
+| --- | ---: | ---: |
+| Measured | 2.15 s | 4.00 s |
+| Fight pace | 1.75 s | 3.50 s |
+| Rapid | 1.40 s | 3.00 s |
+
+All three exchanges run even after a missed beat, unless you die or leave the arena. Land all three counters to pass. **F7** restarts the lesson. **F6** restores your campaign. Practice grants no ore, seals, records or unlocks.
+
+Select the **tempo** on the left of a result row to inspect the double toll. Select the **counterattack** on the right to inspect the strike or its missed deadline. A failed dodge has no counterattack window. The first exit time starts at lock. The jump time counts back from impact. The review shows the margin at the exact check, so it can reveal a step back into the beam after an early exit.
+
+Drag the graph or use the arrow keys. The blue curve tracks height above the floor, the gold line shows the required clearance and the gold tick marks the chime. **E** prepares the selected contact, **Enter** starts it, **Y** toggles the previous path and **Esc** returns to review. A retake never replaces the original result.
+
+## The Last Peal
+
+1. Enter the Copper bell with **F7**, **1**. Win, return with **F6**, then open **F7**, **Tab**, **Enter** and win the Night Choir. The three short rehearsals on the Choir page do not unlock the duels.
+2. Return with **F6**. On either page of **F7**, press **5** or click **The Last Peal**. The fight uses your current gear and a single 120-second clock. Leaving the outer ring ends the attempt.
+3. Break each ward with movement. When the armour flies apart, focus your attacks on the stunned opponent. Finish the duel before moving on.
+
+| Opponent | Opening |
+| --- | --- |
+| Roan | Move close enough to trigger his cleave. Leave its reach or sector after he commits. A hit absorbed by a barrier still counts as contact. |
+| Varg | Stand several metres from the centre. Jump just before the expanding red rim reaches you. The banner counts down to the rim at your current distance. |
+| Kair | Let the amber lane lock. Step sideways past the red edge. Jump just before the descending cage meets the floor. You must be clear of the beam and airborne at the same instant. |
+
+A clean first response earns a seal if you win the run. After a mistake you can still break the ward on a later warning. Seals accumulate across victories. The flawless mark requires all three in one run. Other combat hits still cost health. This challenge grants no ore. Use **F6** to return and **F5** to save the record with the hero.
+
+Click a name in the results table to review that opponent's opening, or press **R** to browse the whole fight. Select a warning and press **E**. Before starting with **Enter**, hide the trail with **Y**. Clear the mechanic, press **Esc** to return to review and press **F7** to fight again. The table compares the opening, successful unaided practice and the next scored opening. A dash means no observation yet. **F6** clears that comparison.
+
+## Practise a moment
+
+For a quick test, enter Copper with **F7**, **1** and let Roan hit you. After victory or defeat, press **R** and use the arrows to select his attack. **V** shows how you got hit. **E** puts you back in the arena at the beginning of that attack. The clock waits for **Enter**. Try stepping sideways as the enemy swings.
+
+| During practice | Action |
+| --- | --- |
+| Enter | Start or resume. From a result, prepare another attempt. |
+| Y | Toggle the blue trace of your original movement. Gold marks where you stood at contact. |
+| F7 | Reset this exercise, including the original viewing angle, health, shields, movement and ability timers. |
+| E on a result | Prepare the next recorded loss or failed mechanic if one remains. |
+| Esc or R | Return to the selected event in the review. |
+| F6 | Leave the arena and restore the campaign. |
+
+Practise an enemy swing, a brother's revival, the crucible, a wave, a seal, a crystal beam or an echo. Select the actual event marker to enable **E**. In a paired review you can use **Tab** to pick either recorded build before starting. The blue trace follows the original fight, including any mistakes. Hide it to check your timing.
+
+The exercise stops on resolution. Compare health lost over the whole warning, including other incoming attacks. The verdict evaluates the selected threat. For example, a shield can prevent all health loss while the attack still connects. On a failed jump, check the missing height. On a missed seal, check the distance to its edge. Losing focus holds the exercise until Enter. Practice grants no ore, records or unlocks.
+
+## Review a trial
+
+Stand on safe ground, press **F7**, then **1** for Copper. Once the fight ends, press **R** or click **Battle review** on the right. A defeat works too. The review opens on the first failed mechanic, then falls back to the largest loss of health, the first playable warning or the finish.
+
+| Control | Result |
+| --- | --- |
+| V | Watch the preceding three seconds. The last second plays at half speed. Press V again to skip to the selected moment. |
+| E | [Practise the selected event](#practise-a-moment) with full combat controls. |
+| Space | Play or pause. Playback briefly holds on contacts. |
+| Left / Right | Select the previous or next event. Hold Shift to visit only health losses and mistakes. |
+| Home / End | Jump to the start or finish. |
+| Mouse | Drag across the health graph or select a stage at the top. |
+| Tab | In a completed pair, show the other side at the same elapsed time within the stage, up to its last available moment. |
+| Esc or R | Return to the result. Enter switches a paired build only from the result. |
+| F7 / F6 | Retry the current fight or return to the campaign. |
+
+The compass uses the atlas orientation. Follow the cyan trail to see the last three seconds of movement. Amber shows the area an enemy is preparing to attack. The red marks on the health graph identify mistakes or health loss. Blue marks indicate absorption without health loss or a mistake. Read the selected contact above the totals for its entire stage. A rune's absorption is included in the shield total.
+
+The review is available for the four bell fights, Choir lessons and paired attempts. It stays in memory until you leave. A retry replaces only the active side. Reviewing the other side never equips its items.
+
+## Compare two loadouts
+
+On safe ground, press **F7** and then **4** to open the proving forge. Start with **Enter** for a quick comparison of Fortitude and Momentum with Watch chime. This is a practice fight. Both runs start from the same campaign checkpoint and give no ore, records or unlocks.
+
+| Keys on the comparison page | What changes |
+| --- | --- |
+| 1, 2, 3, 4 | Select an unlocked fight from Copper through Night Choir. |
+| 5 and 6 | Cycle the temper and rune for A. |
+| 7 and 8 | Cycle the temper and rune for B. |
+| Tab | Return to the trial board. |
+| Enter | Start A. After a result, switch to the other side. |
+
+The three item portraits show which worn pieces the forge will use. Worn Fortitude pieces take priority, followed by armour and finally the weapon. A loan gives an untempered item its first forge step. Existing finishes keep their grade. **As equipped** leaves every item alone. For a rune comparison, set both sides to the same temper and choose two different runes. **No engraving** provides a baseline. Loaned runes use your current rank.
+
+The small card under the combat tracker shows the active side. A negative checkpoint time means you reached that point earlier than the other run. Copper through Iron split at wave changes. Night Choir splits after the cantors and the last crystal. The result shows the time spent in each completed stage. Armour reduction happens before shields. The rune share is already included in total absorption. Health lost counts damage even if you later heal it.
+
+**F7** restarts your current side and keeps the opposite result. **F6** returns to the campaign and clears both results. Your previous gear, rune, supplies and health return. Saving during a trial writes the campaign checkpoint. To earn a reward, start a regular fight from **F7** with **1**, **2** or **3**, or use **Tab** and **Enter** for Night Choir after winning Copper.
+
 ## Night Choir
 
 ### Rehearse one mechanic

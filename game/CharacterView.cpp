@@ -13,6 +13,47 @@
 #include <cmath>
 #include <algorithm>
 namespace {
+// Rest the pads on the cover or let the fingers hang in a loose cascade.
+// Angles are absolute in the palm frame. Reuse the solved bone lengths.
+void RestingFingers(HandPose& hand,float hold,float pressure,visual::Mesh layer) {
+  using namespace DirectX;
+  const bool book=layer==visual::Mesh::SurveyorCase || layer==visual::Mesh::ArchivistLedger;
+  const bool herbs=layer==visual::Mesh::HerbalistSatchel;
+  constexpr float hanging[4][3]={
+    {.134f,.461f,.693f},{.192f,.632f,.867f},{.263f,.774f,1.033f},{.282f,.826f,1.087f}};
+  constexpr float carrying[4][3]={
+    {.198f,.682f,.914f},{.349f,.948f,1.245f},{.475f,1.178f,1.505f},{.627f,1.418f,1.889f}};
+  const float mirror=hand.mirrored?-1.f:1.f;
+  for(unsigned f=0;f<4;++f) {
+    auto& joints=hand.fingers[f].joints;
+    const auto original=joints;
+    // One finger lies along the strap while the others hook under the welt.
+    const float hook=book?0.f:hold;
+    const float fan=mirror*(float(f)-1.35f)*(.016f+.012f*hold+.036f*hook);
+    for(unsigned b=0;b<3;++b) {
+      constexpr float rim[4][3]={{-.06f,.35f,.75f},{.38f,1.08f,1.66f},{.72f,1.56f,1.94f},{.82f,1.83f,2.16f}};
+      constexpr float pinch[4][3]={{.138f,.625f,.956f},{.17f,.596f,.997f},{.445f,1.245f,1.613f},{.54f,1.456f,1.835f}};
+      const float bend=hanging[f][b]+hold*(carrying[f][b]-hanging[f][b])+
+        hook*((herbs?pinch:rim)[f][b]-carrying[f][b])+hook*(herbs?.16f+.124f*b:.02f)+pressure*(.061f+.053f*b);
+      const auto segment=XMLoadFloat3(&original[b+1])-XMLoadFloat3(&original[b]);
+      const auto direction=XMVector3Normalize(XMVectorSet(-fan,std::cos(bend),std::sin(bend),0));
+      XMStoreFloat3(&joints[b+1],XMLoadFloat3(&joints[b])+direction*XMVector3Length(segment));
+    }
+  }
+  // The relaxed thumb follows the index. Oppose the pad behind the edge
+  // when the other four fingers support a strap or a bound volume.
+  auto& thumb=hand.fingers[4].joints;
+  const auto original=thumb;
+  const XMFLOAT3 loose[]={{mirror*.41f,.84f,.38f},{mirror*.14f,.89f,.43f},{-mirror*.19f,.86f,.47f}};
+  const XMFLOAT3 brace[]={{mirror*.24f,.35f,.91f},{-mirror*.21f,.57f,.79f},{-mirror*.61f,.75f,.26f}};
+  const XMFLOAT3 spine[]={{mirror*.24f,.34f,.91f},{-mirror*.14f,.58f,.80f},{-mirror*.34f,.91f,.22f}};
+  for(unsigned b=0;b<3;++b) {
+    const auto length=XMVector3Length(XMLoadFloat3(&original[b+1])-XMLoadFloat3(&original[b]));
+    const XMFLOAT3 pinch[]={{mirror*.12f,.42f,.89f},{-mirror*.276f,.726f,.64f},{-mirror*.45f,.86f,.12f}};
+    const auto axis=XMVectorLerp(XMLoadFloat3(&loose[b]),XMLoadFloat3(book?&spine[b]:herbs?&pinch[b]:&brace[b]),hold);
+    XMStoreFloat3(&thumb[b+1],XMLoadFloat3(&thumb[b])+length*XMVector3Normalize(axis));
+  }
+}
 // Project the solved knee and hip into the actual hanging frame. This is a
 // render-time envelope only. Repeated camera and depth passes cannot add energy.
 void FitMantle(visual::BodyPalette& palette,const CharacterPose& pose,float seam,bool guard) {
@@ -65,7 +106,7 @@ CharacterOutfit CharacterOutfit::Resident(unsigned i) {
   outfit.weapon=i==0 || i==12;outfit.armor=i==0 || i==12;outfit.cloak=i<9 || i==11 || i==12;outfit.helm=i==0 || i==14;
   outfit.classId=i==0?rpg::ClassId::Paladin:i==1 || i==12?rpg::ClassId::Scout:i==9 || i==10 || i==14?rpg::ClassId::Warrior:rpg::ClassId::Mage;
   // Dye the base cloth only. Keep the original skin, hair, metal and trim.
-  constexpr std::array<int,residentAppearances.size()> dyes{{0,3,4,2,3,3,1,2,1,4,0,2,0,2,3}};
+  constexpr std::array<int,residentAppearances.size()> dyes{{0,3,4,2,3,3,1,2,1,4,0,2,0,1,3}};
   outfit.appearance.dye=dyes[i];
   outfit.workwear=work[i];
   return outfit;
@@ -95,36 +136,88 @@ PreparedCharacter PrepareCharacter(float swing,float gait,CharacterOutfit outfit
     // Keep the fingers outside the satchels. The free hand can rest
     // against the belt or the upper strap while the other arm hangs.
     using M=visual::Mesh;
-    if(!outfit.weapon && outfit.face!=HumanFace::Player && outfit.workwear!=M::Count &&
-       dynamics.travel<.01f && dynamics.attackSeconds<0 && swing==0) {
+    const bool instructor=guard && outfit.weapon && !outfit.shield && outfit.workwear==M::EmberCoatLight;
+    if((!outfit.weapon || instructor) && outfit.face!=HumanFace::Player && outfit.workwear!=M::Count &&
+       dynamics.travel<.18f && dynamics.air<1 && dynamics.attackSeconds<0 && swing==0) {
       const auto job=outfit.workwear;
-      const bool books=job==M::SurveyorCase || job==M::ArchivistLedger || job==M::KeeperStoleLight || job==M::KeeperStole;
+      const bool books=job==M::SurveyorCase || job==M::ArchivistLedger;
+      const bool keeper=job==M::KeeperStoleLight || job==M::KeeperStole;
       const bool pouch=job==M::HerbalistSatchel || job==M::HunterHarness;
       const bool rest=job==M::CaptainGorget;
       const float lift=.012f*dynamics.breath;
       // Curl the relaxed fingers around the book edge or the top strap.
       // Keep the wrist frame shared by body skinning and the detailed hand.
       const bool worker=job==M::SawyerHarness || job==M::StewardApron || job==M::QuarryApron;
-      const float settle=animation::SmoothStep(1.f-dynamics.travel*100.f);
-      pose.freeHandCurl=books?.35f:pouch?.43f:rest?.48f:worker?.31f:.37f;
+      const float settle=animation::SmoothStep(1.f-dynamics.travel/.18f)*(1-animation::Unit(dynamics.air))*
+                         (instructor?(1-animation::Unit(dynamics.hit))*(1-animation::Unit(dynamics.action.open)):1.f);
+      const float curl=books?.51f:pouch?.60f:rest?.57f:worker?.44f:.49f;
+      pose.freeHandCurl+=(curl-pose.freeHandCurl)*settle;
       // Let the shoulders follow the loaded side. Keep the rigged palm
       // targets relative to the same chest space as the satchel and book.
       const auto prior=pose;
-      pose.upperRoll+=settle*(books?.037f:pouch?-.042f:worker?.021f:-.018f);
-      pose.upperPitch+=settle*(books?.046f:worker?.071f:rest?-.021f:.015f);
-      pose.upperYaw+=settle*(books?-.064f:pouch?.059f:worker?-.038f:.028f);
+      const bool saw=job==M::SawyerHarness;
+      const bool herbs=job==M::HerbalistSatchel;
+      const float lean=books?-.034f:pouch?.032f:worker?(saw?.037f:-.028f):keeper?.019f:-.025f;
+      // Offset the relaxed foot in the character's ground plane before
+      // solving the pelvis. Never move a contact set by the terrain solver.
+      if(!dynamics.feetActive && dynamics.departure<=0 && dynamics.air<=0) {
+        const float reach=instructor?.081f:books?.056f:worker?(saw?-.074f:.043f):keeper?-.033f:herbs?.069f:-.052f;
+        const float spread=instructor?.029f:worker?.024f:books?-.015f:keeper?-.009f:pouch?.012f:.006f;
+        for(unsigned i=0;i<2;++i) {
+          const float side=i?1.f:-1.f;
+          pose.legs[i].end.z+=side*reach*settle;
+          pose.legs[i].end.x+=side*spread*settle;
+          pose.footYaw[i]+=side*settle*(side*lean<0?.126f:.042f);
+        }
+      }
+      pose.ShiftStance(settle*lean);
+      // Eyes and face stay in their original head frame. Turn the complete
+      // attachment toward the work, with a counterturn for the shoulder.
+      const float glance=books?(job==M::ArchivistLedger?-.16f:.134f):herbs?.127f:
+        worker?(saw?-.184f:.173f):keeper?-.11f:pouch?.18f:.113f;
+      pose.headYaw+=settle*(glance+.013f*dynamics.breath);
+      pose.headPitch+=settle*(books?.168f:herbs?.203f:worker?.099f:rest?.012f:.069f);
+      // A book is cradled on the forearm, a loaded strap weighs down
+      // the other shoulder. Keep the torso and all sewn gear in one frame.
+      const bool quarry=job==M::QuarryApron;
+      const float slant=books?.073f:herbs?-.068f:pouch?-.047f:saw?-.070f:
+                        quarry?.062f:worker?.041f:keeper?-.023f:.027f;
+      pose.upperRoll+=settle*slant;
+      pose.upperPitch+=settle*(books?.067f:saw?.090f:quarry?.048f:worker?.074f:rest?-.021f:.015f);
+      pose.upperYaw+=settle*(instructor?-.144f:books?-.155f:pouch?.107f:saw?.159f:quarry?-.162f:worker?-.094f:.035f);
       for(unsigned i=0;i<2;++i) {
         const float sign=i?1.f:-1.f;
         auto& root=pose.arms[i].root;
         const DirectX::XMFLOAT3 clavicle{sign*.198f,1.43f,.008f};
         const auto oldPoint=prior.UpperPoint(clavicle),newPoint=pose.UpperPoint(clavicle);
         root.x+=newPoint.x-oldPoint.x;root.y+=newPoint.y-oldPoint.y;root.z+=newPoint.z-oldPoint.z;
+        if(instructor && i==1) {
+          // Carry the complete sword arm by its clavicle displacement.
+          // Preserve the authored wrist, grip socket and blade orientation.
+          const auto carry=[&](DirectX::XMFLOAT3& q) {
+            q.x+=newPoint.x-oldPoint.x;q.y+=newPoint.y-oldPoint.y;q.z+=newPoint.z-oldPoint.z;
+          };
+          carry(pose.arms[i].joint);
+          carry(pose.arms[i].end);
+          if(pose.hasGripSocket)carry(pose.weaponGrip);
+          continue;
+        }
         DirectX::XMFLOAT3 hand{sign*(pouch?.321f:.294f),root.y-.542f+sign*.012f,root.z+.082f+lift+sign*.024f};
-        if(books && i==0)hand=pose.UpperPoint({-.146f,1.115f+lift,.262f});
+        if(books && i==0)hand=pose.UpperPoint({job==M::ArchivistLedger?-.116f:-.146f,1.112f+lift*.38f,.272f});
+        if(keeper && i==0)hand=pose.UpperPoint({-.267f,.923f+lift,.145f});
         if(job==M::MarshalBaldric && i==0)hand=pose.UpperPoint({-.251f,.982f,.11f});
-        if(job==M::SawyerHarness && i==1)hand=pose.UpperPoint({.293f,1.012f,-.041f});
-        if((pouch || rest) && i==1)hand=pose.UpperPoint({rest?.207f:.132f,rest?.989f:1.19f+lift,rest?.165f:.226f});
-        pose.RestArm(i,hand);
+        // The belt carries the hatchet. Move the free hand to the
+        // diagonal strap, clear of its hanging handle.
+        if(saw && i==1)hand=pose.UpperPoint({.189f,1.297f+lift,.224f});
+        if(quarry && i==0)hand=pose.UpperPoint({-.252f,.974f+lift,.137f});
+        if(instructor)hand=pose.UpperPoint({-.214f,1.017f+lift,.178f});
+        if(worker && !quarry && !saw && i==1)hand=pose.UpperPoint({.253f,1.013f+lift,.159f});
+        if((pouch || rest) && i==1)hand=pose.UpperPoint({rest?.207f:.105f,rest?.989f:1.157f+lift*.55f,rest?.165f:.241f});
+        if(job==M::HerbalistSatchel && i==1)hand=outfit.cloak?
+          pose.UpperPoint({.084f,1.14f+lift*.45f,.247f}):
+          pose.UpperPoint({.287f,.913f+lift,.122f});
+        const auto& old=prior.arms[i].end;
+        pose.RestArm(i,{old.x+(hand.x-old.x)*settle,old.y+(hand.y-old.y)*settle,old.z+(hand.z-old.z)*settle});
       }
     }
     return {pose,dynamics};
@@ -146,6 +239,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
     const auto& dynamics=prepared.dynamics;
     const bool playerFace=outfit.face==HumanFace::Player;
     const bool resident=!playerFace && outfit.workwear!=M::Count;
+    const bool warden=resident && outfit.workwear==M::WardenTabard && outfit.armor;
     const auto& look=outfit.appearance;
     const auto tone=playerFace?rpg::portrait::Color(look,rpg::Appearance::Skin):rpg::skinTones[look.skin];
     const auto hairColor=[&](rpg::Appearance::Pigment area) {
@@ -163,6 +257,15 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       return {p.x+std::cos(yaw)*x+std::sin(yaw)*z,base+h,p.z-std::sin(yaw)*x+std::cos(yaw)*z};
     };
     const auto world=[&](XMFLOAT3 local) { return point(local.x,local.y,local.z); };
+    if(resident && outfit.boots) {
+      const float scale=visual::ModelScale(outfit.model);
+      std::array<XMFLOAT3,4> sole{};
+      for(unsigned i=0;i<2;++i)for(unsigned j=0;j<2;++j) {
+        const auto q=pose.FootPoint(i,{0,-.168f,j?.176f:-.064f});
+        sole[2*i+j]=world({q.x*scale,q.y*scale,q.z*scale});
+      }
+      renderer.AddSoleContacts(sole);
+    }
     const auto upper=[&](XMFLOAT3 local) { return world(pose.UpperPoint(local)); };
     const auto part=[&](M mesh,float x,float h,float z,XMFLOAT3 scale,XMFLOAT4 tint,S material,unsigned maxDetail=2) {
       renderer.DrawMesh(mesh,upper({x,h,z}),scale,tint,material,yaw+pose.upperYaw,pose.upperPitch,visual::ShadowMode::Cast,pose.upperRoll,maxDetail);
@@ -177,9 +280,9 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         XMMatrixTranslation(x,h,z)*headTransform,tint,material,mesh==M::Feature?visual::ShadowMode::None:visual::ShadowMode::Cast,detail);
     };
     const bool vestments=clothing::Vestments(outfit);
-    const bool tailored=oldStyle || vestments;
-    const float bracerEnd=guard?.83f:outfit.classId==rpg::ClassId::Scout?.76f:.52f;
-    const auto cut=vestments?atlas::Cut::Priest:oldStyle?atlas::Cut(oldstyle::Index(outfit.classId)):atlas::Cut::Count;
+    const bool tailored=oldStyle || vestments || warden;
+    const float bracerEnd=(guard || warden)?.83f:outfit.classId==rpg::ClassId::Scout?.76f:.52f;
+    const auto cut=warden?atlas::Cut::Warrior:vestments?atlas::Cut::Priest:oldStyle?atlas::Cut(oldstyle::Index(outfit.classId)):atlas::Cut::Count;
     auto palette=BuildCharacterRig(pose,outfit,color);
     const bool wearsTassets=playerFace && guard && oldStyle && outfit.armor &&
                             outfit.belt && outfit.trousers && outfit.tunic;
@@ -188,7 +291,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       tassets[side]=armor::Tasset(pose,side,petite,dynamics.tassetSwing[side].angle);
       palette.normals[visual::drapeSlot+side]=armor::TassetContact(tassets[side]);
     }
-    if(playerFace && guard && outfit.armor && outfit.shoulders) {
+    if(warden || (playerFace && guard && outfit.armor && outfit.shoulders)) {
       // The solid upper shell follows the humerus, not the wrist. The
       // shader seats the padded sleeve under both rolled edges.
       const auto& a=pose.arms[0];
@@ -198,7 +301,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         a.joint.x,a.joint.y,a.joint.z,radius,a.root.x,a.root.y,a.root.z,.217f,
         b.joint.x,b.joint.y,b.joint.z,radius,b.root.x,b.root.y,b.root.z,.217f};
     }
-    if(playerFace && tailored && outfit.gloves) {
+    if(warden || (playerFace && tailored && outfit.gloves)) {
       // The cuff and its underlayer must use the same posed axis, including
       // during pronation. Spare human normal rows hold two endpoint pairs.
       const auto& a=pose.arms[0];
@@ -208,7 +311,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         a.end.x,a.end.y,a.end.z,radius,a.joint.x,a.joint.y,a.joint.z,length,
         b.end.x,b.end.y,b.end.z,radius,b.joint.x,b.joint.y,b.joint.z,length};
     }
-    const float seam=playerFace?(petite?-.105f:-.117f):(guard?-.105f:-.19f);
+    const float seam=playerFace?(petite?-.105f:-.117f):(guard || warden?-.105f:-.19f);
     if(playerFace&&outfit.cloak&&pose.mantle.active)FitMantle(palette,pose,seam,guard);
     if(palette.deformation.z>0 && pose.mantle.active && std::isfinite(pose.mantle.flutter) &&
        std::isfinite(pose.mantle.phase) && std::isfinite(pose.mantle.twist)) {
@@ -230,19 +333,51 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       const auto pattern=trade || job==M::HerbalistSatchel?atlas::Cut::Scout:
         job==M::KeeperStoleLight?atlas::Cut::Priest:cut==atlas::Cut::Count?atlas::Cut::Warrior:cut;
       const XMFLOAT4 dyes[]={{.78f,.76f,.71f,1},{.87f,.79f,.68f,1},{.63f,.81f,.66f,1},{.66f,.76f,.82f,1},{.87f,.63f,.55f,1}};
-      const auto toneCloth=dyes[unsigned(look.dye)%5];
+      const auto toneCloth=job==M::HerbalistSatchel && !outfit.cloak?XMFLOAT4{.66f,.49f,.375f,1}:dyes[unsigned(look.dye)%5];
       const auto outer=XMMatrixScaling(1.054f,1.f,1.081f)*actorTransform;
       renderer.DrawAtlasPiece(pattern,atlas::Piece::Tunic,body,outer,toneCloth);
-      if(outfit.belt)
-        renderer.DrawGarment(trade || job==M::MarshalBaldric || job==M::EmberCoatLight?M::CourierSash:M::WayfarerClasp,
-          body,outer,{1,1,1,1},0,0,.8f);
-      if(outfit.cloak || job==M::HunterHarness)
+      // Attach the folded collar to the thorax. Its low corners sit over
+      // the sleeve caps, leaving their elbow rotation independent.
+      const bool field=job==M::HunterHarness || job==M::HerbalistSatchel;
+      const bool cleric=job==M::KeeperStole || job==M::KeeperStoleLight;
+      const bool cowl=(field && outfit.cloak) || (cleric && (look.dye==3 || job==M::KeeperStole)) || job==M::ArchivistLedger;
+      if(cowl) {
+        const XMFLOAT4 wool=field?XMFLOAT4{.489f,.514f,.319f,1}:cleric?
+          XMFLOAT4{.58f,.206f,.15f,1}:XMFLOAT4{.304f,.374f,.487f,1};
+        const auto collar=XMMatrixScaling(field?.803f:.791f,cleric?.766f:.717f,field?.789f:.793f)*
+          XMMatrixRotationY(field?.135f:cleric?-.112f:.021f)*XMMatrixTranslation(0,1.459f,.003f);
+        const auto mount=collar*pose.UpperTransform()*actorTransform;
+        // The turned shoulder cape lies underneath the folded neck and pin.
+        // Both edges rise with the sternum through the resting weight shift.
+        const XMFLOAT4 broadcloth=field?XMFLOAT4{.49f,.455f,.289f,1}:cleric?
+          XMFLOAT4{.68f,.308f,.21f,1}:XMFLOAT4{.338f,.439f,.579f,1};
+        renderer.DrawMeshTransformed(M::GothicTippet,mount,broadcloth,S::ArmingCloth);
+        renderer.DrawMeshTransformed(M::RoadCowl,mount,wool,S::ArmingCloth);
+        // The pin and the compressed wool share their pattern origin and
+        // clasp bed. Both follow the sternum through a turn or an inhale.
+        const XMFLOAT4 patina=field?XMFLOAT4{.67f,.68f,.53f,1}:cleric?
+          XMFLOAT4{1.05f,.94f,.79f,1}:XMFLOAT4{.69f,.94f,1.26f,1};
+        renderer.DrawMeshTransformed(M::PilgrimPin,mount,patina,S::ForgedSteel);
+      }
+      if(outfit.belt) {
+        // The new piped panel returns under the clasp. Keep the buckle
+        // clear of the folded wool without lifting the entire coat.
+        const bool sash=trade || job==M::MarshalBaldric || job==M::EmberCoatLight;
+        const bool stole=job==M::KeeperStole || job==M::KeeperStoleLight;
+        const float lift=warden || job==M::EmberCoatLight?0.f:job==M::QuarryApron?.038f:sash?.017f:
+          job==M::CaptainGorget?.046f:stole?.036f:.025f;
+        renderer.DrawGarment(sash?M::CourierSash:M::WayfarerClasp,body,
+          XMMatrixTranslation(0,0,lift)*outer,{1,1,1,1},0,0,.8f);
+      }
+      if(!cowl && (outfit.cloak || job==M::HunterHarness))
         renderer.DrawAtlasPiece(pattern,atlas::Piece::Yoke,body,outer,toneCloth);
     }
-    if(tailored && outfit.tunic) {
+    // The trainer's short coat stops at the sash. The long mail skirt
+    // belongs to the full cuirass and breaks through ordinary trousers.
+    if(tailored && outfit.tunic && !warden && !(resident && outfit.workwear==M::EmberCoatLight)) {
       const bool longCoat=outfit.workwear==M::KeeperStoleLight;
       const auto index=resident && !longCoat && !guard?1u:vestments?2u:oldstyle::Index(outfit.classId);
-      const auto fabric=vestments?clothing::VestmentPaint(outfit):classPaint;
+      const auto fabric=resident?XMFLOAT4{.62f,.58f,.53f,-1}:vestments?clothing::VestmentPaint(outfit):classPaint;
       if(playerFace) {
         // VI cloth carries its own base colours. The old priest undercoat
         // still uses the mage cut and its separate undyed conversion.
@@ -269,9 +404,18 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         renderer.DrawGarment(layer,body,resident?XMMatrixScaling(1.065f,1.f,1.113f)*actorTransform:actorTransform,
           {1,1,1,1},0,0,.8f);
     }
+    // The watch tabard and mantle cover the arming coat. Leave space over
+    // the weapon arm for the overlapping crown and two sliding plates.
+    if(warden)for(unsigned arm=0;arm<2;++arm) {
+      const auto plates=PauldronFrames(pose,arm,arm?.98f:.94f);
+      for(unsigned i=0;i<plates.size();++i)
+        renderer.DrawMeshTransformed(M(unsigned(M::PauldronCrown)+2*i),
+          XMMatrixScaling(.1f,.1f,.1f)*plates[i]*actorTransform,{.86f,.89f,.94f,1},S::WornMetal);
+    }
     const auto fittings=clothing::Build(outfit);
     for(unsigned n=0;n<fittings.count;++n) {
       const auto& fitting=fittings.parts[n];
+      if(warden)continue;
       // The VI tunic and bound sash replace the legacy coat and its free-standing belt bags.
       if(resident && oldStyle && visual::IsGarmentMesh(fitting.mesh) &&
          !(outfit.armor && fitting.mesh==oldstyle::Mesh(outfit.classId,1)))continue;
@@ -471,7 +615,17 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           renderer.DrawMeshBetween(M::CoatPanel,hem,waist,.33f,.23f,cloth,S::Cloth,facing);
         }
       }
-      if(outfit.boots)renderer.DrawBoot(i,body,actorTransform,leather,pose.soles[i].flex);
+      // Keep the flexing sole and stitched shaft on the common foot rig.
+      // Road leather, quarry dust and waxed town boots wear differently.
+      auto bootHide=leather;
+      if(resident) {
+        const auto job=outfit.workwear;
+        if(job==M::SawyerHarness || job==M::QuarryApron)bootHide={.423f,.282f,.168f,1};
+        else if(job==M::HunterHarness || job==M::HerbalistSatchel)bootHide={.326f,.205f,.108f,1};
+        else if(job==M::SurveyorCase || job==M::ArchivistLedger)bootHide={.262f,.138f,.086f,1};
+        else if(job==M::KeeperStole || job==M::KeeperStoleLight)bootHide={.247f,.172f,.141f,1};
+      }
+      if(outfit.boots)renderer.DrawBoot(i,body,actorTransform,bootHide,pose.soles[i].flex);
       else {
         const auto& joint=pose.legs[i].end;
         renderer.DrawMeshTransformed(i?M::FootRight:M::FootLeft,
@@ -485,7 +639,12 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
       // The authored boot already has its own shaft and stitched rim. Extra
       // primitive rings floated around the calf and broke ankle continuity.
       const auto elbow=world(arm.joint),hand=world(arm.end);
-      if(resident && outfit.boots && !(guard && outfit.armor && oldStyle)) {
+      // The instructor drills in practice plate over a light coat. Use
+      // the same moving knee and instep fittings as the wardens, keeping
+      // the chest, shield and weapon loadout independent of this choice.
+      const bool practicePlate=resident && guard && outfit.weapon && outfit.workwear==M::EmberCoatLight;
+      const bool platedLegs=warden || practicePlate || (guard && outfit.armor && oldStyle);
+      if(resident && outfit.boots && !platedLegs) {
         // The watch uses the player's articulated instep. Town boots
         // keep the stitched leather and sole bend of the skinned mesh.
         const auto job=outfit.workwear;
@@ -499,12 +658,14 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
             renderer.DrawMeshTransformed(pieces[piece],armor::Sabaton(pose,i,piece,petite)*actorTransform,bootTint,S::WornMetal);
         }
       }
-      if(guard && outfit.armor && oldStyle) {
+      if(platedLegs) {
         const auto plates=armor::Leg(leg,fittingWidth);
         const auto plate=[&](M mesh,const XMMATRIX& socket) {
           renderer.DrawMeshTransformed(mesh,socket*actorTransform,{1,1,1,1},S::Count);
         };
-        if(outfit.trousers && outfit.tunic)
+        // The light coat has no suspended cuisse. Its trousers cover
+        // the upper thigh down to the sliding knee lame.
+        if(!practicePlate && outfit.trousers && outfit.tunic)
           plate(M::OldWarriorThigh,wearsTassets?armor::SeatCuisse(plates.thigh,tassets[i]):plates.thigh);
         if(wearsTassets) {
           const auto& panels=tassets[i];
@@ -514,7 +675,7 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         }
         if(outfit.boots) {
           plate(M::OldWarriorGreave,plates.greave);
-          if(playerFace) {
+          if(playerFace || warden || practicePlate) {
             // Both strap ends are in the same frame as the forged front.
             // The rear plate is authored in decimetres, the front in box units.
             const auto back=XMMatrixScaling(.1f/.19f,.1f/.291f,.1f/.19f)*plates.greave;
@@ -556,16 +717,49 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           renderer.DrawMeshBetween(M::GuardPlate,offset(along(hand,elbow,.12f),.055f),offset(along(hand,elbow,.80f),.055f),
             .17f,.17f,{.43f,.435f,.405f,1},S::WornMetal,forward);
       }
-      const auto handColor=outfit.gloves?leather:skin;
-      const auto handMaterial=outfit.gloves?S::Leather:S::Skin;
-      const auto fingers=BuildHandPose(pose,side>0?1u:0u,outfit.weapon,outfit.shield&&!bow,pose.handCast);
+      const bool workGloves=resident && (outfit.workwear==M::QuarryApron || outfit.workwear==M::SawyerHarness);
+      const auto handColor=workGloves?XMFLOAT4{.32f,.191f,.099f,1}:outfit.gloves || warden?leather:skin;
+      const auto handMaterial=workGloves?S::WornLeather:outfit.gloves || warden?S::Leather:S::Skin;
+      auto fingers=CharacterHand(pose,outfit,unsigned(i));
+      if(resident && !outfit.weapon && !outfit.shield && pose.handCast==0.f) {
+        const auto job=outfit.workwear;
+        const bool ledger=job==M::SurveyorCase || job==M::ArchivistLedger;
+        const bool strap=job==M::SawyerHarness || job==M::HunterHarness || (job==M::HerbalistSatchel && outfit.cloak);
+        const float support=(ledger && !i) || (strap && i)?
+          animation::SmoothStep(1.f-dynamics.travel/.18f)*(1-animation::Unit(dynamics.air)):0.f;
+        RestingFingers(fingers,support,(strap?.58f:ledger?.12f:-.22f)+.11f*dynamics.breath,job);
+      }
       const auto handFrame=XMLoadFloat4x4(&fingers.frame)*actorTransform;
       const auto handPoint=[&](XMFLOAT3 local) { return world(fingers.Point(local)); };
-      if(playerFace && guard && outfit.armor) {
+      if(resident && !warden && outfit.tunic) {
+        // The bound edge sits just above the elbow. Rotate about the
+        // humerus so that rolling a hand never winds the sleeve around it.
+        const auto job=outfit.workwear;
+        const bool trade=job==M::QuarryApron || job==M::StewardApron || job==M::SawyerHarness;
+        const bool travel=job==M::HunterHarness || job==M::HerbalistSatchel;
+        const bool order=job==M::KeeperStoleLight || job==M::KeeperStole || job==M::MarshalBaldric;
+        const XMFLOAT4 wool=trade?XMFLOAT4{.49f,.415f,.32f,1}:travel?XMFLOAT4{.24f,.32f,.215f,1}:
+          order?XMFLOAT4{.45f,.166f,.127f,1}:XMFLOAT4{.216f,.26f,.345f,1};
+        const float ease=trade?.968f:travel?.904f:.928f;
+        const auto axis=XMVector3Normalize(XMLoadFloat3(&arm.root)-XMLoadFloat3(&arm.joint));
+        const auto frame=armor::Shell(armor::Hinge(arm,true),axis,XMLoadFloat3(&arm.joint),
+          .8f*ease,.80f,.8f*ease,0);
+        renderer.DrawMeshTransformed(M::GuildSleeve,frame*actorTransform,wool,S::ArmingCloth);
+        // The working shoulder carries the load. The three overlapping
+        // leather lames use the sleeve frame and stop above the elbow.
+        const bool carrying=job==M::QuarryApron || job==M::SawyerHarness || job==M::HunterHarness;
+        if((carrying && i==(job==M::SawyerHarness?1:0)) ||
+           job==M::MarshalBaldric || job==M::CaptainGorget) {
+          const XMFLOAT4 hide=trade?XMFLOAT4{.67f,.547f,.435f,1}:travel?
+            XMFLOAT4{.514f,.421f,.303f,1}:XMFLOAT4{.535f,.455f,.421f,1};
+          renderer.DrawMeshTransformed(M::PorterGuard,frame*actorTransform,hide,S::WornLeather);
+        }
+      }
+      if(warden || (playerFace && guard && outfit.armor)) {
         const auto harness=armor::Harness(arm,fittingWidth);
-        if(outfit.shoulders)
+        if(outfit.shoulders || warden)
           renderer.DrawMeshTransformed(M::Rerebrace,harness.upper*actorTransform,{1,1,1,1},S::WornMetal);
-        if(outfit.gloves) {
+        if(outfit.gloves || warden) {
           renderer.DrawMeshTransformed(M::ElbowLame,harness.slide*actorTransform,{1,1,1,1},S::WornMetal);
           renderer.DrawMeshTransformed(M::Couter,harness.elbow*actorTransform,{1,1,1,1},S::WornMetal);
         }
@@ -576,9 +770,9 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
           const bool scout=outfit.classId==rpg::ClassId::Scout || (resident && (outfit.workwear==M::HunterHarness || outfit.workwear==M::HerbalistSatchel));
           const auto socket=armor::Bracer(arm,XMLoadFloat4x4(&fingers.frame),fittingWidth,bracerEnd);
           const auto guardBracer=playerFace || resident?M::LinedBracer:M::OldWarriorBracer;
-          renderer.DrawMeshTransformed(guard?guardBracer:scout?M::OldScoutBracer:M::OldMageCuff,
+          renderer.DrawMeshTransformed(guard || warden?guardBracer:scout?M::OldScoutBracer:M::OldMageCuff,
             socket*actorTransform,{1,1,1,1},S::Count);
-          if(guard && playerFace) {
+          if(warden || (guard && playerFace)) {
             const auto bell=armor::WristLame(arm,XMLoadFloat4x4(&fingers.frame));
             renderer.DrawMeshTransformed(M::WristLame,bell*actorTransform,{1,1,1,1},S::WornMetal);
             renderer.DrawMeshTransformed(M::Gauntlet,XMMatrixScaling(.1f,.1f,.1f)*handFrame,
@@ -600,6 +794,8 @@ void DrawPreparedCharacter(Renderer& renderer,rpg::Vec2 p,float base,float yaw,D
         const auto weapon=campaignGear::Weapon(outfit);
         if(bow)renderer.DrawBow(weapon!=M::Count?weapon:oldstyle::Mesh(outfit.classId,outfit.rewardWeapon?6:5),
           weaponFrame,pose.bowDraw,pose.bowArrow,pose.bowPull,pose.bowNockShift);
+        else if(warden && form==rpg::WeaponForm::Mace)
+          renderer.DrawMeshTransformed(M::WardenMace,weaponFrame,{1,1,1,1},S::Count);
         else if(weapon!=M::Count)renderer.DrawMeshTransformed(weapon,weaponFrame,{1,1,1,1},S::Count);
         else if(playerFace && guard && oldStyle && form==rpg::WeaponForm::Blade) {
           constexpr float unit=visual::swordUnit;

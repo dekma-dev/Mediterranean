@@ -1,5 +1,220 @@
 # Mediterranean Progress
 
+## 0.1.89 — Storm hunt (2026-12-30)
+
+Defeating the Iron Tusker unlocks an optional rematch at the trophy rack. The coach returns from Dawnwatch, the farm and the orchard camp. The original hunt now has ground arrows and a diagram that turns with the camera. The atlas keeps north at the top.
+
+The rematch adds a third plate. A crash launches a wave that sweeps across the ground. Each unbroken barricade shelters a small circle. The last plate protects the beast through the final wave. The simulation solves for the first crossing of the moving hero and crest and samples height and shelter at that instant. An expanding ribbon follows the same radius, clipped to the clearing. The HUD shows time to contact at the current position.
+
+The trophy records victory, three accurate charges and avoiding contact. More marks take priority over time. The optional `TEMPEST` record preserves the original trophy, both results, the active wave, resolved contacts and vertical motion. The first hunt remains the only source of XP and gold. Defeat and withdrawal restore the previous trophy.
+
+The equipment importer now has separate near and field limits for the GothicTippet and PorterGuard exports. Other OBJ limits are unchanged.
+
+An initial DirectX 11 run filled the effect buffer at the first lightning strike. The crest now uses the actual intersection of the wave and field, with segment count set by visible arc length. A second generic spell ring and an unrelated tusk charge receipt have been removed. The radius used for damage is unchanged.
+
+The MSVC Ninja graph now compiles the collection, UI and audio resources once per configuration. Comparing the two generated Release graphs reduced the number of resource compilation rules for these three files from 220 to 3. The same 74 executables link the collection and the same 73 link UI and audio. The Visual Studio generator keeps its existing per-target resource sources. No old build outputs were deleted.
+
+Release validation covered both hunts with a warrior and a mage at 30, 60 and 144 Hz. WatchPatrolTests also checked a mid-jump save, a spent hit, a missed charge, defeat, withdrawal, one-time payment and preservation of the stronger result. CameraControlsTests --tusk drove the F8 and E routes in DirectX 11, including the grain delivery layout. Both heroes earned all three marks and returned home. Across 68 sampled frames at 1280 × 720 and 98 at 960 × 540 the peak was 4656 of 6144 effect vertices in each run.
+
+Checked the embedded resources byte for byte against the files listed in the resource scripts. RPGNative and CameraControlsTests each matched all 42 entries. GeometryTests matched all 31 collection entries.
+
+**VIS-006.** Reproduced the intermittent camera reset failure. A separate sky render at the same camera and clock identified all 23 changed pixels as sky, each differing by one RGB step out of 255. A later full sequence changed red from 40 to 41 at (679, 551) on a branch outside the opening. Coverage stayed constant. The precise source of the low-bit variation remains unproven.
+
+The camera check now requires identical coverage and alpha through every orbit. It retains the original allowance of one RGB channel changing by one step on the unchanged tree. Only independently identified sky in both images may vary by one step over at most 0.01% of the image. The check also compares the empty sky after the orbits. Negative controls use the real buffers to detect a missing opening, a changed alpha value, a two-step colour change and a single lost tree pixel.
+
+The Release selection passed 46 of 47 suites on the first complete run. After isolating the sky, the final CameraControlsTests executable passed five canopy series (80 comparisons, 57,777 pixels opened each time), the native hunt at both sizes and the full CameraControlsTests rerun. Localization and whitespace checks passed. Uncoached first play and audio legibility during combat remain manual checks.
+
+## 0.1.88 — The Iron Tusker (2026-12-30)
+
+Greyfield now has an optional hunt for a single hero. **F8** offers a ride to the clearing from Dawnwatch, the farm and the first camp. The grain contract keeps its controls when both are available. Sounding the horn starts combat. The hunter can leave, fall and return without losing the farm delivery.
+
+The boar occupies a separate combat slot while alive. Its charges follow a fixed heading after lock. The collision test sweeps the moving hero and beast together. Two different barricades have to break before ordinary attacks and rune damage work. A third barricade gives another long stagger. The stomp samples height at impact. The charge, plate flashes, splintered timber, stomp circles and live field diagram follow the same phase clock.
+
+The optional `HUNT` record stores the phase, broken stakes, elapsed time, heading, spent hit and health. Loading rebuilds the path from the field coordinates. A win contributes 70 XP and 26 gold to campaign validation once. The horn rack displays the recovered tusks. Older saves start with the field open.
+
+The simulation exercises wins with a warrior and a mage at 30, 60 and 144 Hz. Additional cases cover a missed barrier, a repeated collision, jumping and standing through the stomp, a spent hit on reload, malformed saves, withdrawal, death, a paid camp return and a retry. The first native pass exposed a hidden impact behind the action bar and empty armour indicators. The arrival camera now shows the lane from the side. The test presents the F8 panel before clicking so hit regions belong to the open panel.
+
+All 36 selected Release CTest suites passed, including navigation over the new tracks and camera input. In all six simulated victories, two charges broke two separate barricades. The DirectX 11 hunt check passed with a warrior at 1280×720 and a mage at 960×540. The [first attempt with an uncoached player](tests/manual-smoke.md#the-iron-tusker-0188) remains open.
+
+## 0.1.87 — Trail bread and return fires (2026-12-30)
+
+The grain receipt now affects baking at either oven. Three timed actions share one clock with the pointer, hero and peel. The middle pass reverses direction. The gate and village have different target bands. Each intact sack widens the bands. The first input resolves each stroke. A completed batch fills up to three places in the bread bag. Movement, combat or a jump interrupts work without taking earlier supplies.
+
+Eight mainland clearings are reachable on foot. F8 lists the distances, marks an oven or campsite and retains the selected route across the farm coach. The player must reach the open side of the shelter to light the fire. The last completed fire remains active until a new one is lit. After a defeat, Enter preserves food and returns to Dawnwatch. Shift + Enter spends one loaf only when a safe camp recovery succeeds. The simulation checks the destination against terrain and the home positions of returning enemies.
+
+The optional `OVEN` record follows `GRAIN` in the wilderness data. It contains packed bread, the bound site index and the state of the current batch. A half-lit fire resets on load. The save contains no arbitrary recovery coordinates. Profiles with the earlier oven choice can start baking immediately.
+
+The simulation tests exercise both oven branches at 30, 60 and 144 Hz, interrupted work, malformed records, a mid-stroke reload, all eight fire sites, spending the last loaf, both recovery choices and an actual defeat at the south gate. The field result survives recovery and an F7 rehearsal leaves the provisions alone.
+
+All 36 selected Release CTest suites passed before the final Greyfield camera adjustment. The final build passed the camera, watch patrol and localization suites again. Native `--camp` and `--lanterns` checks passed. Captures at 1280×720 and 960×540 exposed an obstructed approach and a pin in the fire. The southern awnings now face the road, the matching pin clears on approach and the return camera looks across the clearing. Both executables contain the current campaign kit. The [uncoached check](tests/manual-smoke.md#trail-bread-and-return-fires-0187) remains open.
+
+## 0.1.86 — The grain cart (2026-12-30)
+
+After paying Iva's escort, the player can bring grain from Greyfield to Dawnwatch. The order of the posts reverses on the way home. Each earlier wound shortens one catch window by 0.35 seconds and reduces its radius from 1.52 to 0.96 metres. Contact uses the player's interpolated position at impact. A miss leaves recoverable grain. The cart waits beyond 7.5 metres, and the axle cues, wheel rotation, dust and porter's stride follow distance travelled.
+
+F8 records which lamps needed repairs, who stopped the alarm and whether the reserve arrived. The player can supply Dawnwatch or the cleared south gate. Only the chosen oven heals, at 6 HP per second plus 2 per intact sack. Both outcomes open a return coach to Greyfield. Supplying the gate also opens a direct ride to the oven before the northern road is available. No new XP or gold is awarded.
+
+The optional `GRAIN` record follows `LANTERNS` and precedes `BELL`. It stores the phase, stop, intact mask and phase clock. The loader checks the escort payment, gate decision, payload and timing before replacing live state. A partial second of rest resets on load. Existing profiles need no conversion. Older clients may reject a profile after the cart starts.
+
+Native captures exposed a lamppost in the last turn, a timer over the flight path and a bell arch obscuring the hero on arrival. The revised route has a clearance test at all three lamps. The final half second of the throw settles into the same solved hand position used for carrying. The timer sits above the action and the coach approaches the oven with a clear view of the fire.
+
+Release verification passed all 36 selected CTest suites. `WatchPatrolTests` covers 30, 60 and 144 Hz, spills, jumping, separation, interrupted rest, invalid saves, a village departure and a deferred decision across the gate contract. `CameraControlsTests.exe --grain` passed at 1280×720 and 960×540 with both destinations, a moving-cart reload and the return journeys. The separate `--lanterns` run also passed. Both binaries contain the current campaign kit byte for byte. The localization check passed for 5,227 source occurrences and 4,470 Russian entries.
+
+The [manual checks](tests/manual-smoke.md#the-grain-cart-0186) include an uncoached first run. That playtest is still open.
+
+## 0.1.85 — Lights on the farm road (2026-12-30)
+
+Added an optional escort from Dawnwatch towards Greyfield. The player protects Iva at a circle, an annulus and a split seal. A charge takes 0.4 seconds on the safe floor. It must last until impact. The guide, HUD, world effects and hit test use the same ward geometry. The map shows the bearer and the lit posts. The first failed defence at each post reduces payment by four gold. A second failure there only costs time.
+
+The optional `LANTERNS` record precedes `BELL`. It stores the segment, time, shield charge, wound mask and diversion. A dressing restarts on load. The economy checks the payment against the saved wounds. Finishing the escort first can prevent one alarm at the south gate. The interruption survives a reload without granting a second use. A previously cleared pass stays cleared.
+
+An early capture placed a seal beneath a cart. The entrance and seal moved onto open ground. Tests now check Iva's route and clearance around all three seals against the live map. The hero turns to tend a wounded companion and puts the weapon away. On a smaller screen the order fits above the action bar. No authored models were edited for the escort.
+
+The first campaign run exposed overlapping interaction areas at the carpenter. Iva now meets the hero west of the quest giver. The route tests check both ways to start, clearance at the investigation press and carpenter, and both reconstruction branches with the escort still unaccepted. The final payment releases the movement constraint used during treatment.
+
+An independent population check assumed that every animal on its side was under a metre tall. The current adult boar measures 1.059 m across at full detail. Its distant mesh also floated 45 mm above the ground. The fall now uses a shared outer flank and 5 mm clearance across detail levels. The tests check each mesh against its own width after falling, its contact with the ground and its response to a bite pose.
+
+Validation across separate Release runs covered 40 passing CTest suites. The 36 campaign, interface and simulation checks and the isolated class campaign ran before the fall correction. Population, authored assets and creature motion passed after it. Six relevant suites passed again after correcting the treatment and final reflection prompts. The DirectX 11 check `CameraControlsTests.exe --lanterns` passed at 1280×720 and 960×540 with a warrior and priest. It exercises order selection, injury, recovery, reflection, payment, reload and gate diversion. The captures are in `camera-controls-review/lantern-*.png`. The client and test binaries contain the current campaign and collection resources. Localization passed for 5,136 source occurrences and 4,384 Russian entries. A first-time human playthrough remains open.
+
+## 0.1.84 — Storm bell (2026-12-30)
+
+**F7**, **8** starts [Storm bell](START_AND_DEBUG.md#storm-bell). The same key continues from the Kair results. A fresh character enters a rehearsal. A Last Peal winner can earn a best time and a flawless mark. The optional `STORM` record follows `PEAL`. Existing profiles load without it. Older clients may reject a profile containing the new record. Rehearsals, isolated retakes and failed attempts leave the campaign intact.
+
+Kair commits the impact lanes at lock. Thin blades wind back and converge on them over 1.05 seconds. The floor fires at 1.75 seconds. The second phase burns beyond 4.65 m and the third burns inside 5.25 m. One pulse costs at most one mistake. The world, minimap, replay and damage check use the same radii and final directions. Review projects a correction inside the safe portion of a sector. A retake restores the original lock and timing.
+
+An early capture showed a red moving strip underneath a hero whose final position was safe. The final presentation reserves red strips for impact, with a narrow golden moving line. The turn now leaves a stationary hero at ordinary engagement distance in danger. During a counter the contact marker includes the windup and remaining flight. The actual contact decides whether damage lands. A missed opening with a projectile still in the air has a separate explanation in the review.
+
+Warrior, Mage, Scout and Priest cleared the scored fight at 30, 60 and 144 Hz using normal inputs. The scripted runs cover inward and outward misses, 1,800 recovery positions, six Mage deadline cases, save round trips and rejection of malformed records. A 960×540 low-orbit capture showed the projectile together with the six-spoke warning. These runs do not establish whether a first-time player will understand the encounter.
+
+All 20 selected Release CTest suites passed. The native input test entered Storm from the previous duel, won in 20.6 seconds without a mistake and retained the record on retry and exit. The low-camera Mage test predicted contact in 0.35 seconds against a ward returning in 0.18 seconds. The ward absorbed the shot. The six-spoke warning with a spell in flight used 5,280 of 6,144 effect vertices in the captured frame. Russian localization checks passed.
+
+## 0.1.83 — Crossed bells (2026-12-30)
+
+**F7**, **7** starts a [three-phase duel](START_AND_DEBUG.md#crossed-bells) on either trials page. The first lock matches Fight pace. Kair then adds a perpendicular beam and finally six spokes. All lanes resolve together with the floor strike. A clean dodge buys 5, 4.5 or 4 seconds to damage the current third of his health. Repeated openings preserve partial damage. Weapon and rune contacts respect both the time limit and the next health threshold. Practice leaves campaign progress and rewards unchanged.
+
+The client uses the same lane directions and clearance for combat, the world, the minimap and review. On a missed beam the review projects a recovery point into a nearby gap, leaving a margin of 32 cm at the beam edges and rim. The jump graph includes repeated pulses, counters and late responses. Each phase reports damage, dodges and missed opportunities. A player can replay a single failure with the original controls and recover the full result afterward.
+
+The lesson results offer the new duel and, when unlocked, the scored Last Peal. The first Fight pace attempt is compared separately with each first combat opening. Retries and isolated practice cannot overwrite the measurements. Re-entering the lesson from the board or loading a character clears them. No save format changes.
+
+In scripted runs at 30, 60 and 144 Hz each class had the same pulse count across rates after deliberately skipping the first opening and dealing partial damage on the second. Warrior needed five pulses, Mage seven, Scout five and Priest six. Passing fractional time between beats prevented the Priest's five-second combo from expiring at 30 Hz. The tests also cover lethal double faults, recovery points across 1,800 positions, retakes and campaign restoration. These are controller checks. First-time player reactions remain a [manual playtest](tests/manual-smoke.md#crossed-bells-0183).
+
+All 19 selected Release CTest suites passed. The native input run reproduced a hit in the second lane despite a 1.08 m jump, then replayed the dodge without overwriting the miss. At 960×540 with a low orbit, the final warning and a real Mage projectile together used 4,392 of 6,144 effect vertices in the captured frame. This sample does not measure peak combat load.
+
+## 0.1.82 — Kair's cadence (2026-12-30)
+
+**F7**, **6** opens a [three-tempo rehearsal](START_AND_DEBUG.md#kairs-cadence) on either trial page. The existing Kair encounter supplies the tracking beam, the fixed lane and the simultaneous floor strike. The hero has to sidestep, jump and connect before Kair raises his ward. One failed exchange counts once even when both checks fail. The echo cannot be killed. The exercise restores the original hero, including prior trial progress, on exit.
+
+The HUD reports beam and height separately in both the lesson and the scored duel. The rehearsal adds first-round exits, a shrinking mark at the hero's feet, an audible jump cue and an arc showing the remaining counter window. The simulation compares the actual contact inside the step with the deadline, including the remaining frame time after a projectile release.
+
+Each tempo records first exit, takeoff, height and distance from the beam at impact, plus time to a confirmed counter. The review plots height and clearance against the chime and release. Players can return to the locked beam or just the follow-up from the result row. A correction leaves the original record intact. No save migration, changes to ore rewards or new art files are required.
+
+The scripted checks cover four classes at 30, 60 and 144 Hz, a one-millisecond deadline boundary, an unsafe return into the beam and isolated retakes. In the native mixed run, the hero jumped 0.87 s before impact, missed the second counter and landed the third. Replaying the second contact left the original score at one of three. The 960×540 low-camera check requires a real shielded attack. The audio test checks the client cue stream. Human timing and listening remain [manual checks](tests/manual-smoke.md#kairs-cadence-0182).
+
+The enemy release regression now primes the first readback after the empty cancellation frames. Two renders of the same release still have to match pixel for pixel after changing the source socket. A separate one-metre offset at launch must visibly move the beam.
+
+Release verification passed all 11 selected CTest suites, including full camera controls, audio delivery, combat effects and releases, trial rules, simulation, forge and runes. The separate `CameraControlsTests.exe --cadence` run passed both viewports. The Russian catalog check passed 4,969 source occurrences.
+
+## 0.1.81 — The Last Peal (2026-12-30)
+
+After a scored Night Choir victory, **F7**, **5** starts [three duels](START_AND_DEBUG.md#the-last-peal) on a shared two-minute clock. The first contact with Roan uses his actual weapon release. A fully absorbed hit leaves his ward intact. Varg checks jump height at the expanding rim. Kair tracks the hero, locks a full lane for 1.75 seconds and tests the sidestep and jump together. Missing both costs one impact. A clean response breaks the ward and opens a damage window.
+
+Click a name in the results to revisit its opening. The table keeps the first verdict, a successful exercise without the trail and the next scored opening until F6. The campaign stores the best time, seals earned across victories and a separate flawless mark in the optional PEAL section of version 29. Earlier saves load with no medals. Practice grants no marks or ore. The Night Choir review draws a guide to the nearest intact crystal after a missed shot. Trial best times now display the saved integer tenths without rounding twice.
+
+### Last Peal validation
+
+The Release test pilot cleared all twelve combinations of Warrior, Mage, Scout and Priest at 30, 60 and 144 simulation steps per second. It replayed each opponent's opening with and without the guide. Checks included a fully shielded Roan hit, all three ways to miss the double toll, successful recovery, invalid record rejection and loading a hero without a PEAL section. These rates describe simulation inputs. They do not measure rendering speed.
+
+Seven targeted Release CTest suites passed in 90.07 seconds. They covered command execution, camera controls, interface, simulation, runes, Iron Bell and forging. The Russian audit covered 4,898 source occurrences and 4,225 entries. The [manual checks](tests/manual-smoke.md#the-last-peal-0181) cover physical play and timing.
+
+After the final floor effect and a concurrent shader update, the Release client rebuilt and both IronBellTests and CameraControlsTests --bell-review passed again. The native test recorded a harmless missed prism, corrected it without the trail, clicked Kair's opening, retried a double fault and earned the third seal in a subsequent scored run. The captured Kair impact used 4,242 of the 6,144 available effect vertices. Other camera angles and simultaneous casts can use more.
+
+## 0.1.80 — Play a warning again (2026-12-29)
+
+[Practise a moment](START_AND_DEBUG.md#practise-a-moment) from a completed trial. Select a strike, revival, crucible blast, shock wave, green seal, crystal beam or echo. E restores the start of the warning. Enter hands control to the player. The cyan trail and gold contact mark show the original route. Y hides the guide. The result compares health lost over the warning and distinguishes contact, absorption, interruption, avoidance and arena mistakes. On a failed crossing the feedback reports missing jump height or distance to the edge. E on the result advances to the next recorded mistake.
+
+Each side holds one starting simulation and at most 65,536 control steps in memory, including focus changes. Camera angles and zoom follow the review samples. The client rebuilds a private simulation with the original time steps, checking its time budget every 32 steps against a two millisecond target per update. It checks the recorded state before enabling control. Events beyond the input limit remain viewable. A retry reuses the checkpoint. Exiting restores the completed fight, its equipment, records and camera. The training copy cannot earn rewards or replace the saved campaign. Presentation effects restart on entry. Save version 29 and combat balance are unchanged.
+
+### Practice validation
+
+All 26 selected Release CTest checks passed in 414.82 seconds. The final camera and practice changes were also checked directly with `IronBellTests.exe` and `CameraControlsTests.exe --bell-review`. The localization audit found 4,847 source occurrences, 4,189 Russian entries and no missing player prose. These checks cover the local test builds. Separate atlas and shader work changed during verification.
+
+The Release simulation replayed 115 contacts across Warrior, Mage, Scout and Priest, including seven fully shielded strikes. The original controls reproduced contact time, remaining health and health lost for all seven event types. The test includes constant 60 Hz and alternating 30, 144 and 120 Hz steps, a focus interruption, a deliberate empty lane with zero damage, correcting that aim, a replayed victory and a mismatched checkpoint. The invalid checkpoint returned to review without changing the result. The pilot exercises the original timing at each step. It does not establish that different step sequences produce identical fights.
+
+The automated native mouse and keyboard test covers Roan's attack, the crucible, a missed and successful wave, a seal, the Choir beam and the echo. It also exercises camera restoration after rotating at the end of the fight, the next mistake button, focus loss, a retry without the trail, switching recorded builds and returning to the campaign. In the Russian 1280×720 captures, stepping left changed Roan's health cost from 8 to 0. A grounded wave attempt showed 24 cm of missing height. Standing at the centre of the echo showed 118 cm to the edge. The [manual checks](tests/manual-smoke.md#practise-a-moment-0180) cover physical input, other window sizes and transfer to a new scored run.
+
+## 0.1.79 — Battle review (2026-12-29)
+
+Press R on the result of Copper, Silver, Iron, Night Choir or a Choir lesson. The [interactive review](START_AND_DEBUG.md#review-a-trial) shows the hero's path, living enemies, shields, attack sectors, rings, crystal lanes, blast and refuge zones. The graph links health loss and mistakes to actual combat steps. V plays the three seconds leading into the selection, slows the last second and stops on the contact. A paired review shows both stage totals together. Tab changes the viewed attempt without switching the live equipment.
+
+The simulation reports the attack's tested position, direction, shape and losses at release, before separation can move the actors. The client samples movement at 10 Hz and keeps extra frames for releases, windups, mechanics, consumables and stage edges. Each attempt holds at most 2,400 frames in memory. Only finished recordings are published to the renderer, through immutable shared ownership. The campaign, loot, rewards and save version 29 are unchanged.
+
+### Night Choir in both orders
+
+The simulation pilot repeated the rank I comparison at 60 Hz in both orders after Copper on each of four level-one heroes. Each row compares no engraving with Watch chime. All 16 ordered pairs completed. In each reversal the same loadout reproduced its split times, damage, health lost, absorption, rune share, mistakes, potions and Duet. No arena mistakes were recorded in this matrix. The pilot earned Duet in every engraved run and none of the unengraved runs.
+
+| Hero | Three pieces | Seconds without / with | Health lost without / with | Potions without / with | Rune absorption |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Warrior | Fortitude | 41.32 / 39.53 | 26 / 1 | 0 / 0 | 10 |
+| Warrior | Momentum | 40.80 / 39.53 | 22 / 4 | 0 / 0 | 10 |
+| Mage | Fortitude | 60.15 / 52.23 | 135 / 50 | 2 / 1 | 24 |
+| Mage | Momentum | 59.30 / 52.23 | 178 / 106 | 2 / 2 | 16 |
+| Scout | Fortitude | 50.05 / 44.33 | 44 / 4 | 1 / 0 | 18 |
+| Scout | Momentum | 46.07 / 43.77 | 56 / 10 | 1 / 0 | 18 |
+| Priest | Fortitude | 61.78 / 57.15 | 56 / 10 | 1 / 0 | 20 |
+| Priest | Momentum | 55.50 / 51.58 | 67 / 20 | 1 / 0 | 20 |
+
+For the Fortitude Mage, the cantors landed nine strikes for 99 health without the rune and six for 50 with it. Kair landed two of five for 36 health and one of three for zero respectively. The crystal stage cost no health in either run. This accounts for the full 85-point difference. Rune absorption was 16 against the cantors and 8 against Kair. These figures include Duet and different enemy uptime. A controlled pilot cannot establish player difficulty or the isolated value of a passive ward.
+
+### Review validation
+
+All 26 selected Release checks passed across two CTest runs (18 + 8). The localization audit covered 4,792 source occurrences and 4,150 Russian entries. The build used the local MSVC and Ninja setup in `build-movement/wild-native`.
+
+The Release pilot completed 31 pairs including the order checks. The recorded stage losses, shield totals, rune share, Duet, mistakes and potion counts reconciled with simulation results. Additional cases cover death, walking out, a 150-second timeout with one missed echo, the last crystal, switching sides, a command-driven retry and retaining a previously published attempt. The command trace reproduced 230 steps with enemy releases.
+
+The native 1280×720 test exercised mouse scrubbing, keyboard navigation, loss of focus, the three-second lead-in, the boss tab, returning to the scorecard and restoring the campaign. Reviewed Russian and English captures in `camera-controls-review`. Human skill transfer and first-time navigation are still open play checks.
+
+Two auxiliary test fixtures needed repair. The effects executable exhausted the default stack before reporting a result. Its large pools, renderer and simulation fixtures now use scoped heap storage. In the lighting fixture, an initial unlit image differed from a second unlit image at seven of 576,000 pixels by one RGB step. The second unlit image exactly matched the distant-light frame. The test now warms readback before taking its reference and retains exact equality for the radius, HUD and portrait checks. No renderer or combat tuning change was needed for either fixture.
+
+## 0.1.78 — Combat and town readability (2026-12-29)
+
+The [visual audit](revisor_resume/2026-12-29-visual-audit.md) used an earlier build. I checked its examples against the working tree with the proving forge present. The original report, comparison images, authored meshes and NPC faces are unchanged.
+
+- **VIS-001** Hostile ground fields now share a dedicated, depth-tested batch after the spell composite. The dark outline and bright core follow the same signed distance as the sector or ring. Terrain, occluders, cover masks and damage tests keep their original roles. The native overlap test samples 24 points along each flank and the arc at two distances during Skyfall and Vigil.
+- **VIS-002** World unit frames stack on the left. Status inspection, casting, the rehearsal board and the equipment layout follow the new positions. The interaction prompt clears the torso. Close zoom uses a lower pivot and allows extra foreground at steep pitch. Neither an attack nor a passing tree triggers the adjustment. The timing banner clears the incoming attack list.
+- **VIS-003** Ten landmark labels sit in the paper margins. The survey strip identifies the nearest resident under the pointer. M keeps the original projection, with a 50 m scale and a distinct objective ring. A short blue pennant marks a personal waypoint within 40 m in the world, with HUD visibility and normal scene depth.
+- **VIS-004** The full-size character window sits 60 logical pixels higher. Its portrait, button and drop regions move together. The XP line states the remaining amount. Native checks exercise Ctrl+1 and Ctrl+2 with both panels open in Russian and English at 80%, 100% and 120%.
+- **VIS-005** The quartermaster faces the approach under a taller awning with a hanging balance sign. The watch hall carries a standard, the cottage has a braced loft and low plants vary along the road. Interaction position and pathing remain unchanged.
+- **VIS-006** Comparing the archived pine pairs against the whole tree isolates 57,777 pixels in the reveal mask. All 17 differences in the archived repeat lie outside it. Three red, seven green and seven blue samples changed by one 8-bit step. Alpha matched everywhere. This is consistent with background rounding. The captures do not establish the source of that rounding. The existing fixed atmosphere clock and strict silhouette check remain in place. The expanded test also moves the camera off axis and back, checks full coverage, repeats the stationary reveal and reports differences separately.
+
+### Visual verification
+
+The Release client rendered spawn, veteran, combat and captain at 960×600, 1280×720 and 1600×900. The native route placed a waypoint on M, checked its world projection and coordinates after closing the paper, then walked across the square and opened trade with E. The 18 selected CTest cases passed. After the final pivot and pennant changes the camera executable and all 11 other relinked client cases passed again. The largest sampled Night Choir frame used 5,304 of 6,144 effect vertices.
+
+The same `CameraControlsTests.exe` (SHA-256 prefix `524B0A5AD4C3`) ran five isolated canopy series and the full gameplay input sequence. All 75 isolated comparisons were pixel-identical. The 15 comparisons after gameplay had no reveal-mask or alpha difference. Each had one background channel differing by one step. In the saved repeat it was red at (679, 551), from 40 to 41. The test still fails if the opening is lost, the mask changes, alpha differs, or a comparison exceeds one background step in one channel.
+
+## 0.1.77 — The proving forge (2026-12-29)
+
+The F7 board now offers a [paired comparison](START_AND_DEBUG.md#compare-two-loadouts) for every unlocked bell and Night Choir. A and B can borrow different tempers and runes. The two fights share the original hero checkpoint. Retry replaces the current result while preserving the other. Practice ends before the permanent record and ore logic. The campaign save format stays at version 29.
+
+The three projected items come from the same worn slots on both sides. The preview and battle both use the inventory's equipment rating and set rules. Forge tests compare the loan with a permanent retemper, including a legendary weapon, an existing Guard item in the bag and the three-piece cap. The battle report counts armour after evasion and before shields. The Watch chime share is part of the shield total. Only actual contacts and effective healing count towards the rune figures.
+
+### Paired combat checks
+
+The Release simulation completed 19 pairs with ordinary commands. The following subset used the same three Fortitude pieces, level-one heroes after Copper, rank I runes, Night Choir and a 60 Hz update. Both attempts used the same decision rules. The pilot invoked a ready rune when the target conditions allowed it.
+
+| Hero | No rune, seconds | Watch chime, seconds | Health lost without / with | Watch chime absorbed |
+| --- | ---: | ---: | ---: | ---: |
+| Warrior | 41.32 | 39.53 | 26 / 1 | 10 |
+| Mage | 60.15 | 52.23 | 135 / 50 | 24 |
+| Scout | 50.05 | 44.33 | 44 / 4 | 18 |
+| Priest | 61.78 | 57.15 | 56 / 10 | 20 |
+
+The Mage lost 85 fewer health points while the rune itself absorbed 24. Enemy uptime and interruptions changed when the pilot used the rune. The pilot also drank two potions without the rune and one with it. This comparison cannot isolate passive mitigation or predict a new player's results. A level-ten Mage on Iron with three Fortitude pieces took 389 damage without the rune and 278 with it. The rune absorbed 153. No changes to combat coefficients, reward values or boss timers.
+
+The native input check covered keyboard and mouse entry, a locked tier, selecting an alternate rune, both fights, the checkpoint card during a beam lock, switching back, retry and campaign return. Captures at 1280 × 720 revealed crowded card headings and independent rounding of phase times. The headings have separate columns, and the report now subtracts rounded checkpoint timestamps so its stage times sum to the displayed finish.
+
+All 14 selected Release suites passed after a camera test correction. An earlier run differed at one background pixel at (679, 551), where red changed from 40 to 41. The opening itself ended at row 544. The camera fixture now requires a substantial opening and exact colour on its revealed pixels. Elsewhere it permits a single one-unit difference in one RGB channel across the frame. The renderer is unchanged. The Russian coverage check passed for 4,723 source occurrences. A first-time human playtest is still pending.
+
 ## 0.1.76 — Night Choir rehearsals (2026-12-29)
 
 The Night Choir page now opens three [standalone exercises](START_AND_DEBUG.md#rehearse-one-mechanic) before the Copper clear. F7 and Tab reach the page. Keys 1–3 and the three buttons launch the same exercises. During combat Tab again selects enemies. Each retry returns to the original campaign checkpoint and re-enters the same lesson. The practice result exits before record, unlock and ore processing. No save version change is required.

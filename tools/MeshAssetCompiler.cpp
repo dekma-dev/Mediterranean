@@ -49,6 +49,14 @@ int wmain(int argc,wchar_t** argv) {
     }
     // The full knee guard has 4464 triangles. Keep the generic prop limit elsewhere.
     if(name==L"Poleyn")limits.triangles=4608;
+    if(part==L"GothicTippet" || part==L"PorterGuard") {
+      // Match the near and field budgets exercised by GeometryTests.
+      const bool close=part.size()==name.size();
+      limits.coordinate=part==L"GothicTippet"?.49f:.39f;
+      limits.triangles=close?9300:1300;
+      limits.vertices=close?4800:680;
+      limits.bytes=close?800*1024:108*1024;
+    }
     if(part==L"WingedCouter" || part==L"ElbowLame") {
       const bool close=part.size()==name.size();
       limits.coordinate=1.18f;

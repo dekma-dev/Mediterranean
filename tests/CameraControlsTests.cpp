@@ -2,12 +2,19 @@
 #include "engine/Engine.h"
 #include "engine/Audio.h"
 #include "game/MapArtwork.h"
+#include "game/Localization.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <vector>
 #include "tests/EmberFixture.h"
-#include "tests/ChoirFixture.h"
+#include "tests/PealFixture.h"
+#include "tests/LanternFixture.h"
+#include "tests/BreadFixture.h"
+#include "tests/TrailCampFixture.h"
+#include "tests/TuskFixture.h"
+#include "tests/WolfFixture.h"
+#include "tests/WatchFixture.h"
 #include "tests/ArrowFixture.h"
 #include "tests/PrayerFixture.h"
 #include "tests/SaltCuttersFixture.h"
@@ -699,29 +706,678 @@ void WatchInput(Renderer& renderer) {
  Check(!d.game->WantsMouseLook() && s.TargetActor() && s.TargetActor()->id==rpg::GateWatch::first,
        "Watch tracker did not select the lookout on the road");
 }
+void CadenceInput(Renderer& renderer,const std::filesystem::path& output,bool compactView=false) {
+ using namespace irontest;
+ using Practice=ui::TrialReview::Practice;
+ using Status=Practice::Phase;
+ using Moment=ui::TrialTape::Moment;
+ Driver d;const auto& s=d.game->State();
+ const auto& b=s.Gate().bell;
+ const auto& hud=d.game->HudInterface();
+ const auto& review=hud.review;
+ const auto& drill=review.practice;
+ const auto initial=s.Save();
+ const auto shot=[&](const wchar_t* file) {
+   Check(renderer.BeginFrame(),"Cadence frame");
+   d.game->Render(renderer);
+   std::cout<<"Cadence frame "<<int(b.beat)<<" round "<<b.round<<" effects "<<renderer.EffectVertices()<<"\n";
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Cadence effect overflow");
+   Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Cadence capture");
+ };
+ const auto press=[&](int key){d.Button(key,true);d.Button(key,false);};
+ const auto click=[&](int x,int y,const wchar_t* file){d.Point(x,y);d.Step();shot(file);press(VK_LBUTTON);};
+ press(VK_F7);
+ if(compactView){press(VK_TAB);press('6');}
+ else click(621,620,L"cadence-board.png");
+ Check(b.Cadence() && !s.Trials().Open(5),"Cadence must work before unlocking the peal");
+ d.Point(864,320);d.Step();
+ d.game->SetCameraOrbit(.8f,.18f,5.8f);
+ bool low=false,jump=false,answer=false;
+ int chimes=0;
+ for(int tick=0;tick<2600 && !s.Gate().Finished();++tick) {
+   auto c=CadenceAct(s,b.round!=1,b.round==0?.87f:.27f);
+   if(compactView && b.beat==Beat::Aim) {
+     c={};
+     const auto p=s.Player();
+     const rpg::Vec2 goal{B::centre.x,B::centre.z-1.8f};
+     if(B::Distance(goal,p)>.24f){c.movement={goal.x-p.x,goal.z-p.z};c.sprint=true;}
+   }
+   if(compactView && b.beat==Beat::Echo){c={};c.ability=1;}
+   d.game->ExecuteCommand(c,1.f/60);
+   const auto& audio=d.game->TakeAudioFrame(1.f/60).events;
+   for(unsigned i=0;i<audio.count;++i)if(audio.cues[i]==sound::Cue::EchoWarning) {
+     Check(b.round==chimes && b.beat==Beat::Echo && b.Remaining()<=B::cueLead &&
+       b.Remaining()>B::cueLead-1.f/60-.001f,"Out-of-sync or duplicate jump sound");
+     ++chimes;
+   }
+   if(compactView) {
+     if(b.wardHits && b.beat==Beat::Echo) {
+       Check(b.round==0 && !b.Replies() && !s.Gate().dealt,"Shielded swing counted as a counter");
+       for(int j=0;j<5;++j)d.game->ExecuteCommand({},1.f/60);
+       shot(L"cadence-small.png");return;
+     }
+     continue;
+   }
+   if(!low && b.beat==Beat::Echo && b.elapsed>.85f) {
+     low=true;shot(L"cadence-low.png");
+     d.game->SetCameraOrbit(.3f,.69f,11.f);
+   }
+   if(!jump && b.round==1 && b.beat==Beat::Echo && b.Remaining()<.38f) {
+     jump=true;shot(L"cadence-jump.png");
+   }
+   if(!answer && b.Answering() && b.beat==Beat::Exposed) {
+     answer=true;shot(L"cadence-answer.png");
+   }
+ }
+ Check(chimes==3,"Missing jump sound in client audio frame");
+ Check(low && jump && answer && s.Gate().phase==Phase::Defeat && b.errors==2 && b.Replies()==1 &&
+       s.Save()==initial,"Mixed cadence scoring");
+ click(853,435,L"cadence-results.png");
+ const auto event=[&](int stage,Moment expected) {
+   const auto* tape=review.Current();
+   Check(hud.panel==ui::Panel::Review && tape && tape->cadence==b.Cadence() &&
+     tape->crossfire==b.Crossfire() && (tape->cadence || tape->crossfire),"Wrong Kair encounter tape");
+   const auto& f=tape->frames[tape->Index(review.cursor)];
+   Check(f.stage==stage && f.moment==expected,"Wrong cadence checkpoint");
+ };
+ event(1,Moment::Counter);
+ shot(L"cadence-review.png");
+ press('E');
+ for(int i=0;i<400 && drill.phase==Status::Loading;++i)d.Step();
+ Check(drill.phase==Status::Ready && b.Answering(),"Counter replay failed to rebuild");
+ press('Y');press(VK_RETURN);
+ for(int i=0;i<400 && drill.phase==Status::Live;++i)d.game->ExecuteCommand(CadenceAct(s),1.f/60);
+ Check(drill.verdict==Practice::Verdict::Clean && s.Save()==initial,"Counter retake");
+ press(VK_ESCAPE);press(VK_ESCAPE);
+ Check(b.Replies()==1 && b.errors==2 && s.Gate().Finished(),"Retake overwrote result");
+ click(390,400,L"cadence-return.png");
+ event(0,Moment::Echo);
+ shot(L"cadence-early.png");
+ press(VK_F7);
+ Check(b.Cadence() && !b.round && !b.errors && !s.Gate().Finished(),"Restart the full lesson");
+ for(int i=0;i<2400 && !s.Gate().Finished();++i)d.game->ExecuteCommand(CadenceAct(s),1.f/60);
+ Check(s.Gate().phase==Phase::Victory && b.Replies()==3 && s.Save()==initial,"Cadence pass");
+ press('5');
+ Check(b.Cadence() && s.Gate().Finished() && !s.Trials().Open(5),"Scored shortcut bypassed the unlock");
+ click(642,568,L"cadence-victory.png");
+ Check(b.Crossfire() && !b.cycle && s.Save()==initial && !s.Trials().Open(5),"Lesson shortcut altered campaign");
+ press(VK_F6);
+ Check(!s.Gate().Active() && s.Save()==initial,"Crossfire shortcut lost campaign");
+ Check(hud.kair.guided.Clean() && !hud.kair.guided.Returned(),"Retry erased the first measured response");
+ press(VK_F7);click(859,619,L"crossfire-board.png");
+ Check(b.Crossfire() && !s.Trials().Open(5),"Fresh hero crossfire entry");
+ d.Point(850,299);d.Step();
+ bool cross=false,spokes=false,impact=false,exposed=false;
+ for(int i=0;i<7200 && !s.Gate().Finished();++i) {
+   auto c=CrossfireAct(s);
+   if(b.round==1 && !b.pulses[1] && b.beat==Beat::Echo) {
+     const auto q=b.BeamAt(0,4.f);
+     const auto p=s.Player();
+     c.movement=B::Distance(q,p)>.22f?rpg::Vec2{q.x-p.x,q.z-p.z}:rpg::Vec2{};
+     c.sprint=true;
+   }
+   d.game->ExecuteCommand(c,1.f/60);
+   if(!cross && b.round==1 && b.beat==Beat::Echo && b.Remaining()<.43f) {
+     Check(b.InBeam(s.Player()) && B::Clearance(s.Player(),b.axis,1)>0,"Secondary beam missing");
+     cross=true;shot(L"crossfire-double.png");
+   }
+   if(!spokes && b.round==2 && b.beat==Beat::Echo && b.Remaining()<.64f) {
+     spokes=true;shot(L"crossfire-six.png");
+   }
+   if(!impact && b.round==2 && b.beat==Beat::Aftershock && b.elapsed>.11f) {
+     impact=true;shot(L"crossfire-impact.png");
+   }
+   if(!exposed && b.round==2 && b.beat==Beat::Exposed) {
+     exposed=true;shot(L"crossfire-exposed.png");
+   }
+ }
+ Check(cross && spokes && impact && exposed && b.errors==1 && b.openings[1]==B::Test::Beam &&
+       s.Gate().phase==Phase::Victory && s.Save()==initial,"Crossfire phases or damage");
+ Check(hud.kair.crossed.Returned() && !hud.kair.guided.Returned() && !review.transfer.rows[1].unaided,
+       "Practice, scored and crossfire contacts mixed");
+ click(418,433,L"crossfire-result.png");event(1,Moment::Echo);
+ Check(review.Current()->frames[review.Current()->Index(review.cursor)].lanes==2,"Secondary beam lost on replay");
+ shot(L"crossfire-review.png");
+ press('E');
+ for(int i=0;i<400 && drill.phase==Status::Loading;++i)d.Step();
+ Check(drill.phase==Status::Ready && b.Lanes()==2,"Wrong crossfire checkpoint");
+ press('Y');press(VK_RETURN);
+ for(int i=0;i<220 && drill.phase==Status::Live;++i)d.game->ExecuteCommand(CrossfireAct(s),1.f/60);
+ Check(drill.Passed() && !review.transfer.rows[2].unaided,"Crossfire correction");
+ press(VK_ESCAPE);press(VK_ESCAPE);
+ click(843,396,L"crossfire-recovered.png");event(0,Moment::Counter);
+ press(VK_F6);
+ Check(!s.Gate().Active() && s.Save()==initial && !s.Trials().seals,"Crossfire changed campaign");
+ press(VK_F7);press(VK_TAB);press('7');
+ Check(b.Crossfire() && !b.round && !b.pulses[0],"Crossfire keyboard entry");
+ press(VK_F6);
+ press(VK_F7);press('6');
+ Check(b.Cadence() && !ui::KairStudy::Seen(hud.kair.guided) && !ui::KairStudy::Seen(hud.kair.crossed),
+   "Re-entering training retained old measurements");
+ for(int i=0;i<2400 && !s.Gate().Finished();++i)d.game->ExecuteCommand(CadenceAct(s),1.f/60);
+ press('7');
+ Check(b.Crossfire() && hud.kair.guided.Returned(),"Keyboard duel lost the new sample");
+ press(VK_F6);
+ Check(d.game->RestoreSnapshot(initial) && !ui::KairStudy::Seen(hud.kair.guided) &&
+   !ui::KairStudy::Seen(hud.kair.crossed),"Kair notes leaked through load");
+}
+// A low orbit hides the opposite rim. Carry a real mage projectile
+// across the six-spoke warning and check the full render submission.
+void CrossfireCast(Renderer& renderer,const std::filesystem::path& output) {
+ using namespace irontest;
+ auto mage=std::make_unique<rpg::Simulation>();
+ Check(mage->CreateCharacter(rpg::ClassId::Mage,"Vesta"),"Crossfire mage");
+ Driver d;
+ d.frame.width=960;d.frame.height=540;
+ Check(d.game->RestoreSnapshot(mage->Save()),"Load crossfire mage");
+ for(int key:{int(VK_F7),int('7')}){d.Button(key,true);d.Button(key,false);}
+ const auto& s=d.game->State();
+ const auto& b=s.Gate().bell;
+ Check(b.Crossfire() && s.Class()==rpg::ClassId::Mage,"Enter mage challenge");
+ d.game->SetCameraOrbit(-.48f,.18f,6.9f);
+ int flight=0;
+ for(int i=0;i<7200 && !s.Gate().Finished();++i) {
+   auto c=CrossfireAct(s);
+   if(b.Lanes()==3 && b.beat==B::Beat::Echo && b.elapsed>.62f && !s.Attacking() && !flight &&
+      !b.InBeam(s.Player()))c.ability=s.Cooldown(1)>0?0:1;
+   d.game->ExecuteCommand(c,1.f/60);
+   if(b.Lanes()==3 && b.beat==B::Beat::Echo && s.ProjectileInFlight() && ++flight==3) {
+     Check(b.plates && b.Edge(s.Player())>0,"Spell crossed the wrong warning");
+     Check(renderer.BeginFrame(),"Low-orbit crossfire");
+     d.game->Render(renderer);
+     std::cout<<"Six spokes with mage projectile: "<<renderer.EffectVertices()<<" vertices\n";
+     Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Mage crowded out the warning");
+     Check(renderer.Capture((output/L"crossfire-mage-low.png").wstring()) && renderer.EndFrame(false),
+       "Low-orbit projectile capture");
+     return;
+   }
+ }
+ Check(false,"Missing projectile during six-spoke warning");
+}
+void TrailInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,bool compact) {
+ using namespace camptest;
+ const auto& s=d.game->State();
+ const auto shot=[&](const char* name) {
+   Check(renderer.BeginFrame(),"Camp frame");d.game->Render(renderer);
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Camp effect budget");
+   const auto path=output/(std::string("camp-")+name+(compact?"-small.png":".png"));
+   Check(renderer.Capture(path.wstring()) && renderer.EndFrame(false),"Camp frame capture");
+ };
+ const auto key=[&](int code){d.Button(code,true);d.Button(code,false);};
+ const auto click=[&](int x,int y) {
+   d.Point(compact?3*x/4:x,compact?3*y/4:y);d.Step();key(VK_LBUTTON);d.Point(481,320);
+ };
+ const auto order=s.Watch();
+ if(compact) {
+   key(VK_F8);shot("stove-route");click(829,467);d.Settle();
+ }
+ Check(order.bread.ByHeat(s.Player()),"Cannot reach stove");
+ key('E');
+ Check(s.Watch().camp.Baking(),"E did not start baking");
+ bool loaded=false;
+ for(int n=0;n<700 && s.Watch().camp.Baking();++n) {
+   const auto w=s.Watch();
+   if(Bake(w).interact) {
+     if(w.camp.stroke==1) {
+       Check(d.game->RestoreSnapshot(s.Save()),"Oven reload");
+       d.game->SetCameraOrbit(compact?-.88f:-1.89f,.28f,5.6f);
+       shot("oven");loaded=true;
+     }
+     key('E');
+   } else d.Step();
+ }
+ Check(loaded && s.Watch().camp.loaves==3 && !s.Watch().camp.Busy(),"No finished bread");
+ d.Settle();key(VK_F8);shot("directory");click(713,391);
+ Check(d.game->HudInterface().hasWaypoint &&
+       LanternRun::Distance(d.game->HudInterface().waypoint,order.bread.Oven())<.01f,"Oven pin");
+ key(VK_F8);shot("pin");click(1102,269);
+ key(VK_F8);shot("departure");click(716,467);d.Settle();
+ if(compact){key(VK_F8);shot("farm-route");click(612,467);d.Settle();}
+ Check(BreadRun::AtFarm(s.Player()),"Farm coach after baking");
+ Check(d.game->HudInterface().hasWaypoint &&
+       LanternRun::Distance(d.game->HudInterface().waypoint,C::sites[0].point)<.01f,"Camp pin after coach");
+ for(int n=0;n<400 && C::Nearby(s.Player())<0;++n)
+   d.game->ExecuteCommand(lanterntest::Approach(s.Player(),C::sites[0].point),1.f/60);
+ d.Settle();
+ Check(C::Nearby(s.Player())==0 && !d.game->HudInterface().hasWaypoint,"Camp pin did not clear on arrival");
+ d.game->SetCameraOrbit(-2.53f,.39f,7.4f);shot("cold");
+ key('E');d.Settle();shot("light");d.Settle();
+ Check(s.Watch().camp.home==0 && s.Watch().camp.loaves==3,"E did not bind camp");
+ const auto dead=At(s,WorldMap::spawn,0);
+ Check(d.game->RestoreSnapshot(dead),"Fallen hero");d.Settle();shot("return");
+ key(VK_RETURN);
+ Check(s.Watch().atVillage && s.Watch().camp.loaves==3,"Free village recovery");
+ Check(d.game->RestoreSnapshot(dead),"Fallen hero again");d.Settle();
+ d.Button(VK_SHIFT,true);key(VK_RETURN);d.Button(VK_SHIFT,false);d.Settle();
+ Check(s.Health()>0 && s.Watch().camp.loaves==2 && C::Nearby(s.Player())==0,"Shift recovery");
+ shot("home");
+}
+void HuntInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,bool compact) {
+ using namespace rpg;
+ using P=TuskHunt::Phase;
+ const auto& s=d.game->State();
+ auto hero=std::make_unique<Simulation>();
+ if(compact)d.frame.width=960,d.frame.height=540;
+ Check(hero->CreateCharacter(compact?ClassId::Mage:ClassId::Warrior,"Marsh") &&
+       d.game->RestoreSnapshot(hero->Save()),"Hunter setup");
+ unsigned peak=0,frames=0;
+ const auto shot=[&](const wchar_t* name){
+   Check(renderer.BeginFrame(),"Hunt frame");d.game->Render(renderer);
+   peak=std::max(peak,renderer.EffectVertices());++frames;
+   if(renderer.EffectVertices()+6>Renderer::maxEffectVertices)
+     std::cerr<<"Hunt overload at "<<int(s.Watch().hunt.phase)<<" / "<<s.Watch().hunt.time<<"s\n";
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Hunt effect budget");
+   if(!name){Check(renderer.EndFrame(false),"Wave frame");return;}
+   const std::wstring file=std::wstring(L"tusk-")+name+(compact?L"-small.png":L".png");
+   Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Hunt capture");
+ };
+ const auto f8=[&](){d.Button(VK_F8,true);d.Button(VK_F8,false);};
+ const auto ride=[&](){
+   d.Point(compact?537:716,compact?351:468);d.Step();
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);d.Point(460,300);
+ };
+ d.Settle();f8();shot(L"board");ride();
+ Check(TuskHunt::NearHorn(s.Player()) && !s.Watch().hunt.Active(),"F8 hunt ride");
+ d.Settle();shot(L"horn");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().hunt.Active() && s.TargetActor() && s.TargetActor()->id==TuskHunt::id,"Horn did not call tusker");
+ unsigned seen=0;
+ for(int n=0;n<60*35 && s.Watch().hunt.Active();++n) {
+   d.game->ExecuteCommand(watchtest::Lure(s),1.f/60);
+   const auto h=s.Watch().hunt;
+   if(h.phase==P::Sight && h.time>1.65f && !(seen&1)) {shot(L"aim");seen|=1;}
+   if(h.phase==P::Lock && h.time>.53f && !(seen&2)) {shot(L"lock");seen|=2;}
+   if(h.phase==P::Charge && h.time>.26f && !(seen&4)) {shot(L"charge");seen|=4;}
+   if(h.phase==P::Stagger && h.time>.18f && !(seen&8)) {shot(L"crash");seen|=8;}
+   if(h.phase==P::Stamp && h.time>.67f && !(seen&16)) {shot(L"stamp");seen|=16;}
+   if(h.phase==P::Stagger && !h.Armoured() && h.time>1.5f && !(seen&32)) {shot(L"strike");seen|=32;}
+ }
+ Check(seen==63 && s.Watch().hunt.Won() && s.Gold()==TuskHunt::gold,"Hunt victory");
+ for(int n=0;n<300 && !s.CanTakeCoach();++n)d.Step();
+ Check(s.CanTakeCoach(),"Post-hunt combat did not clear");
+ shot(L"clear");f8();shot(L"return");ride();
+ if(!s.Watch().atVillage)shot(L"return-missed");
+ Check(s.Watch().atVillage && s.Watch().hunt.Won(),"F8 return after hunt");
+ const auto paid=s.Gold();
+ const auto wolfButton=[&](){
+   d.Point(compact?627:836,compact?54:72);d.Step();
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);d.Point(460,300);
+ };
+ using Rescue=WolfRescue;
+ using Stage=Rescue::Phase;
+ d.Settle();f8();shot(L"wolf-contract");wolfButton();
+ Check(Rescue::Near(s.Player()) && !s.Watch().rescue.Active(),"Wolf coach did not reach the snare");
+ d.Settle();shot(L"snare");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().rescue.Active() && s.TargetActor() && s.TargetActor()->id==Rescue::hunter,"Missing rescue target");
+ unsigned wolfSeen=0;
+ for(int n=0;n<60*55 && s.Watch().rescue.Active();++n) {
+   const auto w=s.Watch().rescue;
+   if(w.phase==Stage::Draw && w.lane==1)d.game->SetCameraOrbit(2.6f,.27f,8.5f);
+   else if(w.phase==Stage::Flank)d.game->SetCameraOrbit(.58f,.72f,12.7f);
+   d.game->ExecuteCommand(watchtest::SaveWolf(s,compact),1.f/60);
+   const auto& v=s.Watch().rescue;
+   if(n%12==0)shot(nullptr);
+   if(v.phase==Stage::Draw && v.time>.14f && !(wolfSeen&1)){shot(L"wolf-draw");wolfSeen|=1;}
+   if(v.phase==Stage::Turn && v.time>.22f && !(wolfSeen&2)){shot(L"wolf-cut");wolfSeen|=2;}
+   if(v.phase==Stage::Blast && v.time>.58f && !(wolfSeen&4)){shot(L"wolf-lock");wolfSeen|=4;}
+   if(v.phase==Stage::Flank && v.time>.72f && !(wolfSeen&8)){shot(L"wolf-flank");wolfSeen|=8;}
+   if(v.phase==Stage::Bolt && v.time>.31f && !(wolfSeen&16)){shot(L"wolf-guard");wolfSeen|=16;}
+   if(v.phase==Stage::Turn && v.broken==3 && v.time>.38f && !(wolfSeen&32)){shot(L"wolf-finish");wolfSeen|=32;}
+   if(v.phase==Stage::Draw && v.lane==1 && v.time>.2f && !(wolfSeen&64)){shot(L"wolf-low");wolfSeen|=64;}
+ }
+ Check(wolfSeen==(compact?111u:127u) && s.Watch().rescue.Saved() && s.Health()==s.MaxHealth() &&
+   s.Gold()==paid && !s.Watch().rescue.wounds,"Native snare, bolt or exposed hunter");
+ for(int n=0;n<300 && !s.CanTakeCoach();++n)d.Step();
+ d.game->SetCameraOrbit(-1.2f,.28f,4.6f);d.Settle();shot(L"wolf-freed");
+ f8();shot(L"wolf-send");wolfButton();
+ Check(s.Watch().rescue.phase==Stage::Rest,"Rest control missed");
+ d.Settle();f8();shot(L"wolf-recall");wolfButton();
+ Check(s.Watch().rescue.phase==Stage::Follow && s.Watch().rescue.wolf.visible,"Call control missed");
+ d.Settle();f8();shot(L"wolf-return");ride();
+ Check(s.Watch().atVillage && s.Watch().rescue.wolf.visible,"Companion lost after coach");
+ d.game->SetCameraOrbit(.45f,.21f,5.8f);d.Settle();shot(L"wolf-home");
+ d.Settle();f8();shot(L"storm-board");ride();
+ Check(TuskHunt::NearHorn(s.Player()) && !s.Watch().hunt.Active(),"F8 storm ride");
+ d.Settle();shot(L"trophy");
+ d.Button('E',true);d.Button('E',false);
+ Check(s.Watch().hunt.Challenge() && s.Watch().hunt.broken==0,"Trophy did not start rematch");
+ unsigned stormSeen=0;
+ for(int n=0;n<60*60 && s.Watch().hunt.Active();++n) {
+   d.game->ExecuteCommand(watchtest::Lure(s),1.f/60);
+   const auto h=s.Watch().hunt;
+   if(h.phase==P::Lock && h.time>.33f && !(stormSeen&1)){shot(L"storm-lock");stormSeen|=1;}
+   if(!h.Pulse())continue;
+   // Sample the build-up, discharge and the widest visible arc, including
+   // repeated waves after the initial armour break.
+   if(n%10==0)shot(nullptr);
+   if(h.time>.97f && !(stormSeen&2)){shot(L"lightning");stormSeen|=2;}
+   if(h.Sheltered(s.Player()) && h.Front()>4.f && !h.Passed() && !(stormSeen&4)){shot(L"shelter");stormSeen|=4;}
+   if(h.storm.crossing==TuskHunt::Crossing::Shelter && !(stormSeen&8)){shot(L"safe");stormSeen|=8;}
+   if(h.broken==7 && h.Arrival(s.Player())<.35f && !h.Passed() && !(stormSeen&16)){shot(L"leap");stormSeen|=16;}
+   if(h.storm.crossing==TuskHunt::Crossing::Jump && !(stormSeen&32)){shot(L"crest");stormSeen|=32;}
+ }
+ Check(stormSeen==63 && s.Watch().hunt.Won() && s.Watch().hunt.storm.best.seals==7 && s.Gold()==paid,
+   "Native storm crossing, clean win or bounty replay");
+ for(int n=0;n<300 && !s.CanTakeCoach();++n)d.Step();
+ shot(L"storm-clear");f8();shot(L"storm-result");ride();
+ Check(s.Watch().atVillage && s.Gold()==paid && s.Watch().hunt.storm.best.seals==7,"Return with marks");
+ // With the grain receipt the hunt moves underneath the other contract.
+ // Exercise that separate layout and verify that an unused ride is free.
+ if(compact)Check(hero->Load(s.Save()),"Carry storm records into the grain route");
+ hero->Update(1.f/60,lanterntest::Begin());
+ for(int n=0;n<3600 && !hero->Watch().lanterns.Paid();++n)
+   hero->Update(1.f/60,lanterntest::Cover(*hero,0));
+ hero->Update(1.f/60,breadtest::Order(WatchOrder::Bread));
+ for(int n=0;n<2700 && !hero->Watch().bread.Choosing();++n)
+   hero->Update(1.f/60,breadtest::Drive(*hero));
+ hero->Update(1.f/60,breadtest::Order(WatchOrder::VillageOven));
+ Check(hero->Watch().bread.Delivered() && d.game->RestoreSnapshot(hero->Save()),"Hunt after delivery");
+ const auto gold=s.Gold();
+ for(bool back:{false,true}) {
+   d.Settle();f8();shot(back?L"orchard-home":L"orchard");
+   d.Point(compact?615:820,compact?426:568);d.Step();
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+   Check((back?s.Watch().atVillage:TuskHunt::NearHorn(s.Player())) && s.Gold()==gold && !s.Watch().hunt.Active() &&
+         s.Watch().bread.Delivered(),"Hunt strip covered another action or changed the delivery");
+   Check(s.Watch().hunt.storm.best.seals==(compact?7u:0u),"Farm route changed the storm record");
+ }
+ std::cout<<"Hunt "<<(compact?960:1280)<<" / "<<frames<<" samples / peak "<<peak<<"/"<<Renderer::maxEffectVertices<<" effect vertices\n";
+}
+void GrainInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,bool compact,bool camp=false) {
+ using namespace breadtest;
+ const auto& s=d.game->State();
+ const auto shot=[&](const wchar_t* name){
+   Check(renderer.BeginFrame(),"Grain frame");d.game->Render(renderer);
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Grain effect budget");
+   Check(renderer.Capture((output/name).wstring()) && renderer.EndFrame(false),"Grain capture");
+ };
+ const auto open=[&](){d.Button(VK_F8,true);d.Button(VK_F8,false);};
+ const auto click=[&](int x) {
+   d.Point(compact?3*x/4:x,compact?351:468);d.Step();
+   d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);d.Point(462,288);
+ };
+ auto fresh=std::make_unique<Simulation>();
+ if(compact) {
+   d.frame.width=960;d.frame.height=540;
+   Check(fresh->CreateCharacter(ClassId::Mage,"Mira"),"Grain mage");
+   fresh->Update(1.f/60,watchtest::Start(true));
+   for(int n=0;n<1800 && !fresh->Watch().Paid();++n)fresh->Update(1.f/60,watchtest::Play(*fresh,n,60,1));
+   for(int n=0;n<180;++n)fresh->Update(1.f/60,{});
+   fresh->Update(1.f/60,Order(WatchOrder::Home));
+   Check(fresh->Watch().Paid() && fresh->Watch().cut && fresh->Watch().atVillage,"Grain gate history");
+ }
+ fresh->Update(1.f/60,lanterntest::Begin());
+ for(int n=0;n<3600 && !fresh->Watch().lanterns.Paid();++n)
+   fresh->Update(1.f/60,lanterntest::Cover(*fresh,compact?0:2));
+ Check(fresh->Watch().lanterns.Paid() && d.game->RestoreSnapshot(fresh->Save()),"Grain campaign");
+ const int gold=s.Gold();
+ d.Settle();open();
+ shot(compact?L"grain-contract-small.png":L"grain-contract.png");
+ click(714);
+ Check(s.Watch().bread.phase==B::Phase::Ready,"Grain board action");
+ unsigned seen=0;
+ for(int i=0;i<2700 && !s.Watch().bread.Choosing();++i) {
+   const auto command=Drive(s,compact?0:2);
+   if(command.interact) {d.Button('E',true);d.Button('E',false);}
+   else d.game->ExecuteCommand(command,1.f/60);
+   const auto b=s.Watch().bread;
+   if(b.Flying() && b.elapsed>.59f && !(seen&1)) {
+     d.game->SetCameraOrbit(-2.36f,.58f,10.8f);
+     shot(compact?L"grain-throw-small.png":L"grain-throw.png");seen|=1;
+   }
+   if(!compact && b.canCatch && b.Window(s.Watch().lanterns)-b.elapsed<.12f && !(seen&16)) {
+     d.game->SetCameraOrbit(-.25f,.26f,5.7f);shot(L"grain-receive.png");seen|=16;
+   }
+   if(!compact && b.Carrying() && !(seen&2)) {
+     d.game->SetCameraOrbit(2.32f,.29f,5.75f);shot(L"grain-carry.png");seen|=2;
+   }
+   if(!compact && b.Dropped() && !(seen&4)) {
+     d.game->SetCameraOrbit(3.1f,.69f,10.f);shot(L"grain-spill.png");seen|=4;
+   }
+   if(!compact && b.Moving() && b.stop==2 && b.elapsed>.93f && !(seen&8)) {
+     d.game->SetCameraOrbit(1.16f,.45f,8.6f);shot(L"grain-road.png");seen|=8;
+     Check(d.game->RestoreSnapshot(s.Save()),"Moving cart restore");
+   }
+ }
+ Check(seen==(compact?1u:31u) && s.Watch().bread.Choosing() && s.Watch().bread.caught==(compact?7u:5u),"Grain delivery");
+ d.Settle();open();
+ shot(compact?L"grain-choice-small.png":L"grain-choice.png");
+ click(compact?829:612);
+ const auto b=s.Watch().bread;
+ Check(b.Delivered() && (b.phase==B::Phase::Pass)==compact && d.game->RestoreSnapshot(s.Save()),"Grain handover");
+ d.Settle();open();shot(compact?L"grain-service-small.png":L"grain-service.png");
+ click(compact?612:722);Check(B::AtFarm(s.Player()),"Coach to farm");d.Settle();open();
+ shot(compact?L"grain-return-small.png":L"grain-return.png");click(722);
+ Check(s.Watch().atVillage && s.Gold()==gold,"Return home");
+ if(!compact) {
+   for(int i=0;i<220 && !b.ByHeat(s.Player());++i)d.game->ExecuteCommand(lanterntest::Approach(s.Player(),b.Oven()),1.f/60);
+   Check(b.ByHeat(s.Player()),"Village oven out of reach");
+   d.Settle();d.game->SetCameraOrbit(-1.89f,.32f,6.2f);shot(L"grain-oven.png");
+ } else {
+   d.Settle();open();shot(L"grain-pass-route.png");click(829);
+   Check(s.Watch().atPass && s.Watch().Paid() && b.ByHeat(s.Player()),"Coach to the watch oven");
+   d.Settle();shot(L"grain-pass-oven.png");
+   open();shot(L"grain-pass-return.png");click(722);
+   Check(s.Watch().atVillage && s.Watch().cut && s.Gold()==gold,"Coach from watch oven");
+ }
+ if(camp)TrailInput(d,renderer,output,compact);
+}
+
+void LanternInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,bool compact) {
+ using namespace lanterntest;
+ const auto& s=d.game->State();
+ const auto shot=[&](const wchar_t* name){
+   Check(renderer.BeginFrame(),"Lantern frame");d.game->Render(renderer);
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Lantern effect budget");
+   Check(renderer.Capture((output/name).wstring()) && renderer.EndFrame(false),"Lantern capture");
+ };
+ if(compact) {
+   d.frame.width=960;d.frame.height=540;
+   auto fresh=std::make_unique<Simulation>();
+   Check(fresh->CreateCharacter(ClassId::Priest,"Alma") && d.game->RestoreSnapshot(fresh->Save()),"Lantern priest");
+ }
+ const int gold=s.Gold();
+ d.Settle();d.Button(VK_F8,true);d.Button(VK_F8,false);
+ d.Point(compact?261:348,compact?426:568);d.Step();
+ shot(compact?L"lantern-board-small.png":L"lantern-board.png");
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(s.Watch().lanterns.Active() && !s.Watch().Posted(),"Lantern dispatch click");
+ d.Point(615,301);
+ unsigned shots=0;
+ for(int i=0;i<2400 && !s.Watch().lanterns.Paid();++i) {
+   d.game->ExecuteCommand(Cover(s,compact?0:2),1.f/60);
+   const auto l=s.Watch().lanterns;
+   if(!compact && i==84)shot(L"lantern-walk.png");
+   if(l.Incoming() && l.charge>0 && !l.Ready() && l.post==0 && !(shots&1)) {
+     shots|=1;
+     if(!compact)shot(L"lantern-seal.png");
+   }
+   if(!compact && l.Incoming() && l.post==1 && !l.wounds && l.Remaining()<.43f && !(shots&2)) {
+     shots|=2;d.game->SetCameraOrbit(-2.39f,.71f,11.f);shot(L"lantern-rim.png");
+   }
+   if(!compact && l.Down() && l.aid>.34f && l.aid<.7f && !(shots&4)) {
+     shots|=4;d.game->SetCameraOrbit(.28f,.36f,6.3f);shot(L"lantern-aid.png");
+   }
+   if(l.post==2 && l.Incoming() && l.Ready() && l.Remaining()<.31f && !(shots&8)) {
+     shots|=8;d.game->SetCameraOrbit(-1.4f,compact?.43f:.57f,compact?8.5f:11.8f);
+     shot(compact?L"lantern-cross-small.png":L"lantern-cross.png");
+   }
+   if(l.post==2 && l.Reflected() && l.elapsed>.18f && !(shots&16)) {
+     shots|=16;
+     if(!compact)shot(L"lantern-reflect.png");
+   }
+ }
+ Check(shots==(compact?25u:31u) && s.Gold()==gold+(compact?30:26) && s.Watch().lanterns.Paid(),
+       "Lantern recovery or reward");
+ const auto save=s.Save();
+ Check(d.game->RestoreSnapshot(save) && s.Watch().lanterns.Paid(),"Lantern reload");
+ if(!compact) {
+   d.game->SetCameraOrbit(1.3f,.8f,11.f);shot(L"lantern-return.png");
+   for(int i=0;i<550 && !s.Watch().atVillage;++i)
+     d.game->ExecuteCommand(Approach(s.Player(),WorldMap::spawn),1.f/60);
+   Command road;road.watchOrder=WatchOrder::Road;
+   d.game->ExecuteCommand(road,1.f/60);
+   Check(s.Watch().Posted(),"Gate after lanterns");
+   for(int j=0;j<300 && !s.Watch().lanterns.diversionUsed;++j) {
+     Command c;if(j<48)c.movement={0,1};
+     d.game->ExecuteCommand(c,1.f/60);
+     if(s.Watch().alarm>2.2f && shots==31) {
+       d.game->SetCameraOrbit(-.28f,.33f,9.7f);
+       shot(L"lantern-signal.png");shots|=32;
+     }
+   }
+   Check(shots==63 && s.Watch().lanterns.diversionUsed && s.Watch().delay>3.9f && !s.Watch().rung,
+     "Gate signal after native reload");
+ }
+}
+void StormInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,bool scored,bool compact=false) {
+ using namespace irontest;
+ using Drill=ui::TrialReview::Practice;
+ const auto& s=d.game->State();
+ const auto& b=s.Gate().bell;
+ const auto& review=d.game->HudInterface().review;
+ const auto press=[&](int key){d.Button(key,true);d.Button(key,false);};
+ if(compact) {
+   d.frame.width=960;d.frame.height=540;
+   auto mage=std::make_unique<rpg::Simulation>();
+   Check(mage->CreateCharacter(rpg::ClassId::Mage,"Vesta") && d.game->RestoreSnapshot(mage->Save()),"Storm mage");
+ }
+ const auto save=s.Save();
+ const auto shot=[&](const wchar_t* file) {
+   Check(renderer.BeginFrame(),"Storm frame");
+   d.game->Render(renderer);
+   std::cout<<"Storm round "<<b.round<<" beat "<<int(b.beat)<<" effects "<<renderer.EffectVertices()<<"\n";
+   Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Storm overflow");
+   Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Storm capture");
+ };
+ if(!scored)press(VK_F7);
+ if(compact){press(VK_TAB);press('8');}
+ else {
+   d.Point(scored?1136:929,scored?485:619);d.Step();
+   shot(scored?L"storm-unlock.png":L"storm-board.png");
+   press(VK_LBUTTON);
+ }
+ Check(b.Storm() && b.Rehearsing()!=scored && b.wave==3,"Wrong Storm entry or lock");
+ d.Point(865,328);d.Step();
+ d.game->SetCameraOrbit(compact?0.f:.24f,compact?.17f:.83f,compact?7.6f:12.4f);
+ unsigned views=0;
+ int shots=0;
+ bool late=false;
+ for(int j=0;j<7200 && !s.Gate().Finished();++j) {
+   auto c=CrossfireAct(s);
+   if(compact && !b.round && b.Breached() && b.pulses[0]==1) {
+     c={};
+     const float until=B::breaches[0]-b.AnswerAge();
+     if(!s.Attacking() && until<=combat::Contact(true)/rpg::ClassAttackRate(s.Class(),true)-.14f)c.ability=1;
+   }
+   if(!scored && !compact && b.round==1 && !b.pulses[1] && b.beat==B::Beat::Echo) {
+     const auto p=s.Player(),q=b.BeamAt(5.1f,5.1f);
+     c.movement=B::Distance(p,q)>.25f?rpg::Vec2{q.x-p.x,q.z-p.z}:rpg::Vec2{};
+     c.sprint=true;
+   }
+   if(compact && b.round==2 && b.beat==B::Beat::Echo && b.elapsed>.52f && !s.Attacking() && !shots)
+     c.ability=s.Cooldown(1)>0?0:1;
+   d.game->ExecuteCommand(c,1.f/60);
+   if(compact) {
+     if(!late && b.Breached() && s.ProjectileInFlight() && b.pulses[0]==1) {
+       const float delay=(combat::Contact(s.HeavyAttack())-s.AttackSeconds())/s.AttackRate();
+       Check(b.LateContact(B::regent,delay,0),"Late shot predicted as on time");
+       shot(L"storm-late.png");late=true;
+     }
+     if(!b.round && b.beat==B::Beat::Aim && b.pulses[0]==1)
+       Check(b.CurrentToll().lateShot && b.errors==1 && !s.Gate().dealt,"Shot credited after shield");
+     if(b.round==2 && b.beat==B::Beat::Echo && s.ProjectileInFlight() && ++shots==3) {
+       Check(late && b.wardHits && b.errors==1,"Late replay shot did not connect with ward");
+       shot(L"storm-mage-low.png");return;
+     }
+     continue;
+   }
+   if(b.beat==B::Beat::Echo && b.elapsed>.36f && !(views&(1u<<b.round))) {
+     views|=1u<<b.round;
+     if(!scored)shot(!b.round?L"storm-turn.png":b.round==1?L"storm-eye.png":L"storm-six.png");
+   }
+   if(b.round==2 && b.beat==B::Beat::Echo && b.Remaining()<.32f && !(views&8)) {
+     views|=8;if(!scored)shot(L"storm-locked.png");
+   }
+   if(b.round==2 && b.beat==B::Beat::Aftershock && b.elapsed>.105f && !(views&16)) {
+     views|=16;if(!scored)shot(L"storm-impact.png");
+   }
+ }
+ Check(views==31 && s.Gate().phase==Phase::Victory && b.errors==int(!scored),"Storm native playthrough");
+ if(scored) {
+   Check(s.Trials().best[5] && s.Trials().clean&32 && s.Trials().seals==7 && s.Trials().Ore()==11,"Storm rewards");
+   shot(L"storm-victory.png");press(VK_F7);
+   Check(!b.Rehearsing() && b.Storm() && s.Trials().best[5] && !b.cycle,"Storm retry");
+ } else {
+   Check(!s.Trials().best[5] && s.Save()==save && b.openings[1]==B::Test::Outer,"Invalid practice reward");
+   d.Point(425,434);d.Step();shot(L"storm-result.png");press(VK_LBUTTON);
+   Check(review.Current() && review.Current()->Storm() && d.game->HudInterface().panel==ui::Panel::Review,
+      "Storm review");
+   shot(L"storm-review.png");press('E');
+   for(int k=0;k<450 && review.practice.phase==Drill::Phase::Loading;++k)d.Step();
+   Check(review.practice.phase==Drill::Phase::Ready && b.round==1,"Storm rebuild");
+   press('Y');press(VK_RETURN);
+   for(int k=0;k<200 && review.practice.phase==Drill::Phase::Live;++k)
+     d.game->ExecuteCommand(CrossfireAct(s),1.f/60);
+   Check(review.practice.Passed() && !review.transfer.rows[2].unaided,"Storm correction");
+   press(VK_ESCAPE);press(VK_ESCAPE);
+   Check(b.errors==1 && s.Save()==save,"Storm retake leaked");
+ }
+ press(VK_F6);
+ Check(!s.Gate().Active() && (scored?s.Trials().best[5]!=0:s.Save()==save),"Storm return");
+}
 void BellInput(Renderer& renderer,const std::filesystem::path& output) {
+ CadenceInput(renderer,output);
  using namespace irontest;
  Driver d;const auto& s=d.game->State();
  const auto shot=[&](const wchar_t* file) {
    Check(renderer.BeginFrame(),"Bell frame");
    d.game->Render(renderer);
+   if(s.Gate().bell.Peal() && !s.Gate().Finished()) {
+     std::cout<<"Peal frame "<<int(s.Gate().bell.beat)<<" effects "<<renderer.EffectVertices()<<"\n";
+     Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Peal clipped an effect");
+   }
    if(s.Gate().bell.Choir() && !s.Gate().Finished()) {
      std::cout<<"Choir frame "<<int(s.Gate().bell.beat)<<" effects "<<renderer.EffectVertices()<<"\n";
      Check(renderer.EffectVertices()+6<=Renderer::maxEffectVertices,"Choir clipped a combat effect");
    }
    Check(renderer.Capture((output/file).wstring()) && renderer.EndFrame(false),"Bell capture");
  };
+ const auto press=[&](int key){d.Button(key,true);d.Button(key,false);};
+ const auto click=[&](int x,int y,const wchar_t* file){d.Point(x,y);d.Step();shot(file);press(VK_LBUTTON);};
+ const auto& hud=d.game->HudInterface();
+ const auto& review=hud.review;
+ using Practice=ui::TrialReview::Practice;
+ using Status=Practice::Phase;
+ using Verdict=Practice::Verdict;
+ const auto& drill=review.practice;
+ const auto ready=[&] {
+   for(int i=0;i<400 && drill.phase==Status::Loading;++i)d.Step();
+   Check(drill.phase==Status::Ready && s.Gate().practice && !s.Gate().Finished(),"Missing restored practice checkpoint");
+   Check(s.Gate().time==review.Current()->frames[drill.start].time,"Practice clock drifted before Enter");
+ };
+ const auto toMoment=[&](ui::TrialTape::Moment moment) {
+   press(VK_HOME);
+   for(int i=0;i<220;++i) {
+     const auto& tape=*review.Current();
+     if(tape.frames[tape.Index(review.cursor)].moment==moment)return;
+     if(review.cursor>=tape.Duration())break;
+     press(VK_RIGHT);
+   }
+   Check(false,"Missing review event");
+ };
  d.Button(VK_F7,true);d.Button(VK_F7,false);
  d.Point(414,480);d.Step();shot(L"bells.png");
  d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
  Check(s.Gate().bell.tier==1 && s.Gate().Active(),"Trial board entry");
  d.Point(1130,300);
- bool pair=false,blast=false,surge=false,seal=false;
+ bool bond=false,blast=false,surge=false,seal=false;
  for(int i=0;i<11000 && !s.Gate().Finished();++i) {
    d.game->ExecuteCommand(Act(s),1.f/60);
    const auto& t=s.Gate().bell;
-   if(!pair && t.wave==1 && s.Gate().phase==Phase::Battle) {
-     pair=true;shot(L"bells-bond.png");
+   if(!bond && t.wave==1 && s.Gate().phase==Phase::Battle) {
+     bond=true;shot(L"bells-bond.png");
      d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
      Check(s.TargetActor() && s.TargetActor()->id==B::first+1,"Trial tracker did not pick the second brother");
      d.Point(1127,265);shot(L"bells-target.png");
@@ -734,16 +1390,92 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
    if(!seal && t.beat==Beat::Refuge && t.elapsed>.6f){seal=true;shot(L"bells-seal.png");}
  }
  shot(L"bells-result.png");
- Check(pair && blast && surge && seal && s.Gate().phase==Phase::Victory,"Trial run incomplete");
+ Check(bond && blast && surge && seal && s.Gate().phase==Phase::Victory,"Trial run incomplete");
+ d.game->SetCameraOrbit(1.34f,.53f,8.f);
  const auto save=s.Save();
+ click(1090,443,L"review-open.png");
+ Check(hud.panel==ui::Panel::Review && review.Current() && !review.playing,"Review entry");
+ toMoment(ui::TrialTape::Moment::Strike);shot(L"review-roan.png");
+ const float contact=review.cursor;
+ press('V');
+ bool forecast=false;
+ for(int tick=0;tick<300 && review.playing;++tick) {
+   const auto& tape=*review.Current();
+   if(!forecast && tape.frames[tape.Index(review.cursor)].Warning()>0) {
+     forecast=true;shot(L"review-warning.png");
+   }
+   d.Step();
+ }
+ Check(forecast && !review.playing && review.cursor==contact && review.stopAt<0,"Lead-in missed the impact");
+ const auto copperTime=s.Gate().time;
+ const auto copperTape=review.runs[0];
+ click(300,76,L"practice-button.png");ready();
+ Check(std::abs(d.game->CameraYaw())<.001f && std::abs(d.game->CameraPitch()-.67f)<.001f &&
+       std::abs(d.game->CameraRange()-10.f)<.001f,"Restored the finishing orbit at the attack");
+ Check(s.Save()==save && s.Trials().Ore()==2 && drill.attempt==1,"Rewind lost Copper reward");
+ click(1060,480,L"practice-roan.png");
+ Check(drill.phase==Status::Live,"Mouse start failed");
+ for(int i=0;i<100 && drill.phase==Status::Live;++i)d.Step();
+ Check(drill.phase==Status::Result && drill.verdict==Verdict::Hit && drill.loss>0,"Unanswered swing scored as a dodge");
+ shot(L"practice-hit.png");
+ const auto stopped=s.Gate().time;d.Settle();
+ Check(stopped==s.Gate().time,"Practice result kept ticking");
+ press(VK_F7);ready();press('Y');
+ Check(drill.attempt==2 && !drill.path,"Practice retry or trail toggle");
+ press(VK_RETURN);
+ d.Button('A',true);
+ for(int i=0;i<100 && drill.phase==Status::Live;++i)d.Step();
+ d.Button('A',false);
+ Check(drill.phase==Status::Result && drill.verdict==Verdict::Evaded && drill.clears==1,"Strafe did not evade Roan");
+ shot(L"practice-evaded.png");
+ click(1140,522,L"practice-back.png");
+ Check(std::abs(d.game->CameraYaw()-1.34f)<.001f && std::abs(d.game->CameraPitch()-.53f)<.001f &&
+       std::abs(d.game->CameraRange()-8.f)<.001f,"Review lost its own orbit");
+ Check(hud.panel==ui::Panel::Review && !drill.Active() && review.cursor==contact && s.Gate().time==copperTime &&
+    review.runs[0]==copperTape && s.Save()==save,"Review return changed result");
+ press('E');ready();press(VK_RETURN);
+ for(int i=0;i<100 && drill.phase==Status::Live;++i)d.Step();
+ const int nextError=review.NextMistake();
+ Check(nextError>=0 && drill.phase==Status::Result,"No second mistake");
+ click(1070,564,L"practice-next.png");ready();
+ Check(drill.event==std::size_t(nextError) && review.Current()->frames[drill.event].Bad() &&
+       drill.attempt==1 && !drill.clears && s.Save()==save,"Next mistake lost the original run");
+ press(VK_ESCAPE);
+ toMoment(ui::TrialTape::Moment::Blast);shot(L"review-crucible.png");
+ press('E');ready();shot(L"practice-crucible.png");press(VK_ESCAPE);
+ toMoment(ui::TrialTape::Moment::Wave);shot(L"review-wave.png");
+ press('E');ready();press(VK_RETURN);
+ for(int i=0;i<450 && drill.phase==Status::Live;++i) {
+   auto action=Act(s);action.jump=false;
+   d.game->ExecuteCommand(action,1.f/60);
+ }
+ Check(drill.verdict==Verdict::Missed && drill.hint==Practice::Hint::NoJump &&
+   drill.shortfall==B::jumpClearance,"Grounded wave did not teach jump height");
+ shot(L"practice-wave-miss.png");
+ press(VK_F7);ready();press(VK_RETURN);
+ for(int i=0;i<450 && drill.phase==Status::Live;++i)d.game->ExecuteCommand(Act(s),1.f/60);
+ Check(drill.phase==Status::Result && drill.Passed(),"Original jump could not clear the wave");
+ press('R');
+ toMoment(ui::TrialTape::Moment::Seal);shot(L"review-seal.png");
+ press('E');ready();press(VK_ESCAPE);
+ press(VK_HOME);press(VK_SPACE);d.Settle();
+ Check(review.playing && review.cursor>0 && review.cursor<2,"Review clock");
+ d.frame.focused=false;d.Step();d.frame.focused=true;d.Step();
+ Check(!review.playing && !d.game->WantsMouseLook(),"Review focus loss");
+ d.Point(232,539);d.Step();shot(L"review-home.png");d.Button(VK_LBUTTON,true);
+ d.Point(860,531);d.Step();d.Button(VK_LBUTTON,false);
+ Check(std::abs(review.cursor/review.Current()->Duration()-.76f)<.02f && !d.game->WantsMouseLook(),
+       "Graph drag missed or became mouse look");
+ click(822,114,L"review-seek.png");
+ Check(review.cursor==review.Current()->stages[1].start && s.Save()==save,"Stage selection or reward");
+ press(VK_ESCAPE);
+ Check(hud.panel==ui::Panel::None,"Review escaped into the system menu");
  d.Button(VK_F7,true);d.Button(VK_F7,false);
- Check(s.Gate().bell.tier==1 && s.Gate().bell.wave==1 && s.Save()==save,"Trial restart");
+ Check(!review.Current() && s.Gate().bell.tier==1 && s.Gate().bell.wave==1 && s.Save()==save,"Trial restart");
  d.Button(VK_F6,true);d.Button(VK_F6,false);
  Check(!s.Gate().Active() && s.Trials().Ore()==2 && s.ForgeResources().earned==2,"Lost trial award");
  d.Button(VK_F7,true);d.Button(VK_F7,false);shot(L"bells-record.png");
  // Use the real Copper reward, without altering a save or granting test ore.
- const auto press=[&](int key){d.Button(key,true);d.Button(key,false);};
- const auto click=[&](int x,int y,const wchar_t* file){d.Point(x,y);d.Step();shot(file);press(VK_LBUTTON);};
  for(int i=1;i<=3;++i) {
    const Rune key=Rune(i);
    if(i==1)click(861,568,L"runes-open.png");
@@ -754,7 +1486,14 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
    press(VK_F7);click(412,483,L"runes-entry.png");
    Check(s.Gate().bell.tier==1 && s.Engraving().kind==key,"Runes trial entry");
    d.Point(24,260);
-   bool seen=false,cast=false,impact=false,falling=false;
+   bool seen=false,cast=false,impact=false,falling=false,decay=false;
+   const auto ranges=[&](const wchar_t* nearFile,const wchar_t* farFile){
+     const float yaw=d.game->CameraYaw(),pitch=d.game->CameraPitch(),range=d.game->CameraRange();
+     // Same simulation tick, including the precise enemy windup and call age.
+     d.game->SetCameraOrbit(yaw,pitch,6.5f);shot(nearFile);
+     d.game->SetCameraOrbit(yaw,pitch,12.f);shot(farFile);
+     d.game->SetCameraOrbit(yaw,pitch,range);
+   };
    for(int tick=0;tick<10000 && !s.Gate().Finished();++tick) {
      const auto& r=s.Engraving();
      auto c=Act(s);
@@ -775,13 +1514,19 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
      }
      if(i==1 && !falling && r.call.pending && r.call.next<.112f) {
        falling=true;shot(L"invoke-skyfall.png");
+       ranges(L"fall-near.png",L"fall-far.png");
      }
      if(!impact && r.call.count && r.call.hits[0].age>(i==2?.27f:.16f)) {
        impact=true;
        shot(i==1?L"invoke-fire.png":i==2?L"invoke-current.png":L"invoke-vigil.png");
+       if(i==1)ranges(L"fire-near.png",L"fire-far.png");
+       if(i==3)ranges(L"vigil-near.png",L"vigil-far.png");
+     }
+     if(i==1 && impact && !decay && r.call.count && r.call.hits[0].age>.52f){
+       decay=true; ranges(L"embers-near.png",L"embers-far.png");
      }
    }
-   Check(impact && rpg::Rune(i)==s.Engraving().kind && (i!=1 || falling),"Missing invocation presentation");
+   Check(impact && rpg::Rune(i)==s.Engraving().kind && (i!=1 || (falling && decay)),"Missing invocation presentation");
    Check(seen && s.Gate().phase==Phase::Victory && !s.Gate().bell.payout,"Missing discharge or trial reward leakage");
    if(i==3)shot(L"runes-result.png");
    press(VK_F6);
@@ -850,7 +1595,189 @@ void BellInput(Renderer& renderer,const std::filesystem::path& output) {
  for(int i=0;i<360;++i)d.game->ExecuteCommand({},1.f/60);
  Check(s.Gate().bell.cycle==1 && s.Gate().bell.beat==Beat::Exposed,"Echo did not wait for a second start");
  shot(L"rehearsal-seal.png");
+ for(int i=0;i<3100 && !s.Gate().Finished();++i)d.game->ExecuteCommand({},.05f);
+ press('R');
+ Check(hud.panel==ui::Panel::Review && review.Current() && s.Gate().phase==Phase::Timeout &&
+   review.Current()->frames[review.Current()->Index(review.cursor)].moment==ui::TrialTape::Moment::Echo,
+   "Echo review did not focus the first mistake");
+ shot(L"review-echo.png");
+ press(VK_HOME);d.Button(VK_SHIFT,true);press(VK_RIGHT);d.Button(VK_SHIFT,false);
+ Check(review.Current()->frames[review.Current()->Index(review.cursor)].errors==1,"Damage navigation");
+ press('E');ready();shot(L"practice-echo.png");
+ press(VK_RETURN);d.Settle();d.frame.focused=false;d.Step();d.frame.focused=true;d.Step();
+ Check(drill.phase==Status::Ready && drill.elapsed>0,"Focus loss did not hold the drill");
+ press(VK_RETURN);
+ for(int i=0;i<150 && drill.phase==Status::Live;++i)d.Step();
+ Check(drill.verdict==Verdict::Missed && drill.loss==drill.originalLoss,"Echo miss not reproduced");
+ Check(drill.hint==Practice::Hint::InBeam && drill.shortfall>.01f,"Echo gave no sidestep feedback");
+ shot(L"practice-echo-miss.png");
+ press(VK_RETURN);ready();press(VK_RETURN);
+ d.Button('D',true);for(int i=0;i<29;++i)d.Step();d.Button('D',false);
+ for(int i=0;i<150 && drill.phase==Status::Live;++i)d.Step();
+ Check(drill.verdict==Verdict::Clean && !drill.loss && drill.clears==1 && drill.attempt==2,"Echo second chance failed");
+ shot(L"practice-echo-clear.png");
  press(VK_F6);
+ Check(!drill.Active() && !s.Gate().Active() && !review.Current() && s.Trials().Ore()==11,"F6 leaked practice");
+ const auto campaign=s.Save();
+ press(VK_F7);press(VK_TAB);
+ click(719,572,L"pair-entry.png");
+ shot(L"pair-setup.png");
+ press('3'); // Iron is still locked. Choir must stay selected.
+ press('8'); // No engraving
+ click(821,324,L"pair-no-rune.png"); // Ember
+ press('8'); // Storm
+ press(VK_RETURN);
+ const auto& pair=s.Gate().pair;
+ Check(pair.Active() && pair.side==0 && s.Gate().bell.Choir() && s.Engraving().kind==Rune::Bastion &&
+       s.Items().GuardCount()==3 && pair.kits[1].rune==Rune::Storm,"Keyboard comparison setup");
+ for(int leg=0;leg<2;++leg) {
+   bool split=false;
+   for(int i=0;i<9200 && !s.Gate().Finished();++i) {
+     d.game->ExecuteCommand(ChoirAct(s),1.f/60);
+     if(!split && leg && pair.runs[1].splits[0] && s.Gate().bell.beat==Beat::Chant) {
+       split=true;shot(L"pair-pace.png");
+     }
+   }
+   Check(pair.runs[leg].Complete() && (!leg || split) && s.Save()==campaign,"Comparison result");
+   if(!leg) {
+     click(774,533,L"pair-first.png");
+     Check(pair.side==1 && s.Engraving().kind==Rune::Storm && !s.Items().GuardCount(),"Mouse comparison swap");
+     press(VK_F7);
+     Check(pair.side==1 && pair.runs[0].Complete() && !pair.runs[1].elapsed,"Lost A on retry");
+   }
+ }
+ shot(L"pair-result.png");
+ press('R');
+ Check(hud.panel==ui::Panel::Review && review.side==1 && review.runs[0] && review.runs[1],"Missing paired review");
+ click(982,115,L"review-boss-tab.png");
+ Check(review.Current()->frames[review.Current()->Index(review.cursor)].stage==2,"Boss tab landed in Crystals");
+ press(VK_LEFT);
+ Check(review.Current()->frames[review.Current()->Index(review.cursor)].moment==ui::TrialTape::Moment::Prism &&
+   review.Current()->frames[review.Current()->Index(review.cursor)].stage==1,"Last beam left the wrong stage");
+ toMoment(ui::TrialTape::Moment::Prism);shot(L"review-prism.png");
+ toMoment(ui::TrialTape::Moment::Strike);shot(L"review-compare.png");
+ {
+   localization::DisplayScope english(localization::Language::English);
+   shot(L"review-english.png");
+ }
+ toMoment(ui::TrialTape::Moment::Prism);
+ const auto position=review.cursor-review.Current()->stages[1].start;
+ const auto retained=review;
+ press(VK_TAB);
+ Check(review.side==0 && pair.side==1 && std::abs(review.cursor-review.Current()->stages[1].start-position)<.001f,
+       "Review swapped gear or lost stage time");
+ toMoment(ui::TrialTape::Moment::Prism);
+ press('E');ready();
+ Check(s.Items().GuardCount()==3 && s.Engraving().kind==Rune::Bastion && s.Save()==campaign,"Rewound the wrong kit");
+ press(VK_RETURN);
+ for(int i=0;i<400 && drill.phase==Status::Live;++i) {
+   d.game->ExecuteCommand(ChoirAct(s),1.f/60);
+   if(i==95)shot(L"practice-aim.png");
+ }
+ Check(drill.verdict==Verdict::Clean && s.Save()==campaign,"Practice crystal check");
+ press(VK_ESCAPE);
+ Check(pair.side==1 && pair.runs[0].Complete() && pair.runs[1].Complete() && review.side==0 &&
+   s.Engraving().kind==Rune::Storm && s.Save()==campaign,"Practice result replaced the active pair");
+ press(VK_RETURN);
+ Check(pair.side==1 && s.Gate().Finished(),"Review replayed campaign input");
+ click(800,595,L"review-swap.png");
+ Check(review.side==1 && s.Save()==campaign,"Review mouse swap");
+ click(960,600,L"review-close.png");
+ Check(hud.panel==ui::Panel::None,"Mouse could not close review");
+ press(VK_RETURN);
+ Check(pair.side==0 && !pair.runs[0].elapsed && pair.runs[1].Complete() &&
+       !review.runs[0] && review.runs[1]==retained.runs[1],"Keyboard comparison swap");
+ press(VK_F6);
+ Check(!review.runs[0] && !review.runs[1] && retained.runs[0]->Duration()>0,"Review retention after return");
+ Check(!pair.Active() && s.Save()==campaign && s.Engraving().kind==Rune::Storm,"F6 kept loan");
+ press(VK_F7);press('4');press('5');press('6');press('7');press('8');
+ click(840,550,L"pair-buttons.png");
+ Check(pair.Active() && pair.kits[0].temper==Temper::None && pair.kits[0].rune==Rune::None &&
+   pair.kits[1].temper==Temper::Guard && pair.kits[1].rune==Rune::Bastion,"Kit hotkeys");
+ press(VK_F6);
+ press(VK_F7);press('4');press(VK_TAB);press('1');
+ Check(s.Gate().bell.tier==1 && !pair.Active(),"Keyboard Copper");
+ for(int i=0;i<3000 && !s.Gate().Finished();++i)d.game->ExecuteCommand({},1.f/60);
+ press('R');
+ Check(hud.panel==ui::Panel::Review && s.Gate().phase==Phase::Defeat && review.cursor>0,"Defeat review");
+ shot(L"review-defeat.png");press(VK_END);
+ Check(review.cursor==s.Gate().time && s.Save()==campaign,"Review changed the campaign");
+ press(VK_F6);
+ press(VK_F7);press(VK_TAB);press(VK_RETURN);
+ Check(s.Gate().bell.Choir() && !s.Gate().bell.Rehearsing() && !pair.Active(),"Keyboard Choir");
+ press(VK_F6);
+ press(VK_F7);press(VK_TAB);press('2');
+ const auto& crystal=s.Gate().bell;
+ Check(crystal.lesson==B::Lesson::Prisms,"Prism exercise");
+ for(int i=0;i<60*40 && !s.Gate().Finished();++i) {
+   auto c=ChoirAct(s,false);
+   if(!crystal.cycle && crystal.beat==Beat::Aim) {
+     c={};
+     const Vec2 point{B::centre.x+4.f,B::centre.z};
+     if(B::Distance(s.Player(),point)>.25f) {
+       c.movement={point.x-s.Player().x,point.z-s.Player().z};c.sprint=true;
+     }
+   }
+   d.game->ExecuteCommand(c,1.f/60);
+ }
+ Check(s.Gate().Finished() && crystal.errors==1 && s.Save()==campaign,"Missed crystal exercise");
+ press('R');toMoment(ui::TrialTape::Moment::Prism);
+ const auto& miss=review.Current()->frames[review.Current()->Index(review.cursor)];
+ Check(miss.AimCorrection().socket==1 && !miss.lost,"No recovery guide for a harmless miss");
+ shot(L"choir-aim-correction.png");press('E');ready();press('Y');press(VK_RETURN);
+ for(int i=0;i<500 && drill.phase==Status::Live;++i)d.game->ExecuteCommand(ChoirAct(s,false),1.f/60);
+ Check(drill.verdict==Verdict::Clean && !drill.usedTrail && s.Save()==campaign,"Unaided prism correction");
+ press(VK_F6);
+ press(VK_F7);click(415,630,L"peal-entry.png");
+ Check(s.Gate().bell.Peal(),"Peal footer did not start the trial");
+ press(VK_F6);
+ press(VK_F7);press('6');
+ for(int i=0;i<2400 && !s.Gate().Finished();++i)d.game->ExecuteCommand(CadenceAct(s),1.f/60);
+ Check(hud.kair.guided.Returned() && !ui::KairStudy::Seen(hud.kair.scored),"Missing guided comparison");
+ click(457,566,L"peal-shortcut.png");
+ Check(s.Gate().bell.Peal() && !s.Gate().bell.Rehearsing() && s.Gate().bell.wave==1 &&
+   hud.kair.guided.Returned(),"Scored shortcut skipped Roan or lost the sample");
+ press(VK_F6);
+ press(VK_F7);press(VK_TAB);press('5');
+ const auto& peal=s.Gate().bell;
+ Check(peal.Peal(),"Missing Peal keyboard binding");
+ d.Point(862,330);d.Step();
+ bool roan=false,varg=false,locked=false,pulse=false;
+ for(int i=0;i<7300 && !s.Gate().Finished();++i) {
+   auto c=PealAct(s);
+   if(peal.beat==Beat::Echo && !peal.cycle)c.jump=false;
+   d.game->ExecuteCommand(c,1.f/60);
+   if(!roan && peal.wave==1 && s.Enemies()[0].windup>.05f) {shot(L"peal-roan.png");roan=true;}
+   if(!varg && peal.beat==Beat::Surge && peal.Fraction()>.32f) {shot(L"peal-varg.png");varg=true;}
+   if(!locked && peal.beat==Beat::Echo && peal.elapsed>.82f) {shot(L"peal-kair.png");locked=true;}
+   if(!pulse && peal.beat==Beat::Aftershock && peal.success && peal.elapsed>.095f) {shot(L"peal-impact.png");pulse=true;}
+ }
+ Check(roan && varg && locked && pulse && s.Gate().phase==Phase::Victory &&
+       peal.errors==1 && s.Trials().seals==3 && s.Trials().Ore()==11,"Partial seal victory");
+ const auto partial=s.Save();
+ click(482,450,L"peal-result.png");
+ Check(review.Current() && review.Current()->Peal() && hud.panel==ui::Panel::Review &&
+   review.Current()->frames[review.Current()->Index(review.cursor)].moment==ui::TrialTape::Moment::Echo &&
+   review.Current()->frames[review.Current()->Index(review.cursor)].errors==1,"Wrong opening in Peal review");
+ shot(L"peal-review.png");
+ press('E');ready();press(VK_RETURN);
+ for(int i=0;i<150 && drill.phase==Status::Live;++i)d.game->ExecuteCommand({},1.f/60);
+ Check(drill.hint==Practice::Hint::DoubleFault && !review.transfer.rows[2].unaided,"Lost double fault");
+ press(VK_RETURN);ready();press('Y');press(VK_RETURN);
+ for(int i=0;i<150 && drill.phase==Status::Live;++i)d.game->ExecuteCommand(PealAct(s),1.f/60);
+ Check(drill.verdict==Verdict::Clean && review.transfer.rows[2].unaided && s.Save()==partial,"Unaided practice");
+ press(VK_ESCAPE);press(VK_F7);
+ for(int i=0;i<7300 && !s.Gate().Finished();++i)d.game->ExecuteCommand(PealAct(s),1.f/60);
+ const auto& record=review.transfer.rows[2];
+ Check(hud.kair.guided.Returned() && hud.kair.scored.verdict==B::Test::Grounded &&
+   !hud.kair.scored.Returned(),"A later clean scored attempt erased the first miss");
+ Check(s.Gate().phase==Phase::Victory && record.first==B::Test::Grounded && record.unaided &&
+       record.next==B::Test::Clean && s.Trials().seals==7 && (s.Trials().clean&16),"Lost practice comparison");
+ shot(L"peal-transfer.png");
+ StormInput(d,renderer,output,true);
+ Check(!review.Current() && review.transfer.rows[2].first==B::Test::Pending &&
+    s.Trials().seals==7 && s.Trials().Ore()==11,"Stale session or Peal reward leak");
+ press(VK_F7);shot(L"peal-record.png");press(VK_ESCAPE);
  Check(renderer.ValidateDebugMessages(),"Bell D3D validation");
 }
 void GateInput(Renderer& renderer) {
@@ -1084,25 +2011,138 @@ void Canopy(Renderer& r,const std::filesystem::path& out){
  r.SetAtmosphereTime(0);
  const auto draw=[&](const char* name,int mode){
    Check(r.BeginFrame(),"Canopy begin");
-   r.SetCamera({0,2,-9},{0,1,0});
+   if(mode==3)r.SetCamera({9,2,0},{0,1,0});
+   else r.SetCamera({0,2,-9},{0,1,0});
    if(mode==1)r.SetCanopySubjects({0,1,0,1.55f});
    if(mode==2)r.SetCanopySubjects({0,1,-7,1.55f});
-   r.DrawAuthoredAsset(authored::Asset::Pine,{0,0,-4},{1,1,1},0);
+   if(mode!=4)r.DrawAuthoredAsset(authored::Asset::Pine,{0,0,-4},{1,1,1},0);
    XMFLOAT2 screen{};
    Check(r.Project({0,1,0},screen) && std::abs(screen.x-.5f)<.001f &&
      std::abs(screen.y-.5f)<.001f,"Tree moved the camera");
    const auto file=out/name;
-   Check(r.Capture(file.wstring()) && r.EndFrame(false),"Canopy draw");
-   std::ifstream input(file,std::ios::binary);
-   return std::string(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
+   std::vector<std::uint8_t> pixels;
+   Check(r.CapturePixels(pixels) && (!*name || r.Capture(file.wstring())) && r.EndFrame(false),"Canopy draw");
+   Check(pixels.size()==size_t(r.Width())*r.Height()*4,"Incomplete canopy capture");
+   return pixels;
  };
+ // Render the same view without a tree. Pixels outside the opening can
+ // still belong to the tree, so the opening by itself is not a sky mask.
+ const auto sky=draw("sky.png",4);
  const auto original=draw("whole.png",0);
  const auto cut=draw("window.png",1);
- Check(!original.empty() && !cut.empty() && original!=cut,"Foreground tree never opened");
- Check(draw("repeat.png",1)==cut,"Canopy shimmered at rest");
- Check(draw("behind.png",2)==original,"Tree behind the player lost coverage");
- Check(draw("reset.png",0)==original,"Sightline leaked to the next camera");
+ const auto isSky=[&](const auto& frame,size_t p) {
+   for(int k=0;k<3;++k)if(std::abs(int(frame[p+k])-sky[p+k])>1)return false;
+   return true;
+ };
+ size_t opened=0,remaining=0;
+ const size_t pixels=sky.size()/4;
+ for(size_t p=0;p<cut.size();p+=4) {
+   if(!isSky(cut,p))++remaining;
+   else if(!isSky(original,p))++opened;
+ }
+ Check(opened>pixels/100,"Foreground tree never opened");
+ Check(remaining>pixels/100,"Opening erased the entire tree");
+ struct Delta {
+   size_t silhouette=0,alpha=0,tree=0,sky=0,opening=0;
+   int peak=0;
+   bool Stable(size_t pixels)const {
+     return !alpha && !silhouette && !opening && peak<=1 && tree<=1 && sky<=pixels/10000;
+   }
+ };
+ const auto compare=[&](const auto& current,const auto& expected) {
+   // Exact coverage and alpha everywhere. Keep the original one-channel
+   // rounding allowance on the unchanged tree. Count sky separately only
+   // when both samples match the independently rendered sky.
+   Delta delta;
+   for(size_t p=0;p<current.size();p+=4) {
+     if(current[p+3]!=expected[p+3])++delta.alpha;
+     if(current[p]==expected[p] && current[p+1]==expected[p+1] && current[p+2]==expected[p+2])continue;
+     const bool background=isSky(expected,p);
+     if(background!=isSky(current,p))++delta.silhouette;
+     else if(background)++delta.sky;
+     else if(isSky(cut,p)!=isSky(original,p))++delta.opening;
+     for(int k=0;k<3;++k)if(current[p+k]!=expected[p+k]) {
+       if(!background)++delta.tree;
+       delta.peak=std::max(delta.peak,std::abs(int(current[p+k])-expected[p+k]));
+     }
+   }
+   return delta;
+ };
+ // Exercise the rejection paths with the real buffers before testing repeats.
+ Check(!compare(original,cut).Stable(pixels),"Missing canopy opening went undetected");
+ {
+   auto changed=cut;
+   size_t p=0;
+   while(p<cut.size() && isSky(cut,p))p+=4;
+   Check(p<cut.size(),"No branch for canopy control");
+   changed[p+3]^=1;
+   Check(!compare(changed,cut).Stable(pixels),"Canopy alpha drift went undetected");
+   changed[p+3]=cut[p+3];changed[p]^=2;
+   Check(!compare(changed,cut).Stable(pixels),"Canopy colour drift went undetected");
+   for(int k=0;k<3;++k)changed[p+k]=sky[p+k];
+   Check(compare(changed,cut).silhouette==1,"Single missing tree pixel went undetected");
+ }
+ size_t comparisons=0,rounded=0,tree=0;
+ int peak=0;
+ const auto stable=[&](const auto& current,const auto& expected) {
+   const Delta delta=compare(current,expected);
+   ++comparisons;rounded+=delta.sky;tree+=delta.tree;peak=std::max(peak,delta.peak);
+   const bool ok=delta.Stable(pixels);
+   if(!ok)std::cerr<<"Canopy comparison "<<comparisons<<" silhouette="<<delta.silhouette<<" tree="<<delta.tree
+     <<" opening="<<delta.opening<<" alpha="<<delta.alpha<<" background="<<delta.sky<<" peak="<<delta.peak<<"\n";
+   return ok;
+ };
+ Check(stable(draw("repeat.png",1),cut),"Canopy shimmered at rest");
+ Check(stable(draw("behind.png",2),original),"Tree behind the player lost coverage");
+ Check(stable(draw("reset.png",0),original),"Sightline leaked to the next camera");
+ for(int cycle=0;cycle<4;++cycle) {
+   Check(stable(draw("",1),cut),"Foreground failed to reopen");
+   Check(stable(draw("",1),cut),"Canopy changed during a stationary hold");
+   draw("",3); // move off the line of sight, then return without a subject
+   Check(stable(draw("",0),original),"Tree did not recover after camera orbit");
+ }
+ Check(stable(draw("",4),sky),"Fixed sky changed without any tree");
+ std::cout<<"Canopy comparisons="<<comparisons<<" opened="<<opened<<" rounded tree channels="<<tree
+   <<" background="<<rounded<<" peak="<<peak<<"\n";
  r.SetCombatLightingEnabled(true);
+}
+void MarketWalk(Renderer& r,const std::filesystem::path& output) {
+ Driver d;
+ const auto& s=d.game->State();
+ const auto shot=[&](const wchar_t* file,bool hud=false){
+   Check(r.BeginFrame(),"Market frame");d.game->Render(r,hud);
+   Check(r.Capture((output/file).wstring()) && r.EndFrame(false),"Market capture");
+ };
+ d.game->SetCameraOrbit(0,.42f,15);shot(L"square-gables.png");
+ d.game->SetCameraOrbit(3.141593f,.18f,8);shot(L"square-reverse.png");
+ d.game->SetCameraOrbit(0,.45f,10);shot(L"square-approach.png",true);
+ // Use an accessible point on the road beyond the starting cluster.
+ d.Button('M',true);d.Button('M',false);
+ const rpg::Vec2 pin{1.85f,-3};
+ Check(s.CanStand(pin),"Market waypoint blocked");
+ d.Point(LONG(std::round(477.5f+pin.x*480/rpg::WorldMap::atlasDepth)),LONG(std::round(366-pin.z*480/rpg::WorldMap::atlasDepth)));d.Step();
+ shot(L"square-survey.png",true);
+ d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ const auto& ui=d.game->HudInterface();
+ Check(ui.hasWaypoint && std::hypot(ui.waypoint.x-pin.x,ui.waypoint.z-pin.z)<.55f,"Market map click drifted");
+ const auto waypoint=ui.waypoint;
+ shot(L"square-marked.png",true);
+ d.Button('M',true);d.Button('M',false);
+ shot(L"square-guide.png",true);
+ DirectX::XMFLOAT2 worldPin;
+ Check(r.Project({waypoint.x,rpg::WorldMap::Height(waypoint),waypoint.z},worldPin) &&
+   worldPin.x>.5f && worldPin.x<1 && worldPin.y>0 && worldPin.y<.5f,"Route marker projection");
+ Check(!ui.HasPanels() && ui.hasWaypoint && ui.waypoint.x==waypoint.x && ui.waypoint.z==waypoint.z,
+    "Leaving atlas displaced the route");
+ d.game->SetCameraOrbit(0,.45f,10);
+ d.Button('D',true);
+ for(int i=0;i<100 && s.Player().x<2.2f;++i)d.Step();
+ d.Button('D',false);d.Settle();
+ Check(s.CanTrade(),"Merchant not reachable from the square");
+ d.game->SetCameraOrbit(2.8f,.28f,7.5f);shot(L"square-counter.png",true);
+ d.Button('E',true);d.Button('E',false);
+ Check(ui.IsOpen(ui::Panel::Merchant),"E did not open trade");
+ shot(L"square-trade.png",true);
 }
 void NativePicking(Renderer& renderer,const std::filesystem::path& output){
  Driver d;
@@ -1133,6 +2173,78 @@ void NativePicking(Renderer& renderer,const std::filesystem::path& output){
 }
 }
 int main(int argc,char** argv){try{
+ if(argc==2 && std::string(argv[1])=="--tusk") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Greyfield",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Hunt renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   {Driver d;HuntInput(d,renderer,output,false);}
+   Check(renderer.Resize(960,540),"Hunt compact viewport");
+   {Driver d;HuntInput(d,renderer,output,true);}
+   Check(renderer.ValidateDebugMessages(),"Hunt graphics validation");
+   std::cout<<"PASS: F8 bounty, wolf rescue, block, interrupt, companion, storm hunt, shelter, jump, all marks and return for warrior and mage\n";
+   return 0;
+ }
+ if(argc==2 && (std::string(argv[1])=="--grain" || std::string(argv[1])=="--camp")) {
+   const bool camp=std::string(argv[1])=="--camp";
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Grain cart",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Grain renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   {Driver d;GrainInput(d,renderer,output,false,camp);}
+   Check(renderer.Resize(960,540),"Grain compact viewport");
+   {Driver d;GrainInput(d,renderer,output,true,camp);}
+   Check(renderer.ValidateDebugMessages(),"Grain graphics validation");
+   std::cout<<"PASS: grain delivery, both ovens and return coach\n";
+   if(camp)std::cout<<"PASS: baking, camp map, fire lighting and both recovery keys\n";
+   return 0;
+ }
+ if(argc==2 && std::string(argv[1])=="--lanterns") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Lantern road",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Lantern renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   {Driver d;LanternInput(d,renderer,output,false);}
+   Check(renderer.Resize(960,540),"Lantern compact viewport");
+   {Driver d;LanternInput(d,renderer,output,true);}
+   Check(renderer.ValidateDebugMessages(),"Lantern graphics validation");
+   std::cout<<"PASS: lantern escort, aid, post deflection and campaign reload\n";return 0;
+ }
+ if(argc==2 && std::string(argv[1])=="--storm") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Storm bell",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Storm renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   {Driver d;StormInput(d,renderer,output,false);}
+   Check(renderer.Resize(960,540),"Storm compact viewport");
+   {Driver d;StormInput(d,renderer,output,false,true);}
+   Check(renderer.ValidateDebugMessages(),"Storm rendering warnings");return 0;
+ }
+ if(argc==2 && std::string(argv[1])=="--cadence") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Cadence review",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Cadence renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   CadenceInput(renderer,output);
+   Check(renderer.Resize(960,540),"Small cadence viewport");
+   CadenceInput(renderer,output,true);
+   CrossfireCast(renderer,output);return 0;
+ }
+ if(argc==2 && std::string(argv[1])=="--bell-review") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Trial review",false) &&
+         renderer.Initialize(window.GetHandle(),1280,720),"Trial renderer");
+   const auto output=std::filesystem::absolute("camera-controls-review");std::filesystem::create_directories(output);
+   BellInput(renderer,output);std::cout<<"PASS: interactive trial practice and result isolation\n";return 0;
+ }
+ if(argc==2 && std::string(argv[1])=="--canopy-series") {
+   Win32Window window;Renderer renderer;
+   Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Canopy review",false) &&
+     renderer.Initialize(window.GetHandle(),1280,720),"Native canopy startup");
+   const auto output=std::filesystem::absolute("canopy-review");std::filesystem::create_directories(output);
+   for(int n=0;n<5;++n)Canopy(renderer,output);
+   return 0;
+ }
  if(argc==2 && std::string(argv[1])=="--mirestead-session"){ProvinceSession(true);return 0;}
  if(argc==2 && std::string(argv[1])=="--province-session"){ProvinceSession();return 0;}
  if(argc==2 && std::string(argv[1])=="--province-walk"){ProvinceWalk();return 0;}
@@ -1140,6 +2252,6 @@ int main(int argc,char** argv){try{
  const auto output=std::filesystem::absolute(argc>1?argv[1]:"camera-controls-review");std::filesystem::create_directories(output);
  Win32Window window;Renderer renderer;
  Check(window.Create(GetModuleHandleW(nullptr),1280,720,L"Camera controls review",false) && renderer.Initialize(window.GetHandle(),1280,720),"Native camera test startup");
- BellInput(renderer,output);LedgerInput(renderer,output);BookInput(renderer,output);NorthInput(renderer,output);ReefInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
+ MarketWalk(renderer,output);BellInput(renderer,output);LedgerInput(renderer,output);BookInput(renderer,output);NorthInput(renderer,output);ReefInput(renderer,output);WatchInput(renderer);GateInput(renderer);DressingInput(renderer);Canopy(renderer,output);NativePicking(renderer,output);
  std::cout<<"PASS: fixed prop distance, free look, independent movement, button handoffs, cancellation and UI/target ownership\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

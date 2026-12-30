@@ -2,6 +2,7 @@
 #include "game/AttackWarning.h"
 #include "game/Localization.h"
 #include "game/Game.h"
+#include "game/TrialPractice.h"
 #include "game/RenderFrame.h"
 #include "game/SelectionFrame.h"
 #include "game/CourtView.h"
@@ -30,6 +31,18 @@
 #include <atomic>
 
 namespace {
+float SmoothRange(float t) {
+  t=std::clamp(t,0.f,1.f);
+  return t*t*(3-2*t);
+}
+// The foreground below the character disappears behind the action bar when
+// looking down at close range. Use the same pivot for terrain probes and
+// drawing. The framing depends only on the chosen zoom and viewing angle.
+rpg::Vec2 OrbitPivot(rpg::Vec2 player,float zoom,float pitch,float yaw) {
+  const float nearView=SmoothRange(std::min(zoom-4.5f,9.f-zoom)*.5f);
+  const float foreground=.64f*nearView*SmoothRange((pitch-.36f)/.31f);
+  return {player.x-std::sin(yaw)*foreground,player.z-std::cos(yaw)*foreground};
+}
 // The target is captured in world space. Convert through the *displayed*
 // facing, so the upper body can finish aiming while the feet complete a turn.
 DirectX::XMFLOAT3 LocalAim(rpg::Vec2 from,float height,float yaw,visual::BodyModel model,
@@ -136,6 +149,7 @@ Game::Game():renderSource_(NextRenderSource()) {}
 Game::~Game()=default;
 
 void Game::Initialize() {
+  interface_.kair={};
   saveFile_=std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save";
   rosterFile_=saveFile_;
   savedSnapshot_.reset();
@@ -158,10 +172,25 @@ void Game::ChooseCharacter(const std::filesystem::path& save) {
 }
 
 bool Game::SwitchGateDrill(bool retry,int tier,rpg::IronBell::Lesson lesson) {
+  if(interface_.review.practice.Active())RestoreTrialResult();
   const bool inside=simulation_.Gate().Active();
   if(choosingCharacter_ || (!inside && retry))return false;
   if(inside && !retry)simulation_.LeaveGateDrill();
   else if(!simulation_.EnterGateDrill(tier,lesson))return false;
+  if(!inside && simulation_.Gate().bell.Cadence())interface_.kair={};
+  ResetTrialView(inside);
+  return true;
+}
+bool Game::CompareTrial(bool swap) {
+  if(choosingCharacter_)return false;
+  if(swap) {
+    if(interface_.HasPanels() || !simulation_.SwapTrialKit())return false;
+  } else if(interface_.panel!=ui::Panel::Trials || !interface_.pairPage ||
+      !simulation_.BeginTrialPair(interface_.pairTier,interface_.pairKits))return false;
+  ResetTrialView(swap);
+  return true;
+}
+void Game::ResetTrialView(bool inside) {
   if(!inside)gateCamera_={yaw_,pitch_,distance_};
   execution_.InvalidateTrace();
   CancelUiGesture();
@@ -170,18 +199,155 @@ bool Game::SwitchGateDrill(bool retry,int tier,rpg::IronBell::Lesson lesson) {
   if(simulation_.Gate().Active()) {
     const auto& bell=simulation_.Gate().bell;
     yaw_=bell.Choir()?.42f:0.f;
-    pitch_=bell.Choir()?.77f:bell.Active()?.67f:.46f;
-    distance_=bell.Choir()?12.3f:bell.Active()?10.f:8.f;
+    pitch_=(bell.Choir() || bell.Peal())?.77f:bell.Active()?.67f:.46f;
+    distance_=(bell.Choir() || bell.Peal())?12.3f:bell.Active()?10.f:8.f;
   } else {
     yaw_=gateCamera_[0];pitch_=gateCamera_[1];distance_=gateCamera_[2];
   }
   worldView_.ResetWildlife();
   ResetMotion();
+  BeginTrialRecording();
+}
+
+void Game::BeginTrialRecording() {
+  const auto& g=simulation_.Gate();
+  if(!g.bell.Active())return;
+  auto& review=interface_.review;
+  if(!practice_ || !g.pair.Active() || !g.pair.runs[1-g.pair.side].elapsed) {
+    const auto prior=review.transfer;
+    review={};practice_=std::make_unique<trainer::PracticeSession>();
+    if(g.bell.Peal() && !g.bell.Storm() && !g.bell.Rehearsing())review.transfer=prior;
+  }
+  review.side=g.pair.Active()?g.pair.side:0;
+  review.runs[review.side].reset();
+  practice_->logs[review.side].Begin(simulation_,{cameraYaw_,cameraPitch_,distance_});
+  trialTape_=std::make_unique<ui::TrialTape>(simulation_);
+  interface_.kair.Begin(g.bell);
+}
+
+void Game::SuspendTrialPractice() {
+  auto& review=interface_.review;
+  review.playing=false;
+  if(trialTape_ && practice_)practice_->logs[review.side].Suspend();
+  if(review.practice.phase==trainer::Drill::Phase::Live)
+    review.practice.phase=trainer::Drill::Phase::Ready;
+}
+
+void Game::RequestTrialPractice() {
+  auto& review=interface_.review;
+  if(!practice_ || !review.Current() || !simulation_.Gate().Finished())return;
+  if(!practice_->Request(review))return;
+  CancelUiGesture();
+  practice_->resultView={yaw_,pitch_,distance_};
+}
+
+void Game::PrepareTrialAttempt() {
+  CancelUiGesture();execution_.InvalidateTrace();
+  if(!practice_->result)practice_->result=std::make_unique<rpg::Simulation>(std::move(simulation_));
+  simulation_=*practice_->checkpoint;
+  practice_->Begin(interface_.review.practice);
+  interface_.SetOnly(ui::Panel::None);
+  const auto& review=interface_.review;
+  const auto& view=practice_->logs[review.side].views[review.practice.start];
+  yaw_=view[0];pitch_=view[1];distance_=view[2];
+  ResetMotion();
+}
+
+void Game::RestoreTrialResult() {
+  if(!practice_ || !interface_.review.practice.Active())return;
+  CancelUiGesture();execution_.InvalidateTrace();
+  interface_.review.practice={};
+  practice_->checkpoint.reset();
+  if(practice_->result) {
+    simulation_=std::move(*practice_->result);practice_->result.reset();
+    const auto& view=practice_->resultView;
+    yaw_=view[0];pitch_=view[1];distance_=view[2];
+    ResetMotion();
+  }
+  interface_.SetOnly(ui::Panel::Review);
+}
+
+bool Game::UpdateTrialPractice(const Input& input) {
+  using Phase=trainer::Drill::Phase;
+  using A=ui::Action;
+  auto& review=interface_.review;
+  auto& d=review.practice;
+  if(!input.Focused()) {
+    if(d.phase==Phase::Live)d.phase=Phase::Ready;
+    CancelUiGesture();return true;
+  }
+  if(input.Pressed(VK_F6)) {SwitchGateDrill();return true;}
+  if(input.Pressed(VK_ESCAPE) || input.Pressed('R')) {RestoreTrialResult();return true;}
+  if(d.phase==Phase::Loading) {
+    if(practice_->Rebuild(review,simulation_))PrepareTrialAttempt();
+    return true;
+  }
+  if(input.Pressed(VK_F7)) {PrepareTrialAttempt();return true;}
+  if(input.Pressed('Y'))d.path=!d.path;
+  if(d.phase==Phase::Live)return false;
+  const auto event=interface_.Pointer(input.ClientX(),input.ClientY(),input.Width(),input.Height(),
+    input.Pressed(VK_LBUTTON),false,input.Held(VK_LBUTTON),input.Released(VK_LBUTTON),0);
+  const bool enter=input.Pressed(VK_RETURN) && !input.Held(VK_MENU);
+  if(event.action==A::PracticeBack)RestoreTrialResult();
+  else if(event.action==A::PracticePath)d.path=!d.path;
+  else if(d.phase==Phase::Result && (event.action==A::PracticeNext || input.Pressed('E'))) {
+    const int next=review.NextMistake();
+    if(next>=0) {
+      const bool keepPath=d.path;
+      RestoreTrialResult();
+      review.Seek(review.Current()->frames[next].time);
+      RequestTrialPractice();
+      d.path=keepPath;
+    }
+  }
+  else if(d.phase==Phase::Ready && (enter || event.action==A::PracticeBegin)) {
+    d.phase=Phase::Live;CancelUiGesture();
+  } else if(d.phase==Phase::Result && (enter || event.action==A::PracticeAgain))PrepareTrialAttempt();
   return true;
+}
+
+bool Game::OpenTrialReview() {
+  const auto& g=simulation_.Gate();
+  const int side=g.pair.Active()?g.pair.side:0;
+  if(!g.Finished() || !interface_.review.runs[side] || interface_.HasPanels() || interface_.Dragging())return false;
+  CancelUiGesture();
+  interface_.review.Start(side);
+  interface_.SetOnly(ui::Panel::Review);
+  return true;
+}
+
+void Game::UpdateTrialReview(const Input& input,float dt) {
+  using A=ui::Action;
+  auto& review=interface_.review;
+  if(!input.Focused()) {review.playing=false;CancelUiGesture();return;}
+  const auto event=interface_.Pointer(input.ClientX(),input.ClientY(),input.Width(),input.Height(),
+    input.Pressed(VK_LBUTTON),false,input.Held(VK_LBUTTON),input.Released(VK_LBUTTON),0);
+  if(!review.Current() || input.Pressed(VK_ESCAPE) || input.Pressed('R') || event.action==A::Close) {
+    review.playing=false;interface_.Close(ui::Panel::Review);return;
+  }
+  if(input.Pressed(VK_F6) || input.Pressed(VK_F7)) {
+    SwitchGateDrill(!input.Pressed(VK_F6));return;
+  }
+  if(input.Pressed('E') || event.action==A::PracticeMoment) {RequestTrialPractice();return;}
+  if(input.Pressed(VK_TAB) || event.action==A::ReviewSwap) {
+    review.Switch();interface_.InvalidateHitRegions();return;
+  }
+  if(input.Pressed(VK_SPACE) || event.action==A::ReviewPlay)review.Play();
+  else if(input.Pressed('V') || event.action==A::ReviewLeadIn)review.LeadIn();
+  else if(input.Pressed(VK_LEFT) || input.Pressed(VK_RIGHT))
+    review.Step(input.Pressed(VK_LEFT)?-1:1,input.Held(VK_SHIFT));
+  else if(input.Pressed(VK_HOME))review.Seek(0);
+  else if(input.Pressed(VK_END))review.Seek(review.Current()->Duration());
+  else if(event.action==A::ReviewStep)review.Step(event.value);
+  else if(event.action==A::ReviewSeek)review.Scrub(event.value*.0001f,ui::Interface::reviewClock.w);
+  else if(event.action==A::ReviewStage && event.value>=0 && event.value<3)
+    review.SelectStage(event.value);
+  else review.Tick(dt);
 }
 
 bool Game::RestoreSnapshot(const std::string& snapshot) {
   if (!simulation_.Load(snapshot)) return false;
+  interface_.kair={};
   execution_.InvalidateTrace();
   worldView_.ResetWildlife();
   CancelUiGesture();
@@ -275,14 +441,18 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   // simultaneous mouse release, or that release would commit a stale drop.
   interface_.previewHeld=input.Focused() && input.Held('V');
   if (input.Pressed(VK_F11)) { CancelUiGesture(); interface_.InvalidateHitRegions(); }
-  if (input.Pressed(VK_F2)) { hudVisible_=!hudVisible_; interface_.InvalidateHitRegions(); }
+  const bool practising=interface_.review.practice.Active();
+  if (input.Pressed(VK_F2) && !practising) { hudVisible_=!hudVisible_; interface_.InvalidateHitRegions(); }
   if (input.Pressed(VK_F3)) debugOverlay_=!debugOverlay_;
+  if(practising && UpdateTrialPractice(input))return;
+  if(interface_.panel==ui::Panel::Review){UpdateTrialReview(input,dt);return;}
+  if(input.Focused() && input.Pressed('R') && !input.Pressed(VK_ESCAPE) && OpenTrialReview())return;
   if(input.Focused() && !interface_.HasPanels() && !interface_.Dragging() &&
      (input.Pressed(VK_F6) || (simulation_.Gate().Active() && input.Pressed(VK_F7)))) {
     SwitchGateDrill(!input.Pressed(VK_F6));
     return;
   }
-  if(input.Focused() && input.Pressed(VK_F4) && !input.Held(VK_MENU) && !interface_.Dragging() &&
+  if(!practising && input.Focused() && input.Pressed(VK_F4) && !input.Held(VK_MENU) && !interface_.Dragging() &&
       (!interface_.HasPanels() || interface_.panel==ui::Panel::Runes || interface_.panel==ui::Panel::Trials || interface_.forgeOpen)) {
     CancelUiGesture();
     interface_.SetOnly(interface_.panel==ui::Panel::Runes?ui::Panel::None:ui::Panel::Runes);
@@ -294,42 +464,89 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     interface_.SetOnly(interface_.panel==ui::Panel::Trials?ui::Panel::None:ui::Panel::Trials);
     return;
   }
+  if(input.Focused() && simulation_.Gate().pair.Active() && simulation_.Gate().Finished() &&
+     input.Pressed(VK_RETURN) && !input.Held(VK_MENU) && !input.Pressed(VK_ESCAPE) &&
+     !interface_.Dragging() && CompareTrial(true))return;
+  const auto enterStorm=[&] {
+    using Lesson=rpg::IronBell::Lesson;
+    constexpr auto tier=rpg::BellRecords::storm;
+    if(simulation_.Gate().Active()) {
+      if(!simulation_.Gate().Finished() || !simulation_.Gate().bell.Peal() ||
+         simulation_.Gate().bell.Storm() || practising || !SwitchGateDrill(false))return;
+    }
+    if(simulation_.CanEnterTrial())
+      SwitchGateDrill(false,tier,simulation_.Trials().Open(tier)?Lesson::None:Lesson::Storm);
+  };
   if(input.Focused() && interface_.panel==ui::Panel::Trials && !interface_.Dragging() &&
      !input.Held(VK_MENU) && !input.Held(VK_CONTROL) && !input.Pressed(VK_ESCAPE)) {
-    if(input.Pressed(VK_TAB)) {
-      CancelUiGesture();
-      interface_.choirPage=!interface_.choirPage;
-      interface_.InvalidateHitRegions();
-      return;
-    }
-    if(interface_.choirPage)for(int i=1;i<=3;++i)if(input.Pressed('0'+i)) {
-      if(simulation_.CanEnterTrial())SwitchGateDrill(false,rpg::BellRecords::choir,rpg::IronBell::Lesson(i));
-      return;
+    if(interface_.pairPage) {
+      if(input.Pressed(VK_TAB)){interface_.CompareKits(simulation_.Trials());return;}
+      if(input.Pressed(VK_RETURN)){CompareTrial(false);return;}
+      for(int i=1;i<=8;++i)if(input.Pressed('0'+i)) {
+        interface_.EditKit(i,simulation_.Trials());
+        return;
+      }
+    } else {
+      if(input.Pressed('8')){enterStorm();return;}
+      if(input.Pressed('5')) {
+        constexpr int tier=rpg::BellRecords::peal;
+        if(simulation_.CanEnterTrial() && simulation_.Trials().Open(tier))SwitchGateDrill(false,tier);
+        return;
+      }
+      if(input.Pressed('6') || input.Pressed('7')) {
+        using Lesson=rpg::IronBell::Lesson;
+        if(simulation_.CanEnterTrial())SwitchGateDrill(false,rpg::BellRecords::peal,
+            input.Pressed('6')?Lesson::Cadence:Lesson::Crossfire);
+        return;
+      }
+      if(input.Pressed('4')) {
+        interface_.CompareKits(simulation_.Trials());
+        return;
+      }
+      if(input.Pressed(VK_TAB)) {
+        CancelUiGesture();
+        interface_.choirPage=!interface_.choirPage;
+        interface_.InvalidateHitRegions();
+        return;
+      }
+      if(interface_.choirPage && input.Pressed(VK_RETURN)) {
+        if(simulation_.CanEnterTrial())SwitchGateDrill(false,rpg::BellRecords::choir);
+        return;
+      }
+      for(int i=1;i<=3;++i)if(input.Pressed('0'+i)) {
+        if(simulation_.CanEnterTrial()) {
+          if(interface_.choirPage)SwitchGateDrill(false,rpg::BellRecords::choir,rpg::IronBell::Lesson(i));
+          else SwitchGateDrill(false,i);
+        }
+        return;
+      }
     }
   }
-  if(input.Focused() && input.Pressed(VK_F8) && simulation_.WatchVisible() &&
+  if(!practising && input.Focused() && input.Pressed(VK_F8) && simulation_.WatchVisible() &&
       simulation_.Health()>0 && !simulation_.Sparring() && !interface_.Dragging() &&
       (!interface_.HasPanels() || interface_.panel==ui::Panel::Dispatch)) {
     CancelUiGesture();
     interface_.SetOnly(interface_.panel==ui::Panel::Dispatch?ui::Panel::None:ui::Panel::Dispatch);
     return;
   }
-  if (input.Pressed(VK_F5)) {SaveProgress();interface_.menuNotice=simulation_.Message();}
-  if (input.Pressed(VK_F9)) LoadProgress();
+  if (!practising && input.Pressed(VK_F5)) {SaveProgress();interface_.menuNotice=simulation_.Message();}
+  if (!practising && input.Pressed(VK_F9)) LoadProgress();
   const auto previousUi=interface_.StateKey();
-  if (input.Pressed(VK_ESCAPE)) interface_.Escape();
-  if (input.Pressed('C')) interface_.Toggle(ui::Panel::Character);
-  if (input.Pressed('I') || input.Pressed('B')) interface_.Toggle(ui::Panel::Inventory);
-  if (input.Pressed('J')) interface_.Toggle(ui::Panel::Journal);
-  if (input.Pressed('M')) interface_.Toggle(ui::Panel::Map);
-  if (input.Pressed('N')) interface_.Toggle(ui::Panel::Build);
+  if(!practising) {
+    if (input.Pressed(VK_ESCAPE)) interface_.Escape();
+    if (input.Pressed('C')) interface_.Toggle(ui::Panel::Character);
+    if (input.Pressed('I') || input.Pressed('B')) interface_.Toggle(ui::Panel::Inventory);
+    if (input.Pressed('J')) interface_.Toggle(ui::Panel::Journal);
+    if (input.Pressed('M')) interface_.Toggle(ui::Panel::Map);
+    if (input.Pressed('N')) interface_.Toggle(ui::Panel::Build);
+  }
   const bool closingQuest=interface_.panel==ui::Panel::Quest && input.Pressed('E');
   if (closingQuest) interface_.Close(ui::Panel::Quest);
   const bool closingMerchant=interface_.panel==ui::Panel::Merchant && input.Pressed('E');
   if (closingMerchant) interface_.Close(ui::Panel::Merchant);
   ui::Event event;
   if (!input.Focused()) CancelUiGesture();
-  const bool uiVisible=hudVisible_ || interface_.HasPanels() || simulation_.Health()<=0;
+  const bool uiVisible=practising || hudVisible_ || interface_.HasPanels() || simulation_.Health()<=0;
   const bool worldGesture=orbitButtons_!=0;
   const bool wasDragging=interface_.Dragging();
   if (uiVisible && input.Focused())
@@ -341,7 +558,32 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   if(event.action==ui::Action::SelectActor && input.Pressed(VK_LBUTTON)) {
     pendingWorldTarget_=event.value>0?rpg::EntityId(event.value):0;event={};
   }
+  if(!practising && uiVisible && input.Focused() && !interface_.HasPanels() && !wasDragging &&
+     simulation_.Gate().Finished() && simulation_.Gate().bell.Peal() && !simulation_.Gate().bell.Storm() &&
+     !input.Held(VK_CONTROL) && !input.Held(VK_MENU) && !input.Pressed(VK_ESCAPE) &&
+     (input.Pressed('8') || (event.action==ui::Action::EnterTrial && event.value==rpg::BellRecords::storm))) {
+    enterStorm();return;
+  }
+  // Only the completed lesson owns these shortcuts. Keep skill keys in
+  // combat and use normal campaign entry so no loan or trial HP survives.
+  if(!practising && uiVisible && input.Focused() && !interface_.HasPanels() && !wasDragging &&
+     simulation_.Gate().Finished() && simulation_.Gate().bell.Cadence() &&
+     !input.Held(VK_CONTROL) && !input.Held(VK_MENU) && !input.Pressed(VK_ESCAPE)) {
+    using Lesson=rpg::IronBell::Lesson;
+    constexpr int tier=rpg::BellRecords::peal;
+    const bool scored=(input.Pressed('5') || (event.action==ui::Action::EnterTrial && event.value==tier))
+      && simulation_.Trials().Open(tier);
+    const bool challenge=input.Pressed('7') ||
+      (event.action==ui::Action::Rehearse && event.value==int(Lesson::Crossfire));
+    if(scored || challenge) {
+      if(SwitchGateDrill(false))SwitchGateDrill(false,tier,scored?Lesson::None:Lesson::Crossfire);
+      return;
+    }
+  }
   rpg::Command command;
+  if(practising && event.action!=ui::Action::Ability && event.action!=ui::Action::Hotbar &&
+     event.action!=ui::Action::Invoke && event.action!=ui::Action::GateTarget &&
+     event.action!=ui::Action::SelectThreat && event.action!=ui::Action::FieldDressing)event={};
   command.uiClick=event.action!=ui::Action::None || previousUi!=interface_.StateKey();
   switch (event.action) {
   case ui::Action::FieldDressing: {
@@ -366,12 +608,40 @@ void Game::Update(double seconds,const Input& input,float wheel) {
       interface_.choirPage=event.value==rpg::BellRecords::choir;
     }
     break;
+  case ui::Action::CompareKits:
+    interface_.CompareKits(simulation_.Trials());
+    break;
+  case ui::Action::Review:
+    if(OpenTrialReview()) {
+      auto& review=interface_.review;
+      const auto& tape=*review.Current();
+      if(tape.Peal() && event.value>=1 && event.value<=((tape.cadence || tape.crossfire)?6:3)) {
+        const auto& stage=tape.stages[(event.value-1)%3];
+        const auto at=event.value>3?stage.reply:stage.opening;
+        if(at>=0)review.Seek(at);
+      }
+      return;
+    }
+    break;
+  case ui::Action::EditKit:
+    interface_.EditKit(event.value,simulation_.Trials());
+    break;
+  case ui::Action::StartPair:
+  case ui::Action::SwapKit:
+    if(CompareTrial(event.action==ui::Action::SwapKit))return;
+    break;
   case ui::Action::Rehearse:
+    if(interface_.panel==ui::Panel::Trials && !interface_.pairPage && simulation_.CanEnterTrial() &&
+       (event.value==int(rpg::IronBell::Lesson::Cadence) || event.value==int(rpg::IronBell::Lesson::Crossfire)) &&
+       SwitchGateDrill(false,rpg::BellRecords::peal,rpg::IronBell::Lesson(event.value)))return;
     if(interface_.panel==ui::Panel::Trials && interface_.choirPage && event.value>=1 && event.value<=3 &&
        simulation_.CanEnterTrial() &&
        SwitchGateDrill(false,rpg::BellRecords::choir,rpg::IronBell::Lesson(event.value)))return;
     break;
   case ui::Action::EnterTrial:
+    if(interface_.panel==ui::Panel::Trials && !interface_.pairPage && event.value==rpg::BellRecords::storm) {
+      enterStorm();return;
+    }
     if(interface_.panel==ui::Panel::Trials && simulation_.CanEnterTrial() &&
        simulation_.Trials().Open(event.value) && SwitchGateDrill(false,event.value))return;
     break;
@@ -382,7 +652,19 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     if(interface_.panel==ui::Panel::Dispatch) {
       command.watchOrder=static_cast<rpg::WatchOrder>(event.value);
       if(!rpg::TurnSeal(command.watchOrder))interface_.Close(ui::Panel::Dispatch);
-      interface_.hasWaypoint=false;
+      if(interface_.hasWaypoint) {
+        const auto watch=simulation_.Watch();
+        const bool coach=command.watchOrder==rpg::WatchOrder::Hunt || command.watchOrder==rpg::WatchOrder::Tempest ||
+          command.watchOrder==rpg::WatchOrder::Rescue ||
+          command.watchOrder==rpg::WatchOrder::FarmCoach || command.watchOrder==rpg::WatchOrder::FarmHome ||
+          command.watchOrder==rpg::WatchOrder::Home || command.watchOrder==rpg::WatchOrder::Trail;
+        const auto pin=interface_.waypoint;
+        const bool campPin=std::any_of(std::begin(rpg::TrailCamp::sites),std::end(rpg::TrailCamp::sites),
+          [&](const auto& site){return rpg::LanternRun::Distance(pin,site.point)<.01f;});
+        if(command.watchOrder!=rpg::WatchOrder::RestWolf && command.watchOrder!=rpg::WatchOrder::CallWolf)
+          interface_.hasWaypoint=coach && watch.bread.Delivered() &&
+            (campPin || rpg::LanternRun::Distance(pin,watch.bread.Oven())<.01f);
+      }
     }
     break;
   case ui::Action::WatchTarget:
@@ -615,6 +897,15 @@ void Game::Update(double seconds,const Input& input,float wheel) {
     break;
   }
   case ui::Action::Ability: command.ability=event.value; break;
+  case ui::Action::CampTrail:
+    if(interface_.panel==ui::Panel::Dispatch && simulation_.Watch().bread.Delivered() &&
+       event.value>=0 && event.value<=rpg::TrailCamp::count) {
+      interface_.waypoint=event.value==rpg::TrailCamp::count?simulation_.Watch().bread.Oven():
+        rpg::TrailCamp::sites[event.value].point;
+      interface_.hasWaypoint=true;
+      interface_.Close(ui::Panel::Dispatch);
+    }
+    break;
   case ui::Action::ClearWaypoint: interface_.hasWaypoint=false; break;
   case ui::Action::PlaceWaypoint:
     if (simulation_.CanStand(interface_.pendingWaypoint)) { interface_.waypoint=interface_.pendingWaypoint; interface_.hasWaypoint=true; }
@@ -686,6 +977,7 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   }
   // Recovery stays reachable even if the player opens a central panel after death.
   command.respawn=!simulation_.Gate().Active() && simulation_.Health()<=0 && input.Pressed(VK_RETURN);
+  command.returnToCamp=command.respawn && (input.Modifiers(VK_RETURN)&KeyTransitions::Shift)!=0;
   if (command.restart || command.respawn) {
     CancelUiGesture();
     interface_.SetOnly(ui::Panel::None); yaw_=0; pitch_=.45f; distance_=10;
@@ -738,13 +1030,18 @@ Game::FrameResult Game::ExecuteFrame(const rpg::Command& command,float seconds) 
         command.inventory.action!=rpg::InventoryAction::None))result.notice=simulation_.Message();
     // A reset has already published the replacement world. Remaining held
     // controls from the outgoing frame must not move it or restart a cast.
-    if(generation!=audioGeneration_){result.boundary=true;break;}
+    if(generation!=audioGeneration_ || interface_.review.practice.phase==trainer::Drill::Phase::Result) {
+      result.boundary=true;break;
+    }
   }
   schedule_.Complete(plan,executed);
   result.steps=executed;
   return result;
 }
 rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds) {
+  const auto phase=interface_.review.practice.phase;
+  if(phase!=trainer::Drill::Phase::Off && (phase!=trainer::Drill::Phase::Live || command.restart || command.respawn))
+    return {};
   InvalidateRenderLayout();
   creatureSteps_.Reset();
   const auto origin=simulation_.Player();
@@ -753,6 +1050,50 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
   const auto beforeWatch=simulation_.Watch();
   const auto& beforeRaid=beforeWatch.raid;
   const auto step=execution_.Advance(simulation_,seconds,command);
+  if(command.respawn && command.returnToCamp && beforeWatch.camp.canReturn && simulation_.Health()>0) {
+    // Greyfield's pine sits on the western shoulder of the approach.
+    yaw_=simulation_.Facing()+(beforeWatch.camp.home==0?1.02f:-.54f);
+    pitch_=.29f;distance_=6.2f;
+    worldView_.ResetWildlife();ResetMotion();
+  }
+  if(interface_.hasWaypoint && beforeWatch.bread.Delivered()) {
+    const auto p=simulation_.Player(),pin=interface_.waypoint;
+    const auto site=rpg::TrailCamp::Nearby(p);
+    if((site>=0 && rpg::TrailCamp::AtFire(site,p) &&
+        rpg::LanternRun::Distance(pin,rpg::TrailCamp::sites[site].point)<.01f) ||
+       (command.interact && beforeWatch.bread.ByHeat(p) &&
+        rpg::LanternRun::Distance(pin,beforeWatch.bread.Oven())<.01f))interface_.hasWaypoint=false;
+  }
+  if(command.watchOrder==rpg::WatchOrder::Lanterns && beforeWatch.lanterns.Offered() &&
+     simulation_.Watch().lanterns.Active()) {
+    const auto a=rpg::LanternRun::start,b=rpg::LanternRun::posts[0];
+    yaw_=std::atan2((a.x+b.x)*.5f-origin.x,(a.z+b.z)*.5f-origin.z);
+    pitch_=.61f;distance_=10.6f;
+  }
+  if(!beforeWatch.bread.Started() && simulation_.Watch().bread.Started() &&
+     origin.x==simulation_.Player().x && origin.z==simulation_.Player().z) {
+    const auto cart=simulation_.Watch().bread.Cart();
+    yaw_=std::atan2(cart.x-origin.x,cart.z-origin.z);
+    pitch_=.65f;distance_=10.6f;
+  }
+  if(command.restart && !simulation_.Gate().Active())interface_.kair={};
+  if(phase==trainer::Drill::Phase::Live) {
+    if(step.seconds>0) {
+      practice_->Observe(simulation_,interface_.review);
+      if(interface_.review.practice.phase==trainer::Drill::Phase::Result)CancelUiGesture();
+    }
+  } else if(simulation_.Gate().bell.Active()) {
+    if(!simulation_.Gate().time && step.seconds>0 && (command.restart || command.respawn))BeginTrialRecording();
+    if(trialTape_) {
+      auto& log=practice_->logs[interface_.review.side];
+      if(simulation_.Gate().time>0)log.Record(step.seconds,command,simulation_.Gate().time,*trialTape_);
+      log.Capture(simulation_,*trialTape_,{cameraYaw_,cameraPitch_,distance_});
+      interface_.kair.Capture(*trialTape_);
+      interface_.review.transfer.Score(simulation_.Gate().bell);
+      // Publish once. A captured render frame can outlive a retry or F6.
+      if(simulation_.Gate().Finished())interface_.review.runs[interface_.review.side]=std::move(trialTape_);
+    }
+  }
   if((command.interact || command.watchOrder==rpg::WatchOrder::Trial || command.watchOrder==rpg::WatchOrder::Informant ||
       command.watchOrder==rpg::WatchOrder::Publish || command.watchOrder==rpg::WatchOrder::Decoy) && interface_.panel==ui::Panel::None) {
     const auto& caseFile=simulation_.Watch().raid;
@@ -818,6 +1159,19 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
       (departure && simulation_.Watch().convoy.phase==rpg::ReliefConvoy::Phase::March && simulation_.Watch().convoy.progress==0))) {
     const bool north=command.watchOrder==rpg::WatchOrder::North && !simulation_.Watch().north.paid;
     yaw_=simulation_.Facing();pitch_=escort?.32f:north?.13f:.46f;distance_=escort?9.8f:north?8.7f:8.f;
+    if(command.watchOrder==rpg::WatchOrder::Rescue) {
+      yaw_=0;pitch_=.69f;distance_=12.6f;
+    }
+    if((command.watchOrder==rpg::WatchOrder::Hunt || command.watchOrder==rpg::WatchOrder::Tempest) &&
+       rpg::TuskHunt::NearHorn(simulation_.Player())) {
+      // Show the first run side-on so the impact clears the action bar.
+      yaw_=-2.04f;pitch_=.65f;distance_=13.8f;
+    }
+    if(command.watchOrder==rpg::WatchOrder::Trail && beforeWatch.bread.phase==rpg::BreadRun::Phase::Pass) {
+      // Arrive on the open side of the arch. Facing the stove from directly
+      // behind the traveller puts the camera inside the old bell tower.
+      yaw_=-.88f;pitch_=.31f;distance_=5.4f;
+    }
     worldView_.ResetWildlife();ResetMotion();
     return step;
   }
@@ -1192,7 +1546,16 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     if(enemy.Beast()) {
       const auto p=scene_.Player().position;
       const bool detailed=std::hypot(enemy.position.x-p.x,enemy.position.z-p.z)<40;
-      actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
+      if(enemy.id==rpg::TuskHunt::id) {
+        // Preload the shoulders on the exact target lock. This drives the
+        // authored boar's gait without scheduling a second ordinary attack.
+        auto pose=enemy;
+        const auto& h=scene_.World().watch.hunt;
+        using Phase=rpg::TuskHunt::Phase;
+        if(h.phase==Phase::Lock || h.phase==Phase::Stamp)
+          pose.windup=pose.WindupDuration()*(h.Pulse()?std::max(0.f,1-h.time/rpg::TuskHunt::warn):1-h.Fraction());
+        actor.beast.Update(dt,pose,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
+      } else actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
       for(unsigned contact=0;contact<actor.beast.feet.count;++contact)creatureSteps_.Add(actor.beast.feet.events[contact],p);
       actor.motion.phase=actor.beast.phase;
       actor.animation.pose.travel=actor.beast.travel;
@@ -1382,6 +1745,7 @@ void Game::SetCameraOrbit(float yaw,float pitch,float distance) {
   UpdateCamera(0,true);
 }
 void Game::ResetMotion() {
+  if(!simulation_.Gate().bell.Active()) {trialTape_.reset();practice_.reset();interface_.review={};}
   shieldTransferTime_=0;
   InvalidateRenderLayout();
   scene_.Capture(simulation_,scene_.Sequence());
@@ -1413,14 +1777,16 @@ void Game::ResetMotion() {
 void Game::UpdateCamera(float dt,bool immediate) {
   // Keep the horizon stable: the actor jumps within the frame instead of
   // dragging the entire camera through the full ballistic arc.
-  const float height=rpg::WorldMap::Height(scene_.Player().position)+scene_.Player().height*.35f+1.4f;
   cameraYaw_=immediate?yaw_:motion::FollowAngle(cameraYaw_,yaw_,30.f,dt);
   if(!freeLook_)movementYaw_=cameraYaw_;
   cameraPitch_=immediate?pitch_:motion::Ease(cameraPitch_,pitch_,30.f,dt);
+  const auto focus=OrbitPivot(scene_.Player().position,distance_,cameraPitch_,cameraYaw_);
+  const float pivot=1.4f-.68f*SmoothRange((9.f-distance_)/2.5f)*SmoothRange(cameraPitch_/.45f);
+  const float height=rpg::WorldMap::Height(scene_.Player().position)+scene_.Player().height*.35f+pivot;
   cameraHeight_=immediate?height:motion::Ease(cameraHeight_,height,18.f,dt);
   const rpg::Vec2 direction{-std::sin(cameraYaw_)*std::cos(cameraPitch_),-std::cos(cameraYaw_)*std::cos(cameraPitch_)};
   const float probe=immediate?distance_:std::max(distance_,cameraBoom_.distance);
-  const float clearance=simulation_.CameraDistance(scene_.Player().position,cameraHeight_,direction,std::sin(cameraPitch_),probe);
+  const float clearance=simulation_.CameraDistance(focus,cameraHeight_,direction,std::sin(cameraPitch_),probe);
   if (immediate) cameraBoom_.Reset(clearance);
   else cameraBoom_.Update(distance_,clearance,dt);
 }
@@ -1441,12 +1807,12 @@ bool Game::CaptureRenderFrame(presentation::RenderFrame& frame,bool showInterfac
   frame.scene_=scene_;frame.hud_=hud_;frame.interface_=interface_;frame.language_=localization::Current();
   frame.time_=time_;frame.atmosphereTime_=atmosphereTime_;frame.facing_=playerPose_.facing;
   frame.debug_=debugOverlay_;
-  frame.drawInterface_=showInterface && (hudVisible_ || interface_.HasPanels() || scene_.Player().health<=0);
+  frame.drawInterface_=showInterface && (hudVisible_ || interface_.HasPanels() || interface_.review.practice.Active() || scene_.Player().health<=0);
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
   const rpg::Vec2 direction{-std::sin(cameraYaw_)*std::cos(cameraPitch_),-std::cos(cameraYaw_)*std::cos(cameraPitch_)};
   const float distance=cameraBoom_.distance;
-  auto focus=player;
-  if(hud_.Gate().bell.Choir()) {
+  auto focus=OrbitPivot(player,distance_,cameraPitch_,cameraYaw_);
+  if(hud_.Gate().bell.Choir() || hud_.Gate().bell.Peal()) {
     // At raid distance leave room for the far side of the cast. The
     // fixed centre cannot jump when a target dies or a crystal breaks.
     // Zooming in returns to the ordinary over-the-shoulder framing.

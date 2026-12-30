@@ -2,6 +2,7 @@
 #include "game/Game.h"
 #include "game/AttackWarning.h"
 #include "game/AttackSurface.h"
+#include "game/RuneView.h"
 #include "engine/Renderer.h"
 #include "platform/Win32Window.h"
 #include <wincodec.h>
@@ -71,6 +72,43 @@ void ThreatSelection(){
  Check(reordered.rows[0].enemy->id==104 && reordered.rows[1].enemy->id==100,"Threat priority depends on roster order");
  foes.front().health=0;Check(ReadAttackWarnings<3>(s).rows[0].enemy->id==100,"Dead caster retained top priority");
  for(auto& e:foes)e.windup=0;Check(ReadAttackWarnings<3>(s).count==0,"Cancelled attacks retained HUD entries");
+}
+// Probe all three edges in screen pixels. Sampling the light stroke AND the
+// dark backing rejects both an erased outline and a blown-out orange flash.
+void SpellOverlap(Renderer& r,const std::filesystem::path& out){
+ Renderer::AttackSurface surface;surface.origin={-5,-5};surface.step=1;surface.columns=surface.rows=11;
+ const Renderer::AttackField cone{2.4f,1.f,0,0,0,.73f,true,true};
+ for(float distance:{6.5f,12.f})for(int stage=0;stage<4;++stage) {
+  Check(r.BeginFrame(),"Warning overlap begin");
+  r.SetCamera({0,distance,-.01f},{0,0,0});
+  r.DrawMesh(visual::Mesh::Box,{0,-.25f,0},{20,.5f,20},{.3f,.3f,.3f,1},visual::Material::Stone);
+  r.DrawAttackField({0,0},cone,surface);
+  Invocation spell;
+  spell.count=1;spell.hits[0].age=stage==2?.55f:.16f;
+  if(stage==0){spell.count=0;spell.pending=1;spell.next=.055f;}
+  if(stage==3)runeview::Vigil(r,spell,1.3f);
+  else runeview::Skyfall(r,spell);
+  const auto pixels=Capture(r,out/("warning-overlap-"+std::to_string(int(distance))+"-"+std::to_string(stage)+".png"));
+  for(int edge=-1;edge<=1;++edge) {
+   int readable=0;
+   for(int j=0;j<24;++j) {
+    const float u=(j+.5f)/24,angle=edge?float(edge):1.82f*u-.91f,radius=edge?.31f+u*1.94f:2.4f;
+    XMFLOAT2 p;
+    Check(r.Project({std::sin(angle)*radius,.055f,std::cos(angle)*radius},p),"Warning off screen");
+    const int cx=int(p.x*r.Width()),cy=int(p.y*r.Height());
+    Check(cx>=4 && cy>=4 && cx+4<int(r.Width()) && cy+4<int(r.Height()),"Edge probe outside frame");
+    int ink=255,light=0;
+    for(int y=-4;y<=4;++y)for(int x=-4;x<=4;++x) {
+     const auto n=((cy+y)*r.Width()+cx+x)*4;
+     const int luma=(pixels[n]+2*pixels[n+1]+pixels[n+2])/4;
+     if(std::abs(x)<=1 && std::abs(y)<=1)light=std::max(light,luma);
+     ink=std::min(ink,luma);
+    }
+    if(ink<65 && light-ink>115)++readable;
+   }
+   Check(readable>=22,"Spell obscured an attack edge");
+  }
+ }
 }
 void FieldGeometry(Renderer& r,const std::filesystem::path& out){
  Renderer::AttackSurface surface;surface.origin={-10,-10};surface.step=2;surface.columns=surface.rows=11;
@@ -211,7 +249,7 @@ int main(){try{
  Check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"COM");Lifecycle();ThreatSelection();
  const auto out=std::filesystem::current_path()/"sustained-effects-review";std::filesystem::create_directories(out);
  Win32Window window;Check(window.Create(GetModuleHandleW(nullptr),960,600,L"Sustained effects checks",false),"Native window");
- Renderer r;Check(r.Initialize(window.GetHandle(),960,600),"Renderer");FieldGeometry(r,out);SlopedField(r,out);Native(r,out);World(r,out);
+ Renderer r;Check(r.Initialize(window.GetHandle(),960,600),"Renderer");FieldGeometry(r,out);SpellOverlap(r,out);SlopedField(r,out);Native(r,out);World(r,out);
  Check(r.ValidateDebugMessages(),"World DirectX warnings");
  std::cout<<"PASS: status lifecycle, identities, priority, dummy controls, native equal-time capture, real fields and boss warnings.\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

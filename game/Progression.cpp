@@ -53,6 +53,7 @@ const char* Simulation::TalentStatus(Talent talent) const {
 }
 
 const char* Simulation::BuildChangeStatus() const {
+ if (gate_.pair.Active()) return "Finish combat before changing talents";
  if (health_<=0) return "Recover before changing talents";
  if (!Grounded() || Dashing() || Channeling() || Attacking() || CastingRecovery()) return "Finish your current action";
  for(const auto& enemy:beasts_)if(enemy.health>0 && enemy.state==EnemyState::Pursuing)return "Finish combat before changing talents";
@@ -138,6 +139,7 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
     message_="Evaded the incoming attack.";return;
   }
   const float incoming=std::max(1.f,damage-DamageReduction());
+  if(gate_.pair.Active())gate_.pair.runs[gate_.pair.side].armour+=std::max(0.f,damage-incoming);
   const float caught=std::min(prayer_.strength,incoming);
   const bool answered=caught>0 && !prayer_.answered;
   prayer_.strength-=caught;
@@ -204,17 +206,44 @@ void Simulation::DamagePlayer(float damage,float incomingFacing,float visualElap
   if (sparring_ && health_<=1) EndSparring("Yielded");
 }
 bool Simulation::CanEnterTrial() const {
-    return !campaign_ && !rune_.call.pending && !(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
+    if(Hunting())return false;
+    return !campaign_ && !watch_.lanterns.Busy() && !watch_.bread.Busy() && !watch_.camp.Busy() && !rune_.call.pending && !(health_<=0 || !Grounded() || ReplayActive() || sparring_ || questDialogue_!=QuestId::None ||
        care_.Threatened() || care_.active || care_.wait>0 || Attacking() || CastingRecovery() ||
        Dashing() || Channeling() || supplySite_>=0 || courtChannelSite_>=0 || watch_.work>0 || watch_.arrival>0 || watch_.north.Busy() || watch_.convoy.work || watch_.convoy.Defending() || watch_.night.Active() || watch_.raid.Fighting() || watch_.defence.Assault() || watch_.after.Busy() || watch_.vigil.InField() || watch_.wagon.Busy() || watch_.fever.Fighting() || watch_.quay.Fighting() || watch_.mill.Fighting() || watch_.inquest.Fighting() || watch_.cutters.Busy() || watch_.light.Busy() || watch_.harbour.Busy() || watch_.toll.Busy());
 }
+void Simulation::FitTrialPair(TrialPair pair) {
+  const auto kit=pair.kits[pair.side];
+  pair.runs[pair.side]={};
+  gate_.pair=pair;
+  inventory_=campaign_->inventory_.TrialOutfit(kit.temper);
+  rune_.kind=kit.rune;
+}
+bool Simulation::BeginTrialPair(int tier,TrialPair::Kits kits) {
+  if(campaign_ || tier>=BellRecords::peal || !trials_.Open(tier) || !kits[0].Valid() || !kits[1].Valid())return false;
+  if((kits[0].temper!=Temper::None || kits[1].temper!=Temper::None) &&
+      inventory_.TrialPieces().back()==Item::None)return false;
+  if(!EnterGateDrill(tier))return false;
+  FitTrialPair({kits,0});
+  return true;
+}
+bool Simulation::SwapTrialKit() {
+  if(gate_.practice || !gate_.pair.Active() || !gate_.Finished())return false;
+  gate_.pair.side=1-gate_.pair.side;
+  return EnterGateDrill();
+}
 bool Simulation::EnterGateDrill(int tier,IronBell::Lesson lesson) {
+  if(gate_.practice)return false;
   // Retrying must never convert a rehearsal (including its loaned rune)
   // into a scored attempt, or skip the campaign unlock.
   using Lesson=IronBell::Lesson;
+  const auto pair=gate_.pair;
   if(campaign_){tier=gate_.bell.tier;lesson=gate_.bell.lesson;}
   if(lesson!=Lesson::None) {
-    if(tier!=BellRecords::choir || lesson<Lesson::Duet || lesson>Lesson::Echo)return false;
+    if(lesson==Lesson::Storm) {
+      if(tier!=BellRecords::storm)return false;
+    } else if(lesson==Lesson::Cadence || lesson==Lesson::Crossfire) {
+      if(tier!=BellRecords::peal)return false;
+    } else if(tier!=BellRecords::choir || lesson<Lesson::Duet || lesson>Lesson::Echo)return false;
   } else if(tier && !trials_.Open(tier))return false;
   if(!campaign_) {
     if(!CanEnterTrial()) {
@@ -227,9 +256,10 @@ bool Simulation::EnterGateDrill(int tier,IronBell::Lesson lesson) {
     *this=*initial;
     campaign_=std::move(initial);
   }
-  Respawn();
+  Respawn(false);
   // Existing passage between the old gatehouse and the watch hall.
   // Use the normal progression, equipment, spell and collision rules.
+  bellStrikes_={};
   gate_={};gate_.phase=GateDrill::Phase::Approach;
   health_=std::ceil(MaxHealth()*.75f);
   player_=GateDrill::start;friendlyTarget_=-1;target_=0;
@@ -239,11 +269,12 @@ bool Simulation::EnterGateDrill(int tier,IronBell::Lesson lesson) {
   if(tier) {
     gate_.bell.tier=tier;
     gate_.bell.lesson=lesson;
+    if(pair.Active())FitTrialPair(pair);
     if(lesson==Lesson::Duet)rune_.kind=Rune::Storm;
     health_=MaxHealth();
     player_={IronBell::centre.x,IronBell::centre.z-3.5f};
     beasts_.clear();
-    BeginBellWave(lesson==Lesson::Prisms || lesson==Lesson::Echo?3:1);
+    BeginBellWave(lesson==Lesson::Prisms || lesson==Lesson::Echo || gate_.bell.Cadence() || gate_.bell.Crossfire()?3:1);
     return true;
   }
   enemies_.assign(2,Enemy{});
@@ -257,6 +288,17 @@ bool Simulation::EnterGateDrill(int tier,IronBell::Lesson lesson) {
     e.attackCooldown=i?0:.55f;
   }
   message_="Gate drill. Break the lance and defeat both sentries.";
+  return true;
+}
+bool Simulation::BindTrialPractice(const Simulation& result) {
+  if(!campaign_ || !result.campaign_ || !gate_.bell.Active() || gate_.Finished() ||
+     !result.gate_.Finished() || result.gate_.practice || gate_.bell.tier!=result.gate_.bell.tier ||
+     gate_.bell.lesson!=result.gate_.bell.lesson || class_!=result.class_ || nickname_!=result.nickname_)return false;
+  // A scored win may have unlocked the next bell since this checkpoint.
+  // Autosaves and a direct return must see the real post-fight campaign.
+  campaign_=result.campaign_;
+  trials_=result.trials_;
+  gate_.practice=true;
   return true;
 }
 bool Simulation::LeaveGateDrill() {
@@ -302,8 +344,15 @@ void Simulation::EndSparring(const char* result) {
   message_=std::string("Sparring: ")+result+". Dealt "+std::to_string(sparringDealt_)+", taken "+std::to_string(sparringTaken_)+". No rewards or resource refunds.";
 }
 
-void Simulation::Respawn() {
+void Simulation::Respawn(bool atCamp) {
   rune_.Reset();
+  watch_.lanterns.aid=watch_.lanterns.charge=0;
+  watch_.bread.warmth=0;
+  watch_.camp.Stop();
+  if(watch_.bread.Busy()) {
+    watch_.bread.caught&=~watch_.bread.Bit();
+    watch_.bread.phase=BreadRun::Phase::Fallen;watch_.bread.elapsed=0;
+  }
   watch_.alarm=watch_.work=watch_.delay=watch_.north.raising=watch_.convoy.work=0;
   chain_.Clear();discipline_.Clear();retreatThreat_=0;
   if(ReplayActive()) EndReplay(false);
@@ -323,7 +372,12 @@ void Simulation::Respawn() {
     enemy.movementSpeed=enemy.movementDistance=0;
     enemy.path.clear(); enemy.waypoint=0;
   }
-  message_="Returned to Dawnwatch. Quests, XP, equipment, gold, and loot retained.";
+  if(atCamp) {
+    player_=TrailCamp::ReturnPoint(watch_.camp.home);
+    facing_=TrailCamp::ShelterSide(watch_.camp.home)<0?3.14159265f:0.f;
+    --watch_.camp.loaves;
+    message_="Recovered by your campfire. One loaf used.";
+  } else message_="Returned to Dawnwatch. Quests, XP, equipment, gold, and loot retained.";
 }
 
 std::string Simulation::Objective() const {
@@ -519,7 +573,7 @@ Vec2 Simulation::ObjectivePosition() const {
 
 bool Simulation::ReplayAvailable(QuestId id) const {
   const int chapter=int(id)-int(QuestId::Watch1);
-  return !ReplayActive() && !frontierActive_ && anchorQuest_==AnchorQuest::Complete &&
+  return !Hunting() && !ReplayActive() && !frontierActive_ && anchorQuest_==AnchorQuest::Complete &&
     (chapter==12 || chapter==14 || chapter==15) && frontierCompleted_>chapter;
 }
 void Simulation::BeginReplay() {
@@ -548,6 +602,30 @@ void Simulation::EndReplay(bool victory) {
 }
 
 std::string Simulation::InteractionPrompt() const {
+  if(health_>0 && WatchVisible() && !sparring_ && watch_.hunt.Won() && !watch_.rescue.Saved() &&
+     !Hunting() && WolfRescue::Near(player_))return watch_.rescue.Cue();
+  if(health_>0 && WatchVisible() && !sparring_ && !Hunting() && TuskHunt::NearHorn(player_))
+    return watch_.hunt.Won()?"E   Challenge the storm":"E   Sound the hunting horn";
+  if(health_>0 && WatchVisible() && !sparring_ && watch_.bread.Delivered()) {
+    const auto& c=watch_.camp;
+    if(c.kindling>=0)return "LIGHTING THE FIRE / STAND STILL";
+    if(c.Baking())return {};
+    if(watch_.bread.ByHeat(player_))return c.loaves<TrailCamp::capacity?"E   BAKE TRAIL BREAD":"F8   FIND A CAMP";
+    const int i=TrailCamp::Nearby(player_);
+    if(i>=0 && !TrailCamp::AtFire(i,player_))return "Walk around the canvas to the fire.";
+    if(i>=0)return i==c.home?"YOUR RETURN FIRE":c.loaves?"E   LIGHT THE RETURN FIRE":"BAKE BREAD FIRST";
+  }
+  if(health_>0 && WatchVisible() && !sparring_ && watch_.bread.Reachable(player_)) {
+    if(watch_.bread.Dropped())return "E   RECOVER THE SACK";
+    if(watch_.bread.Carrying())return "E   LOAD THE SACK";
+    return "E   CALL FOR A SACK";
+  }
+  if(health_>0 && WatchVisible() && !sparring_ && watch_.lanterns.Near(player_)) {
+    const auto& l=watch_.lanterns;
+    if(l.Offered() && CanTakeCoach())return "E   ESCORT IVA";
+    if(l.Down())return l.aid>0?"DRESSING THE WOUND / STAND STILL":"E   HELP IVA UP";
+    if(l.phase==LanternRun::Phase::Report)return "E   TAKE THE LANTERN PAY";
+  }
   if(health_>0 && WatchVisible() && watch_.defence.Secured()) {
     const auto w=Watch();
     const auto& b=w.after;
@@ -739,8 +817,11 @@ std::string Simulation::InteractionPrompt() const {
   if (anchorQuest_==AnchorQuest::Active && DefeatedCount()==3 &&
     Distance(player_,WorldMap::astralAnchor)<=2.5f && HasLineOfSight(player_,WorldMap::astralAnchor))
     return "E STABILIZE ASTRAL ANCHOR";
-  if(const auto loot=NearbyLoot();loot.bodies>0)
+  if(const auto loot=NearbyLoot();loot.bodies>0) {
+    if(watch_.rescue.wolf.pointing)for(const auto& enemy:Combatants())
+      if(WolfFetch(enemy) && LootAccessible(enemy))return "E   Take the loot Iskra found";
     return "E COLLECT NEARBY SPOILS / "+std::to_string(loot.bodies);
+  }
   if (NearQuartermaster()) return "E BROWSE QUARTERMASTER SUPPLIES";
   if (Distance(player_,WorldMap::trainingPost)<=2.5f && HasLineOfSight(player_,WorldMap::trainingPost))
     return anchorQuest_==AnchorQuest::Complete?"E START SPARRING - NO XP OR LOOT":"TRAINING UNLOCKS AFTER BOTH QUESTS";

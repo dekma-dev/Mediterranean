@@ -13,6 +13,11 @@
 #include "game/SaltCuttersView.h"
 #include "game/TideLedgerView.h"
 #include "game/IronBellView.h"
+#include "game/LanternView.h"
+#include "game/BreadView.h"
+#include "game/TrailCampView.h"
+#include "game/TuskView.h"
+#include "game/WolfView.h"
 #include "game/RuneView.h"
 #include "game/ExpeditionView.h"
 #include "game/PopulationView.h"
@@ -20,6 +25,30 @@
 #include <cmath>
 
 namespace presentation {
+namespace {
+// A survey pin belongs to the live HUD. Use opaque, depth-tested geometry
+// so cliffs and houses hide it. It has no collider, shadow or attack budget.
+void WaypointFlag(Renderer& renderer,rpg::Vec2 point,float time) {
+  using M=visual::Mesh;
+  using S=visual::Material;
+  constexpr auto noShadow=visual::ShadowMode::None;
+  const float y=rpg::WorldMap::Height(point);
+  renderer.DrawMesh(M::Box,{point.x,y+.63f,point.z},{.037f,1.32f,.037f},
+    {.48f,.35f,.16f,1},S::Wood,0,0,noShadow);
+  renderer.DrawMesh(M::SphereLow,{point.x,y+1.32f,point.z},{.087f,.10f,.087f},
+    {.98f,.81f,.44f,1},S::Metal,0,0,noShadow);
+  float x=point.x,z=point.z;
+  for(int i=0;i<8;++i){
+    const float u=(i+.5f)/8;
+    const float yaw=.32f+.34f*std::sin(time*3.1f-u*6);
+    const float dx=.065f*std::cos(yaw),dz=-.065f*std::sin(yaw);
+    const DirectX::XMFLOAT4 tint=i==1?DirectX::XMFLOAT4{.84f,.94f,1,1}:DirectX::XMFLOAT4{.13f,.55f,.92f,1};
+    renderer.DrawMesh(M::Box,{x+dx*.5f,y+1.08f-.047f*u,z+dz*.5f},{.068f,.33f*(1-u),.009f},
+      tint,S::Cloth,yaw,0,noShadow);
+    x+=dx;z+=dz;
+  }
+}
+}
 bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& result,const Camera* review) const {
   result.Reset();
   if(!ready_ || !renderer.FrameActive())return false;
@@ -27,7 +56,8 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   renderer.SetAtmosphereTime(atmosphereTime_);
   const auto& night=scene_.World().watch.night;
   const auto shore=rpg::DrownedQuay::Distance(scene_.Player().position,rpg::DrownedQuay::centre);
-  if(hud_.Gate().bell.Choir())renderer.SetNight(.48f);
+  if(hud_.Gate().bell.Peal())renderer.SetNight(.28f+.075f*hud_.Gate().bell.wave);
+  else if(hud_.Gate().bell.Choir())renderer.SetNight(.48f);
   else if(hud_.Gate().bell.Active())renderer.SetNight(.59f+.085f*hud_.Gate().bell.wave);
   else if(rpg::WorldMap::Offshore(scene_.Player().position)) {
     const auto& a=scene_.World().watch.cutters;
@@ -47,6 +77,11 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
     renderer.SetNight(.55f*std::clamp((34.f-mill)/11.f,0.f,1.f));
   else if(!scene_.World().watch.quay.Offer() && shore<40.f)renderer.SetNight(.46f*std::clamp((40.f-shore)/16.f,0.f,1.f));
   else if(const float light=std::max(scene_.World().watch.vigil.dusk,scene_.World().watch.wagon.daybreak);light>0)renderer.SetNight(light);
+  else if(!scene_.World().watch.lanterns.Offered()) {
+    const float edge=rpg::LanternRun::Distance(scene_.Player().position,{-12,-25});
+    const float dusk=std::clamp((15.f-edge)/7.5f,0.f,1.f);
+    renderer.SetNight(.56f*dusk*dusk*(3-2*dusk));
+  }
   if(!renderer.HasTerrainSurface() && !renderer.SetTerrainSurface(BuildTerrainSurface(hud_.Map()),terrainSurfaceSize))return false;
   using DirectX::XMFLOAT3;using DirectX::XMFLOAT4;
   const auto player=scene_.Player().position;const float y=scene_.Player().worldHeight;
@@ -74,6 +109,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   populationview::Embers(renderer,scene_.Player().position,time_);
   courtview::Draw(renderer,scene_,time_);
   watchview::Draw(renderer,scene_,time_);
+  if(!hud_.Gate().Active() && !scene_.Replay())lanternview::Draw(renderer,scene_,time_);
   northview::Draw(renderer,scene_,time_);
   convoyview::Draw(renderer,scene_,time_);
   crossingview::Draw(renderer,scene_,time_);
@@ -114,6 +150,10 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   }
   using M=visual::Mesh;
   using S=visual::Material;
+  if(drawInterface_ && interface_.hasWaypoint && !hud_.Gate().Active() && scene_.Player().health>0) {
+    const auto pin=interface_.waypoint;
+    if(std::hypot(pin.x-player.x,pin.z-player.z)<40)WaypointFlag(renderer,pin,time_);
+  }
   if(scene_.FriendlyTarget()>=0) {
     const auto p=rpg::Simulation::FriendlyPosition(scene_.FriendlyTarget());
     renderer.DrawEffectRing({p.x,rpg::WorldMap::Height(p)+.035f,p.z},.65f,{.35f,.85f,.4f,.65f});
@@ -126,8 +166,23 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       renderer.DrawEffectRing({dummy.position.x,ground+.035f,dummy.position.z},.65f,{.85f,.65f,.25f,.65f});
   }
   const auto playerOutfit=scene_.Player().outfit;
-  bellview::Hero(renderer,scene_.World().watch.after,player,y,facing_,time_,playerOutfit,player_,scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:
-    XMFLOAT4{rpg::DescribeClass(scene_.Player().classId).color[0],rpg::DescribeClass(scene_.Player().classId).color[1],rpg::DescribeClass(scene_.Player().classId).color[2],1});
+  const auto& dye=rpg::DescribeClass(scene_.Player().classId).color;
+  const auto heroTint=scene_.Player().hurtFlash>0?XMFLOAT4{1,.48f,.35f,1}:XMFLOAT4{dye[0],dye[1],dye[2],1};
+  const auto& patrol=scene_.World().watch;
+  XMFLOAT3 hands{};
+  if(patrol.camp.Busy())
+    campview::Work(renderer,patrol,player,y,facing_,playerOutfit,player_,heroTint);
+  else if(patrol.bread.Carrying() || patrol.bread.canCatch)
+    hands=breadview::Receive(renderer,patrol.bread,patrol.lanterns,player,y,facing_,playerOutfit,player_,heroTint);
+  else if(const auto& escort=scene_.World().watch.lanterns;escort.aid>0)
+    lanternview::Tend(renderer,escort,player,y,facing_,playerOutfit,player_,heroTint);
+  else bellview::Hero(renderer,scene_.World().watch.after,player,y,facing_,time_,playerOutfit,player_,heroTint);
+  if(!hud_.Gate().Active() && !scene_.Replay()) {
+    breadview::Draw(renderer,scene_,time_,hands);
+    campview::Draw(renderer,scene_,time_);
+    tuskview::Draw(renderer,patrol.hunt,player,time_);
+    wolfview::Draw(renderer,patrol,player,scene_.Player().height,time_);
+  }
   const auto anchor=rpg::WorldMap::astralAnchor;
   const bool stable=scene_.World().anchorStable;
   const XMFLOAT4 crystal=stable?XMFLOAT4{.3f,.95f,.65f,1}:XMFLOAT4{.72f,.4f,.95f,1};
@@ -165,10 +220,20 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
     if(enemy.kind!=rpg::EnemyKind::Trainer) {
       const auto asset=enemy.kind==rpg::EnemyKind::Wolf?authored::Asset::Wolf:enemy.kind==rpg::EnemyKind::Boar?authored::Asset::Boar:enemy.kind==rpg::EnemyKind::Wraith?authored::Asset::Revenant:
         (captain||enemy.kind==rpg::EnemyKind::Reaver)?authored::Asset::Orc:authored::Asset::Skeleton;
-      const auto gesture=actors_[i].gesture;
+      auto gesture=actors_[i].gesture;
+      if(enemy.id==rpg::WolfRescue::hunter) {
+        const auto& rescue=patrol.rescue;
+        using Phase=rpg::WolfRescue::Phase;
+        const float draw=rescue.phase==Phase::Draw?.3f+.7f*rescue.Fraction():
+          rescue.phase==Phase::Bolt?1-rescue.Fraction():rescue.phase==Phase::Mark?rescue.Fraction():0;
+        gesture.rightLift+=.83f*draw;gesture.leftLift+=.6f*draw;
+        gesture.yaw+=.4f*draw;
+      }
       // The paws leave the ground only during the simulated lunge. A
       // rooted wolf stays planted. At contact the asset is grounded again.
       float lift=0,yaw=pose.facing;
+      if(enemy.id==rpg::TuskHunt::id && (patrol.hunt.Aiming() || patrol.hunt.phase==rpg::TuskHunt::Phase::Charge))
+        yaw=patrol.hunt.yaw;
       if(enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
         if(enemy.kind==rpg::EnemyKind::Wolf && enemy.windup<rpg::Enemy::leapSeconds) {
           const float u=1-enemy.windup/rpg::Enemy::leapSeconds;
@@ -213,6 +278,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
   castfx::Discipline(renderer,scene_.Player(),sockets_,time_);
   sustained_.Render(renderer,scene_.Player(),time_,facing_);
   effects_.Render(renderer,&sockets_);
+  if(drawInterface_ && hud_.Gate().practice)ironview::PracticeTrail(renderer,interface_.review);
   diagnostics::SceneTrace::Begin(diagnostics::SceneCost::Hud);
   const bool drawInterface=drawInterface_;
   if (drawInterface && !interface_.Draw(renderer,hud_,time_,debug_,camera_.yaw,result,scene_.Feedback()))return false;

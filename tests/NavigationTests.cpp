@@ -135,6 +135,19 @@ rpg::GroundSurface ReferenceSurface(const rpg::WorldMap& map,rpg::Vec2 p) {
   const float radial=std::hypot(p.x-22.f,p.z-114.f);
   paving=std::max(paving,edge(radial-10.45f)*(.86f+.12f*std::cos(radial*2.7f)));
   dirt=std::max(dirt,edge(std::hypot(p.x-rpg::WorldMap::trainingPost.x,p.z-rpg::WorldMap::trainingPost.z)-2.8f));
+  // Evaluate the clearing on the entire survey, without the production
+  // rejection box. Each trail has round ends and stops short of its posts.
+  const float x=p.x+17.5f,z=p.z+41.5f,r=std::hypot(x,z);
+  const float rough=.27f*std::sin(x*2.3f+z)+.15f*std::sin(z*4.f-x*.72f);
+  const float depth=.84f+.31f*rough;
+  dirt=std::max(dirt,edge(r-1.86f+rough)*depth);
+  dirt=std::max(dirt,.48f*edge(std::abs(r-3.83f+rough)-.59f));
+  for(float a:rpg::TuskHunt::bearings) {
+    const float along=x*std::sin(a)+z*std::cos(a);
+    const float past=along<0?along:std::max(0.f,along-(rpg::TuskHunt::radius-.6f));
+    const float d=std::hypot(x*std::cos(a)-z*std::sin(a),past);
+    dirt=std::max(dirt,edge(d-.84f+rough)*depth);
+  }
   dirt=std::max(dirt,edge(std::hypot(p.x-rpg::WorldMap::astralAnchor.x,p.z-rpg::WorldMap::astralAnchor.z)-2.2f));
   for(unsigned i=6;i<rpg::WorldMap::residents.size();++i) {
     const auto p0=rpg::WorldMap::residents[i].position;

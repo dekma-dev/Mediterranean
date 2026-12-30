@@ -29,6 +29,7 @@ include(cmake/QuestText.cmake)
 generate_quest_text("${CMAKE_CURRENT_BINARY_DIR}/generated/QuestText.generated.h")
 
 add_library(MediterraneanSimulation STATIC game/Simulation.cpp game/GateWatch.cpp game/NorthRoad.cpp game/ReliefConvoy.cpp game/NightCrossing.cpp game/BrokenSeal.cpp game/VillageDefence.cpp game/AfterBell.cpp game/LastVigil.cpp game/DawnTrail.cpp game/FeverWard.cpp game/DrownedQuay.cpp game/SaltMill.cpp game/Tollhouse.cpp game/Anchorage.cpp game/Lighthouse.cpp game/SaltCutters.cpp game/TideLedger.cpp game/CommandExecution.cpp game/Population.cpp game/Progression.cpp game/WorldMap.cpp game/Location.cpp game/Inventory.cpp game/Forge.cpp game/Runes.cpp game/IronBell.cpp game/Trophies.cpp game/Trade.cpp game/Quests.cpp)
+target_sources(MediterraneanSimulation PRIVATE game/TuskHunt.cpp game/WolfRescue.cpp)
 target_include_directories(MediterraneanSimulation PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_include_directories(MediterraneanSimulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -83,6 +84,8 @@ add_custom_command(OUTPUT "${blade_header}"
 set(armor_headers "")
 foreach(detail IN ITEMS Cuirass CuirassLow ShoulderLeft ShoulderLeftLow ShoulderRight ShoulderRightLow Fauld FauldLow
                         Rerebrace RerebraceLow WingedCouter WingedCouterLow ElbowLame ElbowLameLow
+                        GuildSleeve GuildSleeveLow RoadCowl RoadCowlLow PilgrimPin PilgrimPinLow
+                        GothicTippet GothicTippetLow PorterGuard PorterGuardLow
                         Instep InstepLow SabatonLame SabatonLameLow ToeCap ToeCapLow
                         HeelCounter HeelCounterLow AnkleCuff AnkleCuffLow GreaveBack GreaveBackLow
                         Gauntlet GauntletLow WristLame WristLameLow
@@ -225,9 +228,22 @@ if(MSVC)
 endif()
 # Embed artwork in every native client host (including offscreen test hosts).
 # Resource include paths make RC independent of the build working directory.
-target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/UiArtwork.rc")
+set(collection_rc "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/Collection.rc")
+set(artwork_rc "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/UiArtwork.rc"
+               "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/AudioArtwork.rc")
+if(MSVC AND CMAKE_GENERATOR MATCHES "^Ninja")
+  # Each INTERFACE source otherwise runs rc.exe in every consuming target.
+  # Pass the .res objects directly to the linker. A static library would
+  # discard them because the resources have no referenced C++ symbols.
+  add_library(MediterraneanCollection OBJECT ${collection_rc})
+  target_include_directories(MediterraneanCollection PRIVATE assets/authored)
+  add_library(MediterraneanArtwork OBJECT ${artwork_rc})
+  target_include_directories(MediterraneanArtwork PRIVATE assets/ui assets/audio assets/effects)
+  set(collection_rc "$<TARGET_OBJECTS:MediterraneanCollection>")
+  set(artwork_rc "$<TARGET_OBJECTS:MediterraneanArtwork>")
+endif()
+target_sources(MediterraneanClient INTERFACE ${collection_rc} ${artwork_rc})
 set_source_files_properties(assets/ui/UiArtwork.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/antique-frame.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/chapter-hall.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/equipment-icons.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/combat-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/class-spells.png;${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/priest-disciplines.png")
-target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/Collection.rc")
 file(GLOB SURFACE_MATERIAL_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-color.png" "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*-normal.png")
 set_source_files_properties(assets/authored/Collection.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/collection01.masset;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frostfang.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player.clips;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/heroes.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/frontier.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/beasts.motion;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/player-body.skin;${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/oldstyle-classes.kit")
 set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS ${SURFACE_MATERIAL_MAPS} "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored/campaign.kit")
@@ -237,7 +253,6 @@ set_property(SOURCE assets/authored/Collection.rc APPEND PROPERTY OBJECT_DEPENDS
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/authored")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui")
 
-target_sources(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/AudioArtwork.rc")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio")
 set_source_files_properties(assets/audio/AudioArtwork.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/combat-recordings.bank;${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/menu-choir.wav;${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/world-choir.wav;${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/combat-choir.wav")
 target_include_directories(MediterraneanClient INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/assets/effects")
@@ -586,7 +601,7 @@ if (BUILD_TESTING)
   add_test(NAME CombatHudTests COMMAND CombatHudTests combat-hud-review --controls)
   add_test(NAME CombatHudWorldTests COMMAND CombatHudTests combat-hud-world-review --world)
   set_tests_properties(CombatHudTests CombatHudWorldTests PROPERTIES TIMEOUT 60)
-  add_executable(GeometryTests tests/GeometryTests.cpp engine/CreatorArt.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp engine/HeroMotion.cpp assets/authored/Collection.rc)
+  add_executable(GeometryTests tests/GeometryTests.cpp engine/CreatorArt.cpp engine/FemaleArt.cpp engine/ClassArt.cpp engine/Geometry.cpp engine/Skinning.cpp engine/PlayerBody.cpp engine/HandSkinning.cpp game/CharacterPose.cpp game/HandPose.cpp engine/PlayerClips.cpp engine/HeroMotion.cpp ${collection_rc})
   target_include_directories(GeometryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_include_directories(GeometryTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
   add_dependencies(GeometryTests EmbeddedMeshes)

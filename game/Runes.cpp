@@ -162,8 +162,9 @@ void Simulation::InvokeRune() {
 }
 
 void Simulation::ApplyRuneHit(Enemy& e,float power,float elapsed) {
+  if(ContactProtected(e,elapsed))return;
   const int previous=Level();
-  const float damage=std::min(e.health,power);
+  const float damage=std::min(gate_.bell.AvailableDamage(e.id,e.health,e.MaxHealth()),power);
   DealContact(e,damage,elapsed);
   auto& trial=gate_.bell;
   if(trial.Choir() && trial.wave==1 && damage>0 && e.id>=IronBell::cantor && e.id<IronBell::regent) {
@@ -178,7 +179,7 @@ void Simulation::ApplyRuneHit(Enemy& e,float power,float elapsed) {
         singer.exposed=std::max(singer.exposed,3.5f);
       }
       EmitVisual(CombatVisualKind::WatchPaid,player_,1.f,facing_);
-      message_=trial.Rehearsing()?"One invocation struck both cantors.":"Duet! Defeat Kair to seal the reward.";
+      message_=trial.Rehearsing() || gate_.pair.Active()?"One invocation struck both cantors.":"Duet! Defeat Kair to seal the reward.";
     }
   }
   ++rune_.contacts;rune_.invoked+=damage;

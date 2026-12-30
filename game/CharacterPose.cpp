@@ -99,6 +99,27 @@ LimbPose SolveArm(XMFLOAT3 root,XMFLOAT3 target,XMFLOAT3 authoredBend) {
 void CharacterPose::RestArm(unsigned side,DirectX::XMFLOAT3 target) {
   arms[side]=SolveArm(arms[side].root,target,{side?.52f:-.52f,-.26f,-.76f});
 }
+// Transfer the standing weight without translating either planted boot.
+// Lower the pelvis only enough to keep the longer of the two reaches legal.
+void CharacterPose::ShiftStance(float lateral) {
+  using namespace DirectX;
+  if(!std::isfinite(lateral) || std::abs(lateral)<.00001f)return;
+  bodyShift+=std::clamp(lateral,-.043f,.043f);
+  constexpr float limit=thigh+shin-.00005f;
+  for(unsigned i=0;i<2;++i) {
+    const auto hip=PelvisPoint({i?hipHalfWidth:-hipHalfWidth,.93f,0});
+    const auto& ankle=legs[i].end;
+    const float dx=hip.x-ankle.x,dz=hip.z-ankle.z;
+    const float rise=std::sqrt(std::max(0.f,limit*limit-dx*dx-dz*dz));
+    bodyLift-=std::max(0.f,hip.y-ankle.y-rise);
+  }
+  for(unsigned i=0;i<2;++i) {
+    const auto hip=PelvisPoint({i?hipHalfWidth:-hipHalfWidth,.93f,0});
+    const auto& old=legs[i];
+    const XMFLOAT3 pole{std::sin(footYaw[i]),0,std::cos(footYaw[i])};
+    legs[i]=Solve(hip,old.end,pole,thigh,shin,.00005f);
+  }
+}
 DirectX::XMFLOAT3 CharacterPose::UpperDirection(DirectX::XMFLOAT3 p) const {
   const float y=p.y*std::cos(upperPitch)-p.z*std::sin(upperPitch);
   const float z=p.y*std::sin(upperPitch)+p.z*std::cos(upperPitch);

@@ -92,6 +92,33 @@ int Inventory::TotalInvested() const {
 int Inventory::GuardCount() const {
   return int(std::count_if(finishes_.begin(),finishes_.end(),[](Finish f){return f.temper==Temper::Guard;}));
 }
+std::array<Item,3> Inventory::TrialPieces() const {
+  // Retemper the very same items on both runs. Prefer existing Fortitude
+  // pieces, then armour, so the weapon grade normally stays unchanged.
+  std::array<Item,3> pieces{Item::None,Item::None,Item::None};
+  int count=0;
+  for(bool guard:{true,false})for(int i=1;i<=gearCount;++i) {
+    const auto item=gear_[i%gearCount];
+    if(item==Item::None || (Tempering(item).temper==Temper::Guard)!=guard)continue;
+    pieces[count++]=item;
+    if(count==3)return pieces;
+  }
+  return pieces;
+}
+Inventory Inventory::TrialOutfit(Temper path) const {
+  auto loan=*this;
+  if(!Style(path))return loan;
+  // A stowed Guard finish must not count against a loan. Equipment changes
+  // are locked during the comparison and this copy is never serialized.
+  for(auto stack:bag_)if(Tempering(stack.item).temper==Temper::Guard)
+    loan.finishes_[int(stack.item)]={};
+  for(auto item:TrialPieces())if(item!=Item::None) {
+    auto& f=loan.finishes_[int(item)];
+    if(!f.steps)f.steps=1;
+    f.temper=path;
+  }
+  return loan;
+}
 bool Inventory::ValidForge(ForgeBudget budget) const {
   for(int i=0;i<int(Item::Count);++i) {
     const auto f=finishes_[i];

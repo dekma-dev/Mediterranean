@@ -79,6 +79,7 @@ void Campaign(const std::string& data,bool wood,bool reverse,int hz) {
   for(int n=0;n<85*hz && !s.Watch().after.Paid();++n) {
     const auto old=s.Watch().after;
     s.Update(1.f/hz,Play(s,reverse));
+    Check(s.Watch().lanterns.Offered(),"Reconstruction started the escort");
     const auto b=s.Watch().after;
     for(unsigned i=0;i<s.VisualEventCount();++i) {
       const auto kind=s.VisualEvents()[i].kind;

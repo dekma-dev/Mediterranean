@@ -23,16 +23,20 @@ struct Reader {
 };
 }
 Library Decode(std::string_view bytes) {
-  Check(bytes.size()<48*1024*1024,"VI archive exceeds budget");
   Reader r{bytes};
-  Check(r.Get<unsigned>()==0x31304956 && r.Get<unsigned>()==1 &&
+  Check(r.Get<unsigned>()==0x31304956,"Invalid VI signature");
+  const auto version=r.Get<unsigned>();
+  Check(bytes.size()<(version==2?112u:48u)*1024*1024,"VI archive exceeds budget");
+  Check((version==1 || version==2) &&
         r.Get<unsigned>()==models && r.Get<unsigned>()==lods,"Incompatible VI archive");
   Library result;
   for(unsigned i=0;i<result.size();++i) {
     auto& body=result[i];auto& mesh=body.mesh;
     Check(r.Get<unsigned>()==i,"Invalid VI record order");
     const auto nv=r.Get<unsigned>(),ni=r.Get<unsigned>();
-    Check(nv>=3 && nv<=65535 && ni>=3 && ni%3==0 && ni<=180000,"Invalid VI mesh size");
+    const bool close=version==2 && i>=firstEnemy-first && i<helmet-first && i%lods==0;
+    Check(nv>=3 && nv<=(close?180000u:65535u) &&
+          ni>=3 && ni%3==0 && ni<=(close?900000u:180000u),"Invalid VI mesh size");
     Check(nv*sizeof(Packed)+ni*sizeof(std::uint16_t)<=r.bytes.size(),"Truncated VI geometry");
     if(i%lods)Check(ni<result[i-1].mesh.indices.size()/2,"Invalid VI reduced mesh");
     const bool garment=i<pieces*lods;
@@ -62,10 +66,18 @@ Library Decode(std::string_view bytes) {
       }
       body.influences.push_back(skin);
     }
-    for(unsigned j=0;j<ni;++j) {
-      const auto index=r.Get<std::uint16_t>();Check(index<nv,"VI index outside mesh");
-      if(j%3)Check(mesh.vertices[index].color.w==mesh.vertices[mesh.indices.back()].color.w,"Mixed VI triangle materials");
-      mesh.indices.push_back(index);
+    // Large close-ups use contiguous pages of triangles. Indices on disk
+    // stay 16-bit. Rebase once here for a single draw and skin palette.
+    for(unsigned remaining=ni;remaining;) {
+      const unsigned base=nv>65535?r.Get<unsigned>():0;
+      const unsigned count=nv>65535?r.Get<unsigned>():ni;
+      Check(base<nv && count && count%3==0 && count<=remaining,"Invalid VI index page");
+      for(unsigned j=0;j<count;++j) {
+        const auto index=base+r.Get<std::uint16_t>();Check(index<nv,"VI index outside mesh");
+        if(j%3)Check(mesh.vertices[index].color.w==mesh.vertices[mesh.indices.back()].color.w,"Mixed VI triangle materials");
+        mesh.indices.push_back(index);
+      }
+      remaining-=count;
     }
   }
   Check(r.bytes.empty(),"Trailing VI archive data");return result;

@@ -32,6 +32,165 @@ void Slate(VOut i,out float3 albedo,out float roughness,out float2 slope) {
  slope=FieldSlope(n,metres)*1.18;
 }
 
+// Markings are sampled on both the short hide and the groom guides in
+// the same rest frame. They follow the muzzle when the head turns.
+float3 PackMark(float3 p,bool wolf) {
+ float noise=Noise(p.zy*17+p.x*float2(-7,11))-.5;
+ float h=p.y+.058*noise;
+ float cheek=abs(p.x)+noise*.021;
+ float3 mark=1;
+ if(wolf) {
+   float saddle=smoothstep(.62,1.03,h)*(1-smoothstep(.46,.74,p.z));
+   float blaze=1-smoothstep(.019,.06,cheek);
+   float mask=smoothstep(.51,.71,p.z)*(1-smoothstep(.8,.96,p.z))*
+              smoothstep(.907,1.036,h)*(1-smoothstep(1.06,1.18,h));
+   // Silver guard hairs on the old wolf's ruff surround a narrower
+   // charcoal saddle. The dark band carries through the orbit to the ear.
+   float ruff=smoothstep(.04,.32,p.z)*(1-smoothstep(.43,.653,p.z));
+   float neck=smoothstep(.64,.88,h)*(1-smoothstep(1.02,1.16,h));
+   float shoulder=neck*ruff*smoothstep(.073,.174,cheek);
+   mark=lerp(float3(1.047,1.08,1.122),float3(.49,.588,.716),saddle)*
+          (1-.15*mask*(1-blaze)+.064*blaze*smoothstep(.75,.93,p.z));
+   mark+=float3(.39,.394,.385)*shoulder;
+ } else {
+   float brow=smoothstep(.72,.94,p.z)*(1-smoothstep(1.04,1.19,p.z));
+   float jaw=brow*smoothstep(.13,.19,cheek)*(1-smoothstep(.83,1.01,h));
+   float ridge=smoothstep(.91,1.28,h);
+   mark=lerp(float3(.69,.735,.79),float3(.52,.594,.645),ridge)+jaw*float3(.63,.65,.68);
+ }
+ return mark;
+}
+// Both the close fibres and the backing hide sample the same field.
+// Avoid shading two different coats when a lock lifts away from the body.
+float3 AnimalDye(float3 p,float3 dye,bool wolf,bool elder) {
+ float coarse=Noise(float2(p.z+.41*p.x,p.y-.24*p.x)*5.1)-.5;
+ float grain=Noise(float2(p.z-p.x*.63,p.y+p.x*.32)*19.8)-.5;
+ float h=p.y+.035*grain+.084*coarse;
+ float flank=abs(p.x);
+ float wisp=Noise(float2(p.z*.78+p.y*.23,p.y-.46*p.z+.18*flank)*float2(26,92))-.5;
+ if(wolf) {
+   float saddle=smoothstep(.61,1.08,h)*(1-smoothstep(.48,.9,p.z));
+   float bib=(1-smoothstep(.56,.865,h))*smoothstep(.14,.57,p.z);
+   float face=smoothstep(.46,.89,p.z);
+   float brow=length(float2((p.z-.704)/.129,(p.y+.015*grain-1.031+.119*(p.z-.7))/.051));
+   float stripe=(1-smoothstep(.28,1.14,brow))*smoothstep(.05,.094,abs(p.x));
+   float lip=smoothstep(.82,.955,p.z)*smoothstep(.865,.956,h);
+   float paw=1-smoothstep(.041,.203,h);
+   dye*=lerp(float3(1.10,1.112,1.14),float3(.77,.851,.952),saddle);
+   float throat=smoothstep(.39,.65,p.z)*(1-smoothstep(.53,.72,h));
+   float cap=smoothstep(.89,1.04,h)*(1-smoothstep(.58,.89,p.z));
+   float temple=smoothstep(.11,.16,abs(p.x))*smoothstep(1.00,1.16,h);
+   // Buff guard hair under the cheek and a pale supraorbital arc. Break the
+   // dark saddle up along the shoulder and carry it down the outer tail.
+   float cheek=smoothstep(.092,.15,abs(p.x))*smoothstep(.44,.63,p.z)*(1-smoothstep(.726,.86,p.z));
+   float ruff=cheek*(1-smoothstep(.034,.126,abs(h-.948-.16*(p.z-.66))));
+   float eyebrow=1-smoothstep(.015,.049,abs(h-1.08+.16*(p.z-.7)));
+   float cape=smoothstep(.68,.96,h+.168*coarse+.11*grain-.16*abs(p.z-.13))*(1-smoothstep(.23,.563,p.z));
+   dye*=1+.181*ruff+.21*eyebrow*cheek-.184*cape;
+   dye*=1+.114*bib-.139*stripe-.18*lip-.14*paw-.108*throat-.087*cap;
+   dye*=lerp(float3(1,1,1),float3(1.05,.86,.78),temple);
+   dye*=lerp(float3(1,1,1),float3(.84,.866,.90),face);
+   // Tawny shoulders, pale lower jaw, and a dark commissure. Sample
+   // both sides independently so the mask never mirrors strand for strand.
+   float mantleBand=smoothstep(.44,.71,h)*(1-smoothstep(.79,.986,h+.042*wisp));
+   float tawny=mantleBand*(1-smoothstep(.25,.575,p.z))*smoothstep(.06,.186,flank);
+   float throatEdge=p.y+.024*grain+.009*wisp;
+   float jaw=smoothstep(.44,.70,p.z)*(1-smoothstep(.852,.963,throatEdge+.08*(p.z-.72)));
+   float bridge=smoothstep(.704,.895,p.z)*(1-smoothstep(.041,.126,flank));
+   float socket=length(float2((p.z-.711)/.16,(p.y-1.043+.24*(p.z-.711))/.054));
+   float liner=(1-smoothstep(.22,1.05,socket+.116*wisp))*smoothstep(.049,.115,flank);
+   float crest=exp(-abs(p.y-1.098+.20*(p.z-.698)+.015*grain)*34)*smoothstep(.50,.708,p.z);
+   dye*=1+.21*jaw+.104*crest-.18*liner;
+   dye*=lerp(float3(1,1,1),float3(1.15,1.054,.923),tawny*(elder?.42:1));
+   dye*=lerp(float3(1,1,1),float3(.78,.80,.79),bridge*smoothstep(.903,.987,p.y));
+   // A broken stripe leads back from the corner of the eye. Split the
+   // ivory cheeks from the ochre ruff and the warmer backs of the ears.
+   // A band of shorter sable hair links the central forehead to
+   // the bridge. Let the warm undercoat show at the temples.
+   float forehead=smoothstep(.939,1.107,h+.054*wisp)*smoothstep(.39,.66,p.z);
+   float centre=1-smoothstep(.016,.156,flank+.021*wisp);
+   float browFade=smoothstep(.859,1.02,h+.09*grain)*smoothstep(.59,.715,p.z);
+   float arch=forehead*(.41+.59*centre)+.31*centre*browFade;
+   float3 sable=lerp(float3(.35,.279,.208),float3(.229,.218,.206),elder?1:0);
+   dye=lerp(dye,sable*(1+.23*wisp+.23*coarse),saturate(.72*arch));
+   float orbit=(1-smoothstep(.49,1.5,socket+.22*wisp))*smoothstep(.08,.167,flank);
+   dye+=orbit*float3(.046,.033,.016)*(1+.4*grain);
+   float tear=abs(p.y-1.026-.47*(p.z-.703)+.013*wisp+.022*grain);
+   float track=(1-smoothstep(.009,.050,tear))*cheek;
+   float bibEdge=abs(h-.88+.20*(p.z-.38)+.055*grain);
+   float coarseEdge=smoothstep(.047,.16,flank)*(1-smoothstep(.58,.74,p.z));
+   float mane=coarseEdge* smoothstep(.10,.36,p.z)*(1-smoothstep(.04,.22,bibEdge));
+   float ear=smoothstep(1.102,1.20,p.y)*smoothstep(.078,.138,flank);
+   float shin=(1-smoothstep(.30,.537,h))*smoothstep(.01,.30,h);
+   float sock=shin*smoothstep(.085,.162,flank);
+   dye*=1-.34*track+.12*mane-.105*ear+.20*sock;
+   dye*=lerp(float3(1,1,1),float3(1.165,.976,.863),ear+.52*mane);
+   dye*=lerp(float3(1,1,1),float3(.83,.86,.93),.64*cap+.39*stripe);
+   // Break up the transition from the short muzzle to the cheek ruff.
+   // Longer, pale guard hairs frame a darker band behind each eye.
+   float slopeLine=p.y-.986-.39*(p.z-.714)+.013*wisp+.009*grain;
+   float flankMask=smoothstep(.075,.143,flank)*smoothstep(.35,.58,p.z);
+   float cheekTuft=flankMask*(1-smoothstep(.012,.076,abs(slopeLine+.035)));
+   float guardMask=(1-smoothstep(.015,.054,abs(slopeLine-.027)))*flankMask;
+   float3 ruffTone=elder?float3(.645,.64,.61):float3(.842,.768,.626);
+   dye=lerp(dye,ruffTone*(.99+.16*wisp),.36*cheekTuft);
+   dye*=1-.26*guardMask;
+   float saddleFlow=p.y-.986-.137*p.z+.091*coarse+.096*wisp+.15*flank;
+   float hackles=smoothstep(-.032,.081,saddleFlow)*(1-smoothstep(.125,.427,p.z));
+   dye*=lerp(float3(1,1,1),elder?float3(.78,.84,.887):float3(.77,.726,.703),hackles);
+ } else {
+   float ridge=smoothstep(.82,1.32,h);
+   float mud=1-smoothstep(.054,.413,h);
+   float brow=smoothstep(.72,.98,p.z)*smoothstep(.84,1.15,h);
+   dye*=lerp(float3(1.21,1.27,1.37),float3(.91,.93,.97),ridge);
+   float grizzle=smoothstep(.73,1.05,h)*(1-smoothstep(.33,.83,p.z));
+   dye*=1+.125*brow-.244*mud-.35*smoothstep(1.08,1.26,p.z)+grizzle*(.054+.21*grain);
+   float ear=smoothstep(.26,.369,abs(p.x))*smoothstep(1.01,1.17,p.y)*smoothstep(.39,.61,p.z);
+   dye=lerp(dye,dot(dye,float3(.29,.53,.18)).xxx,.49*ear);
+   // A grizzled cheek wedge breaks into the darker jaw shield. Keep
+   // the long crest distinct from the short hair around the wet snout.
+   float jawLine=h+.044*wisp+.165*(p.z-.79);
+   float jaw=smoothstep(.52,.722,p.z)*(1-smoothstep(.93,1.18,p.z));
+   float whisker=jaw*smoothstep(.575,.686,jawLine)*(1-smoothstep(.726,.928,jawLine));
+   float collar=smoothstep(.05,.263,p.z)*(1-smoothstep(.36,.52,p.z))*smoothstep(.77,1.21,h);
+   float pads=1-smoothstep(.126,.316,h);
+   dye*=lerp(float3(1,1,1),float3(1.294,1.324,1.351),whisker);
+   dye*=1-.29*collar-.18*pads+.21*ridge+.147*wisp;
+   // Coarse winter guard hairs grow pale at the temples. A dark line of
+   // short bristles runs from the eye towards the moist root of the snout.
+   float temple=jaw*smoothstep(.125,.228,flank)*smoothstep(.75,1.04,h);
+   float cheekLine=abs(h-.915+.33*(p.z-.84)+.032*grain);
+   float band=(1-smoothstep(.014,.086,cheekLine))*smoothstep(.67,.93,p.z);
+   float hackle=smoothstep(1.017,1.385,h+.15*wisp)*(1-smoothstep(.019,.246,flank));
+   dye*=1+.24*temple-.35*band-.23*hackle;
+   dye=lerp(dye,dot(dye,float3(.33,.51,.16)).xxx,.39*temple+.22*ridge);
+   // Coarse ruff behind the cheek, broken with the nap instead of
+   // projecting a smooth band across the entire side of the face.
+   float socket=length(float2(p.z-.94,p.y-.931+.31*(p.z-.94)));
+   float browRim=(1-smoothstep(.012,.047,abs(socket-.063+.023*wisp)))*
+                  smoothstep(.8,.94,p.y)*smoothstep(.16,.187,flank);
+   float nape=exp(-abs(p.z-.305-.41*(p.y-.831)+.144*coarse+.102*wisp)*6.5);
+   float heel=smoothstep(.072,.323,p.y);
+   dye*=1+.49*browRim;
+   dye=lerp(dye,elder?float3(.29,.272,.236):float3(.455,.403,.318),
+            .37*nape*smoothstep(.56,.98,h));
+   dye*=lerp(float3(.824,.719,.648),float3(1,1,1),heel);
+ }
+ if(elder)dye*=PackMark(p,wolf);
+ return dye*(1+.168*coarse+.095*grain);
+}
+
+)" R"(
+// Two scales of short hair, integrated to their average when unresolved.
+// A soft bend sweeps a group of neighbours without breaking their tips.
+float Nap(float2 uv,float frequency) {
+ float bend=.0036*(Noise(uv*float2(37,18))-.5);
+ float2 q=float2(uv.x+bend,uv.y*.135)*frequency;
+ float px=fwidth(q.x);
+ float a=(Noise(q)-.5)*(1-smoothstep(.38,1.32,px));
+ float b=(Noise(q*float2(2.43,1.64)+41.3)-.5)*(1-smoothstep(.154,.60,px));
+ return a+.75*b;
+}
 void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout float2 slope) {
  bool wolf=i.creator.z==1,boar=i.creator.z==2,mantle=i.creator.z==5;
  float3 p=i.tp;
@@ -57,24 +216,55 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
      // Guard hairs over a dense, matte undercoat. Resolve narrow streaks
      // only while the projected width of a tuft can actually carry them.
      float grain=sin(6.2831853*filament+.48*sin(13*t+63*seed));
-     coverage*=smoothstep(-.92,-.11,grain+.42*(1-t));
+     float split=smoothstep(.14,.79,t);
+     float barb=sin(17.31*filament+1.77*sin(seed*11+7*t));
+     // The creator and the dressed residents share a cut. Keep the
+     // original nap and tip coverage on the player's dyed mantle.
+     float worn=smoothstep(-.93,-.11,grain+.33*barb*split+.42*(1-t));
+     worn*=1-smoothstep(.48,.56,abs(u-.5)+.076*barb*split);
+     coverage*=i.hero?smoothstep(-.92,-.11,grain+.42*(1-t)):worn;
      float streak=grain*(1-smoothstep(.035,.12,fwidth(u)));
-     albedo=i.tint.rgb*lerp(float3(.95,.93,.90),1.23*lock.rgb,.54)*(.89+.115*t+.15*streak);
+     float value=i.hero?(.89+.115*t+.15*streak):(.77+.247*t+.15*streak+.057*barb*width);
+     albedo=i.tint.rgb*lerp(float3(.95,.93,.90),1.23*lock.rgb,.54)*value;
      roughness=.89-.14*t+.03*streak;
      slope*=.56;
    } else {
-     // Split the ends of the longer guards. Keep the dense roots intact
-     // and integrate the strands into the underlying pelt at distance.
+     // The thin near fibres carry their own profile. Subdivide only the
+     // wider field ribbons in the shader, with a different tip per tuft.
      float comb=sin(filament*6.2831853+sin(t*8+23*seed)*.52);
-     float fine=1-smoothstep(.043,.16,fwidth(u));
-     float split=smoothstep(.2,.87,t)*fine;
-     coverage*=lerp(1,smoothstep(-.86,.04,comb),split);
-     float3 pigment=lerp(dye*lock.rgb,i.tint.rgb,.26);
-     albedo=pigment*(.884+.142*t+.146*fine*comb);
-     slope*=.72;
-     roughness=.86-.084*t-.048*fine*comb;
+     float fine=1-smoothstep(.05,.18,fwidth(u));
+     coverage*=lerp(1,smoothstep(-.86,.04,comb),smoothstep(.22,.87,t)*fine);
+     float pale=smoothstep(.38,.68,t+.215*(seed-.5));
+     float guard=frac(seed*27.41);
+     float darkTip=smoothstep(.71,.995,t)*smoothstep(.49,.93,guard);
+     float3 pigment=AnimalDye(p,i.tint.rgb,wolf,i.creator.w>.5);
+     // Suppress isolated hot tips where the foreshortened fibre occupies
+     // a fraction of one pixel. Keep the larger tufts coherent at distance.
+     float detail=1-smoothstep(.65,2.6,fwidth(u));
+     pigment*=lerp(.967,1.0,detail);
+     // Band each hair along its own shaft. Pale tips and a dark distal
+     // ring change in length across a patch of coat, never with time.
+     float guardBand=smoothstep(.16,.62,guard);
+     float lightEnd=smoothstep(.44,.856,t+.22*(guard-.5));
+     float band=lerp(.893,1.062,pale)-(wolf?.244:.13)*darkTip;
+     float paleEnds=wolf?.17+.18*smoothstep(.72,1.05,p.y):.42+.79*smoothstep(.79,1.29,p.y);
+     band+=lightEnd*guardBand*paleEnds*lerp(.38,1,detail);
+     float3 undercoat=lerp(float3(1,1,1),lock.rgb*1.30,.18);
+     float follicle=smoothstep(.06,.51,t);
+     float speck=frac(seed*67.73);
+     float ash=lightEnd*smoothstep(.49,.88,speck)*(boar?.44:.27);
+     float3 shaft=pigment*undercoat*band*(1+.148*fine*comb);
+     float3 silver=dot(shaft,float3(.34,.53,.13))*float3(1.28,1.23,1.12);
+     // Attenuate occlusion on exposed short roots. A dark root across a
+     // wide field ribbon reads as a bar on the cheek.
+     float longCoat=boar?1:1-smoothstep(.16,.575,p.z);
+     albedo=lerp(shaft,silver,ash)*lerp(.985-.095*longCoat,1,follicle);
+     slope*=.23*fine;
+     roughness=.87-.094*t-.034*fine*comb;
    }
-   clip(lerp(1,coverage,width)-.39);
+   // Only the unexpanded guides and yoke still use a cutout. The near
+   // coat has continuous alpha and physical taper encoded per vertex.
+   if(mantle || i.hairDirection.x<=0)clip(lerp(1,coverage,width)-.39);
    return;
  }
  float leg=1-smoothstep(.26,.59,p.y);
@@ -101,40 +291,19 @@ void Pelt(VOut i,float3 weights,inout float3 albedo,inout float roughness,inout 
  slope=FieldSlope(ax,a)*weights.x+FieldSlope(ay,b)*weights.y+FieldSlope(az,c)*weights.z;
  float3 dye=i.tint.rgb;
  if(wolf || boar) {
-   float patches=Noise(float2(p.z-p.x*.63,p.y+p.x*.32)*13.8);
-   float mottling=(patches-.5)*.063+(coarse-.5)*.091;
-   float h=p.y+mottling;
-   if(wolf) {
-     // Dark saddle, silver hackles, light throat and a short orbital stripe.
-     float bib=(1-smoothstep(.61,.90,h))*smoothstep(.12,.46,p.z);
-     float chest=smoothstep(.4,.81,p.z)*(1-smoothstep(.785,.912,h));
-     float mantle=smoothstep(.69,1.06,h)*(1-smoothstep(.51,.95,p.z));
-     float2 band=float2((p.z-.694)/.14,(p.y-.94+.084*(p.z-.694)+.23*mottling)/.048);
-     float marking=(1-smoothstep(.34,1.13,length(band)))*smoothstep(.045,.082,abs(p.x));
-     float crown=smoothstep(.87,.971,h)*smoothstep(.68,.84,p.z);
-     float nose=smoothstep(.95,1.17,p.z);
-     dye*=lerp(float3(1.09,1.075,1.015),float3(.65,.735,.83),mantle);
-     dye*=max(.48,1-.47*marking-.21*crown-.48*nose);
-     dye*=1+.25*max(bib,chest);
-     dye*=1-.22*leg-.31*(1-smoothstep(.063,.177,p.y+mottling));
-     dye*=lerp(float3(1,1,1),float3(.78,.81,.84),muzzle);
-   } else {
-     float ridge=smoothstep(.92,1.42,h);
-     float temple=smoothstep(.72,.98,p.z)*smoothstep(.84,1.17,h);
-     float mud=1-smoothstep(.07,.4,h);
-     dye*=lerp(float3(1.21,1.31,1.46),float3(.76,.78,.83),ridge);
-     dye*=1+.26*temple-.41*mud-.45*smoothstep(1.09,1.25,p.z);
-   }
-   // Strands on the short undercoat follow the long guards. Work in
-   // undeformed coordinates so the roots cannot swim during a stride.
-   float2 combUV=float2(a.x*236,a.y*31);
-   float strands=Noise(combUV+swirl*34)-.5;
-   float nap=1-smoothstep(.28,1.14,fwidth(combUV.x));
-   float grain=strands*weights.x*nap;
-   float hPile=grain*.00061;
-   slope+=float2(ddx(hPile),ddy(hPile));
-   dye*=.795+.253*coarse+.159*patches+.45*grain;
-   if(wolf) dye*=1-.14*smoothstep(.87,1.03,h)*muzzle;
+   // Project in bind space. Fade between fields, never between coordinates
+   // with different orientations (which would pinch the hair at the knee).
+   float2 side=float2(p.y-.42*p.z,-p.z-.42*p.y);
+   float2 lower=float2(p.z-.084*p.y,-p.y);
+   float frequency=wolf?288:251;
+   float grain=lerp(Nap(side,frequency),Nap(lower,frequency),leg)*weights.x+
+               Nap(b,frequency)*weights.y+Nap(c,frequency)*weights.z;
+   float pile=grain*(wolf?.00063:.00073);
+   slope=slope*.56+float2(ddx(pile),ddy(pile));
+   dye=AnimalDye(p,dye,wolf,i.creator.w>.5);
+   albedo=dye*lerp(float3(1,1,1),hair.rgb*1.32,.44)*(1+.535*grain);
+   roughness=clamp(hair.a+.047*muzzle-.081*grain,.72,.97);
+   return;
  }
  albedo=dye*hair.rgb*(boar?1.39:1.31);
  roughness=clamp(hair.a+.04*muzzle,.63,.97);
@@ -373,6 +542,19 @@ void CampaignWear(VOut i,inout float3 albedo,inout float roughness,inout float2 
    albedo=lerp(albedo,float3(.354,.205,.114)*(.66+grain.r),(i.hero?.26:.59)*corrosion);
    albedo=lerp(albedo,float3(.65,.625,.57),.53*polish);
    roughness=clamp(roughness+.25*corrosion+.065*oxide-.16*polish,.325,.92);
+   if(i.creator.z==3 && (i.material==18 || i.material==21)) {
+     // Scattered hammer marks and longitudinal polishing on exposed metal.
+     // Integrate each detail away as it becomes subpixel.
+     float pixel=max(length(ddx(p)),length(ddy(p)));
+     float ripple=Noise(q*42+grain.g*.43)-.5;
+     float spot=Noise(q*124+.7*ripple);
+     float pore=smoothstep(.69,.92,spot)*(1-smoothstep(.001,.006,pixel));
+     float polishLine=(Noise(q*float2(373,31)+.72*ripple)-.5)*(1-smoothstep(.0008,.0036,pixel));
+     float hammered=(ripple*.00155-.00066*pore+.00023*polishLine)*(1-smoothstep(.004,.015,pixel));
+     slope+=float2(ddx(hammered),ddy(hammered));
+     albedo*=1.03+.127*ripple-.325*pore+.066*polishLine;
+     roughness=clamp(roughness+.078+.127*pore+.059*ripple+.082*polishLine,.416,.89);
+   }
    // Short paired scores in bind space. Their width is in metres. Fade
    // out before a cut or its polished lip can shimmer on a moving limb.
    float pixel=max(length(ddx(q)),length(ddy(q)));

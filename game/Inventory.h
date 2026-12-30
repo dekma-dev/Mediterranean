@@ -89,6 +89,8 @@ public:
   int Invested(Item item) const;
   int TotalInvested() const;
   int GuardCount() const;
+  std::array<Item,3> TrialPieces() const;
+  Inventory TrialOutfit(Temper path) const;
   ForgeOffer Quote(Item item,Temper path,ForgeBudget budget,Quality target=Quality::Count) const;
   bool Forge(const InventoryCommand& command,ForgeBudget budget);
   bool ValidForge(ForgeBudget budget) const;

@@ -84,6 +84,8 @@ struct Enemy {
   const char* AttackName() const { return Pouncing()?"Wolf pounce":Sweeping()?"Tusk sweep":kind==EnemyKind::Boar?"Tusk charge":kind==EnemyKind::Wolf?"Rending bite":Boss()?(bossAttack==1?"Iron tempest":bossAttack==2?"Execution line":"Doomquake"):kind==EnemyKind::Wraith?"Veil lance":kind==EnemyKind::Reaver?"Reaping cleave":"Incoming strike"; }
   const char* Counterplay() const { return Pouncing()?"SIDESTEP THE POUNCE":Sweeping()?"BEHIND THE BOAR OR BACK AWAY":kind==EnemyKind::Boar?"STEP OFF THE CHARGE LINE":kind==EnemyKind::Wolf?"LEAVE THE BITE ARC":Boss()?(bossAttack==1?"UNINTERRUPTIBLE - MOVE OUT":bossAttack==2?"SIDESTEP / INTERRUPT":"INNER FLANK / OR OUTSIDE RING"):kind==EnemyKind::Wraith?"SIDESTEP / INTERRUPT":kind==EnemyKind::Reaver?"GET BEHIND / INTERRUPT":"DODGE / INTERRUPT"; }
   const char* Name() const {
+    if(id==TuskHunt::id)return "Iron Tusker";
+    if(id==WolfRescue::hunter)return "The Trapper";
     if(id==IronBell::cantor)return "Sable cantor";
     if(id==IronBell::cantor+1)return "Ash cantor";
     if(id==IronBell::regent)return "Choirmaster Kair";
@@ -115,8 +117,15 @@ struct Enemy {
 template<class T> struct EnemyRange {
   T* first;std::size_t count;T* second;std::size_t extra;
   T* watch=nullptr;std::size_t guards=0;
-  std::size_t size() const {return count+extra+guards;}
-  T& operator[](std::size_t i) const {return i<count?first[i]:i<count+extra?second[i-count]:watch[i-count-extra];}
+  T* hunter=nullptr;
+  std::size_t size() const {return count+extra+guards+(hunter?1:0);}
+  T& operator[](std::size_t i) const {
+    if(i<count)return first[i];
+    i-=count;
+    if(i<extra)return second[i];
+    i-=extra;
+    return i<guards?watch[i]:*hunter;
+  }
   struct Iterator {const EnemyRange* range;std::size_t i;T& operator*() const{return (*range)[i];}Iterator& operator++(){++i;return *this;}bool operator!=(const Iterator& b)const{return i!=b.i;}};
   Iterator begin() const{return {this,0};}Iterator end() const{return {this,size()};}
 };
@@ -160,6 +169,7 @@ struct Command {
   bool cancelCast=false; // Lower a drawn bow or abandon a prepared spell.
   bool firstAid=false;
   int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
+  bool returnToCamp=false; // Only meaningful with a recovery request after death.
 };
 enum class Quest { Available, Active, Return, Complete };
 struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0;
@@ -184,7 +194,7 @@ struct ExpeditionReport {
 };
 
 // One-update presentation events. Never serialized or used to resolve combat.
-enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock,MusterHorn,BallistaShot,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,RuneCast,RunePulse };
+enum class CombatVisualKind { Strike, HeavyStrike, EnemySwing, Hit, HeavyHit, Hurt, Interrupt, Mend, Potion, DashStart, DashStop, DashImpact,SpellCast,BarrierHit,CastStart,UiClick,ReserveReady,CastCancelled,EnemyLance,EnemyQuake,EnemyTempest,EnemyExecution,EnemyPrepare,BossPrepare,BeastBite,BeastCharge,DisciplineReady,DisciplineSpent,BeastCollision,SpellMiss,PrayerWard,WrapStart,WrapTick,WatchAlarm,WatchCut,WatchArrival,WatchPaid,ConvoyShot,ConvoyHit,ConvoyBlock,MusterHorn,BallistaShot,RamBrace,GateImpact,FillPail,Quench,Axle,HammerBrace,FocusingGlass,RuneCast,RunePulse,TollCue };
 enum class CastFailure : unsigned char { None, Manual, Movement, Cover, Range, Lost, Damage };
 // Outcome of this specific animal's committed contact. The owning event
 // survives retargets and simultaneous hits without reading the player's HP.
@@ -226,6 +236,40 @@ struct RetreatPreview {
   bool visible=false,obstructed=false;
   CastFailure aim=CastFailure::None;
 };
+struct TrialKit {
+  Temper temper=Temper::None;
+  Rune rune=Rune::None;
+  bool Valid()const{return temper<Temper::Count && RuneState::Valid(rune);}
+};
+// One step of presentation evidence. Boss attacks may resolve before the
+// separation pass moves either body. Record the tested geometry at release.
+struct BellStrike {
+  EntityId id=0;
+  Vec2 origin{},player{};
+  float facing=0,reach=0,halfAngle=0,taken=0,blocked=0;
+  bool ring=false,connected=false;
+};
+struct TrialPair {
+  using Kits=std::array<TrialKit,2>;
+  Kits kits{{{Temper::Guard,Rune::Bastion},{Temper::Force,Rune::Bastion}}};
+  int side=-1;
+  bool Active()const{return side>=0;}
+  struct Result {
+    // Cumulative crossings. Zero means this checkpoint was never reached.
+    std::array<float,3> splits{};
+    float elapsed=0,taken=0,absorbed=0,armour=0,damage=0,runeDamage=0,runeBlocked=0,restored=0;
+    int errors=0,wardHits=0,potions=0;
+    bool duet=false;
+    bool Complete()const{return splits[2]>0;}
+    // Round shared boundaries only once. Stage times must add up to the
+    // same displayed finish, including runs that differ by a single tick.
+    static int Hundredths(float time){return int(std::round(100*time));}
+    int StageTime(int i)const {
+      return splits[i]?Hundredths(splits[i])-(i?Hundredths(splits[i-1]):0):0;
+    }
+  };
+  std::array<Result,2> runs{};
+};
 // A live practice round temporarily owns the combat slots. The suspended
 // campaign is immutable and shared by value copies used in command replay.
 struct GateDrill {
@@ -236,6 +280,8 @@ struct GateDrill {
   float time=0,taken=0,absorbed=0,dealt=0;
   unsigned dodges=0,interrupts=0,cover=0;
   IronBell bell{};
+  TrialPair pair{};
+  bool practice=false;
   bool Active()const{return phase!=Phase::Away;}
   bool Finished()const{return phase>=Phase::Victory;}
 };
@@ -296,7 +342,7 @@ public:
   const std::vector<Obstacle>& Obstacles() const { return map_.Obstacles(); }
   const std::vector<Enemy>& Enemies() const { return enemies_; }
   const std::vector<Enemy>& Beasts() const {return beasts_;}
-  EnemyRange<const Enemy> Combatants() const {return {enemies_.data(),enemies_.size(),beasts_.data(),beasts_.size(),watchActors_.data(),WatchCount()};}
+  EnemyRange<const Enemy> Combatants() const {return {enemies_.data(),enemies_.size(),beasts_.data(),beasts_.size(),watchActors_.data(),WatchCount(),Hunting()?&fieldEnemy_:nullptr};}
   int HuntState(int i) const {return i>=0 && i<6?hunts_[i]:0;}
   unsigned HuntMarks(int i) const {return i>=0 && i<6?huntMarks_[i]:0;}
   int HuntProgress(int i) const;
@@ -473,6 +519,8 @@ public:
       HasLineOfSight(enemy.position,player_);
   }
   bool EnterGateDrill(int tier=0,IronBell::Lesson lesson=IronBell::Lesson::None);
+  bool BeginTrialPair(int tier,TrialPair::Kits kits);
+  bool SwapTrialKit();
   const RuneState& Engraving()const{return rune_;}
   const char* InvocationStatus()const;
   RuneAim InvocationAim()const;
@@ -480,7 +528,9 @@ public:
   const BellRecords& Trials()const{return trials_;}
   bool CanEnterTrial() const;
   bool LeaveGateDrill();
+  bool BindTrialPractice(const Simulation& result);
   const GateDrill& Gate()const{return gate_;}
+  const auto& BellStrikes()const{return bellStrikes_;}
   GateWatch Watch() const;
   bool WatchVisible() const {return !gate_.Active() && !ReplayActive();}
   bool CanTakeCoach() const;
@@ -530,6 +580,8 @@ public:
   bool CourtGuarded(int site) const;
   bool CourtProtected(const Enemy& enemy) const {return CourtWardCount()>0 && enemy.id==105;}
   bool WardProtected(const Enemy& enemy) const {
+    if(enemy.id==WolfRescue::hunter)return watch_.rescue.Guarded();
+    if(enemy.id==TuskHunt::id)return watch_.hunt.Armoured();
     return gate_.bell.Protected(enemy.id) || CourtProtected(enemy) || (enemy.id==TideLedger::buyer && watch_.inquest.Shield()) || (enemy.id==SaltCutters::skipper && watch_.cutters.Shield()) || (enemy.id==Lighthouse::clerk && watch_.light.Shield()) || (enemy.id==Anchorage::captain && watch_.harbour.Shield()) ||
       (enemy.id==SaltMill::radek && watch_.mill.Shield()) || (enemy.id==FeverWard::miron && watch_.fever.Tether());
   }
@@ -560,6 +612,11 @@ public:
   static constexpr float channelDuration = 3.f;
 private:
   GateDrill gate_;
+  std::array<BellStrike,2> bellStrikes_{};
+  float combatStep_=0;
+  bool ContactProtected(const Enemy& e,float tail)const {
+    return WardProtected(e) || gate_.bell.LateContact(e.id,combatStep_,tail);
+  }
   BellRecords trials_;
   RuneState rune_;
   void Inscribe(Inscription);
@@ -573,6 +630,24 @@ private:
   void ResolveDefeat(Enemy&,int previousLevel,bool trainingTarget);
   GateWatch watch_;
   std::array<Enemy,3> watchActors_{};
+  Enemy fieldEnemy_{};
+  bool Hunting()const{return WatchVisible() && (watch_.hunt.Active() || watch_.rescue.Active());}
+  void OrderWolf(WatchOrder order);
+  void BeginRescue(float hp=0);
+  void AdvanceRescue(float dt,float tail,Vec2 to,float height);
+  void ResolveSnare(bool defended,float tail);
+  void EndRescue(bool won);
+  bool ReadRescue(std::istream& in);
+  void UpdateCompanion(float dt);
+  bool WolfFetch(const Enemy& enemy)const;
+  std::vector<Vec2> wolfPath_;
+  std::size_t wolfStep_=0;
+  float wolfRepath_=0,wolfSearch_=0;
+  void CallTusker(float hp=0);
+  void AdvanceHunt(float dt,float tail,Vec2 from,Vec2 to,float h0,float h1);
+  void EndHunt(bool won);
+  bool ReadHunt(std::istream& in);
+  void HuntCoach(bool storm);
   unsigned WatchCount() const {
     if(!WatchVisible())return 0;
     if(watch_.inquest.Fighting() || watch_.cutters.Fighting() || watch_.light.Fighting() || watch_.harbour.Fighting() || watch_.toll.Fighting() || watch_.mill.Fighting())return 1;
@@ -717,6 +792,17 @@ private:
   void SaveNorth(std::ostream& out) const;
   void SetWatchActor(unsigned index);
   void OrderWatch(WatchOrder order);
+  void StartLanterns();
+  bool LanternInteraction();
+  void AdvanceLanterns(float dt,const Command& command,Vec2 from);
+  void OrderBread(WatchOrder order);
+  bool BreadInteraction();
+  bool TrailInteraction();
+  bool CampSafe() const;
+  bool CampReturnSafe() const;
+  void AdvanceCamp(float dt,const Command& c,Vec2 from);
+  bool CanCatchGrain() const;
+  void AdvanceBread(float dt,const Command& command,Vec2 from);
   void AdvanceWatch(float dt,const Command& command);
   bool WatchInteraction();
   void DisruptWatch();
@@ -724,8 +810,10 @@ private:
   bool LoadWatch(std::istream& input);
   std::shared_ptr<const Simulation> campaign_;
   void AdvanceGateDrill(float dt);
+  void FitTrialPair(TrialPair pair);
   void BeginBellWave(int wave);
   void AdvanceChoir();
+  void AdvancePeal(float dt);
   void AdvanceBell(float dt);
   void FinishBell(GateDrill::Phase result);
   LootSummary lootReport_;
@@ -735,7 +823,7 @@ private:
   void ClaimTrophy(Item item);
   void AwardDrops(const TrophyBook& previous,LootSummary& result);
   std::vector<Enemy> beasts_;
-  EnemyRange<Enemy> CombatantsMutable() {return {enemies_.data(),enemies_.size(),beasts_.data(),beasts_.size(),watchActors_.data(),WatchCount()};}
+  EnemyRange<Enemy> CombatantsMutable() {return {enemies_.data(),enemies_.size(),beasts_.data(),beasts_.size(),watchActors_.data(),WatchCount(),Hunting()?&fieldEnemy_:nullptr};}
   std::array<int,6> hunts_{};
   std::array<unsigned,6> huntMarks_{};
   std::uint64_t beastKills_=0,beastLoot_=0;
@@ -814,7 +902,7 @@ private:
   void SeparateEnemies(float dt);
   void Emit(FeedbackKind kind,Vec2 position,int amount=0,bool incoming=false);
   void RestoreForLevel(int previousLevel);
-  void Respawn();
+  void Respawn(bool atCamp);
   void DamagePlayer(float damage,float incomingFacing,float visualElapsed,EntityId attacker,CombatVisualEvent* beastStrike);
   void EmitVisual(CombatVisualKind kind,Vec2 position,float height,float facing,EntityId actor=0,float elapsed=0);
   void StartSparring();

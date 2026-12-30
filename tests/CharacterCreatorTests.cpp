@@ -286,7 +286,7 @@ void Wardrobe(Renderer& renderer,const std::filesystem::path& root) {
  Check(renderer.StageDraws().color>0 && renderer.StageDraws().strands==2 && !renderer.StageDraws().shadow,
    "Equipment view lost strand edges or submitted another shadow pass");
  const float armor=g.State().DamageReduction();g.BeginCommandTrace();
- click(219,558);click(95,558);
+ click(219,558+ui::Interface::sheetOffsetY);click(95,558+ui::Interface::sheetOffsetY);
  Check(g.State().Look().hideHelm && g.State().Look().hideCloak && !g.Scene().Player().outfit.cloak &&
    g.State().Items().Worn(GearSlot::Back)==Item::Cloak && g.State().DamageReduction()==armor,"Visibility changed real gear");
  Check(g.VerifyCommandTrace().matched,"Visibility bypassed command replay");
@@ -303,7 +303,7 @@ void Wardrobe(Renderer& renderer,const std::filesystem::path& root) {
  d.frame.down[VK_LBUTTON]=false;d.Step(g);d.frame.client={718,370};d.Step(g);
  Check(ui.previewYaw<-.5f && std::abs(g.CameraYaw()-oldYaw)<.01f,"Portrait turn leaked into world");
  capture("detail");
- click(94,594);click(219,558);
+ click(94,594+ui::Interface::sheetOffsetY);click(219,558+ui::Interface::sheetOffsetY);
  for(int i=0;i<35;++i)d.Step(g);
  Check(ui.fitting.Zoom()<.01f && ui.previewYaw==0,"Front did not restore framing");
  for(auto item:{Item::Cloak,Item::Shoulders}) {
@@ -322,7 +322,7 @@ void Wardrobe(Renderer& renderer,const std::filesystem::path& root) {
        copy.Worn(GearSlot::Shoulders)==Item::Shoulders && g.State().Items().Find(Item::Cloak)==worn.Find(Item::Cloak) &&
        !g.Scene().Player().outfit.shoulders && !g.Scene().Player().outfit.cloak && g.State().DamageReduction()==unarmored,"Fitting modified hero");
  d.frame.client={640,350};d.Step(g);capture("fitting");
- click(252,526);
+ click(252,526+ui::Interface::sheetOffsetY);
  for(int i=0;i<22;++i)d.Step(g);
  Check(ui.fitting.Demonstrating() && ui.fitting.Pose(.2f,ClassId::Mage,true).authoredStrikeHeavy &&
    !g.State().Channeling() && !g.Scene().Player().outfit.shoulders && !g.Scene().Player().outfit.cloak,
@@ -330,7 +330,7 @@ void Wardrobe(Renderer& renderer,const std::filesystem::path& root) {
  capture("attack");
  for(int i=0;i<90;++i)d.Step(g);
  Check(!ui.fitting.Demonstrating(),"Fitting pose did not release");
- click(153,526);Check(!ui.fitting.Trying(Item::Cloak) && !ui.fitting.Trying(Item::Shoulders),"Clear fitting");
+ click(153,526+ui::Interface::sheetOffsetY);Check(!ui.fitting.Trying(Item::Cloak) && !ui.fitting.Trying(Item::Shoulders),"Clear fitting");
  d.frame.client={160,315};d.frame.down[VK_LBUTTON]=true;d.Step(g);d.frame.client={587,340};d.Step(g);
  d.frame.focused=false;d.Step(g);
  Check(!ui.Dragging() && ui.previewYaw==0,"Interrupted orbit left preview rotated");

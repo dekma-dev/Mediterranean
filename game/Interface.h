@@ -8,16 +8,19 @@
 #include "game/NavigationRoute.h"
 #include "game/QuestTracking.h"
 #include "game/FittingRoom.h"
+#include "game/TrialReview.h"
 #include <vector>
 #include <cstdint>
 class Renderer;
 namespace ui {
 enum class LoadingStage { World,Chronicles,Sound,Entering };
 void RenderLoading(Renderer& renderer,LoadingStage stage);
-enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch,Trials,Runes };
+enum class Panel { None,Menu,Character,Inventory,Map,Journal,Merchant,Build,Quest,Dispatch,Trials,Runes,Review };
 enum class SpellFilter { All, Learned, Missing };
 enum class Action { None,Hotbar,Close,Menu,Character,Inventory,Map,Journal,Save,Load,Fullscreen,Quit,SelectItem,UseItem,Ability,ClearWaypoint,PlaceWaypoint,InventoryChange,Purchase,Sell,Buyback,RotatePreview,MusicVolume,EffectsVolume,Build,Spellbook,FilterSpells,BindSpell,SelectTalent,LearnTalent,QuestConfirm,QuestPage,SelectSpell,ConfirmTalentReset,ResetTalents,CancelTalentReset,BuildPage,SelectLoadout,SelectBuildPreset,RequestBuildApply,RequestBuildStore,ConfirmBuild,CancelBuild,PlanBuild,EditBuild,DraftTalent,CharacterSelection,SelectJournal,InspectStat,InspectStatus,SelectThreat,SelectActor,Language,EndReplay,TrackHunt,ActionBarSize,CollectLoot,
-  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain,Trophies,InspectTrophy,BuybackPage,ForgeWindow,ForgeStyle,ForgeGrade,Trials,EnterTrial,Runes,Inscribe,Invoke,Rehearse };
+  InspectOutfit,TryOn,ClearFitting,ShowGear,PreviewStrike,FieldDressing,GateTarget,Dispatch,WatchOrder,WatchTarget,SpellDetails,TurnBook,UnbindSpell,InspectChain,Trophies,InspectTrophy,BuybackPage,ForgeWindow,ForgeStyle,ForgeGrade,Trials,EnterTrial,Runes,Inscribe,Invoke,Rehearse,
+  CompareKits,EditKit,StartPair,SwapKit,Review,ReviewPlay,ReviewStep,ReviewSwap,ReviewSeek,ReviewStage,ReviewLeadIn,
+  PracticeMoment,PracticeBegin,PracticeAgain,PracticeBack,PracticePath,PracticeNext,CampTrail };
 using Item=rpg::Item;
 struct Rect { float x,y,w,h; bool Contains(float px,float py) const { return px>=x && py>=y && px<x+w && py<y+h; } };
 struct Layout {
@@ -72,9 +75,19 @@ std::vector<StatusEffect> TargetStatusEffects(const HudActor&);
 class Interface {
 public:
   static constexpr int hotbarSlots=20;
+  // Keep the full-size dressing room above the upper action row even at 120%.
+  static constexpr int sheetOffsetY=-60;
   int ActionBarPercent() const { return actionBarPercent_; }
   static constexpr Rect invokeButton{943,593,66,72};
   bool previewHeld=false,choirPage=false;
+  bool pairPage=false;
+  int pairTier=1;
+  rpg::TrialPair::Kits pairKits=rpg::TrialPair{}.kits;
+  TrialReview review;
+  KairStudy kair;
+  static constexpr Rect reviewClock{216,513,848,57};
+  void CompareKits(const rpg::BellRecords& book);
+  void EditKit(int key,const rpg::BellRecords& book);
   bool PreviewInvocation(float width,float height)const {
     return !HasPanels() && !dragging_ && (previewHeld ||
       ActionHudLayout::At(width,height,ActionBarPercent()).bars.Map(invokeButton).Contains(mouseX_,mouseY_));
@@ -105,7 +118,14 @@ public:
       unsigned(previewBuild+1))*4+unsigned(selectedLoadout+1);
     const auto book=((page*3+unsigned(spellFilter))*2+unsigned(spellDetails))*2+unsigned(planningBuild);
     const auto bag=((book*2+unsigned(trophyBuyback))*2+unsigned(trophiesOpen))*(rpg::trophyCount+1)+unsigned(trophyIndex+1);
-    return ((bag*2+unsigned(forgeOpen))*4+unsigned(forgeStyle))*(int(rpg::Quality::Count)+1)+unsigned(forgeGrade);
+    auto state=((bag*2+unsigned(forgeOpen))*4+unsigned(forgeStyle))*(int(rpg::Quality::Count)+1)+unsigned(forgeGrade);
+    unsigned trials=unsigned(choirPage)+2*unsigned(pairPage);
+    if(pairPage) {
+      trials=trials*4+unsigned(pairTier-1);
+      for(auto kit:pairKits)trials=trials*16+4*unsigned(kit.temper)+unsigned(kit.rune);
+    }
+    return state*4096+(panel==Panel::Trials?trials:panel==Panel::Review?unsigned(review.side):
+      unsigned(review.practice.phase)*2+unsigned(review.practice.Active() && review.practice.path));
   }
   void CancelBuildConfirmation() {
     if (confirmTalentReset || pendingBuild.action!=rpg::BuildAction::None) InvalidateHitRegions();

@@ -52,9 +52,12 @@ double MeanDifference(const Image& a,const Image& b) {
 }
 int main() {
   // Safe outpost fixture keeps enemy damage out of recovery acceptance checks.
-  rpg::Simulation fresh;
+  auto freshStorage=std::make_unique<rpg::Simulation>();
+  auto& fresh=*freshStorage;
   {
-    auto burstStorage=std::make_unique<Game>();auto& burst=*burstStorage; burst.Initialize(); rpg::Simulation plain; rpg::Command dash; dash.ability=2; dash.nextTarget=true;
+    auto burstStorage=std::make_unique<Game>();auto& burst=*burstStorage; burst.Initialize();
+    auto plainStorage=std::make_unique<rpg::Simulation>();auto& plain=*plainStorage;
+    rpg::Command dash; dash.ability=2; dash.nextTarget=true;
     Require(burst.RestoreSnapshot(test::dashFixture) && plain.Load(test::dashFixture),"Target dash effect fixtures");
     const auto origin=burst.State().Player();
     burst.ExecuteCommand(dash,.03f); plain.Update(.03f,dash);
@@ -90,7 +93,7 @@ int main() {
     Require(burst.State().Health()==40 && burst.State().Barrier()>0 && Has(burst.State(),K::Mend),"Normal casting must resume after the stop");
   }
   for (int rate : {30,60,144,1000}) {
-    CombatEffects wake; wake.Emit({K::DashStart,{0,0},0,0});
+    auto wakeStorage=std::make_unique<CombatEffects>();auto& wake=*wakeStorage; wake.Emit({K::DashStart,{0,0},0,0});
     float elapsed=0;
     while (elapsed<.3f-1e-7f) {
       const float dt=std::min(1.f/rate,.3f-elapsed); elapsed+=dt; wake.Advance(dt);
@@ -104,7 +107,7 @@ int main() {
     Require(wake.DashSampleCount()==0,"A discontinuity must never stretch the wake across the map");
   }
   for(int rate:{22,30,60,144,1000}) {
-    CombatEffects blade;blade.Emit({K::Strike,{0,0},0,0});
+    auto bladeStorage=std::make_unique<CombatEffects>();auto& blade=*bladeStorage;blade.Emit({K::Strike,{0,0},0,0});
     blade.TrackWeapon(0,{-1,.8f,-1},{-1,1.2f,-1});float elapsed=0;
     while(elapsed<.235f-1e-7f){const float dt=std::min(1.f/rate,.235f-elapsed);blade.Advance(dt);elapsed+=dt;
       const float x=-1+elapsed*8;blade.TrackWeapon(0,{x,.8f,-1},{x,1.2f,-1});}
@@ -121,7 +124,8 @@ int main() {
   Require(healthPosition!=std::string::npos,"Recovery fixture health field missing");
   injured.replace(healthPosition,5," 20 ");
   for (bool potion : {false,true}) {
-    auto recoveryStorage=std::make_unique<Game>();auto& recovery=*recoveryStorage; rpg::Simulation recoveryReference;
+    auto recoveryStorage=std::make_unique<Game>();auto& recovery=*recoveryStorage;
+    auto control=std::make_unique<rpg::Simulation>();auto& recoveryReference=*control;
     Require(recovery.RestoreSnapshot(injured) && recoveryReference.Load(injured),"Injured recovery fixture rejected");
     rpg::Command command; command.usePotion=potion; command.ability=potion?-1:3;
     recovery.ExecuteCommand(command,.01f); recoveryReference.Update(.01f,command);
@@ -136,7 +140,9 @@ int main() {
     recovery.Initialize(); recovery.ExecuteCommand(command,.01f);
     Require(recovery.State().VisualEventCount()==(potion?0:1) && recovery.Effects().BurstCount()==(potion?0:1),"Only healing potions reject at full health; guard still activates");
   }
-  auto gameStorage=std::make_unique<Game>();auto& game=*gameStorage; rpg::Simulation reference; rpg::Command strike; strike.nextTarget=true; strike.ability=0;
+  auto gameStorage=std::make_unique<Game>();auto& game=*gameStorage;
+  auto referenceStorage=std::make_unique<rpg::Simulation>();auto& reference=*referenceStorage;
+  rpg::Command strike; strike.nextTarget=true; strike.ability=0;
   Require(game.RestoreSnapshot(duel) && reference.Load(duel),"Duel fixture rejected");
   game.ExecuteCommand(strike,.01f); reference.Update(.01f,strike);
   Require(game.State().VisualEventCount()==0,"Acceptance must not emit premature swing or impact effects");
@@ -191,12 +197,12 @@ int main() {
   }
   Require(miss,"Miss fixture must resolve its committed swing");
   for (float rate : {30.f,60.f,144.f}) {
-    CombatEffects effects; effects.Emit({K::Hit,{0,0},1,0}); effects.Emit({K::Strike,{0,0},0,0});
+    auto effectsStorage=std::make_unique<CombatEffects>();auto& effects=*effectsStorage; effects.Emit({K::Hit,{0,0},1,0}); effects.Emit({K::Strike,{0,0},0,0});
     effects.TrackWeapon(0,{0,0,0},{0,1,0});
     for (int i=0;i<int(rate*.9f)+1;++i) effects.Advance(1/rate);
     Require(effects.BurstCount()==0 && effects.TrailCount()==0,"Effect lifetime must be bounded at different update rates");
   }
-  CombatEffects pool;
+  auto poolStorage=std::make_unique<CombatEffects>();auto& pool=*poolStorage;
   pool.Emit({K::Mend,{0,0},0,0});
   pool.Advance(.05f);
   for (unsigned i=1;i<CombatEffects::maxBursts;++i) pool.Emit({K::Hit,{0,0},1,0});
@@ -213,7 +219,7 @@ int main() {
 
   Require(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)),"COM failed");
   Win32Window window; Require(window.Create(GetModuleHandle(nullptr),960,720,L"combat effects checks",false),"Hidden effect window failed");
-  Renderer renderer;
+  auto rendererStorage=std::make_unique<Renderer>();auto& renderer=*rendererStorage;
   if (!renderer.Initialize(window.GetHandle(),960,720)) { std::wcerr<<renderer.Error()<<L'\n'; Require(false,"Effect renderer initialization failed"); }
   for(auto kind:{rpg::EnemyKind::Captain,rpg::EnemyKind::Wraith,rpg::EnemyKind::Reaver}) {
     auto encounterStorage=std::make_unique<Game>();auto& encounter=*encounterStorage;Require(encounter.RestoreSnapshot(duel),"Enemy warning capture fixture");
@@ -256,7 +262,7 @@ int main() {
   scene(); const auto base=Capture(renderer,L"effects-depth-reference.png");
   const auto baseDraws=renderer.LastDrawCalls()-renderer.CloudLightUpdates();
   for(auto kind:{K::EnemyLance,K::EnemyQuake,K::EnemyTempest,K::EnemyExecution}) {
-    CombatEffects special;special.Emit({kind,{0,0},0,0,100});special.Advance(.05f);
+    auto specialStorage=std::make_unique<CombatEffects>();auto& special=*specialStorage;special.Emit({kind,{0,0},0,0,100});special.Advance(.05f);
     renderer.BeginFrame();renderer.SetCamera({8,9,-10},{0,0,1});
     special.Render(renderer);
     Require(renderer.EffectVertices()>0 && renderer.EffectVertices()<3000,"Enemy special effect exceeds its fixed geometry budget");
@@ -308,24 +314,27 @@ int main() {
   Require(Difference(base,restored)==0,"Effects must not leak pipeline state or vertices into the next frame");
   scene(); for (int i=0;i<2000;++i) renderer.DrawEffectGlow({0,1,-1},.01f,{.01f,.01f,.01f,.01f});
   Require(renderer.EffectVertices()==Renderer::maxEffectVertices && renderer.EndFrame(false),"Effect upload must stay bounded and render overload safely");
+  const auto beforeStorm=pool.BurstCount();
+  pool.Emit({K::EnemyTempest,{0,0},0,0,rpg::TuskHunt::id});
+  Require(pool.BurstCount()==beforeStorm,"Storm hunt projected a second generic wave");
   pool.Emit({K::Strike,{0,0},0,0}); pool.TrackWeapon(0,{0,.5f,0},{0,1.3f,0}); pool.Advance(.02f);
   pool.TrackWeapon(0,{.1f,.6f,0},{.1f,1.4f,0}); scene(); pool.Render(renderer);
   Require(renderer.EffectVertices()>0 && renderer.EndFrame(false),"A moving blade must leave a short trail");
   pool.Advance(.02f); pool.TrackWeapon(0,{4,.5f,0},{4,1.3f,0}); scene(); pool.Render(renderer);
   Require(renderer.EffectVertices()==0 && renderer.EndFrame(false),"Dash/teleport discontinuities must not stretch blade ribbons");
-  for(int invalid=0;invalid<3;++invalid){CombatEffects blade;blade.Emit({K::Strike,{0,0},0,0});
+  for(int invalid=0;invalid<3;++invalid){auto bladeStorage=std::make_unique<CombatEffects>();auto& blade=*bladeStorage;blade.Emit({K::Strike,{0,0},0,0});
     blade.TrackWeapon(0,{0,.5f,-1},{0,1.3f,-1});blade.Advance(.02f);
     const XMFLOAT3 root=invalid==0?XMFLOAT3{NAN,.5f,-1}:invalid==1?XMFLOAT3{4,.5f,-1}:XMFLOAT3{0,1.3f,-1};
     blade.TrackWeapon(0,root,{0,1.3f,-1});scene();blade.Render(renderer);
     Require(blade.TrailCount()==0 && renderer.EffectVertices()==0 && renderer.EndFrame(false),"Invalid/teleported grip must cancel the whole wake");
   }
-  {CombatEffects blade;blade.Emit({K::HeavyStrike,{0,0},0,0});
+  {auto bladeStorage=std::make_unique<CombatEffects>();auto& blade=*bladeStorage;blade.Emit({K::HeavyStrike,{0,0},0,0});
     blade.TrackWeapon(0,{0,.5f,-1},{0,1.3f,-1});blade.Advance(.05f);blade.TrackWeapon(0,{0,.5f,-1},{0,1.3f,-1});
     scene();blade.Render(renderer);Require(renderer.EffectVertices()==0 && renderer.EndFrame(false),"Stationary tracked blade fabricated a decorative slash");
   }
   Image referenceRate;
   for (int rate : {30,60,144}) {
-    CombatEffects consistent;
+    auto consistentStorage=std::make_unique<CombatEffects>();auto& consistent=*consistentStorage;
     consistent.Emit({K::HeavyStrike,{0,0},0,0}); consistent.Emit({K::HeavyHit,{0,.8f},1.2f,0});
     float elapsed=0;
     while (elapsed<.12f) { const float dt=std::min(1.f/rate,.12f-elapsed); consistent.Advance(dt); elapsed+=dt; }
@@ -335,12 +344,12 @@ int main() {
     if (rate==30) referenceRate=frame;
     else Require(MeanDifference(referenceRate,frame)<.05,"Crescents, shock rings and sparks must agree at equal elapsed time across update rates");
   }
-  CombatEffects saturated;
+  auto saturatedStorage=std::make_unique<CombatEffects>();auto& saturated=*saturatedStorage;
   // At high update rates the fixed history must retain duration, not merely
   // the latest 32 frames. Keep the synthetic crescent outside the camera.
   Image measuredReference;
   for (int rate : {22,30,60,144,1000}) {
-    CombatEffects history; history.Emit({K::Strike,{100,100},0,0});
+    auto historyStorage=std::make_unique<CombatEffects>();auto& history=*historyStorage; history.Emit({K::Strike,{100,100},0,0});
     history.TrackWeapon(0,{-1,.8f,-1},{-1,1.2f,-1});
     float elapsed=0;
     while (elapsed<.235f) {
@@ -373,7 +382,7 @@ int main() {
   for (bool potion : {false,true}) {
     Image recoveryRate;
     for (int rate : {30,60,144}) {
-      CombatEffects recovery; recovery.Emit({potion?K::Potion:K::Mend,{0,-1},0,0});
+      auto recoveryStorage=std::make_unique<CombatEffects>();auto& recovery=*recoveryStorage; recovery.Emit({potion?K::Potion:K::Mend,{0,-1},0,0});
       float elapsed=0;
       while (elapsed<.3f) { const float dt=std::min(1.f/rate,.3f-elapsed); recovery.Advance(dt); elapsed+=dt; }
       scene(); recovery.Render(renderer);
