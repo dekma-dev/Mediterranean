@@ -1,5 +1,35 @@
 # Mediterranean Roadmap
 
+## 0.1.94 — Driver worker spikes during movement and combat
+
+The [worker CPU comparison](START_AND_DEBUG.md#driver-worker-cpu-time) traced the intermittent spikes from 0.1.93 to threads starting in the NVIDIA Direct3D driver. The renderer now requests restricted internal threading on NVIDIA hardware, including after device recovery. Other adapters keep their existing policy. The HUD has a dedicated shader pair and no longer needs world constants.
+
+Next, repeat the route to (53, 100) and the combat orbit with no concurrent builds. Investigate time waiting for the GPU separately from main-thread work, especially for frames above 16.67 ms. Measure interactive play with audio enabled on integrated graphics and a second NVIDIA generation. Check the actual adapter and creation flags on hybrid laptops before extending this policy.
+
+## 0.1.93 — Scenery visibility and rigid rendering
+
+The renderer now filters immutable scenery before copying it into the frame queue. It reuses exact camera and shadow tests when the corresponding projections stay unchanged. Separate rigid shaders handle geometry that cannot deform. Mixed batches retain animation. The [scenery checks](START_AND_DEBUG.md#scenery-rendering) isolate CPU preparation and GPU time on the same views.
+
+Next, identify which background threads occasionally spike during walking and combat. Repeat the route and the full scenery comparison on integrated graphics. Check the first camera turn after loading, near shadows at the edges of the woods and the cost of combat with the equipment panel open.
+
+## 0.1.92 — Character rendering and mesh preparation
+
+Armour subdivision now counts shared edges before allocating the final streams. Skinned vertices reference shared full-precision weights, and hands and bodies bypass the deformation code for unskinned attachments. The [character rendering checks](START_AND_DEBUG.md#character-rendering-and-memory) cover memory, combat, portraits and cross-region movement.
+
+Next, repeat the combat and equipment tests on integrated graphics. Check the cost of the weight lookup on shared memory and profile the first visible frame after character selection separately from steady movement.
+
+## 0.1.91 — Province lighting and mesh loading
+
+The two-metre cloud lighting grid now covers the outer roads and wooded hills. The renderer reserves the upload streams for the current collection. The [lighting comparison](START_AND_DEBUG.md#province-lighting) measures the old and extended footprints in the same scene, including the Mirestead turn.
+
+Next, repeat the northwest trip with a live save in a foreground window on a lower-end GPU. Check the first two frames separately from sustained movement. Keep the two-metre spacing and the analytic lighting reference when expanding the world.
+
+## 0.1.90 — Iskra in chains
+
+The [rescue](START_AND_DEBUG.md#iskra-in-chains) branches off the first Greyfield trophy. A melee hero can cover the wolf while a caster can interrupt from a distance. Either hero can switch tactics between shots. A successful rescue adds a travelling companion who finds missed drops and can stay by the orchard fire.
+
+Next for R6, run the [first rescue check](tests/manual-smoke.md#iskra-in-chains-0190) with a new player. Observe which cue prompts the first interception, whether the player understands the difference between release and impact, and how they discover the first drop. Check wolf movement through crowded streets before extending companion behaviour to other jobs.
+
 ## 0.1.89 — Storm hunt
 
 The [second hunt](START_AND_DEBUG.md#storm-hunt) brings the jump from the bell trials into Greyfield. The player can line up a charge, run into the shelter of the next intact barricade and stay there to bait the next charge. Losing that shelter changes the final exchange. The crest reaches a warrior beside the beast before it reaches a mage near the fence. Survival depends on where the hero stands when the wave passes.

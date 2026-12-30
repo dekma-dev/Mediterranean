@@ -1006,7 +1006,7 @@ void HuntInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,
  using Rescue=WolfRescue;
  using Stage=Rescue::Phase;
  d.Settle();f8();shot(L"wolf-contract");wolfButton();
- Check(Rescue::Near(s.Player()) && !s.Watch().rescue.Active(),"Wolf coach did not reach the snare");
+ Check(Rescue::Near(s.Player()) && !s.Watch().rescue.Active() && !s.Watch().hunt.fallRemaining,"Missing snare after quick return");
  d.Settle();shot(L"snare");
  d.Button('E',true);d.Button('E',false);
  Check(s.Watch().rescue.Active() && s.TargetActor() && s.TargetActor()->id==Rescue::hunter,"Missing rescue target");

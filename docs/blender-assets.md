@@ -584,6 +584,38 @@ Forced close views also use the expanded mesh. Dressed animals use the
 matching field hide with the field coat at both lower detail settings.
 The bare distant hide stays available for standalone asset previews.
 
+The editable wolf and boar bodies in `nightwatch.blend` use MDA1 records
+15–20. VI records 48–55 hold their fitted parts, including the leader
+and matriarch. Each pair of ranks shares the same body. Keep the original
+vertex and triangle indices, joint bytes and weight bytes when refitting
+the lips, nose, ear cups and coat roots. Preserve the dark inner ear and
+lighter rim in the point colours.
+
+The six generated coat textures are packed in the Blender file. Runtime
+copies live in `assets/materials`. The two small surface arrays store wolf
+and boar colour respectively in these layers. WIC resamples each source
+to 1024 × 1024 on upload.
+
+| Layer | Wolf | Boar | Use |
+| --- | --- | --- | --- |
+| 3 | 334 · `wolf-color.png` | 335 · `boar-color.png` | Short hair and local relief |
+| 4 | 336 · `wolf-mask.png` | 337 · `boar-mask.png` | Frontal and profile markings |
+| 5 | 338 · `wolf-flank.png` | 339 · `boar-flank.png` | Saddle, flanks and brisket |
+
+`HeadMarkings` registers the frontal and right-facing charts to the eye
+centres in bind space. Keep the eye, lip, nostril and tusk exclusions
+aligned when replacing either chart. `FlankMarkings` sweeps the coat from
+the rump on the left to the neck on the right. Both the guide geometry
+and the expanded hairs use the same rest-space markings. `WinterCoat`
+derives relief before lighting. The Blender vertex view displays the
+underlying dye. Check the final forehead, ear rims, jaw and shoulder
+transitions in DirectX, in profile and head-on, including the field LOD.
+
+When changing paw or hoof length, check both ends of the contact shadow
+in `articulation::Sole`. Wolf pads follow the toes. Boar contacts follow
+the four articulated hoof joints after terrain alignment. Check a banked
+foot, the airborne part of a stride and a planted foot at impact.
+
 Check both wolves through the gathered phase of the gallop. The hind paw
 passes outside the foreleg. The lateral correction rotates each unloaded
 chain around its socket before terrain contacts are solved. In profile
@@ -652,11 +684,42 @@ knee to the landmarks in `quadruped::Limb` before fitting the coat. The
 throat transitions from the breastbone into the neck and scapula using
 the same position-dependent weights on the coat and hide. Preserve this
 transition at both levels of detail when changing the shoulder contour.
+The wolf's alert posture is visible in a live Frostfang performance.
+The Blender file stores the neutral mesh so the eyes and muzzle keep
+their original bind coordinates. The dorsal strip above the shoulder
+blades follows joints 2–5. Moving the ears must leave that strip in place.
+`BeastMotion.h` raises the neck from the chest and counter-rotates the
+skull at the poll. Check the side view in idle and the gathering phase of
+Bound on both leads. The head settles during the lunge.
+
+The Wolf and Leader combat poses use the same thirty Frostfang joints.
+At upload, `WolfMouth.h` splits the hide along the lip seam, rolls the
+chin and fits the gums and teeth at each body LOD. It moves the short
+coat by its strip roots before combing. The head is joint 5 and the jaw
+is joint 6, with a common hinge at (0, 0.846, 0.716) in bind space. This
+cut exists in the client. Preserve the closed muzzle in the Blender
+source. When changing its silhouette, check both lips at the peak of
+Snap and Maul as well as in the closed pose.
+
+For wolves, `quadruped::Apply` transforms terrain targets into clip space
+before the limb solve and restores the slope and lunge once at the end.
+After blending towards the planted contact, `QuadrupedContacts` checks
+the pad centre and both ends of `articulation::Sole` against the terrain.
+The offsets follow the animated toe and the animal's heading. Keep those
+landmarks aligned with the mesh when changing the claws or heel.
+When checking a slope, compare joint flexion against the same flat pose
+before enabling planted paw targets. The boar uses its original order.
+
 The hind leg envelope blends back into the pelvis across the haunch and inner
 thigh. The forepaw has separate pad, wrist and forearm weights. Check the
-carpal bend on reach and the hock on recovery. In `QuadrupedRig.h` both
-corrections fade with clearance before ground contact. The digital pad
-retains its clip pitch. For dressed wolves, the two unused tailoring
+carpal bend on reach and the hock on recovery. `QuadrupedRig.h` uses the
+individual touchdown markers of Bound. Each pad rolls in swing, then
+returns to the ground velocity of the authored stride. The solver uses
+bind lengths and shared pivots even during transitions. The lower jaw
+closes across the contact key. The first lunge steps back using Retreat.
+A follow-up pounce gets forward travel from the simulation and one
+vertical arc from `BeastLocomotion`. The renderer draws that same pose.
+For dressed wolves, the two unused tailoring
 channels carry left and right thigh flexion relative to the pelvis.
 `SkinBody` applies the same local volume correction to the thigh, fur
 and shadow vertices before blending the joint transforms. Inspect the

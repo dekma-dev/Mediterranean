@@ -42,8 +42,8 @@ Texture2DArray surfaceColor : register(t10);
 Texture2DArray surfaceNormal : register(t11);
 Texture2DArray surfaceColorSmall : register(t19);
 Texture2DArray surfaceNormalSmall : register(t20);
-// x = world half extent, y = last texel-center world coordinate. A zero
-// extent selects the analytic reference path for regression diagnostics.
+// x = texture half extent in metres, y = east/west/south limit,
+// z = north limit. Zero extent selects the analytic reference.
 cbuffer CloudField : register(b3) { float4 cloudField; };
 struct CombatLight { float4 positionRadius; float4 colorPower; };
 struct SearchBeam { float4 originRadius; float4 axis; };
@@ -86,9 +86,10 @@ struct VOut {
 };
 float CloudSunlight(float3 position);
 float SurfaceCloudSunlight(float3 position);
-VOut VSMain(VIn i) {
- VOut o; o.portraitDetail=0; o.complexion=0; o.hero=0; o.creator=0; o.p=mul(float4(i.p,1),wvp); o.wp=i.n; o.n=i.n;
- o.tint=i.tint; o.shadow=o.detailShadow=0; o.material=0; o.tp=o.tn=0; o.cloudLight=1; o.receiverPlane=1; o.bodyStyle=0; o.hair=0; o.hairDirection=0; o.creator=0; return o;
+// The HUD buffer is already in clip space. It never consumes scene constants.
+struct HudOut { float4 p:SV_POSITION; float3 wp:TEXCOORD0; float4 tint:COLOR; };
+HudOut VSMain(VIn i) {
+ HudOut o; o.p=float4(i.p,1); o.wp=i.n; o.tint=i.tint; return o;
 }
 StructuredBuffer<float4> bodyRows : register(t9);
 // Uniform cubic B-spline in the undeformed pattern. Two continuous
@@ -447,12 +448,18 @@ void DeformCloth(inout float3 p,inout float3 n,float4 surface,float partMaterial
   p=CloakPoint(p,surface,bend,ripple);
  }
 }
-float4 VSShadow(InstanceIn i) : SV_POSITION {
+// Bodies and hands arrive fully posed from their skinning functions.
+// Head morphs, cloaks, awnings, carts and bows use the unskinned stream.
+float4 ProjectShadow(InstanceIn i) {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
- if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
  return mul(mul(float4(i.p,1),object),wvp);
 }
+float4 VSShadow(InstanceIn i) : SV_POSITION {
+ if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
+ DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
+ return ProjectShadow(i);
+}
+float4 VSRigidShadow(InstanceIn i) : SV_POSITION { return ProjectShadow(i); }
 // Player hair stores card UV and a constant clump seed in vertex RGB. The
 // under-scalp uses seed 1. NPC hair keeps its original albedo vertex colors.
 struct HairShadowOut { float4 p:SV_POSITION; float3 hair:TEXCOORD9; nointerpolation float creator:TEXCOORD11; };
@@ -619,13 +626,13 @@ void PSHairShadow(HairShadowOut i) {
  }
  clip((i.creator>0?CreatorHairCoverage(i.hair)*HairEnds(i.hair):HairCoverage(i.hair))-.40);
 }
-VOut VSWorld(InstanceIn i) {
- BendHair(i);
+VOut WorldVertex(InstanceIn i,bool skipDeformation) {
+ if(!skipDeformation)BendHair(i);
  VOut o;
  o.hero=i.surface.y>1.5?1:0;
  o.hair=(i.surface.w==-14 || i.surface.w==-16)?i.tint.rgb:float3(0,0,0);
  o.hairDirection=0;o.creator=0;o.complexion=0;o.portraitDetail=0;
- if(i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0 && i.n0.w<=32) {
+ if(!skipDeformation && i.surface.w<=-11 && i.surface.w>=-13 && i.n0.w>0 && i.n0.w<=32) {
    o.creator=float4(i.n1.w,i.n2.w,i.n3.xy);
    o.complexion=creatorWeights[(uint)i.n0.w*12-1];
    o.portraitDetail=creatorWeights[(uint)i.n0.w*12-2].yz;
@@ -637,8 +644,10 @@ VOut VSWorld(InstanceIn i) {
  float4x4 object=float4x4(i.w0,i.w1,i.w2,i.w3);
  float4x4 normals=float4x4(i.n0,i.n1,i.n2,i.n3);
  float3 undeformed=i.p,undeformedNormal=i.n;
- if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
- DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
+ if(!skipDeformation) {
+   if(i.surface.w<=-11 && i.surface.w>=-13)MorphIdentity(i.p,i.n,i.tint.w,i.n0.w,i.n3.w);
+   DeformCloth(i.p,i.n,i.surface,i.tint.w,i.n3,float4(i.n0.w,i.n1.w,i.n2.w,i.paint.a));
+ }
  float4 position=mul(float4(i.p,1),object);
  o.wp=position.xyz; o.p=mul(position,wvp);
  o.n=normalize(mul(float4(i.n,0),normals).xyz);
@@ -752,6 +761,10 @@ VOut VSWorld(InstanceIn i) {
  [branch] if (eyeAndHud.w>=0) o.cloudLight=SurfaceCloudSunlight(position.xyz);
  return o;
 }
+VOut VSWorld(InstanceIn i) { return WorldVertex(i,false); }
+// CPU verifies the complete batch, including the moving cart and canopy
+// exceptions. Fold the verified zero into the shared lighting/material code.
+VOut VSRigid(InstanceIn i) { i.surface.w=0; return WorldVertex(i,true); }
 )" R"(
 // A shared palette is reused by color, both shadow cascades and portraits.
 // Float4 elements avoid the SM5 2048-byte structured-element limit.
@@ -762,7 +775,8 @@ matrix BodyMatrix(uint actor,uint joint,bool normal) {
  uint base=actor*RPG_SKIN_ROWS+(normal?RPG_SKIN_NORMAL_ROW:0)+joint*RPG_SKIN_JOINT_ROWS;
  return transpose(matrix(bodyRows[base],bodyRows[base+1],bodyRows[base+2],bodyRows[base+3]));
 }
-struct SkinIn { InstanceIn object; uint4 bones : BLENDINDICES; float4 weights : BLENDWEIGHT; };
+StructuredBuffer<float4> blendWeights : register(t25);
+struct SkinIn { InstanceIn object; uint4 bones : BLENDINDICES; uint weightIndex : BLENDWEIGHT; };
 void GarmentLag(inout InstanceIn i) {
  [branch] if(i.surface.w==-8) {
   float length=max(.2,1-i.n3.z),t=saturate((1-i.p.y)/length);
@@ -901,9 +915,17 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
    i.n-=grad*(dot(offset,i.n)/max(.1,1+dot(offset,grad)));
  }
  float3 p=0,n=0;
- [unroll] for(uint k=0;k<4;++k) {
+ [unroll] for(uint k=0;k<2;++k) {
   p+=mul(float4(i.p,1),BodyMatrix(actor,joints[k],false)).xyz*weights[k];
   n+=mul(float4(i.n,0),BodyMatrix(actor,joints[k],true)).xyz*weights[k];
+ }
+ // Entire armour panels and rigid locks have no third or fourth joint.
+ // Keep the original accumulation order for every nonzero contribution.
+ [branch] if(any(weights.zw!=0)) {
+  [unroll] for(uint k=2;k<4;++k) {
+   p+=mul(float4(i.p,1),BodyMatrix(actor,joints[k],false)).xyz*weights[k];
+   n+=mul(float4(i.n,0),BodyMatrix(actor,joints[k],true)).xyz*weights[k];
+  }
  }
  [branch] if(bodyRows[actor*RPG_SKIN_ROWS+RPG_SKIN_DEFORMATION_ROW].x>0) {
   uint reference=0;
@@ -946,8 +968,8 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
 VOut VSBody(SkinIn v) {
  float3 bindPosition=v.object.p,bindNormal=v.object.n;
  uint bodyStyle=v.object.surface.x==14?(uint)v.object.surface.z+1:0;
- SkinBody(v.object,v.bones,v.weights);
- VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle;
+ SkinBody(v.object,v.bones,blendWeights[v.weightIndex]);
+ VOut o=WorldVertex(v.object,true); o.tp=bindPosition; o.tn=bindNormal; o.bodyStyle=bodyStyle;
  if(v.object.surface.x==22 && o.material>17 && o.material<18) {
    // MapLocks stores side, distance from root and the lock's stable seed.
    uint packedLock=(uint)round(frac(o.material)*524288);
@@ -984,7 +1006,7 @@ uint BodyRegion(float3 p) {
  return 0;
 }
 float4 VSBodyShadow(SkinIn v) : SV_POSITION {
- SkinBody(v.object,v.bones,v.weights); return VSShadow(v.object);
+ SkinBody(v.object,v.bones,blendWeights[v.weightIndex]); return ProjectShadow(v.object);
 }
 // Finger palettes contain rigid transforms only, shared by color and shadows.
 cbuffer Hands : register(b2) { matrix handJoints[1024]; };
@@ -999,11 +1021,11 @@ void SkinHand(inout InstanceIn i,uint4 joints,float4 weights) {
 }
 VOut VSHand(SkinIn v) {
  float3 bindPosition=v.object.p,bindNormal=v.object.n;
- SkinHand(v.object,v.bones,v.weights);
- VOut o=VSWorld(v.object); o.tp=bindPosition; o.tn=bindNormal; return o;
+ SkinHand(v.object,v.bones,blendWeights[v.weightIndex]);
+ VOut o=WorldVertex(v.object,true); o.tp=bindPosition; o.tn=bindNormal; return o;
 }
 float4 VSHandShadow(SkinIn v) : SV_POSITION {
- SkinHand(v.object,v.bones,v.weights); return VSShadow(v.object);
+ SkinHand(v.object,v.bones,blendWeights[v.weightIndex]); return ProjectShadow(v.object);
 }
 )" R"(
 float Hash(float2 p) { float3 q=frac(float3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return frac((q.x+q.y)*q.z); }
@@ -1099,7 +1121,8 @@ float CloudSunlight(float3 position) {
 }
 float SurfaceCloudSunlight(float3 position) {
  float value=1;
- [branch] if (cloudField.x>0 && all(abs(position.xz)<=cloudField.y))
+ [branch] if (cloudField.x>0 && abs(position.x)<=cloudField.y &&
+              position.z>=-cloudField.y && position.z<=cloudField.z)
   value=cloudLightField.SampleLevel(fontSampler,position.xz/(2*cloudField.x)+.5,0);
  // Preserve lighting for geometry outside the bounded field, too.
  else value=CloudSunlight(position);
@@ -1233,10 +1256,8 @@ float CanopyOpening(float3 delta,float4 subject) {
  return (1-smoothstep(.42,1.65,spread))*front;
 }
 )" R"(
-float4 ShadeSurface(VOut i);
-float4 PSMain(VOut i) : SV_TARGET {
- if (eyeAndHud.w>.5) {
-  float4 result=color*i.tint;
+float4 PSHud(HudOut i) : SV_TARGET {
+  float4 result=i.tint;
   if (i.wp.z>7.5) result*=priestSpells.Sample(fontSampler,i.wp.xy);
   else if (i.wp.z>6.5) result*=classSpells.Sample(fontSampler,i.wp.xy);
   else if (i.wp.z>5.5) result*=combatSpells.Sample(fontSampler,i.wp.xy);
@@ -1246,8 +1267,10 @@ float4 PSMain(VOut i) : SV_TARGET {
   else if (i.wp.z>1.5) result*=mapArtwork.Sample(fontSampler,i.wp.xy);
   else if (i.wp.z>.5) result.a*=fontAtlas.Sample(fontSampler,i.wp.xy);
   return result;
- }
+}
 )" R"(
+float4 ShadeSurface(VOut i);
+float4 PSMain(VOut i) : SV_TARGET {
  // Estuary. Both crosswinds repeat on the atmosphere clock's wrap.
  [branch] if(i.material==23) {
    float2 p=i.wp.xz, basin=(p-i.tint.xy)*i.tint.zw;
@@ -1682,7 +1705,7 @@ float4 ShadeSurface(VOut i) {
  // local frame. Keep nostril recesses dark and exclude lips and claws.
  [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==14 && (i.creator.z==1 || i.creator.z==2)) {
    bool canine=i.creator.z==1;
-   float nose=canine?smoothstep(.926,.957,i.tp.z)*smoothstep(.909,.933,i.tp.y):smoothstep(1.205,1.265,i.tp.z);
+   float nose=canine?smoothstep(.899,.942,i.tp.z)*smoothstep(.848,.874,i.tp.y):smoothstep(1.205,1.265,i.tp.z);
    float2 st=i.tp.xy+i.tp.z*float2(.49,-.69);
    float2 uv=st*(canine?387:310);
    float fine=1-smoothstep(.49,1.56,max(fwidth(uv.x),fwidth(uv.y)));
@@ -1693,7 +1716,7 @@ float4 ShadeSurface(VOut i) {
    heightDerivative=lerp(heightDerivative,float2(ddx(relief),ddy(relief)),nose);
    float3 hide=i.tint.rgb*(canine?float3(.905,.998,1.072):float3(.977,.919,.916));
    // A thin damp rim around the nostril, broken where the boar has been rooting.
-   float pad=canine?smoothstep(.949,.985,i.tp.z):smoothstep(1.265,1.337,i.tp.z);
+   float pad=canine?smoothstep(.932,.966,i.tp.z):smoothstep(1.295,1.354,i.tp.z);
    float wet=pad*smoothstep(.042,.19,dot(hide,float3(.27,.61,.12))+.091*crack);
    float soil=canine?0:pad*(1-smoothstep(.619,.722,i.tp.y+.12*crack+.043*pebble));
    hide=lerp(hide,float3(.259,.18,.111),soil*.38);
@@ -1710,14 +1733,14 @@ float4 ShadeSurface(VOut i) {
    float3 local=float3(abs(i.tp.x),i.tp.yz)-(canine?float3(.1321,1.0406,.7171):float3(.1938,.9288,.9392));
    if(length(local)<(canine?.022:.028)) {
      float2 plane=float2(dot(local.xz,canine?float2(.61,-.792):float2(.534,-.846)),local.y);
-     float2 uv=plane/(canine?float2(.0097,.0084):float2(.01055,.00893));
+     float2 uv=plane/(canine?float2(.012125,.0105):float2(.012027,.01018));
      float r=length(uv);
      float blur=clamp(fwidth(r),.024,.39);
      float edge=1-smoothstep(.91-blur,1.09+blur,r);
      float pupil=1-smoothstep(.362-blur*.46,.491+blur*.46,r);
      float spokes=Noise(uv/max(.035,r)*26.8+.38*r)-.5;
      float lid=smoothstep(-.002,.009,local.y+.0016*uv.x);
-     float3 ring=canine?float3(.426,.277,.117):float3(.368,.229,.128);
+     float3 ring=canine?float3(.557,.406,.204):float3(.344,.235,.151);
      ring*=.66+.37*smoothstep(.46,1.16,1.0-local.y*74)+.51*spokes*(1-smoothstep(.11,.34,blur));
      ring*=1-.69*smoothstep(.74,.977,r);
      albedo=lerp(float3(.018,.014,.012),ring,edge);
@@ -1750,8 +1773,8 @@ float4 ShadeSurface(VOut i) {
      float fine=(Noise(float2(phase*743,p.z*54))-.5)*aa;
      float wear=smoothstep(.151,.258,p.x+.19*(p.y-.631)+.014*grain);
      float collar=1-smoothstep(.108,.191,p.x+.061*grain);
-     float3 ivory=lerp(float3(.365,.241,.13),float3(.85,.737,.532),wear);
-     albedo=lerp(i.tint.rgb,ivory,.56)*(1-.37*collar+.115*grain+.14*fine);
+     float3 ivory=lerp(float3(.351,.284,.213),float3(.791,.758,.674),wear);
+     albedo=lerp(i.tint.rgb,ivory,.61)*(1-.32*collar+.086*grain+.097*fine);
      float score=.00031*grain+.00021*fine;
      heightDerivative=float2(ddx(score),ddy(score));
      roughness=.66-.245*wear+.06*grain;
@@ -1912,7 +1935,14 @@ float4 ShadeSurface(VOut i) {
   if(tree)visibility=lerp(visibility,1,.14);
  }
  // Neighbouring fibres fill the gaps between a coat's overlapping locks.
- if (i.material==17) {
+ if (i.material==17 && (i.creator.z==1 || i.creator.z==2)) {
+   // Let the broad skull and shoulder normals carry the form. Individual
+   // fibres keep their perturbed normals for specular highlights.
+   float3 coatNormal=lerp(geometric,n,.58);
+   hemisphere=max(.395,.418+.19*coatNormal.y);
+   diffuse=saturate((dot(coatNormal,lightDir)+.257)/1.257);
+   visibility=lerp(visibility,1,.076);
+ } else if (i.material==17) {
    hemisphere=max(hemisphere,.49);
    diffuse=saturate((dot(n,lightDir)+.35)/1.35);
    visibility=lerp(visibility,1,.095);
@@ -2229,7 +2259,9 @@ SkyOut VSSky(uint id : SV_VertexID) {
  SkyOut o; o.uv=float2((id<<1)&2,id&2); o.p=float4(o.uv*float2(2,-2)+float2(-1,1),1,1); return o;
 }
 float PSCloudLight(SkyOut i) : SV_TARGET {
- float2 position=(i.uv*2-1)*cloudField.x;
+ // Absolute pixel centres keep the grid anchored to world space even
+ // when the lighting viewport covers only part of the texture.
+ float2 position=i.p.xy*2-cloudField.x;
  return CloudSunlight(float3(position.x,0,position.y));
 }
 [earlydepthstencil]

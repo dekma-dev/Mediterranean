@@ -1,3 +1,13 @@
+## Iskra in chains
+
+1. Complete [the Iron Tusker](#the-iron-tusker). An existing trophy counts. Open **F8** in Dawnwatch, on the farm, by the orchard fire or in the clearing. Click **К пленённой волчице** above the contract, then press **E** beside the wolf in the middle of the clearing. The tusks at the edge still start [Storm hunt](#storm-hunt).
+2. Watch the trapper draw. Land a direct hit before he fires, or stand on the ground in the blue circle between him and Iskra. The circle turns green while you guard it. Once the bolt leaves his hand, only the circle can save her. Either defence snaps a chain.
+3. The gold mark follows you. When it turns red, leave it. The trapper changes position after a successful defence. A missed defence wounds Iskra and leaves that chain intact. Two wounds end the attempt. Try again at the wolf after combat clears.
+4. Break the third chain and attack the trapper. Watch for further marks if he recovers. Iskra joins you when he falls. No second bounty is paid.
+5. Outside combat Iskra can point to one unclaimed drop up to 10 metres away along a clear path. Wait for the gold marker and press **E**. The normal inventory and reward rules apply. Use **F8 → Отправить в сад** to let her rest at Greyfield orchard and **F8 → Позвать Искру** to call her back when it is safe.
+
+For a local check, run `WatchPatrolTests.exe` and `CameraControlsTests.exe --tusk` from the build folder. The latter drives both hunts and the rescue at two resolutions without opening a live profile. Look under `camera-controls-review` for `tusk-snare.png` and `tusk-wolf-*.png`.
+
 ## Storm hunt
 
 1. Win [the ordinary hunt](#the-iron-tusker) once. After combat, press **E** at the trophy rack in the clearing. From Dawnwatch, Greyfield farm or the orchard camp, use **F8 → Ехать на грозовую охоту** to return. If the grain contract is on screen, use the travel strip below it.
@@ -343,6 +353,49 @@ For a repeatable DirectX route, build the **CameraControlsTests** target and run
 For a real-time test run `CameraControlsTests.exe --province-session` from the build directory. This separate mode drives the four trips through the engine loop with a hidden 1920 × 1080 window, message dispatch, frame pacing and a muted XAudio2 output. It saves `province-session.txt` in that directory. It starts directly in the world, so inspect the first frame separately. A hidden window can have different presentation timing from a foreground game.
 
 To isolate the long frame seen near Mirestead (−91.7, 90.3), use `CameraControlsTests.exe --mirestead-session`. Each of the four runs heads northwest and turns the camera at the corner. The result goes to `mirestead-session.txt`. Repeat with a foreground session to check the effect of the real window and save.
+
+#### Province lighting
+
+From a Release build directory, run `.\ShadowCacheTests.exe --province-light` on the same GPU used for play. This compares nine frozen 1920 × 1080 views, including three camera positions along the Mirestead approach. Each line reports the image difference in 8-bit channel values followed by two sets of GPU times in milliseconds. The first uses the village footprint and the second uses the province footprint. Both pay for updating the light field. Compare **full** for the total cost, **opaque** for the main geometry pass and **setup** for the work before shadows. Real movement and pacing are measured separately by the session test above.
+
+#### Driver worker CPU time
+
+On NVIDIA adapters the renderer requests [restricted internal threading from Direct3D 11](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag). It keeps the normal thread-safe device interface. Other adapters keep their default behaviour. The request applies to this device only and does not edit driver settings.
+
+Use a Release directory. Close other game instances, let builds finish and run both commands, then repeat them in reverse order with fresh output names.
+
+```powershell
+.\RPGNative.exe --benchmark-suite-1080p-driver-default reference.txt
+.\RPGNative.exe --benchmark-suite-1080p game.txt
+```
+
+1. Verify **D3D11 internal threading optimizations** in each report. The reference uses normal driver behaviour. The gameplay path reports **restricted** when the requested flag is active. If both say **driver default**, the two runs cannot measure this change.
+2. Compare **Process CPU time** with **Main thread / other threads** across all four workloads. Each value is CPU time divided by 600 frames. Concurrent workers can consume more CPU time than the wall duration of a frame.
+3. **Worker** rows show the end frame of a 60-frame window, OS thread ID, entry module, kernel time and user time in milliseconds. The peak is the sum across active workers in one window. Short-lived threads can exit between samples. Use the process total for inclusive cost. A module identifies the thread entry point only.
+4. Compare **First frame / warmup peak**, **CPU frame** and **GPU observation** separately. Check median and p99, then verify movement with `.\CameraControlsTests.exe --province-walk`. Restricting internal driver work can trade some parallelism for lower CPU usage.
+
+Thread snapshots run only during the hidden workload suite. It uses the current process and writes reports and captures in the chosen directory.
+
+#### Scenery rendering
+
+From a Release build directory, run these two commands on the same adapter with other builds and games idle. Repeat in reverse order to check for warm-up effects.
+
+```powershell
+.\RPGNative.exe --benchmark-suite-1080p-full-scenery full.txt
+.\RPGNative.exe --benchmark-suite-1080p filtered.txt
+```
+
+Both modes keep the far shadow cache. The first replays all scenery records and uses general vertex shaders. The second uses the gameplay renderer. Compare the four pairs of PNGs, triangle counts, **World queue preparation**, **GPU observation** and **Main thread / other threads CPU**. World queue preparation is a subset of the CPU frame and ends before submission to Direct3D. A shorter GPU queue wait can also mean the CPU took longer to feed the GPU.
+
+To isolate each change, run `.\ShadowCacheTests.exe --scenery` and `.\ShadowCacheTests.exe --rigid`. Both compare nine 1080p views after checking that the reference image has settled. Expect zero changed channels. In the first test, **still ms** and **orbit ms** each show median CPU preparation time for full replay followed by filtered replay. In the second, **full** is the mean GPU time for the entire frame, first with general shaders and then with rigid shaders. Both tests alternate submission order.
+
+#### Character rendering and memory
+
+From the Release directory run `.\RPGNative.exe --benchmark-suite-1080p skin.txt`. Compare the four PNGs and **GPU observation p50 / p95 / p99** against the previous build on the same device. Include combat and the equipment window. For movement across four regions, run `.\CameraControlsTests.exe --province-walk` and check the last two stall counts for each destination.
+
+**Mesh upload counts** gives the vertex, skin and two index counts. **Skin weight table rows / stream and table bytes** reports the shared row count and the combined allocation for all skinned vertices. Each vertex costs eight bytes and each stored row costs sixteen. These bytes are already included in **Immutable mesh bytes**. Compare **Peak working set / commit** with **Working set / private MiB at end** to separate the startup peak from memory still in use after all four scenes. The capacity hints in `Renderer::CreatePipeline` can grow for larger collections.
+
+#### Live session reports
 
 For a play session report, run `.\RPGNative.exe --profile-session province.txt` in the build directory. Choose a character, visit the problem area, then exit normally. In `province.txt`, check **World areas** for intervals over 50 and 100 ms. Match the frame IDs under **Worst world locations** to **Worst active intervals** for the update, audio, begin, render and presentation times. A guidance search is a walking-route request by the HUD. Enemy AI work is included in the update time. The report omits inactive intervals and writes only on exit.
 

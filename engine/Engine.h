@@ -23,11 +23,11 @@ public:
   ~Engine();
 
   bool Initialize(HINSTANCE instance, int width, int height, bool visible = true, bool fullscreen = true,
-                  const std::string& snapshot = {}, const std::filesystem::path& roster = {});
+                  const std::string& snapshot = {}, const std::filesystem::path& roster = {},bool driverDefault=false);
   bool StartupTest(bool fullscreen,int width,int height,const std::string& snapshot,const std::wstring& capturePath);
   bool SmokeTest(const std::wstring& capturePath,const std::string& snapshot = {});
   bool Benchmark(const std::wstring& reportPath,bool verifyCommands=false);
-  bool BenchmarkSuite(const std::wstring& reportPath,bool fullHd=false,bool shadowCache=true);
+  bool BenchmarkSuite(const std::wstring& reportPath,bool fullHd=false,bool shadowCache=true,bool optimizedScenery=true);
   int Run(unsigned gameplayHz=execution::FramePacing::gameplayHz);
   const std::wstring& Error() const { return error_; }
   bool LoadingCancelled()const{return loadingCancelled_;}
@@ -50,6 +50,7 @@ private:
   std::unique_ptr<diagnostics::SessionPerformance> profile_;
   bool PumpLoadingMessages();
   bool loadingCancelled_=false;
+  bool driverDefault_=false;
   bool TryRecoverGraphics();
   void HandleGraphicsFailure();
   graphics::RecoveryBudget graphicsRecovery_;

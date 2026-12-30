@@ -83,11 +83,13 @@ const Clip& Get(Role role,Action a) {
  static const auto bank=Decode(Embedded());
  return bank.at(unsigned(role)).at(unsigned(a));
 }
+float Performance::StepPhase(unsigned leg) const {
+ return Active() && leg<4?Wrap(cycle-Contact(*this,leg)):0.f;
+}
 bool Performance::Stance(unsigned leg) const {
  if(!Active() || leg>=4)return false;
  const float run=Unit(bound),back=Unit(reverse);
- const float start=Contact(*this,leg);
- return Wrap(cycle-start)<.58f-.29f*run*(1-back);
+ return StepPhase(leg)<.58f-.29f*run*(1-back);
 }
 void Apply(visual::BodyPalette& out,const Performance& p,float collapse) {
  using namespace DirectX;
@@ -100,7 +102,18 @@ void Apply(visual::BodyPalette& out,const Performance& p,float collapse) {
  const float moving=Unit(p.moving)*alive;
  const auto layer=[&](Sample current,const Layer& l,unsigned i,float scale) {
    if(!(l.weight>0) || l.action<Action::Maul || l.action>=Action::Count)return current;
-   return Blend(current,At(Get(p.role,l.action),i,l.frame),Unit(l.weight)*scale);
+   const auto& clip=Get(p.role,l.action);
+   auto key=At(clip,i,l.frame);
+   if(p.role<Role::Boar && (l.action==Action::Maul || l.action==Action::Snap)) {
+     // The drop just past the bite marker spans only two source frames.
+     // Filter symmetrically in clip time so seeking or changing refresh
+     // rate cannot add lag. Keep the loaded and resting keys intact.
+     const float radius=clip.End()*.041f;
+     const float distance=std::abs(l.frame-float(clip.marks[1]))/clip.End();
+     const float w=Unit((.26f-distance)/.14f);
+     if(w>0)key=Blend(key,Blend(At(clip,i,l.frame-radius),At(clip,i,l.frame+radius),.5f),.54f*w*w*(3-2*w));
+   }
+   return Blend(current,key,Unit(l.weight)*scale);
  };
  // Sample each limb at equal time relative to touchdown across clips.
  // The two forelegs are much closer together in a bound than in a walk.

@@ -1160,7 +1160,9 @@ rpg::StepReceipt Game::ExecuteCommand(const rpg::Command& command,float seconds)
     const bool north=command.watchOrder==rpg::WatchOrder::North && !simulation_.Watch().north.paid;
     yaw_=simulation_.Facing();pitch_=escort?.32f:north?.13f:.46f;distance_=escort?9.8f:north?8.7f:8.f;
     if(command.watchOrder==rpg::WatchOrder::Rescue) {
-      yaw_=0;pitch_=.69f;distance_=12.6f;
+      // Separate the wolf and the hero in screen space. Keep the first
+      // ward and the trapper on the open side of the right-hand tracker.
+      yaw_=1.96f;pitch_=.56f;distance_=10.5f;
     }
     if((command.watchOrder==rpg::WatchOrder::Hunt || command.watchOrder==rpg::WatchOrder::Tempest) &&
        rpg::TuskHunt::NearHorn(simulation_.Player())) {

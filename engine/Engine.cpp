@@ -2,6 +2,7 @@
 #include "engine/Engine.h"
 #include "platform/FrameWait.h"
 #include "engine/BenchmarkStats.h"
+#include "engine/ThreadCosts.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -36,7 +37,8 @@ bool Engine::PumpLoadingMessages() {
 }
 
 bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible, bool fullscreen,const std::string& snapshot,
-                        const std::filesystem::path& roster) {
+                        const std::filesystem::path& roster,bool driverDefault) {
+  driverDefault_=driverDefault;
   window_ = std::make_unique<Win32Window>();
   if (!window_->Create(instance, width, height, localization::Wide(L"Mediterranean").c_str(), visible,fullscreen)) {
     error_ = L"Could not create the application window.";
@@ -48,7 +50,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   RECT client{}; GetClientRect(window_->GetHandle(),&client);
   width=client.right; height=client.bottom;
   const std::function<bool()> loadingPump=visible?std::function<bool()>([this]{return PumpLoadingMessages();}):std::function<bool()>{};
-  if (!renderer_->Initialize(window_->GetHandle(), width, height,nullptr,loadingPump)) {
+  if (!renderer_->Initialize(window_->GetHandle(), width, height,nullptr,loadingPump,driverDefault_)) {
     error_ = renderer_->Error();
     return false;
   }
@@ -385,8 +387,11 @@ bool Engine::Benchmark(const std::wstring& reportPath,bool verifyCommands) {
   return true;
 }
 
-bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shadowCache) {
+bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shadowCache,bool optimizedScenery) {
   renderer_->SetStaticShadowCacheEnabled(shadowCache);
+  renderer_->SetSceneryFilteringEnabled(optimizedScenery);
+  renderer_->SetRigidShadersEnabled(optimizedScenery);
+  renderer_->MeasureWorldPreparation(true);
   // Explicit render-buffer size: a hidden window may be fitted to a smaller
   // desktop work area. Diagnostic resolution must not depend on that fitting.
   if(fullHd && !renderer_->Resize(1920,1080)) { error_=renderer_->Error(); return false; }
@@ -398,8 +403,10 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
   const auto original=game_->State().Save();
   const char* names[]={"Stationary spawn HUD","Village walking and orbit","Repeated combat and orbit","Merchant, character and bag"};
   LARGE_INTEGER frequency{},start{},updated{},rendered{},finish{}; QueryPerformanceFrequency(&frequency);
-  const auto processCpu=[](){FILETIME created{},exited{},kernel{},user{};
-    if(!GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user))return 0.0;
+  const auto cpuSeconds=[](bool mainThread){FILETIME created{},exited{},kernel{},user{};
+    const auto ok=mainThread?GetThreadTimes(GetCurrentThread(),&created,&exited,&kernel,&user):
+                             GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user);
+    if(!ok)return -1.0;
     const auto ticks=[](FILETIME t){return double((std::uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime);};
     return (ticks(kernel)+ticks(user))*1e-7;
   };
@@ -415,6 +422,7 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     <<"Hidden "<<renderer_->Width()<<'x'<<renderer_->Height()<<" workload suite; present interval 0; benchmark frame interval 1/60 s\n"
     <<"Resolution describes render buffers, not desktop/window dimensions.\n"
     <<"Static far shadow cache: "<<(shadowCache?"enabled":"disabled reference")<<'\n'
+    <<"Scenery filtering and rigid shaders: "<<(optimizedScenery?"enabled":"disabled reference")<<'\n'
     <<"Frames use bounded simulation steps <= 1/120 s; interactive admission is capped at 50 ms, with no accumulator debt.\n"
     <<"Each workload: 90 warmup + 600 measured frames. Setup/save loads excluded.\n"
     <<"1080p mode captures each final workload frame after measurement; PNG readback/encoding excluded.\n"
@@ -438,18 +446,22 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
       }
       game_->OpenPanel(ui::Panel::Merchant); game_->ShowPanel(ui::Panel::Character);
     }
-    std::vector<double> cpu,gpu,updateCpu,renderCpu,submitCpu;
-    for (auto* values : {&cpu,&gpu,&updateCpu,&renderCpu,&submitCpu}) values->reserve(600);
+    std::vector<double> cpu,gpu,updateCpu,renderCpu,submitCpu,worldCpu;
+    for (auto* values : {&cpu,&gpu,&updateCpu,&renderCpu,&submitCpu,&worldCpu}) values->reserve(600);
     double distance=0; unsigned drawPeak=0,trianglePeak=0,windups=0,hits=0,effectPeak=0,effectFrames=0;
     std::array<unsigned,visual::bodyLodCount> bodyPeak{};
     std::array<unsigned,2> attachmentPeak{};
     const rpg::Vec2 route[]={{3,-10},{3,-6},{0,-6},{0,-10}}; unsigned waypoint=0;
     std::uint64_t firstMeasuredGpuFrame=0;
-    double firstProcessCpu=0,firstQueueWait=0;
+    double firstProcessCpu=0,firstMainCpu=0,firstQueueWait=0;
+    std::uint64_t replayHits=0,reusedViews=0,filteredRecords=0;
     std::uint64_t bindingRequests=0,bindingCalls=0,bindingSkipped=0,bindingHazards=0;
     std::uint64_t shadowHits=0,shadowRebuilds=0,shadowAvoided=0,submittedTriangles=0;
     std::uint64_t culledColor=0,culledShadow=0,detailOnly=0;
+    diagnostics::ThreadCosts workers;
+    double firstFrameMs=0,warmupPeakMs=0;
     for (int frame=0;frame<690;++frame) {
+      if(frame>=90 && (frame-90)%60==0)workers.Capture(frame-90);
       if (scene==2 && frame%180==0 && !game_->RestoreSnapshot(combat)) return false;
       rpg::Command command;
       const auto before=game_->State().Player(); const float health=game_->State().Health();
@@ -459,7 +471,11 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
       }
       if (scene==2) { command.nextTarget=frame%180==0; if (frame%180==80) command.ability=0; }
       QueryPerformanceCounter(&start);
-      if(frame==90) {firstMeasuredGpuFrame=renderer_->GpuFrame()+1;firstProcessCpu=processCpu();firstQueueWait=renderer_->GpuQueueWaitMilliseconds();}
+      if(frame==90) {
+        firstMeasuredGpuFrame=renderer_->GpuFrame()+1;
+        firstProcessCpu=cpuSeconds(false);firstMainCpu=cpuSeconds(true);
+        firstQueueWait=renderer_->GpuQueueWaitMilliseconds();
+      }
       game_->ExecuteFrame(command,1.f/60);
       (void)game_->TakeAudioFrame(1.f/60);
       if (scene==1 || scene==2) game_->SetCameraOrbit(frame*.012f,.4f+.18f*std::sin(frame*.021f),7.5f+1.5f*std::sin(frame*.017f));
@@ -468,10 +484,17 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
       QueryPerformanceCounter(&rendered);
       if (!renderer_->EndFrame(false)) { error_=renderer_->Error(); return false; }
       QueryPerformanceCounter(&finish);
-      if (frame<90) continue;
+      if(frame<90) {
+        const double elapsed=1000.0*double(finish.QuadPart-start.QuadPart)/double(frequency.QuadPart);
+        if(!frame)firstFrameMs=elapsed;
+        warmupPeakMs=std::max(warmupPeakMs,elapsed);
+        continue;
+      }
       const auto& bindings=renderer_->BindingStats();
       bindingRequests+=bindings.requests;bindingCalls+=bindings.calls;bindingSkipped+=bindings.skipped;bindingHazards+=bindings.hazardUnbinds;
       const auto& shadow=renderer_->ShadowCacheStats();shadowHits+=shadow.hits;shadowRebuilds+=shadow.rebuilds;
+      replayHits+=shadow.replayHits;reusedViews+=shadow.reusedViews;filteredRecords+=shadow.filteredRecords;
+      worldCpu.push_back(shadow.prepareMs);
       shadowAvoided+=shadow.avoidedTriangles;submittedTriangles+=renderer_->Triangles();
       culledColor+=shadow.culledColorTriangles;
       culledShadow+=shadow.culledTriangles;
@@ -495,8 +518,18 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     if ((scene==1 && distance<10) || (scene==2 && (windups==0 || hits==0 || effectFrames==0))) {
       error_=L"Benchmark workload did not exercise movement or combat."; return false;
     }
-    report<<"\n"<<names[scene];
-    report<<"\nProcess CPU time per measured frame ms: "<<(processCpu()-firstProcessCpu)*1000/600;
+    const double mainCpu=cpuSeconds(true),processCpu=cpuSeconds(false);
+    workers.Capture(600);
+    report<<"\n"<<names[scene]<<"\nFirst frame / warmup peak ms: "<<firstFrameMs<<" / "<<warmupPeakMs;
+    workers.Write(report);
+    if(firstProcessCpu>=0 && processCpu>=firstProcessCpu) {
+      const double total=(processCpu-firstProcessCpu)*1000/600;
+      report<<"\nProcess CPU time per measured frame ms: "<<total;
+      if(firstMainCpu>=0 && mainCpu>=firstMainCpu) {
+        const double main=(mainCpu-firstMainCpu)*1000/600;
+        report<<"\nMain thread / other threads CPU ms per measured frame: "<<main<<" / "<<std::max(0.,total-main);
+      }
+    }
     report<<"\nGPU queue event wait per measured frame ms: "<<(renderer_->GpuQueueWaitMilliseconds()-firstQueueWait)/600;
     report<<"\nResource bindings per frame, requested / driver calls / skipped / alias unbinds: "
       <<bindingRequests/600.0<<" / "<<bindingCalls/600.0<<" / "<<bindingSkipped/600.0<<" / "<<bindingHazards/600.0;
@@ -504,9 +537,12 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     diagnostics::WriteDistribution(report,"CPU update",updateCpu);
     diagnostics::WriteDistribution(report,"CPU prepare",renderCpu);
     diagnostics::WriteDistribution(report,"CPU submit/present",submitCpu);
+    diagnostics::WriteDistribution(report,"World queue preparation",worldCpu);
     diagnostics::WriteDistribution(report,"GPU observation",gpu);
     report<<"\nPeak submissions / triangles: "<<drawPeak<<" / "<<trianglePeak
       <<"\nFar shadow cache hits / rebuilds: "<<shadowHits<<" / "<<shadowRebuilds
+      <<"\nScenery filtered passes / unchanged views / mean records omitted / mask bytes: "
+      <<replayHits<<" / "<<reusedViews<<" / "<<filteredRecords/600.0<<" / "<<renderer_->SceneryVisibilityBytes()
       <<"\nMean submitted / avoided static shadow triangles: "<<submittedTriangles/600.0<<" / "<<shadowAvoided/600.0
       <<"\nMean triangles saved by scenery bounds / shadow culling / cascade overlap: "
       <<culledColor/600.0<<" / "<<culledShadow/600.0<<" / "<<detailOnly/600.0
@@ -690,7 +726,7 @@ bool Engine::TryRecoverGraphics() {
   renderer_.reset();
   renderer_=std::make_unique<Renderer>();
   const std::function<bool()> loadingPump=IsWindowVisible(window_->GetHandle())?std::function<bool()>([this]{return PumpLoadingMessages();}):std::function<bool()>{};
-  if(!renderer_->Initialize(window_->GetHandle(),std::max(1L,client.right),std::max(1L,client.bottom),nullptr,loadingPump)) {
+  if(!renderer_->Initialize(window_->GetHandle(),std::max(1L,client.right),std::max(1L,client.bottom),nullptr,loadingPump,driverDefault_)) {
     error_+=L"\nGraphics reconstruction failed: "+renderer_->Error();return false;
   }
   if(!PrepareWorldArtwork(*renderer_,game_->State().Map(),loadingPump)) {

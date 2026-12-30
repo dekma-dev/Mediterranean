@@ -9,6 +9,15 @@ using P=W::Phase;
 using H=TuskHunt;
 using V=CombatVisualKind;
 float Bearing(Vec2 a,Vec2 b){return std::atan2(b.x-a.x,b.z-a.z);}
+bool FreeToFetch(const Simulation& s) {
+  // The trophy, vendors and residents own E at their posts. Never signal
+  // a remote pickup when that press would actually start another fight.
+  const auto p=s.Player();
+  if(H::NearHorn(p) || s.NearQuartermaster() || H::Distance(p,WorldMap::trainingPost)<=2.5f ||
+     H::Distance(p,WorldMap::questGiver)<=3 || H::Distance(p,WorldMap::astralAnchor)<=2.5f)return false;
+  for(const auto& npc:WorldMap::residents)if(H::Distance(p,npc.position)<=3)return false;
+  return true;
+}
 }
 
 void Simulation::OrderWolf(WatchOrder order) {
@@ -17,6 +26,9 @@ void Simulation::OrderWolf(WatchOrder order) {
   if(order==WatchOrder::Rescue) {
     if(w.Saved() || (!H::InField(player_) && !Watch().atVillage && !BreadRun::AtFarm(player_) &&
        H::Distance(player_,TrailCamp::sites[0].point)>4.f))return;
+    // A quick return can beat the four-second collapse of the last quarry.
+    // Its purely visual lifetime must not obscure the next interaction.
+    watch_.hunt.fallRemaining=0;
     player_=W::arrival;facing_=0;
     StopMovement();target_=friendlyTarget_=-1;frostSeconds_=0;feedback_.clear();lootReport_={};
     message_="The wolf is caught in three chains. Press E to help her.";
@@ -153,7 +165,8 @@ bool Simulation::WolfFetch(const Enemy& e) const {
   // Recheck both ends on use. A respawn, a new pursuer or a corner must
   // invalidate the offer even between the last sniff and the input edge.
   return w.phase==P::Follow && w.wolf.visible && w.wolf.pointing && w.wolf.scent==e.id &&
-    !Hunting() && WatchVisible() && !care_.Threatened() && !Attacking() && !Dashing() &&
+    !Hunting() && WatchVisible() && !care_.Threatened() && !Attacking() && !Dashing() && !CastingRecovery() &&
+    FreeToFetch(*this) &&
     H::Distance(w.wolf.position,e.position)<=1.05f && H::Distance(player_,e.position)<=10.f &&
     map_.CanTravel(player_,e.position,.28f);
 }
@@ -176,7 +189,7 @@ void Simulation::UpdateCompanion(float dt) {
     wolfStep_=0;wolfPath_.clear();wolfRepath_=wolfSearch_=0;
   }
   const bool search=!care_.Threatened() && !Attacking() && !Dashing() && !CastingRecovery();
-  if(!search)dog.scent=0;
+  if(!search){dog.scent=0;wolfSearch_=0;}
   wolfSearch_-=dt;
   const bool scan=search && wolfSearch_<=0;
   if(scan)wolfSearch_=.32f;
@@ -191,7 +204,8 @@ void Simulation::UpdateCompanion(float dt) {
          !HasLineOfSight(player_,e.position) || !valid(player_,e.position))continue;
       goal=e.position;best=d;scent=e.id;
     }
-    dog.scent=scent;
+    dog.scent=scent && FreeToFetch(*this)?scent:0;
+    if(!dog.scent)goal=player_;
   }
   // Stay at the hero's flank on open ground and reuse a short route around
   // obstacles. Navigation data never enters world snapshots or the save.

@@ -1,10 +1,36 @@
 #include "engine/GpuFrameQueue.h"
+#include "engine/GraphicsDevicePolicy.h"
+#include "engine/ThreadCosts.h"
+#include <sstream>
 #include <iostream>
 #include <cstdlib>
 #include <type_traits>
 
 void Check(bool ok,const char* message){if(!ok){std::cerr<<message<<'\n';std::exit(1);}}
+void SchedulingPolicy(){
+  constexpr UINT worker=D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+  Check(graphics::WorkerFlags(0x10de,false)==worker && !graphics::WorkerFlags(0x10de,true) &&
+        !graphics::WorkerFlags(0,false) && !graphics::WorkerFlags(0x8086,false) &&
+        !graphics::WorkerFlags(0x1002,false),"Driver policy crossed its adapter or diagnostic boundary");
+  std::vector<UINT> calls;
+  const auto result=graphics::TryGraphicsDevice(worker,true,[&](UINT flags) {
+    calls.push_back(flags);
+    if(flags&D3D11_CREATE_DEVICE_DEBUG)return DXGI_ERROR_SDK_COMPONENT_MISSING;
+    return flags?E_INVALIDARG:S_OK;
+  });
+  Check(result==S_OK && calls==std::vector<UINT>{worker|D3D11_CREATE_DEVICE_DEBUG,worker,0},
+        "Lost worker flag on debug fallback or failed to retry the original device");
+  calls.clear();
+  Check(graphics::TryGraphicsDevice(worker,false,[&](UINT flags){
+    calls.push_back(flags);return DXGI_ERROR_DEVICE_REMOVED;
+  })==DXGI_ERROR_DEVICE_REMOVED && calls.size()==1,"Masked a real device loss as unsupported scheduling");
+  diagnostics::ThreadCosts costs;
+  costs.Capture(0);costs.Capture(60);
+  std::ostringstream report;costs.Write(report);
+  Check(report.str().find("Peak sampled worker CPU")!=std::string::npos,"Native thread sampling failed");
+}
 int main(){
+  SchedulingPolicy();
   static_assert(!std::is_copy_constructible_v<GpuFrameQueue>);
   Microsoft::WRL::ComPtr<ID3D11Device> device;Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
   Check(SUCCEEDED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context)),"Create queue-test device");

@@ -1,5 +1,5 @@
 #pragma once
-#include "engine/QuadrupedRig.h"
+#include "engine/CreatureRig.h"
 #include "engine/WolfAnimation.h"
 #include "game/Motion.h"
 #include "game/CreatureContacts.h"
@@ -105,6 +105,12 @@ public:
      const float floor=height({raw.x,raw.z});
      const float predicted=plane+std::tan(gesture.supportRoll)*lx-std::tan(gesture.supportPitch)*lz;
      float correction=std::clamp(floor-predicted,-.18f,.18f);
+     // The heel is already flexed in swing. Consume its available
+     // clearance before adding the full residual of a rising bank.
+     if(authored && wolf && moving && !planted && i>=2 && correction>0) {
+       const float clear=std::clamp((raw.y-predicted-sole)/.083f,0.f,1.f);
+       correction=std::max(floor+sole+.031f*clear-raw.y,correction*(1-.90f*clear*clear*(3-2*clear)));
+     }
      if(!authored && !wolf && moving && !planted) {
        float cycle=phase/motion::tau+(i==0 || i==3?.75f:.25f);cycle-=std::floor(cycle);
        correction+=.055f*std::sin((cycle-.5f)*motion::tau)*travel;
@@ -113,6 +119,17 @@ public:
        raw.y+correction+(f.anchor.y-raw.y-correction)*f.weight,
        raw.z+(f.anchor.z-raw.z)*f.weight};
      if(authored)target.y=std::max(target.y,height({target.x,target.z})+sole);
+     // The paw centre clears the ground before the rolled toe or heel does.
+     // Sample both ends in the same world frame as the pinned contact.
+     if(authored && wolf) {
+       const auto pad=authored::quadruped::Paw(base,asset,i);
+       for(bool front:{false,true}) {
+         const auto edge=authored::articulation::Sole(base,asset,i,front);
+         const float ex=edge.x-pad.x,ez=edge.z-pad.z;
+         const float h=height({target.x+c*ex+s*ez,target.z-s*ex+c*ez});
+         target.y=std::max(target.y,h+(pad.y-edge.y));
+       }
+     }
      const float dx=target.x-position.x,dz=target.z-position.z;
      gesture.paws[i]={{c*dx-s*dz,target.y-ground,s*dx+c*dz},1};
    }

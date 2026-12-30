@@ -24,7 +24,7 @@ $source=(($skinDefines | ForEach-Object { $_.Value }) -join "`n")+"`n"+$source
 Add-Type -Path (Join-Path $PSScriptRoot 'SceneShaderCheck.cs')
 $bytecode=@{}
 $generated=if($GeneratedHeader) { [IO.File]::ReadAllText($GeneratedHeader) } else { $null }
-foreach($entry in @('VSMain','PSMain','PSGround','PSScenery','VSWorld','VSShadow','VSHairShadow','PSHairShadow','VSBody','VSBodyShadow','VSHand','VSHandShadow','VSSky','PSSky','PSCloudLight','VSEffect','PSEffect','VSGlow','PSGlowSource','PSGlowHorizontal','PSGlowVertical','PSGlowComposite','PSPressure')) {
+foreach($entry in @('VSMain','PSHud','PSMain','PSGround','PSScenery','VSWorld','VSRigid','VSRigidShadow','VSShadow','VSHairShadow','PSHairShadow','VSBody','VSBodyShadow','VSHand','VSHandShadow','VSSky','PSSky','PSCloudLight','VSEffect','PSEffect','VSGlow','PSGlowSource','PSGlowHorizontal','PSGlowVertical','PSGlowComposite','PSPressure')) {
  $profile=if($entry.StartsWith('VS')) {'vs_5_0'} else {'ps_5_0'}
  $bytecode[$entry]=[SceneShaderCheck]::Compile($source,$entry,$profile)
  if($GeneratedHeader) {

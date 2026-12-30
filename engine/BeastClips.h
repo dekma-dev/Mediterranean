@@ -32,6 +32,7 @@ struct Performance {
  Layer attack{},reaction{};
  float reach=0,lift=0; // Local to the support plane, never applied to navigation.
  bool Active() const {return role<Role::Count;}
+ float StepPhase(unsigned leg) const;
  bool Stance(unsigned leg) const;
 };
 void Apply(visual::BodyPalette&,const Performance&,float collapse);

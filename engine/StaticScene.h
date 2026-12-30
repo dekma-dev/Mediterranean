@@ -2,6 +2,7 @@
 #include "engine/Geometry.h"
 #include "engine/AtlasArt.h"
 #include <array>
+#include <memory>
 
 class Renderer;
 namespace visual {
@@ -21,23 +22,22 @@ struct SceneItem {
 static_assert(sizeof(SceneItem)==180,"Keep the immutable scenery record budget unchanged.");
 class StaticScene {
 public:
-  void Invalidate() {
-    ready_=false;
-    for (auto& batch : batches_) batch.clear();
-  }
+  void Invalidate() { batches_.reset(); }
   std::size_t Instances() const {
     std::size_t count=0;
-    for (const auto& batch : batches_) count+=batch.size();
+    if(batches_)for (const auto& batch : *batches_) count+=batch.size();
     return count;
   }
   std::size_t Bytes() const {
     std::size_t bytes=0;
-    for (const auto& batch : batches_) bytes+=batch.capacity()*sizeof(SceneItem);
+    if(batches_)for (const auto& batch : *batches_) bytes+=batch.capacity()*sizeof(SceneItem);
     return bytes;
   }
 private:
   friend class ::Renderer;
-  bool ready_=false;
-  std::array<std::vector<SceneItem>,atlas::end> batches_;
+  // Each recording is published once. A queued frame can finish with its
+  // original records even if the owner is reset or destroyed before flush.
+  using Batches=std::array<std::vector<SceneItem>,atlas::end>;
+  std::shared_ptr<const Batches> batches_;
 };
 }

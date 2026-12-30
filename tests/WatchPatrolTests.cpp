@@ -605,6 +605,49 @@ void BreadRoad(int hz,unsigned wounds,unsigned spill,int gate) {
   }
   Check(s.Load(initial) && s.Save()==initial && !s.Watch().bread.Started(),"Pre-delivery save changed");
 }
+void FetchRoad(const Simulation& rescued) {
+  using H=TuskHunt;
+  // Leave a normal campaign drop in a clear spot. The test changes only
+  // the cloned fixture. Pickup still uses the ordinary interaction command.
+  Simulation s=rescued;
+  auto& body=const_cast<Enemy&>(s.Enemies().front());
+  if(H::NearHorn(s.Player())) {
+    body.position=H::Along(s.Player(),2.1f,4.5f);
+    body.state=EnemyState::Dead;body.health=0;body.looted=false;
+    Step(s,{},260);
+    Check(!s.NearbyLoot().bodies && !s.Watch().rescue.wolf.pointing &&
+      s.InteractionPrompt()=="E   Challenge the storm","Fetch obscured the storm control");
+    Command move;move.movement={0,-1};
+    Step(s,move,65);Step(s,{},80);
+    Check(!H::NearHorn(s.Player()),"Failed to leave the rack");
+  }
+  const Vec2 p=s.Player();
+  const float angle=std::atan2(H::centre.x-p.x,H::centre.z-p.z);
+  body.position=H::Along(p,angle,5.6f);
+  body.state=EnemyState::Dead;body.health=0;body.looted=false;
+  const int gold=s.Gold(),potions=s.Potions();
+  Check(!s.NearbyLoot().bodies && s.Map().CanTravel(p,body.position,.28f),"Remote loot available before search");
+  Order(s,O::RestWolf);Step(s,{},280);
+  Check(!s.NearbyLoot().bodies && !s.Watch().rescue.wolf.visible,"Sleeping wolf fetched loot");
+  Order(s,O::CallWolf);
+  for(int i=0;i<450 && !s.NearbyLoot().bodies;++i) {
+    const auto a=s.Watch().rescue.wolf.position;
+    Step(s);
+    const auto b=s.Watch().rescue.wolf.position;
+    Check(s.Map().CanTravel(a,b,.28f) && H::Distance(a,b)<.08f,"Wolf crossed an obstacle or skipped ahead");
+  }
+  Check(s.NearbyLoot().bodies==1 && s.Watch().rescue.wolf.pointing && !body.looted &&
+    s.Gold()==gold && H::Distance(p,s.Player())==0,"Wolf failed to offer a distant drop");
+  const auto found=body.position;
+  body.position=H::Along(p,angle,11.f);
+  Check(!s.NearbyLoot().bodies,"Stale scent reached beyond leash");
+  body.position=found;
+  Command take;take.interact=true;Step(s,take);
+  if(!body.looted)std::cerr<<"Unclaimed at "<<p.x<<", "<<p.z<<" / "<<s.Message()<<" / "<<s.InteractionPrompt()<<"\n";
+  Check(body.looted && s.Gold()==gold+5 && s.Potions()==potions+1 && !s.NearbyLoot().bodies,"Wolf delivery missed E");
+  Step(s,take,2);
+  Check(s.Gold()==gold+5 && s.Potions()==potions+1 && !s.Watch().rescue.wolf.pointing,"Repeated fetch paid again");
+}
 void RescueRoad(Simulation& s,int hz,ClassId hero) {
   using R=WolfRescue;using P=R::Phase;
   const auto before=s.Save();
@@ -612,7 +655,7 @@ void RescueRoad(Simulation& s,int hz,ClassId hero) {
   const auto gold=s.Gold(),xp=s.Experience();
   const bool interrupt=hero==ClassId::Mage;
   Order(s,O::Rescue);
-  Check(R::Near(s.Player()) && !s.Watch().rescue.Active(),"Missing snare coach");
+  Check(R::Near(s.Player()) && !s.Watch().rescue.Active() && !s.Watch().hunt.fallRemaining,"Missing snare coach or stale quarry");
   Command help;help.interact=true;Step(s,help);
   Check(s.Watch().rescue.Active() && s.TargetActor() && s.TargetActor()->id==R::hunter &&
     s.Combatants().size()==roster+1 && !s.CanTakeCoach() && !s.CanEnterTrial(),"Trapper did not reserve hunt slot");
@@ -649,6 +692,7 @@ void RescueRoad(Simulation& s,int hz,ClassId hero) {
     s.Gold()==gold && s.Experience()==xp && !s.TargetActor(),"Rescue changed campaign, got hit or paid twice");
   Roundtrip(s);
   for(int t=0;t<600 && !s.CanTakeCoach();++t)Step(s);
+  if(hz==60)FetchRoad(s);
   Order(s,O::RestWolf);Roundtrip(s);
   Check(s.Watch().rescue.phase==P::Rest && !s.Watch().rescue.wolf.visible,"Wolf did not rest");
   Order(s,O::CallWolf);Order(s,O::Rescue);

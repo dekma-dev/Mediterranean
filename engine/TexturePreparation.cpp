@@ -22,7 +22,7 @@ std::vector<TextureRequest> TextureManifest() {
   for(unsigned group=0;group<2;++group)for(unsigned map=0;map<2;++map)
     for(unsigned layer=0;layer<visual::SurfaceLayers(group);++layer)
       requests.push_back({TextureKind::Surface,group*2+map,layer,320+visual::SurfaceSource(group,layer)*2+map,
-        visual::SurfaceSize(group),visual::SurfaceSize(group),false});
+        visual::SurfaceSize(group),visual::SurfaceSize(group),visual::ScaleSurface(group,layer)});
   for(unsigned i=0;i<7;++i) {
     const bool effect=i==6;
     const unsigned width=i==5?512:i==1?1536:1024,height=effect?512:i==5?256:i==1?864:i==3?768:1024;

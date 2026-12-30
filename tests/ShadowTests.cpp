@@ -167,7 +167,9 @@ int main() {
     }
     // Both signs/axes, interpolation at the edge and fully analytic exterior.
     for(const auto origin : {XMFLOAT2{62.5f,0},XMFLOAT2{-62.5f,0},XMFLOAT2{0,62.5f},
-                            XMFLOAT2{0,-62.5f},XMFLOAT2{78,78}}) {
+                            XMFLOAT2{0,-62.5f},XMFLOAT2{78,78},XMFLOAT2{-91.7f,90.3f},
+                            XMFLOAT2{51,158},XMFLOAT2{190.5f,0},XMFLOAT2{-190.5f,0},
+                            XMFLOAT2{0,-190.5f},XMFLOAT2{0,254.5f},XMFLOAT2{212,-212}}) {
       const auto reference=scene(false,525,origin,L"cloud-light-edge-reference.png");
       const auto result=scene(true,525,origin,L"cloud-light-edge-field.png");
       worst=std::max(worst,MaximumDifference(reference,result));

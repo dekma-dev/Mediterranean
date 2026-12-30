@@ -1,5 +1,7 @@
 # Mediterranean
 
+**Iskra in chains** — Defeat the Iron Tusker, then choose **F8 → К пленённой волчице**. [Protect Iskra](START_AND_DEBUG.md#iskra-in-chains) by hitting the trapper during his draw or catching his bolt in the blue circle. Your rescued companion can find unclaimed loot on the road. Press **E** when she points.
+
 **Storm hunt** — After the Iron Tusker falls, press **E** at the tusks or ride back with **F8 → Ехать на грозовую охоту**. The beast returns with three plates. [Shelter or jump](START_AND_DEBUG.md#storm-hunt) as the wave reaches you. Earn three marks and improve your personal time without claiming another bounty.
 
 **The Iron Tusker** — Take **F8 → Ехать на охоту** in Dawnwatch or walk south from Greyfield orchard. Sound the horn with **E**. [Line up two charges](START_AND_DEBUG.md#the-iron-tusker), dodge the rush and bring down the beast. The hunt is open to a new hero.

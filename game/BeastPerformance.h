@@ -11,6 +11,7 @@ struct BeastPerformance {
  using Role=bestiary::Role;
  using A=bestiary::Action;
  float cycle=0,reverse=0,recovery=2,reactionAge=2,wallAge=2;
+ float stopAge=1,stopFrom=0;
  bool preparing=false,cancelled=false;
  Outcome outcome=Outcome::None;
  bestiary::Layer stored{};
@@ -35,7 +36,10 @@ struct BeastPerformance {
    const float start=std::clamp(1-lead/duration,.14f,.92f);
    const float gather=Smooth(progress/start);
    const float drive=std::clamp((progress-start)/(1-start),0.f,1.f);
-   const float t=drive>0?Mix(float(marks[0]),float(marks[1]),drive*drive*(2.f-drive)):gather*marks[0];
+   // Decelerate into the grip. The bite still advances just a fraction
+   // of a key during the first tick after contact, even at 30 Hz.
+   const float close=role<Role::Boar?drive*drive*(2.87f-1.87f*drive):drive*drive*(2.f-drive);
+   const float t=drive>0?Mix(float(marks[0]),float(marks[1]),close):gather*marks[0];
    return {action,t,Smooth(progress/.27f)};
  }
  void Load(bestiary::Performance& p,bool wolf,bool elite,float remaining,float duration) {
@@ -55,7 +59,15 @@ struct BeastPerformance {
    if(advancing) {p.bound=Bound(speed,wolf);p.reverse=reverse;}
    // A full stride needs time to emerge from rest. A speed threshold
    // alone made the feet snap to the opposite end of a stride at push-off.
-   p.moving=motion::Ease(p.moving,advancing?Smooth(speed/.58f):0.f,advancing?17.f:13.f,dt);
+   if(wolf && !advancing) {
+     // Preserve the outgoing support pose on the first braking tick.
+     // Exponential decay here used to undo 35% of a stride in one frame.
+     stopAge=std::min(1.f,stopAge+dt);
+     p.moving=stopFrom*(1-Smooth(stopAge/(p.role==Role::Leader?.252f:.228f)));
+   } else {
+     p.moving=motion::Ease(p.moving,advancing?Smooth(speed/.58f):0.f,advancing?17.f:13.f,dt);
+     stopAge=0;stopFrom=p.moving;
+   }
    const bool winding=active && windup>0;
    if(!active) {
      preparing=false;recovery=reactionAge=wallAge=2;cancelled=false;
@@ -82,7 +94,12 @@ struct BeastPerformance {
      // A missed tusk sweep carries farther and takes longer to arrest.
      // Keep momentum through the impact key instead of pausing on it.
      const float u=std::min(1.f,recovery/durationOut);
-     const float recover=Mix(Smooth(u),u*(2-u),Smooth((u-.09f)/.29f)*(missed?.28f:.46f));
+     // Match the derivative of the closing stroke through the impact
+     // key. Brake continuously instead of freezing, then fast-forwarding.
+     const float drive=p.role==Role::Leader?.28f:.228f;
+     const float rate=.13f*(marks[1]-marks[0])*durationOut/(drive*(marks[2]-marks[1]));
+     const float recover=wolf?Smooth(u)+rate*u*(1-u)*(1-u):
+       Mix(Smooth(u),u*(2-u),Smooth((u-.09f)/.29f)*(missed?.28f:.46f));
      p.attack={strike,Mix(float(marks[1]),float(marks[2]),recover),
        1-Smooth((recovery/durationOut-.48f)/.52f)};
    }

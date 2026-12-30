@@ -89,6 +89,7 @@ inline std::vector<Resource> Resources() {
     {"creatorExpression",texture::creatorExpression,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
     {"creatorNormal",texture::creatorNormal,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
     {"bodyRows",texture::body,D3D_SIT_STRUCTURED,D3D_SRV_DIMENSION_BUFFER},
+    {"blendWeights",texture::blendWeights,D3D_SIT_STRUCTURED,D3D_SRV_DIMENSION_BUFFER},
     {"surfaceColor",texture::surfaceColor,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2DARRAY},
     {"surfaceNormal",texture::surfaceNormal,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2DARRAY},
     {"classSpells",texture::classSpells,D3D_SIT_TEXTURE,D3D_SRV_DIMENSION_TEXTURE2D},
@@ -108,7 +109,8 @@ inline std::vector<Resource> Resources() {
 inline void ValidateInputs(ID3D11ShaderReflection* reflection,const D3D11_SHADER_DESC& desc,const std::string& entry) {
   if(D3D11_SHVER_GET_TYPE(desc.Version)!=D3D11_SHVER_VERTEX_SHADER)return;
   const auto stream=entry=="VSMain" || entry=="VSEffect"?shader::VertexStream::Basic:
-    entry=="VSWorld" || entry=="VSShadow" || entry=="VSHairShadow"?shader::VertexStream::Instance:
+    entry=="VSWorld" || entry=="VSShadow" || entry=="VSRigid" || entry=="VSRigidShadow" ||
+    entry=="VSHairShadow"?shader::VertexStream::Instance:
     entry=="VSBody" || entry=="VSBodyShadow" || entry=="VSHand" || entry=="VSHandShadow"?shader::VertexStream::Skinned:shader::VertexStream::Generated;
   const auto elements=shader::InputElements(stream);
   for(unsigned i=0;i<desc.InputParameters;++i) {
@@ -119,9 +121,9 @@ inline void ValidateInputs(ID3D11ShaderReflection* reflection,const D3D11_SHADER
     }
     const auto found=std::find_if(elements.begin(),elements.end(),[&](const auto& e){return _stricmp(e.SemanticName,p.SemanticName)==0 && e.SemanticIndex==p.SemanticIndex;});
     Require(found!=elements.end(),path,"missing CPU vertex semantic");
-    const bool integer=found->Format==DXGI_FORMAT_R8G8B8A8_UINT;
+    const bool integer=found->Format==DXGI_FORMAT_R8G8B8A8_UINT || found->Format==DXGI_FORMAT_R32_UINT;
     Require(p.ComponentType==(integer?D3D_REGISTER_COMPONENT_UINT32:D3D_REGISTER_COMPONENT_FLOAT32),path,"vertex component type mismatch");
-    const auto mask=found->Format==DXGI_FORMAT_R32G32B32_FLOAT?7:15;
+    const auto mask=found->Format==DXGI_FORMAT_R32_UINT?1:found->Format==DXGI_FORMAT_R32G32B32_FLOAT?7:15;
     Require(p.Mask==mask,path,"vertex component count mismatch");
   }
 }

@@ -8,6 +8,7 @@
 #include "engine/Audio.h"
 #include "engine/Renderer.h"
 #include "engine/CreatureRig.h"
+#include "engine/WolfMouth.h"
 #include "engine/Polearm.h"
 #include "engine/AtlasArt.h"
 #include "engine/FrontierDetail.h"
@@ -32,7 +33,154 @@ void Finite(const visual::BodyPalette& p) {
  for(unsigned i=0;i<visual::paletteBones;++i) for(const auto* matrix:{&p.joints[i],&p.normals[i]})
    for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)Check(std::isfinite(matrix->m[r][c]),"Non-finite creature palette");
 }
+// Without terrain targets, tilting or advancing a clip should move all
+// sockets together. A planted pad used to drop 48 mm in Snap on an uphill
+// slope, and a raised hind paw could deviate by 173 mm during a bound.
+void WolfSupport(const visual::BodyPalette& flat,float time,authored::Gesture g) {
+ using namespace authored::quadruped;
+ for(float pitch:{-.36f,.36f}) {
+   g.supportPitch=pitch;
+   if(pitch>0) {
+     g.supportRoll=.11f;g.supportLift=.035f;
+     if(g.beast.attack.weight>0) {g.beast.reach=.72f;g.beast.lift=.11f;}
+   }
+   const auto supported=authored::Pose(A::Wolf,time,0,0,0,g);
+   const auto frame=XMMatrixTranslation(0,g.beast.lift,g.beast.reach)*
+     XMMatrixRotationRollPitchYaw(pitch,0,g.supportRoll)*XMMatrixTranslation(0,g.supportLift,0);
+   const auto check=[&](unsigned joint,XMFLOAT3 bind) {
+     const auto p=Point(flat,joint,bind);
+     XMFLOAT3 expected;XMStoreFloat3(&expected,XMVector3TransformCoord(XMLoadFloat3(&p),frame));
+     Check(Distance(Point(supported,joint,bind),expected)<.0001f,"Terrain or lunge altered wolf limb flexion");
+   };
+   for(unsigned i=0;i<4;++i) {
+     const auto leg=Limb(A::Wolf,i);
+     check(leg.upper,leg.hip);check(leg.lower,leg.knee);
+     check(leg.ankle,leg.wrist);check(leg.toe,leg.paw);
+   }
+ }
+}
+void WolfCarriage() {
+ // Adjacent points of the old nape were pulled by a shoulder blade and
+ // an ear. Both layers should follow the spine at this seam instead.
+ visual::Geometry nape;
+ nape.vertices={{{.048f,1.153f,.275f},{0,1,0},{}},{{.048f,1.153f,.312f},{0,1,0},{}}};
+ for(bool overlay:{false,true}) {
+   visual::SkinInfluence skin[2]={{{9,14,0,0},{.6f,.4f,0,0}},{{7,8,0,0},{.6f,.4f,0,0}}};
+   authored::articulation::Fit(A::Wolf,nape,skin,overlay);
+   for(const auto& w:skin) {
+     for(auto joint:w.bones)Check(joint>=2 && joint<=5,"Wolf crest picked up an ear or scapula");
+     Check(std::abs(w.weights.x+w.weights.y+w.weights.z+w.weights.w-1)<1e-5f,"Wolf crest lost skin weight");
+   }
+   for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader}) {
+     authored::Gesture g;
+     g.beast.role=role;
+     const auto standing=authored::Pose(A::Wolf,1.37f,0,0,0,g);
+     const auto eye=authored::quadruped::Point(standing,5,{.132f,1.041f,.717f});
+     const auto nose=authored::quadruped::Point(standing,5,{0,.92f,.981f});
+     const auto withers=authored::quadruped::Point(standing,3,{0,1.156f,.2f});
+     Check(eye.y>withers.y+.022f && eye.y<withers.y+.195f,"Wolf lost its alert neck silhouette");
+     Check(nose.z>eye.z+.18f && nose.y<eye.y,"Wolf muzzle tilted up at rest");
+     for(unsigned frame=0;frame<32;++frame) {
+       g.beast.cycle=frame/32.f;
+       g.beast.bound=g.beast.moving=1;
+       const auto rig=authored::Pose(A::Wolf,1.37f+g.beast.cycle,0,0,0,g);
+       const auto a=visual::SkinVertex(nape.vertices[0],skin[0],rig).position;
+       const auto b=visual::SkinVertex(nape.vertices[1],skin[1],rig).position;
+       Check(Distance(a,b)<.080f && b.z>a.z,"Wolf nape pinches or separates during bound");
+     }
+   }
+ }
+}
+void WolfMotion() {
+ using namespace authored::quadruped;
+ using Role=bestiary::Role;
+ using Action=bestiary::Action;
+ for(auto role:{Role::Wolf,Role::Leader}) {
+   // Translation interpolation previously detached the knee by over
+   // 20 cm half-way between prowl and bound. Test both sides of the
+   // transition, including a partial brake and a ground correction.
+   for(float run:{0.f,.25f,.5f,.75f,1.f})for(unsigned tick=0;tick<72;++tick) {
+     authored::Gesture g;
+     g.beast.role=role;g.beast.moving=tick%2?.68f:1.f;
+     g.beast.bound=run;g.beast.cycle=tick/72.f;
+     g.supportPitch=.22f;g.supportRoll=-.08f;
+     const auto raw=authored::Pose(A::Wolf,1,0,0,0,g);
+     const unsigned contact=tick%4;
+     auto pad=Paw(raw,A::Wolf,contact);
+     pad.y+=.04f;
+     g.paws[contact]={pad,1};
+     const auto pose=authored::Pose(A::Wolf,1,0,0,0,g);
+     for(unsigned i=0;i<4;++i) {
+       const auto leg=Limb(A::Wolf,i);
+       const auto seam=[&](unsigned joint,XMFLOAT3 p){
+         Check(Distance(Point(pose,joint,p),Point(pose,joint+1,p))<.0001f,"Wolf limb disconnected across gait blend");
+       };
+       seam(leg.upper,leg.knee);seam(leg.lower,leg.wrist);seam(leg.ankle,leg.paw);
+     }
+   }
+   const auto action=role==Role::Leader?Action::Maul:Action::Snap;
+   const auto& clip=bestiary::Get(role,action);
+   const auto gape=[&](float fraction) {
+     authored::Gesture g;
+     g.beast.role=role;g.beast.attack={action,clip.marks[1]*fraction,1};
+     const auto rig=authored::Pose(A::Wolf,1,0,0,0,g);
+     const XMFLOAT3 hinge{0,.846f,.716f},lip{0,.848f,.933f};
+     Check(Distance(Point(rig,5,hinge),Point(rig,6,hinge))<.0001f,"Wolf jaw slipped away from the skull");
+     return Distance(Point(rig,5,lip),Point(rig,6,lip));
+   };
+   Check(gape(.90f)>.065f && gape(1.f)>.035f && gape(1.16f)<.002f,"Bite no longer closes across contact");
+   float spread=0;
+   for(unsigned frame=0;frame<120;++frame) {
+     authored::Gesture g;
+     g.beast.role=role;g.beast.bound=g.beast.moving=1;g.beast.cycle=frame/120.f;
+     const auto pose=authored::Pose(A::Wolf,1,0,0,0,g);
+     for(unsigned i:{2u,3u}) {
+       const auto leg=Limb(A::Wolf,i);
+       const auto knee=Point(pose,leg.lower,leg.knee),heel=Point(pose,leg.ankle,leg.wrist);
+       Check(knee.y>heel.y,"Gallop drives the hock above the stifle");
+       for(unsigned fore:{0u,1u})
+         spread=std::max(spread,Paw(pose,A::Wolf,fore).z-Paw(pose,A::Wolf,i).z);
+     }
+   }
+   Check(spread>1.49f,"Wolf no longer extends through suspension");
+   // The second stroke already travels with the actor. Test the visual
+   // root through wind-up, take-off, the followUp flag change and landing.
+   for(bool pinned:{false,true}) {
+     rpg::Enemy e;e.kind=rpg::EnemyKind::Wolf;e.elite=role==Role::Leader;
+     e.health=e.MaxHealth();e.position={-38.5f,24.7f};e.followUp=true;
+     if(pinned)e.rooted=1;
+     const rpg::Vec2 target{e.position.x,e.position.z+3.6f};
+     presentation::BeastLocomotion b;
+     float high=0;
+     for(int tick=-60;tick<=44;++tick) {
+       e.windup=std::max(0.f,-tick/120.f);
+       e.followUp=tick<0;
+       e.movementDistance=(!pinned && tick<0 && e.windup<rpg::Enemy::leapSeconds)?
+         std::clamp(target.z-e.position.z-1.2f,0.f,8.f/120):0;
+       e.position.z+=e.movementDistance;
+       b.Update(1.f/120,e,{}, {},tick>0?tick/120.f:0.f,true,true,
+         tick==0?rpg::BeastOutcome::Hit:rpg::BeastOutcome::None,false,&target);
+       const auto& pose=b.gesture.beast;
+       Check(pose.reach==0 && (tick<0 || pose.lift==0),"Double lunge on follow-up attack");
+       high=std::max(high,pose.lift);
+     }
+     Check(pinned?high==0:high>.13f && high<.20f,"Follow-up arc lost its ground constraint");
+   }
+ }
+ for(unsigned lod=0;lod<authored::lodCount;++lod) {
+   auto mesh=authored::DecodeMesh(A::Wolf,lod).geometry;
+   const auto faces=mesh.indices.size();
+   auto skin=authored::wolf::Collection().weights[lod];
+   authored::articulation::Fit(A::Wolf,mesh,skin.data(),false);
+   authored::wolf::FitMouth(mesh,skin,false,lod);
+   Check(mesh.indices.size()>faces && mesh.vertices.size()==skin.size(),"Mouth missing on a wolf LOD");
+   for(auto i:mesh.indices)Check(i<skin.size(),"Mouth outside the skin buffer");
+   for(const auto& s:skin)Check(std::abs(s.weights.x+s.weights.y+s.weights.z+s.weights.w-1)<.001f,"Invalid wolf skin weight");
+ }
+}
 void DistalJoints() {
+ WolfMotion();
+ WolfCarriage();
  // Both variants lead with different legs. The loaded hock must stay
  // open through recovery, including the interval after the hit marker.
  for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader})
@@ -46,6 +194,18 @@ void DistalJoints() {
        const float phase=float(frame)/31;
        layer.frame=phase*bestiary::Get(role,action).End();
        const auto rig=authored::Pose(A::Wolf,1.37f+phase,0,0,0,g);
+       WolfSupport(rig,1.37f+phase,g);
+       // The lead paw rises during the wind-up. A planted-paw test alone
+       // misses the forearm folding almost horizontal against the chest.
+       if((role==bestiary::Role::Wolf && action==bestiary::Action::Snap) ||
+          (role==bestiary::Role::Leader && action==bestiary::Action::Maul)) {
+         for(unsigned i:{0u,1u}) {
+           const auto leg=authored::quadruped::Limb(A::Wolf,i);
+           const auto elbow=authored::quadruped::Point(rig,leg.lower,leg.knee);
+           const auto wrist=authored::quadruped::Point(rig,leg.ankle,leg.wrist);
+           Check(elbow.y-wrist.y>.145f,"Forearm folded under the chest during bite");
+         }
+       }
        if(role==bestiary::Role::Leader && action==bestiary::Action::Snap && frame==15) {
          const auto fore=authored::quadruped::Paw(rig,A::Wolf,1);
          Check(std::abs(fore.y-.065f)<.003f,"Scapula lift pulled the lead paw off the ground");
@@ -220,6 +380,7 @@ void Solvers() {
      g.beast.cycle=float(frame)/32;
      g.beast.moving=1;g.beast.bound=1;
      const auto rig=authored::Pose(A::Wolf,1.37f+g.beast.cycle,0,0,0,g);
+     WolfSupport(rig,1.37f+g.beast.cycle,g);
      for(unsigned side=0;side<2;++side) {
        const auto fore=authored::quadruped::Paw(rig,A::Wolf,side);
        const auto hind=authored::quadruped::Paw(rig,A::Wolf,side+2);
@@ -238,8 +399,22 @@ void Solvers() {
      const auto paw=authored::quadruped::Paw(base,asset,i);
      auto target=paw;target.y+=.045f;target.z+=.015f;
      authored::Gesture g;g.paws[i]={target,1};auto solved=base;authored::quadruped::Apply(solved,asset,g);Finite(solved);
+     if(asset==A::Boar)authored::articulation::BoarLegs(solved,g);
      const auto actual=authored::quadruped::Paw(solved,asset,i);
      Check(Distance(actual,target)<.007f,"Reachable paw target not solved");
+     const auto heel=authored::articulation::Sole(solved,asset,i,false);
+     const auto toe=authored::articulation::Sole(solved,asset,i,true);
+     Check(std::abs(Distance(heel,toe)-(asset==A::Wolf?.148f:.12f))<.0001f,"Compressed paw contact");
+     for(bool tip:{false,true}) {
+       const auto a=authored::articulation::Sole(base,asset,i,tip);
+       const auto b=authored::articulation::Sole(solved,asset,i,tip);
+       const auto joint=asset==A::Wolf?authored::quadruped::Limb(asset,i).toe:authored::articulation::hoof+i;
+       const auto centre=authored::quadruped::Limb(asset,i).paw;
+       const auto pivot=authored::quadruped::Point(base,joint,centre);
+       const auto moved=authored::quadruped::Point(solved,joint,centre);
+       Check(std::abs(Distance(pivot,a)-Distance(moved,b))<.0001f,"Ground contact left its toe during IK");
+       Check(Distance(a,b)>.015f,"Contact failed to follow raised paw");
+     }
      for(unsigned other=0;other<4;++other)if(other!=i)
        Check(Distance(authored::quadruped::Paw(solved,asset,other),authored::quadruped::Paw(base,asset,other))<1e-6f,"One leg moved another leg");
      if(asset==A::Wolf) {
@@ -260,6 +435,28 @@ void Solvers() {
  }
 }
 void Terrain() {
+ // A short bank under the paw may differ from the body's support plane.
+ // Probe the whole pad at a rotated heading and nonzero world position.
+ for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader})for(float grade:{-.28f,.28f}) {
+   const rpg::Vec2 origin{2.5f,-1.5f};
+   constexpr float yaw=1.13f;
+   const float c=std::cos(yaw),s=std::sin(yaw);
+   const auto ground=[&](rpg::Vec2 p){return grade*(s*(p.x-origin.x)+c*(p.z-origin.z));};
+   authored::Gesture g;g.beast.role=role;
+   const auto base=authored::Pose(A::Wolf,0,0,0,0,g);
+   presentation::QuadrupedContacts feet;
+   feet.Update(1.f/60,A::Wolf,400,origin,yaw,0,0,0,base,g,ground);
+   for(unsigned i=0;i<4;++i) {
+     const auto pad=authored::quadruped::Paw(base,A::Wolf,i);
+     const auto target=g.paws[i].target;
+     for(bool tip:{false,true}) {
+       const auto edge=authored::articulation::Sole(base,A::Wolf,i,tip);
+       const float x=target.x+edge.x-pad.x,z=target.z+edge.z-pad.z;
+       const rpg::Vec2 world{origin.x+c*x+s*z,origin.z-s*x+c*z};
+       Check(target.y+edge.y-pad.y>=ground(world)-.0001f,"Wolf pad target buries a rolled sole on a bank");
+     }
+   }
+ }
  const auto ground=[](rpg::Vec2 p){return .12f*p.x+.22f*p.z+.035f*std::sin(p.x*8)*std::cos(p.z*5);};
  for(auto asset:{A::Wolf,A::Boar})for(float yaw:{0.f,1.1f,3.1f}) {
    authored::Gesture gesture=presentation::BeastLocomotion::Support({0,0},yaw,asset==A::Wolf,ground);
@@ -392,6 +589,32 @@ void CloseFittings() {
  Check(sample.mesh.vertices.size()==9 && sample.influences.size()==9 && faces.size()==24,
        "Lost a fitting vertex or failed to weld an edge");
  Check(faces[5]==faces[13],"Neighbouring plates split their shared edge");
+ // First-use order fixes both the winding and the order in which two
+ // faces limit the relief of a shared midpoint.
+ Check(faces==std::vector<std::uint32_t>{0,4,6,4,1,5,6,5,2,4,5,6,
+                                         2,5,8,5,1,7,8,7,3,5,7,8},
+       "Fitting subdivision reordered triangles");
+ // A fan of disjoint triangles has twice the closed-mesh edge estimate.
+ // Repeat them backwards after the bucket chains and storage have grown.
+ visual::BodyGeometry seams;
+ constexpr unsigned panels=256;
+ for(unsigned i=0;i<panels;++i) {
+   const unsigned a=3*i;
+   for(unsigned j=0;j<3;++j) {
+     seams.mesh.vertices.push_back(sample.mesh.vertices[j]);
+     seams.influences.push_back(sample.influences[j]);
+   }
+   seams.mesh.indices.insert(seams.mesh.indices.end(),{a,a+1,a+2});
+ }
+ seams.mesh.indices.insert(seams.mesh.indices.end(),{2,1,0});
+ atlas::detail::Forge(seams);
+ Check(seams.mesh.vertices.size()==panels*6 && seams.influences.size()==panels*6 &&
+       seams.mesh.indices.size()==(panels+1)*12,"Open fitting seams were merged or dropped");
+ for(unsigned i=0;i<panels;++i)for(unsigned j=0;j<3;++j)
+   Check(seams.mesh.indices[i*12+9+j]==(panels+i)*3+j,"An edge hash collision merged unrelated seams");
+ Check(seams.mesh.indices[panels*12+9]==panels*3+1 &&
+       seams.mesh.indices[panels*12+10]==panels*3 &&
+       seams.mesh.indices[panels*12+11]==panels*3+2,"Lost an early edge after growing the table");
  const auto& w=sample.influences[faces[5]];
  Check(w.bones[0]!=w.bones[1] && w.weights.x==.5f && w.weights.y==.5f,
        "Interpolated weights by slot instead of joint");

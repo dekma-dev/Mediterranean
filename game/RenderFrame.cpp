@@ -229,22 +229,17 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
         gesture.rightLift+=.83f*draw;gesture.leftLift+=.6f*draw;
         gesture.yaw+=.4f*draw;
       }
-      // The paws leave the ground only during the simulated lunge. A
-      // rooted wolf stays planted. At contact the asset is grounded again.
-      float lift=0,yaw=pose.facing;
+      // The wolf's airborne arc is already in the shared pose, including
+      // contact sampling. Do not lift it a second time just for drawing.
+      float yaw=pose.facing;
       if(enemy.id==rpg::TuskHunt::id && (patrol.hunt.Aiming() || patrol.hunt.phase==rpg::TuskHunt::Phase::Charge))
         yaw=patrol.hunt.yaw;
-      if(enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
-        if(enemy.kind==rpg::EnemyKind::Wolf && enemy.windup<rpg::Enemy::leapSeconds) {
-          const float u=1-enemy.windup/rpg::Enemy::leapSeconds;
-          lift=1.86f*u*(1-u);
-        } else if(enemy.kind==rpg::EnemyKind::Boar) {
-          const float u=1-enemy.windup/enemy.WindupDuration();
-          // Load the shoulder then drive across the locked cone and settle.
-          yaw+=.43f*std::sin(u*motion::tau)*std::sin(u*motion::tau*.5f);
-        }
+      if(enemy.kind==rpg::EnemyKind::Boar && enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
+        const float u=1-enemy.windup/enemy.WindupDuration();
+        // Load the shoulder then drive across the locked cone and settle.
+        yaw+=.43f*std::sin(u*motion::tau)*std::sin(u*motion::tau*.5f);
       }
-      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground+lift,enemy.position.z},yaw,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
+      renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},yaw,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
         enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture,FrontierLook(enemy));
     } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
       enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{.55f,.46f,.22f,1},

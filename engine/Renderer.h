@@ -33,7 +33,7 @@ public:
   // Optional immutable preview mesh replaces all three body LODs for this
   // renderer only. Read synchronously; no borrowed pointer survives this call.
   bool Initialize(HWND window, int width, int height,const visual::BodyGeometry* previewBody=nullptr,
-    const std::function<bool()>& keepLoading={});
+    const std::function<bool()>& keepLoading={},bool driverDefault=false);
   const resources::TexturePreparationStats& TextureLoadingStats()const{return textureLoadingStats_;}
   bool Resize(int width, int height);
   enum class FrameCapacity {Ready,Deferred,Failed};
@@ -48,6 +48,11 @@ public:
   HRESULT DeviceRemovedReason() const { return removedReason_; }
   const RenderBindings::Statistics& BindingStats() const {return bindings_.Stats();}
   void SetSpecializedSurfaces(bool enabled) {specializedSurfaces_=enabled;}
+  void SetRigidShadersEnabled(bool enabled) {rigidShaders_=enabled;}
+  // Legacy footprint for same-device comparisons on identical frames.
+  void SetProvinceCloudLight(bool enabled) {
+    if(provinceLight_!=enabled){provinceLight_=enabled;cloudLightPhase_=-1;}
+  }
   void SetShadowVisibilityEnabled(bool enabled) {shadowVisibility_=enabled;}
   void MeasureGpuPasses(bool enable){measureGpuPasses_=enable;}
   diagnostics::WorldTiming& WorldTiming() {return worldTiming_;}
@@ -79,6 +84,8 @@ public:
   unsigned CloudLightUpdates() const { return cloudLightUpdates_; }
   struct ShadowCacheStatistics {
     unsigned hits=0,rebuilds=0,keyUpdates=0,skippedUploads=0;
+    unsigned replayHits=0,reusedViews=0,filteredRecords=0;
+    double prepareMs=0;
     std::uint64_t avoidedTriangles=0,culledTriangles=0;
     std::uint64_t culledColorTriangles=0,detailOnlyTriangles=0;
   };
@@ -87,6 +94,9 @@ public:
   const StageDrawStatistics& StageDraws()const{return stageDraws_;}
   std::size_t ShadowCacheKeyBytes()const{return staticShadowKeys_.capacity()*sizeof(ShadowKey);}
   void SetStaticShadowCacheEnabled(bool enabled){staticShadowCacheEnabled_=enabled;}
+  void SetSceneryFilteringEnabled(bool enabled){sceneryFiltering_=enabled;}
+  void MeasureWorldPreparation(bool enabled){measureWorldPreparation_=enabled;}
+  std::size_t SceneryVisibilityBytes()const{return sceneryMasks_.capacity();}
   bool Project(const DirectX::XMFLOAT3& world, DirectX::XMFLOAT2& screen,float* depth=nullptr) const;
   void DrawTidalBasin(const DirectX::XMFLOAT3& centre,float radiusX,float radiusZ);
   void DrawMarkerBox(const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& scale,
@@ -321,6 +331,7 @@ private:
   void DrawSky();
   void PrepareCloudLight();
   bool FlushWorld();
+  void ReplayScenery(bool filter);
   bool FlushEffects();
   bool CompositePressure();
   using PressureWave=shader::PressureWave;
@@ -363,6 +374,17 @@ private:
   };
   std::array<MeshRange,meshCount> meshes_{};
   std::array<std::vector<Item>,meshCount> world_;
+  using Scenery=visual::StaticScene::Batches;
+  struct QueuedScenery {
+    std::shared_ptr<const Scenery> source;
+    std::array<std::size_t,meshCount> starts{};
+    bool deferred=false,multiple=false;
+  } scenery_;
+  std::weak_ptr<const Scenery> shadowSource_,visibilitySource_;
+  std::vector<std::uint8_t> sceneryMasks_;
+  DirectX::XMFLOAT4X4 visibilityCamera_{},visibilityNear_{},visibilityFar_{};
+  std::uint64_t cachedStaticTriangles_=0;
+  bool sceneryFiltering_=true,measureWorldPreparation_=false;
   unsigned instanceCapacity_=initialWorldInstances;
   std::vector<Instance> instanceScratch_;
   enum class FarCaster : std::uint8_t { Live, Fixed, FixedSource, DetailCandidate };
@@ -400,7 +422,7 @@ private:
   std::uint8_t attachmentBody_=255;
   std::array<unsigned,2> attachmentLodCounts_{},lastAttachmentLodCounts_{};
   Microsoft::WRL::ComPtr<ID3D11Buffer> skinWeights_,skinConstants_;
-  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> skinPaletteView_;
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> skinPaletteView_,blendWeightView_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> bodyShader_,bodyShadowShader_;
   Microsoft::WRL::ComPtr<ID3D11InputLayout> bodyLayout_;
   std::vector<visual::Vertex> hud_;
@@ -442,8 +464,6 @@ private:
   float stageTexel_=0;
   DirectX::XMFLOAT4X4 savedCamera_{};
   DirectX::XMFLOAT3 savedEye_{};
-  void Draw(const DirectX::XMMATRIX& world, const DirectX::XMMATRIX& vp,
-    const DirectX::XMFLOAT4& color, bool hud, UINT count = 36, UINT start = 0);
   Microsoft::WRL::ComPtr<ID3D11Device> device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
   struct PortraitTile {
@@ -463,16 +483,18 @@ private:
   Microsoft::WRL::ComPtr<ID3D11DepthStencilView> effectDepthView_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> effectDepthResource_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
-  Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_,groundPixel_,sceneryPixel_;
-  bool specializedSurfaces_=true;
+  Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_,groundPixel_,sceneryPixel_,hudPixel_;
+  bool specializedSurfaces_=true,rigidShaders_=true;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> hairShadowPixel_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> hairShadowVertex_;
   Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, constants_, hudVertices_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> indices_,smallIndices_,instances_;
   Microsoft::WRL::ComPtr<ID3D11VertexShader> worldShader_,shadowShader_,skyShader_;
+  Microsoft::WRL::ComPtr<ID3D11VertexShader> rigidShader_,rigidShadowShader_;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> skyPixel_;
-  static constexpr unsigned cloudLightSize=64;
+  static constexpr unsigned cloudLightSize=256;
+  bool provinceLight_=true;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> cloudLightShader_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> cloudLightConstants_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> cloudLightView_;

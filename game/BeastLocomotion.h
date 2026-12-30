@@ -8,11 +8,12 @@
 namespace presentation {
 // Presentation only: observes successful navigation, never moves the collider.
 struct BeastLocomotion {
- float phase=0,travel=0,speed=0,jaw=0,jawVelocity=0;
+ float phase=0,travel=0,speed=0,jaw=0,jawVelocity=0,strideBlend=0;
  float pitchVelocity=0,rollVelocity=0,liftVelocity=0;
  double clock=0;
  float idleBlend=0,idleVelocity=0;
  float lunge=0,interruptedLift=0,interruptedReach=0;
+ float returnPhase=0,exitPhase=0;
  BeastPerformance performance;
  QuadrupedContacts feet;
  authored::Gesture gesture{};
@@ -57,12 +58,17 @@ struct BeastLocomotion {
    // Small integration steps keep the phase matched to the changing clip blend
    // at different frame rates. A stationary collider never advances the stride.
    for(float elapsed=0;elapsed<dt;) {
-     const float h=std::min(1.f/240,dt-elapsed);
+     const float h=std::min(wolf && distance>0?1.f/720:1.f/240,dt-elapsed);
      const float middle=motion::Ease(speed,targetSpeed,14.f,h*.5f);
      const bool back=movement.forward<-.1f;
      const float reverse=motion::Ease(performance.reverse,back?1.f:0.f,16.f,h*.5f);
-     const float stride=BeastPerformance::Stride(gesture.beast.role,BeastPerformance::Bound(middle,wolf),reverse);
-     const float step=targetSpeed*h/stride;
+     // Changing gait moves four different touchdown markers. Limit that
+     // motion independently of acceleration so a foot cannot reverse in air.
+     const float desired=BeastPerformance::Bound(middle,wolf),previous=strideBlend;
+     if(wolf && distance>0)strideBlend=std::clamp(desired,previous-3.2f*h,previous+3.2f*h);
+     const float blend=wolf?.5f*(previous+strideBlend):desired;
+     const float stride=BeastPerformance::Stride(gesture.beast.role,blend,reverse);
+     const float step=(wolf && distance>0?.22f*targetSpeed+.78f*middle:targetSpeed)*h/stride;
      // Retreat has a forward-running clock and its own reversed footwork.
      // Keep the signed phase for the legacy presentation interface.
      phase=std::remainder(phase+step*motion::tau*(back?-1.f:1.f),motion::tau);
@@ -73,12 +79,18 @@ struct BeastLocomotion {
    travel=wolf?authored::wolf::TravelAtSpeed(speed):std::clamp(speed/3.2f,0.f,1.f);
    // Commit the wolf to the warning direction before take-off. A sidestep
    // cannot steer the jump. A boar already covers most of the gap in simulation.
-   if(defender && enemy.windup>0 && (!performance.preparing || enemy.windup>(wolf?.235f:.4f))) {
+   const bool pounce=wolf && enemy.followUp && enemy.windup>0;
+   const float advance=wolf?(Elite(enemy)?.30f:.263f):.19f;
+   if(wolf && enemy.windup>0 && (pounce || enemy.rooted>0)) {
+     // A follow-up leap has its own simulated translation. Never stack a
+     // cosmetic lunge on it, including after followUp flips at release.
+     lunge=0;
+   } else if(defender && enemy.windup>0 && (!performance.preparing || enemy.windup>(wolf?advance:.4f))) {
      const auto p=enemy.position;
      const float gap=(defender->x-p.x)*std::sin(enemy.facing)+(defender->z-p.z)*std::cos(enemy.facing);
      const float pitch=gesture.supportPitch;
      const float extension=(Elite(enemy)?1.265f:1.17f)*std::cos(pitch)+(Elite(enemy)?.86f:.67f)*std::sin(pitch);
-     lunge=wolf?std::clamp((gap-extension-.22f)/std::cos(pitch),0.f,.97f):
+     lunge=wolf?std::clamp((gap-extension-.074f)/std::cos(pitch),0.f,1.19f):
        std::clamp(gap-1.22f,0.f,.19f);
    }
    if(performance.preparing) {
@@ -87,21 +99,55 @@ struct BeastLocomotion {
    performance.Update(gesture.beast,dt,enemy.stunned>0?0.f:enemy.windup,enemy.WindupDuration(),
      releaseAge,speed,active,struck,outcome,distance>0,obstruction);
    auto& body=gesture.beast;
-   const float advance=wolf?.235f:.19f;
-   const float retreat=wolf?.39f:.46f;
+   if(wolf && distance>0)body.bound=strideBlend;
+   if(wolf && outcome!=rpg::BeastOutcome::None) {
+     // Start out on the unloaded diagonal. Cache the nearest unwrapped
+     // phase just once: changing paths half-way through a step pops a paw.
+     returnPhase=Elite(enemy)?.10f:.60f;
+     const float end=returnPhase+lunge/bestiary::Get(body.role,bestiary::Action::Retreat).stride;
+     exitPhase=end+std::remainder(body.cycle-end,1.f);
+   }
+   const float retreat=wolf?(Elite(enemy)?.51f:.465f):.46f;
    const bool blocked=performance.outcome==rpg::BeastOutcome::Absorbed;
    const float catchTime=blocked?.015f:.06f;
    const auto smooth=BeastPerformance::Smooth;
-   if(performance.cancelled) {
+   float returnSpeed=0.f;
+   if(pounce && enemy.stunned<=0) {
+     const float u=std::clamp(1-enemy.windup/rpg::Enemy::leapSeconds,0.f,1.f);
+     body.reach=0;
+     body.lift=enemy.rooted>0?0.f:.67f*u*(1-u);
+     body.moving*=1-smooth(u/.16f);
+   } else if(performance.cancelled) {
      const float fade=1-smooth(performance.recovery/.19f);
      body.lift=interruptedLift*fade;body.reach=interruptedReach*fade;
    } else {
      const float takeoff=performance.preparing?smooth(1-enemy.windup/advance):1;
      const float landing=performance.preparing?0:smooth((performance.recovery-catchTime)/retreat);
-     const float air=4*takeoff*(1-takeoff)+4*landing*(1-landing)*.48f;
      const float brace=performance.wallAge<1.1f?smooth(performance.wallAge/.09f):0.f;
      body.reach=lunge*takeoff*(1-landing)*(1-brace);
-     body.lift=wolf?std::min(lunge*2,1.f)*(.15f*air+.04f*takeoff*(1-landing)):0.f;
+     // A single arc from hind-foot push to forefoot catch. The return
+     // is a grounded step back. Only the visual root crosses the gap.
+     const float flight=performance.preparing?advance-enemy.windup:advance+performance.recovery;
+     const float u=std::clamp(flight/(advance+.045f),0.f,1.f);
+     body.lift=wolf?std::min(lunge*1.35f,1.f)*(.113f*4*u*(1-u))*smooth(u/.21f)*smooth((1-u)/.16f):0.f;
+     if(wolf && !performance.preparing && lunge>0 && landing<1.f && performance.recovery>catchTime) {
+       // Step back on alternating pads. Only a moving actor needs to
+       // join the navigation clock. A stationary one finishes the step
+       // and lets its weight decay, without pulling the foot backwards.
+       const float t=(performance.recovery-catchTime)/retreat;
+       returnSpeed=6*t*(1-t)*lunge/retreat;
+       const float fade=smooth((1-t)/.36f);
+       const float blend=smooth(t/.33f)*fade*smooth(lunge/.28f);
+       const float step=(lunge-body.reach)/bestiary::Get(body.role,bestiary::Action::Retreat).stride;
+       const float resume=exitPhase+std::remainder(body.cycle-exitPhase,1.f);
+       const float join=smooth((t-.21f)/.79f)*body.moving;
+       const float clockPhase=returnPhase+step+(resume-returnPhase-step)*join;
+       body.cycle=clockPhase-std::floor(clockPhase);
+       // When stationary the incoming clip is idle. Fade directly to
+       // retreat, without traversing a forward stride on the way.
+       body.reverse=performance.reverse+(1-performance.reverse)*(1-body.moving*(1-blend));
+       body.moving+=(1-body.moving)*blend;
+     }
    }
    const float opening=active && wolf && enemy.stunned<=0?(enemy.windup>0?combat::Smooth(1-enemy.windup/enemy.WindupDuration()):
      1-combat::Smooth(releaseAge/.09f)):0;
@@ -135,7 +181,7 @@ struct BeastLocomotion {
    const auto asset=wolf?authored::Asset::Wolf:authored::Asset::Boar;
    const float strike=active?(enemy.windup>0?load:1-combat::Smooth(releaseAge/.4f)):0;
    const auto base=authored::Pose(asset,float(clock),phase,strike,travel,gesture);
-   feet.Update(dt,asset,enemy.id,enemy.position,enemy.facing,phase,travel,speed,base,gesture,rpg::WorldMap::Height);
+   feet.Update(dt,asset,enemy.id,enemy.position,enemy.facing,phase,travel,std::max(speed,returnSpeed),base,gesture,rpg::WorldMap::Height);
  }
 };
 }

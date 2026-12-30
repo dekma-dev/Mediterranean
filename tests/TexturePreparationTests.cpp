@@ -142,7 +142,12 @@ std::vector<std::uint8_t> Reference(const TextureRequest& request) {
 void NativePixels() {
   const auto apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Check(SUCCEEDED(apartment),"Reference STA");
   struct ApartmentEnd {~ApartmentEnd(){CoUninitialize();}} apartmentEnd;
-  const auto manifest=resources::TextureManifest();Check(manifest.size()==24 && manifest.back().width==2048 && manifest.back().height==2048,"Production manifest count");
+  const auto manifest=resources::TextureManifest();Check(manifest.size()==30 && manifest.back().width==2048 && manifest.back().height==2048,"Production manifest count");
+  for(unsigned species=0;species<2;++species) {
+    Check(manifest[11+6*species]==TextureRequest{resources::TextureKind::Surface,2+species,3,334+species,1024,1024,true},"Wildlife coat binding");
+    Check(manifest[12+6*species]==TextureRequest{resources::TextureKind::Surface,2+species,4,336+species,1024,1024,true},"Wildlife head binding");
+    Check(manifest[13+6*species]==TextureRequest{resources::TextureKind::Surface,2+species,5,338+species,1024,1024,true},"Wildlife flank binding");
+  }
   TexturePreparation preparation;PreparedTexture packet;std::size_t bytes=0;
   for(const auto& request:manifest) {
     Check(Next(preparation,packet)==Result::Ready && packet.Request()==request,"Production texture ordering");

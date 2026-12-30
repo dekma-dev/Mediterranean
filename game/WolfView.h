@@ -155,7 +155,7 @@ inline void Draw(Renderer& r,const rpg::GateWatch& patrol,Q player,float height,
     }
     return;
   }
-  if(Hunt::Distance(player,Rescue::centre)>25.f || (patrol.hunt.fallRemaining>0 && !w.Active()))return;
+  if(Hunt::Distance(player,Rescue::centre)>25.f)return;
   const float yaw=std::atan2(player.x-Rescue::centre.x,player.z-Rescue::centre.z);
   Wolf(r,Rescue::centre,yaw,t,0,0,w.broken<3,w.wounds>0,false);
   if(w.broken<3)Snare(r,w,t);
@@ -163,9 +163,9 @@ inline void Draw(Renderer& r,const rpg::GateWatch& patrol,Q player,float height,
     if(Hunt::Distance(player,Rescue::centre)>6.2f)Band(r,Rescue::centre,Hunt::rim,.092f,danger,.27f,0,false,44);
     Volley(r,w,player,height,t);
   } else {
-    const auto pin=At(Rescue::centre,1.46f+.1f*std::sin(3*t));
+    const auto pin=At(Rescue::centre,1.94f+.08f*std::sin(3*t));
     r.DrawMesh(M::Crystal,pin,{.16f,.34f,.16f},moon,S::Glow,t);
-    r.DrawEffectGlow(pin,.71f,moon);
+    r.DrawEffectGlow(pin,.42f,moon);
   }
 }
 }

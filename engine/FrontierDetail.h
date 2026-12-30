@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <unordered_map>
+#include <vector>
 
 // Construct the close surface once, in bind space. The control vertices
 // stay first so the same stream and palette can cast cheaper shadows.
@@ -51,17 +51,40 @@ inline void Forge(visual::BodyGeometry& body) {
   auto& vertices=body.mesh.vertices;auto& weights=body.influences;
   auto& indices=body.mesh.indices;
   std::vector<std::uint32_t> out;out.reserve(indices.size()*4);
-  const auto expected=vertices.size()+indices.size()/2;
-  vertices.reserve(expected);weights.reserve(expected);
-  std::unordered_map<std::uint64_t,unsigned> edges;
-  edges.reserve(indices.size()/2);
+  // One compact entry per edge, in first-use order. Open seams can push
+  // the actual count past indices.size()/2. Count before growing either
+  // vertex stream so a few boundary edges cannot force a second copy.
+  struct Edge {unsigned a,b,next;};
+  const unsigned base=unsigned(vertices.size());
+  std::vector<Edge> edges;
+  edges.reserve(indices.size()/2+indices.size()/16);
+  {
+    std::size_t buckets=1;
+    while(buckets<indices.size()/2)buckets*=2;
+    std::vector<unsigned> heads(buckets,~0u);
+    const auto split=[&](unsigned i,unsigned j) {
+      const auto hash=std::min(i,j)*0x9e3779b1u ^ std::max(i,j)*0x85ebca77u;
+      auto& head=heads[(hash^(hash>>16))&(buckets-1)];
+      for(unsigned k=head;k!=~0u;k=edges[k].next) {
+        const auto& e=edges[k];
+        if((e.a==i && e.b==j) || (e.a==j && e.b==i))return base+k;
+      }
+      edges.push_back({i,j,head});
+      head=unsigned(edges.size()-1);
+      return base+head;
+    };
+    for(std::size_t i=0;i<indices.size();i+=3) {
+      const unsigned a=indices[i],b=indices[i+1],c=indices[i+2];
+      const unsigned x=split(a,b),y=split(b,c),z=split(c,a);
+      out.insert(out.end(),{a,x,z,x,b,y,z,y,c,x,y,z});
+    }
+  }
+  vertices.reserve(base+edges.size());weights.reserve(base+edges.size());
   // Cubic Hermite midpoint projected onto both tangent planes. Suppress
   // rounding on sharp corners, thin hems and the tips of spear blades.
-  const auto split=[&](unsigned i,unsigned j) {
-    const auto key=(std::uint64_t(std::min(i,j))<<32)|std::max(i,j);
-    const auto index=unsigned(vertices.size());
-    const auto inserted=edges.emplace(key,index);
-    if(!inserted.second)return inserted.first->second;
+  // Preserve the orientation of the first encounter for float rounding.
+  for(const auto& edge:edges) {
+    const auto i=edge.a,j=edge.b;
     const auto& a=vertices[i];const auto& b=vertices[j];
     const Point d=Diff(b.position,a.position);
     const float smooth=std::clamp(2.f*Dot(a.normal,b.normal)-.7f,0.f,1.f);
@@ -73,15 +96,15 @@ inline void Forge(visual::BodyGeometry& body) {
     const auto skin=visual::MixSkin(weights[i],weights[j],.5f);
     vertices.push_back({p,n,{.5f*(x.x+y.x),.5f*(x.y+y.y),.5f*(x.z+y.z),x.w}});
     weights.push_back(skin);
-    return index;
-  };
-  for(std::size_t i=0;i<indices.size();i+=3) {
-    const unsigned a=indices[i],b=indices[i+1],c=indices[i+2];
-    const unsigned x=split(a,b),y=split(b,c),z=split(c,a);
+  }
+  // A correction on a shared edge must reach its neighbours in the
+  // original face order. Only original corners enter the midpoint pass.
+  for(std::size_t i=0;i<out.size();i+=12) {
+    const unsigned a=out[i],b=out[i+4],c=out[i+8];
+    const unsigned x=out[i+9],y=out[i+10],z=out[i+11];
     const Point corners[]={vertices[a].position,vertices[b].position,vertices[c].position};
     Point* mids[]={&vertices[x].position,&vertices[y].position,&vertices[z].position};
     ProtectRelief(corners,mids);
-    out.insert(out.end(),{a,x,z,x,b,y,z,y,c,x,y,z});
   }
   out.swap(indices);
 }
@@ -142,6 +165,12 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
     const float loft=ridge*neck;
     const float comb=std::sin(49*p0.z+23*p0.x+3*std::sin(17*p0.y-9*p0.z));
     const float tuft=std::sin(77*p0.x-29*p0.y+17*p0.z+comb);
+    // Long winter guard hairs turn back over the ruff and the flanks.
+    // Exclude the short coat on paws, ears and the moving jaw. Give the
+    // brush its own lay, independent of the height of the hindquarters.
+    const float brush=bristles?0.f:std::clamp((-p0.z-.69f)*7.f,0.f,1.f);
+    const float longHair=std::max(brush,loft)*std::clamp((length-.021f)*26.f,0.f,1.f);
+    const float curl=std::sin(42*p0.x+39*p0.y-19*p0.z+1.7f*tuft);
     // Interpolate the four samples, rather than treating them as Bezier
     // handles. Short underfur stops along the arc, without folding its tip.
     const auto sample=[&](float t) {
@@ -159,8 +188,8 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
       const bool guard=noise()<(bristles?.64f:.43f);
       const float reach=(guard?.82f+.27f*noise():.46f+.39f*noise())*
         (1.f+loft*(.067f*comb+.051f*tuft));
-      const float splay=(noise()-.5f)*std::min(.216f*length,width*1.72f);
-      const float wave=(noise()-.5f)*length*(bristles?.018f:.047f);
+      const float splay=(noise()-.5f)*std::min(.344f*length,width*2.16f);
+      const float wave=(noise()-.5f)*length*(bristles?.031f:.067f);
       const float rise=length*((guard?.014f:-.018f)+(noise()-.5f)*.093f+
         loft*((bristles?.060f:.025f)+.032f*comb));
       const float tone=.826f+.24f*noise()+(guard?.014f:0.f);
@@ -174,12 +203,15 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
         const auto normal=v[base+2*row].normal;
         auto p=sample(t*reach);
         // Gather the fibres into smaller locks before fanning out the ends.
-        const float cluster=(u<0?-.24f:.24f)-u;
-        const float group=width*cluster*(bristles?.34f:.075f+.245f*loft)*t*(1-t)*4;
+        const float cluster=(u<.094f*curl?-.24f:.24f)-u;
+        const float group=width*cluster*(bristles?.36f:.14f+.32f*longHair)*t*(1-t)*4;
         p=Offset(p,sideAxis,u*width*(1-.31f*t)+splay*t*t+wave*t*(1-t)*4+group);
-        p.x+=loft*length*.048f*tuft*t*t;
-        p.y-=loft*length*(bristles?.034f:.104f)*t*t*t;
+        const float arc=longHair*length*t*t;
+        p.x+=arc*(.064f*tuft+.051f*curl);
+        p.y-=arc*t*((bristles?.041f:.131f)+.054f*curl);
+        p.z-=arc*((bristles?.064f:.119f)+.089f*comb);
         p=Offset(p,normal,rise*t*(1.7f-.7f*t));
+        p=Offset(p,normal,arc*((guard?.089f:.021f)+.046f*curl));
         // Give the rasterizer a footprint even at the taper. Retain
         // the physical width separately for pixel-integrated coverage.
         const float fibre=radius*(1-.27f*t-.62f*t*t);

@@ -3,6 +3,18 @@
 #include <cmath>
 
 namespace authored::quadruped {
+struct Support {
+ DirectX::XMMATRIX rotation,transform;
+};
+inline Support SupportFrame(const Gesture& gesture,bool performing) {
+ using namespace DirectX;
+ const auto bounded=[](float v,float limit){return std::isfinite(v)?std::clamp(v,-limit,limit):0.f;};
+ const float alive=1-std::clamp(bounded(gesture.collapse,1.f),0.f,1.f);
+ const auto rotation=XMMatrixRotationRollPitchYaw(bounded(gesture.supportPitch,.38f),0,bounded(gesture.supportRoll,.30f));
+ const auto push=performing?XMMatrixTranslation(0,bounded(gesture.beast.lift,.25f)*alive,
+   bounded(gesture.beast.reach,gesture.beast.role<bestiary::Role::Boar?1.19f:1.f)*alive):XMMatrixIdentity();
+ return {rotation,push*rotation*XMMatrixTranslation(0,bounded(gesture.supportLift,.18f),0)};
+}
 // Runtime sockets match the preserved Frostfang export. They are not a new rig
 // or weights: existing clip matrices remain the input to these bounded solvers.
 struct Leg {
@@ -39,101 +51,138 @@ inline DirectX::XMMATRIX Align(DirectX::FXMVECTOR from,DirectX::FXMVECTOR to) {
  }
  return XMMatrixRotationAxis(XMVector3Normalize(axis),std::acos(dot));
 }
-inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gesture) {
+inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gesture) {
  using namespace DirectX;
  if(asset!=Asset::Wolf && asset!=Asset::Boar)return;
  // A corpse keeps its captured corrections while collapse fades them away.
  const float alive=1-std::clamp(std::isfinite(gesture.collapse)?gesture.collapse:0.f,0.f,1.f);
- // During suspension the metacarpus follows the reaching forearm. At
- // the back, open the hock before the paw can fold against the calf.
- // Retain the authored pad pitch and solve terrain contact last.
- if(asset==Asset::Wolf && gesture.beast.Active() && gesture.beast.moving>0.f) {
-   const float run=alive*std::clamp(gesture.beast.moving*gesture.beast.bound,0.f,1.f);
-   for(unsigned i=0;i<4 && run>0;++i) {
-     const auto leg=Limb(asset,i);
-     const auto paw=Point(palette,leg.toe,leg.paw);
-     const float clearance=std::clamp((paw.y-.074f)/(i<2?.084f:.204f),0.f,1.f);
-     if(clearance<=0)continue;
-     const auto knee=Point(palette,leg.lower,leg.knee),wrist=Point(palette,leg.ankle,leg.wrist);
-     const auto pivot=XMLoadFloat3(&wrist);
-     const auto proximal=XMVector3Normalize(pivot-XMLoadFloat3(&knee));
-     const auto distal=XMVector3Normalize(XMLoadFloat3(&paw)-pivot);
-     const float cosine=XMVectorGetX(XMVector3Dot(proximal,distal));
-     const float fold=i<2?std::clamp((.85f-cosine)*1.4f,0.f,1.f):
-                           std::clamp((-.43f-cosine)*1.92f,0.f,1.f);
-     if(fold<=0)continue;
-     const float follow=run*clearance*clearance*(3-2*clearance)*fold;
-     // At maximum tuck the tibia and metatarsus almost oppose each other.
-     // Aim down between them to avoid switching sides on a near-zero sum.
-     const auto guide=i<2?proximal:XMVectorSet(0,-1,0,0);
-     const auto swing=Align(distal,XMVectorLerp(distal,guide,(i<2?.64f:.58f)*follow));
-     const auto rotate=XMMatrixTranslationFromVector(-pivot)*swing*XMMatrixTranslationFromVector(pivot);
-     XMStoreFloat4x4(&palette.joints[leg.ankle],XMLoadFloat4x4(&palette.joints[leg.ankle])*rotate);
-     XMStoreFloat4x4(&palette.normals[leg.ankle],XMLoadFloat4x4(&palette.normals[leg.ankle])*swing);
-     // Leave the digital pad at the pitch of the clip. Carrying the whole
-     // wrist rotation into the toes makes the claws point up in midair.
-     const auto toe=XMLoadFloat3(&paw);
-     const auto carry=XMMatrixTranslationFromVector(XMVector3TransformCoord(toe,rotate)-toe);
-     XMStoreFloat4x4(&palette.joints[leg.toe],XMLoadFloat4x4(&palette.joints[leg.toe])*carry);
-   }
-   // In a gathered gallop the advancing hind foot passes OUTSIDE the
-   // foreleg. Roll the unloaded chains from the hip and shoulder instead
-   // of moving a paw independently of the ankle. Ground IK still runs last.
-   const auto ramp=[](float x) {
-     x=std::clamp(x,0.f,1.f);
-     return x*x*(3.f-2.f*x);
+ const bool canine=asset==Asset::Wolf && gesture.beast.role<bestiary::Role::Boar;
+ const auto& clip=gesture.beast;
+ const auto smooth=[](float x){x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
+ const float run=canine?alive*std::clamp(clip.moving*clip.bound*(1-clip.reverse),0.f,1.f):0.f;
+ const float gait=canine?alive*std::clamp(clip.moving,0.f,1.f):0.f;
+ const bool leader=clip.role==bestiary::Role::Leader;
+ // Endpoint trajectories are driven by each foot's own contact marker.
+ // Keep the captured scapula, pelvis and pad pitch. Do not interpolate
+ // the four skin matrices as independent limbs at a gait transition.
+ XMFLOAT3 pads[4],levers[4];
+ float toePitch[4]{};
+ if(canine)for(unsigned i=0;i<4;++i) {
+   const bool fore=i<2;
+   const auto leg=Limb(asset,i);
+   auto& pad=pads[i];
+   pad=Paw(palette,asset,i);
+   // The pastern is a rigid lever. Read both ends in the same transform.
+   const auto wrist=Point(palette,leg.ankle,leg.wrist);
+   const auto distal=Point(palette,leg.ankle,leg.paw);
+   auto& lever=levers[i];
+   lever={distal.x-wrist.x,distal.y-wrist.y,distal.z-wrist.z};
+   const float span=XMVectorGetX(XMVector3Length(XMLoadFloat3(&lever)));
+   const auto aim=[&](float pitch,float w) {
+     // Positive pitch places the pad in front of its wrist / hock.
+     const float arc=std::atan2(lever.z,-lever.y);
+     const float angle=arc+w*(pitch-arc);
+     lever.x*=1-w;
+     const float length=std::sqrt(std::max(0.f,span*span-lever.x*lever.x));
+     lever.y=-length*std::cos(angle);lever.z=length*std::sin(angle);
    };
-   for(unsigned side=0;side<2 && run>0;++side) {
-     // A forefoot leaving the ground folds forward under the elbow
-     // before the trailing leg overtakes it. Roll the unloaded radius
-     // through its swing, holding the pad pitch from the captured clip.
-     const auto front=Limb(asset,side);
-     const auto pad=Paw(palette,asset,side);
-     const float release=ramp((pad.y-.084f)/.113f)*ramp((.35f-pad.z)/.28f);
-     if(release>0) {
-       const auto elbow=Point(palette,front.lower,front.knee);
-       const auto pivot=XMLoadFloat3(&elbow);
-       const auto pitch=XMMatrixRotationX(-.357f*release*run);
-       const auto swing=XMMatrixTranslationFromVector(-pivot)*pitch*XMMatrixTranslationFromVector(pivot);
-       for(unsigned joint=front.lower;joint<=front.ankle;++joint) {
-         XMStoreFloat4x4(&palette.joints[joint],XMLoadFloat4x4(&palette.joints[joint])*swing);
-         XMStoreFloat4x4(&palette.normals[joint],XMLoadFloat4x4(&palette.normals[joint])*pitch);
-       }
-       const auto toe=XMLoadFloat3(&pad);
-       const auto shift=XMMatrixTranslationFromVector(XMVector3TransformCoord(toe,swing)-toe);
-       XMStoreFloat4x4(&palette.joints[front.toe],XMLoadFloat4x4(&palette.joints[front.toe])*shift);
+   if(run>0) {
+     // In stance dz/dphase is minus the ground distance per cycle.
+     // Meet it at both ends of the swing with a cubic Hermite curve.
+     constexpr float duty=.29f;
+     const float phase=clip.StepPhase(i);
+     const float stride=bestiary::Get(clip.role,bestiary::Action::Bound).stride;
+     const float start=fore?.648f:-.012f;
+     const float u=std::max(0.f,(phase-duty)/(1-duty));
+     const float roll=smooth(phase/duty);
+     const float up=std::sin(XM_PI*u);
+     const float sweep=start-stride*(phase-smooth(u));
+     // Curl the carpus under the chest, reach as the other leg loads.
+     // The hind pad crosses under the hip later, then reaches outside.
+     const float swing=fore?.119f:-.020f;
+     // The lead foreleg reaches before touchdown while the hind feet
+     // still trail. Match both position and slope back to stance.
+     const float stretch=fore?smooth((u-.38f)/.36f)*smooth((1-u)/.22f):
+                              smooth(u/.205f)*smooth((.54f-u)/.26f);
+     const float z=sweep+swing*std::sin(XM_2PI*u)*up+stretch*(fore?.108f:-.096f);
+     const float height=fore?.205f+.028f*std::cos(XM_PI*u):.113f+.021f*std::cos(XM_PI*u);
+     const float lane=fore?smooth(u/.146f)*smooth((.70f-u)/.41f):smooth((u-.19f)/.48f)*smooth((1-u)/.113f);
+     const float center=fore?.079f:.271f;
+     pad.x+=run*lane*((i%2?-center:center)-pad.x);
+     pad.z+=run*(z-pad.z);
+     pad.y+=run*(.065f+height*up*up+stretch*(fore?.0272f:.008f)-pad.y);
+     if(fore)aim(.58f-.91f*(roll-smooth(u))-.69f*up*up,run);
+     else {
+       // Roll over the pad through push-off, trail the toes behind
+       // the heel, then bring them under the stifle before landing.
+       const float extension=smooth(phase/.39f);
+       const float gather=smooth((phase-.452f)/.306f);
+       const float plant=smooth((phase-.758f)/.242f);
+       aim(.65f-1.54f*extension+1.76f*gather-.22f*plant-.16f*stretch,run);
      }
-     const auto fore=Paw(palette,asset,side),hind=Paw(palette,asset,side+2);
-     const float approach=ramp((.36f-std::abs(fore.z-hind.z))/.23f)*
-                          ramp((.31f-std::abs(fore.y-hind.y))/.16f);
-     if(approach<=0)continue;
-     const float liftFront=ramp((fore.y-.074f)/.065f);
-     const float liftRear=ramp((hind.y-.074f)/.065f);
-     const float share=run*approach*(side?-1.f:1.f)/std::max(1.f,liftFront+liftRear);
-     for(unsigned rear=0;rear<2;++rear) {
-       const float roll=share*(rear?.214f*liftRear:-.210f*liftFront);
-       if(std::abs(roll)<1.e-5f)continue;
-       const auto chain=Limb(asset,side+2*rear);
-       const auto socket=Point(palette,chain.upper,chain.hip);
-       const auto centre=XMLoadFloat3(&socket);
-       const auto swing=XMMatrixRotationZ(roll);
-       const auto move=XMMatrixTranslationFromVector(-centre)*swing*XMMatrixTranslationFromVector(centre);
-       for(unsigned bone=chain.upper;bone<=chain.toe;++bone) {
-         XMStoreFloat4x4(&palette.joints[bone],XMLoadFloat4x4(&palette.joints[bone])*move);
-         XMStoreFloat4x4(&palette.normals[bone],XMLoadFloat4x4(&palette.normals[bone])*swing);
-       }
+     toePitch[i]=run*up*up*(fore?.56f:.27f);
+   }
+   if(clip.attack.weight>0 && (clip.attack.action==bestiary::Action::Snap || clip.attack.action==bestiary::Action::Maul)) {
+     const auto& marks=bestiary::Get(clip.role,clip.attack.action).marks;
+     const float t=clip.attack.frame/marks[1];
+     const float load=alive*(1-clip.moving)*clip.attack.weight*(1-clip.reaction.weight);
+     const bool lead=(i%2==0)!=leader;
+     const float push=smooth((t-.47f)/.43f)*(1-smooth((t-.96f)/.34f))*load;
+     if(fore) {
+       // Reach with one wrist while the other folds, then alternate
+       // the catch. The leader takes the opposite lead.
+       const float reach=smooth((t-(lead?.52f:.72f))/(lead?.385f:.29f))*(1-smooth((t-1)/.39f))*load;
+       pad.z+=reach*(lead?.137f:-.036f);
+       pad.y+=(lead?.022f:.088f)*push-(lead?.035f:.051f)*reach;
+       pad.y=std::max(.065f,pad.y);
+       aim(lead?.68f:-.19f,push);
+       toePitch[i]=push*(lead?.06f:.31f);
+     } else {
+       pad.z-=push*(lead?.128f:.195f);
+       pad.y+=push*(lead?.091f:.043f);
+       aim(.21f,push);
+       toePitch[i]=.18f*push;
      }
    }
+ }
+ // Pass the hind paw outside the returning forefoot, on the way
+ // through the trot as well as the fully gathered bound.
+ if(gait>0)for(unsigned side=0;side<2;++side) {
+   auto& a=pads[side];auto& b=pads[side+2];
+   const float overlap=smooth((.49f-std::abs(a.z-b.z))/.29f)*smooth((.38f-std::abs(a.y-b.y))/.21f);
+   const float front=smooth((a.y-.065f)/.036f),back=smooth((b.y-.065f)/.036f);
+   const float share=(side?-1.f:1.f)*overlap*gait/std::max(1.f,.64f*(front+back));
+   a.x-=.089f*share*front*(1-run);
+   b.x+=.119f*share*back*(1-run);
  }
  // At full compression the stifle in the bite and flinch clips drops
  // below the hock. Share the load between the two hips. Lift the trunk
  // once and solve back to the original paw positions on both sides.
  float support=0;
+ float swingDrop[2]{};
  if(asset==Asset::Wolf && gesture.beast.Active()) {
    const auto& b=gesture.beast;
    const float load=alive*std::clamp(std::max(b.attack.weight,b.reaction.weight),0.f,1.f)*
                     (1-std::clamp(b.moving,0.f,1.f));
    if(load>0.f) {
+     // Use socket height for the wind-up. The advancing elbow descends
+     // even after the chest starts rising, so using the elbow alone
+     // sees the load too late. Never add the hip and shoulder lifts.
+     const auto ease=[](float x) {
+       x=std::clamp(x,0.f,1.f);
+       return x*x*(3.f-2.f*x);
+     };
+     for(unsigned i=0;i<2;++i) {
+       const auto leg=Limb(asset,i);
+       const float shoulder=Point(palette,leg.upper,leg.hip).y;
+       const float elbow=Point(palette,leg.lower,leg.knee).y;
+       const float wrist=Point(palette,leg.ankle,leg.wrist).y;
+       const float pad=Paw(palette,asset,i).y;
+       support=std::max(support,.074f*ease((.667f-shoulder)/.154f)*load);
+       // Flatten only the raised part of a tightly folded swing. Keep
+       // planted feet fixed and defer to any terrain target below.
+       swingDrop[i]=.048f*load*ease((pad-.077f)/.094f)*ease((.228f-(elbow-wrist))/.155f);
+     }
      for(unsigned i=2;i<4;++i) {
        const auto leg=Limb(asset,i);
        const float height=Point(palette,leg.lower,leg.knee).y;
@@ -147,11 +196,14 @@ inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
    const auto& foot=gesture.paws[i];
    const float weight=std::clamp(std::isfinite(foot.weight+foot.target.x+foot.target.y+foot.target.z)?
                                  foot.weight:0.f,0.f,1.f)*alive;
-   if(weight<=0 && support<=0)continue;
+   const float drop=i<2?swingDrop[i]:0.f;
+   if(!canine && weight<=0 && support<=0 && drop<=0)continue;
    const auto leg=Limb(asset,i);
    const auto point=[&](unsigned bone,XMFLOAT3 p){auto value=Point(palette,bone,p);return XMLoadFloat3(&value);};
-   const auto hip=point(leg.upper,leg.hip),paw=point(leg.toe,leg.paw);
-   auto delta=XMVectorSet(0,-support,0,0);
+   // Both femurs stay attached to the pelvis even if the two
+   // gaits disagree on the phase of one foot.
+   const auto hip=point(canine && i>=2?1:leg.upper,leg.hip),paw=point(leg.toe,leg.paw);
+   auto delta=XMVectorSet(0,-support-drop,0,0);
    if(weight>0)delta=XMVectorLerp(delta,XMLoadFloat3(&foot.target)-paw,weight);
    const float shift=XMVectorGetX(XMVector3Length(delta));
    const float limit=asset==Asset::Wolf?.24f:.12f;
@@ -172,6 +224,55 @@ inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      // the ground constraint asks for it.
      const float lift=std::clamp(XMVectorGetY(XMVectorSubtract(target,rotated)),-.055f,gesture.beast.Active()?.101f:.055f);
      transform(leg.upper,hip,XMVectorAdd(hip,XMVectorSet(0,lift,0,0)),rotation);continue;
+   }
+   if(canine) {
+     // Rotations in the archive are skin transforms, not parent-local
+     // rotations. Blending translations separately pulls a child away
+     // from its joint. Solve from the bind lengths, including at idle.
+     const auto h=XMLoadFloat3(&leg.hip),k=XMLoadFloat3(&leg.knee);
+     const auto w=XMLoadFloat3(&leg.wrist),p=XMLoadFloat3(&leg.paw);
+     const float upper=XMVectorGetX(XMVector3Length(k-h)),lower=XMVectorGetX(XMVector3Length(w-k));
+     const auto lever=XMLoadFloat3(&levers[i]);
+     auto goal=XMLoadFloat3(&pads[i])-XMVectorSet(0,drop,0,0);
+     if(weight>0) {
+       const auto offset=XMLoadFloat3(&foot.target)-goal;
+       const float distance=XMVectorGetX(XMVector3Length(offset));
+       goal+=offset*(weight*std::min(1.f,.24f/std::max(.001f,distance)));
+     }
+     const auto axis=goal-lever-hip;
+     const float length=XMVectorGetX(XMVector3Length(axis));
+     if(!(length>.0001f))continue;
+     const auto direction=axis/length;
+     const float reach=std::clamp(length,.126f,.997f*(upper+lower));
+     const float travel=std::clamp(length-reach,0.f,i<2?.066f+support:.031f);
+     const auto socket=hip+direction*travel;
+     const auto end=socket+direction*reach;
+     // A fixed, anatomical bend plane remains defined even at full
+     // extension, where the sampled elbow direction tends to zero.
+     const float sign=i<2?1.f:-1.f;
+     auto pole=XMVectorSet((i%2?-.12f:.12f),-sign*XMVectorGetZ(direction),sign*XMVectorGetY(direction),0);
+     pole=XMVector3Normalize(pole-direction*XMVector3Dot(pole,direction));
+     const float along=(upper*upper-lower*lower+reach*reach)/(2*reach);
+     const auto knee=socket+direction*along+pole*std::sqrt(std::max(0.f,upper*upper-along*along));
+     const auto place=[&](unsigned joint,FXMVECTOR from,FXMVECTOR to,FXMMATRIX rotation) {
+       XMStoreFloat4x4(&palette.joints[joint],XMMatrixTranslationFromVector(-from)*rotation*XMMatrixTranslationFromVector(to));
+       XMStoreFloat4x4(&palette.normals[joint],rotation);
+     };
+     // Keep even sub-degree rotations. Rounding a nearly straight
+     // link to identity makes its tip drift off the next pivot.
+     const auto arc=[](FXMVECTOR from,FXMVECTOR to) {
+       const auto a=XMVector3Normalize(from),b=XMVector3Normalize(to);
+       const float real=1+XMVectorGetX(XMVector3Dot(a,b));
+       if(real<.00001f)return Align(from,to);
+       const auto q=XMVectorSetW(XMVector3Cross(a,b),real);
+       return XMMatrixRotationQuaternion(XMQuaternionNormalize(q));
+     };
+     place(leg.upper,h,socket,arc(k-h,knee-socket));
+     place(leg.lower,k,knee,arc(w-k,end-knee));
+     place(leg.ankle,w,end,arc(p-w,lever));
+     const auto toe=XMLoadFloat4x4(&palette.normals[leg.toe])*XMMatrixRotationX(toePitch[i]);
+     place(leg.toe,p,end+lever,toe);
+     continue;
    }
    const auto knee=point(leg.lower,leg.knee),wrist=point(leg.ankle,leg.wrist);
    const float upper=XMVectorGetX(XMVector3Length(XMVectorSubtract(knee,hip)));
@@ -204,6 +305,30 @@ inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
    // solved wrist as a unit. Skin normals use the same rotation as positions.
    transform(leg.ankle,wrist,wanted,XMMatrixIdentity());
    transform(leg.toe,wrist,wanted,XMMatrixIdentity());
+ }
+}
+inline void Apply(visual::BodyPalette& palette,Asset asset,const Gesture& gesture) {
+ using namespace DirectX;
+ // The wolf's clearance, gather and crouch thresholds are measured in
+ // clip space. An uphill stance or a lunge must not look like a lifted paw.
+ // The boar's single-bone drivers already include support in ApplyBeastCombat.
+ const bool performing=gesture.beast.role<bestiary::Role::Boar;
+ if(asset!=Asset::Wolf || (gesture.supportPitch==0 && gesture.supportRoll==0 && gesture.supportLift==0 &&
+    (!performing || (gesture.beast.lift==0 && gesture.beast.reach==0)))) {
+   Solve(palette,asset,gesture);
+   return;
+ }
+ const auto frame=SupportFrame(gesture,performing);
+ // Terrain targets have already been placed in supported model space.
+ // Bring them into the clip for IK, then place the whole pose once.
+ auto local=gesture;
+ const auto inverseRotation=XMMatrixTranspose(frame.rotation);
+ for(auto& foot:local.paws)if(foot.weight>0)
+   XMStoreFloat3(&foot.target,XMVector3TransformNormal(XMLoadFloat3(&foot.target)-frame.transform.r[3],inverseRotation));
+ Solve(palette,asset,local);
+ for(unsigned i=0;i<visual::paletteBones;++i) {
+   XMStoreFloat4x4(&palette.joints[i],XMLoadFloat4x4(&palette.joints[i])*frame.transform);
+   XMStoreFloat4x4(&palette.normals[i],XMLoadFloat4x4(&palette.normals[i])*frame.rotation);
  }
 }
 }

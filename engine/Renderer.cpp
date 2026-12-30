@@ -1,8 +1,10 @@
 #include "game/Localization.h"
 #include "engine/Utf8.h"
 #include "engine/Renderer.h"
+#include "engine/GraphicsDevicePolicy.h"
 #include "engine/Polearm.h"
 #include "engine/CreatureRig.h"
+#include "engine/WolfMouth.h"
 #include "engine/FrontierDetail.h"
 #include "engine/Sole.h"
 #include "engine/FemaleArt.h"
@@ -19,6 +21,8 @@
 #include "engine/SurfaceStorage.h"
 #include "engine/Canopy.h"
 #include "engine/ShaderInterface.h"
+#include "engine/BlendWeights.h"
+#include <chrono>
 #include <cmath>
 #include <d3d11sdklayers.h>
 #include <dxgi1_4.h>
@@ -30,6 +34,11 @@
 using namespace DirectX;
 using Microsoft::WRL::ComPtr;
 namespace {
+// DeformCloth also animates the fabric canopy and the handcart wheels.
+// Neither may share the rigid depth cache or the rigid vertex shaders.
+bool RigidSurface(const XMFLOAT4& tag) {
+ return tag.w==0 && tag.z!=-20 && tag.z!=-30;
+}
 // Blender exports the joinery as separate hard-edged faces. Mark the long
 // rails at upload, before nonuniform house scaling can change their aspect.
 void MarkRails(visual::Geometry& mesh) {
@@ -115,6 +124,8 @@ std::string Renderer::AdapterDiagnostics() const {
  WideCharToMultiByte(CP_UTF8,0,desc.Description,-1,name,sizeof(name),nullptr,nullptr);
  std::ostringstream report;
  report<<"Adapter: "<<name<<"\nVendor / device ID: "<<desc.VendorId<<" / "<<desc.DeviceId
+       <<"\nD3D11 internal threading optimizations: "
+       <<((device_->GetCreationFlags()&D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)?"restricted":"driver default")
        <<"\nDedicated video memory bytes: "<<desc.DedicatedVideoMemory;
  LARGE_INTEGER version{};
  if(SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice),&version)))
@@ -134,6 +145,21 @@ std::string Renderer::AdapterDiagnostics() const {
   report<<"\nDesktop refresh Hz (integer): "<<mode.dmDisplayFrequency;
  else report<<"\nDesktop refresh Hz: unavailable";
  report<<"\nShared system memory capacity MiB: "<<desc.SharedSystemMemory/1048576.0;
+ const auto elements=[](ID3D11Buffer* buffer,UINT stride) {
+   D3D11_BUFFER_DESC info{};
+   if(buffer)buffer->GetDesc(&info);
+   return info.ByteWidth/stride;
+ };
+ report<<"\nMesh upload counts (vertices / skin weights / 16-bit indices / 32-bit indices): "
+       <<elements(vertices_.Get(),sizeof(visual::Vertex))<<" / "<<elements(skinWeights_.Get(),sizeof(shader::JointStream))
+       <<" / "<<elements(smallIndices_.Get(),sizeof(std::uint16_t))<<" / "<<elements(indices_.Get(),sizeof(std::uint32_t));
+ if(blendWeightView_) {
+   D3D11_SHADER_RESOURCE_VIEW_DESC table{};
+   blendWeightView_->GetDesc(&table);
+   const auto count=elements(skinWeights_.Get(),sizeof(shader::JointStream));
+   report<<"\nSkin weight table rows / stream and table bytes: "<<table.Buffer.NumElements<<" / "
+         <<count*sizeof(shader::JointStream)+table.Buffer.NumElements*sizeof(XMFLOAT4);
+ }
  report<<"\nD3D feature level: "<<unsigned(device_->GetFeatureLevel())
        <<"\nTexture preparation: "<<textureLoadingStats_.prepared<<" prepared / "<<textureLoadingStats_.delivered<<" delivered"
        <<"\nTexture staging peak bytes / packets: "<<textureLoadingStats_.peakBytes<<" / "<<textureLoadingStats_.peakPackets
@@ -171,7 +197,7 @@ Renderer::~Renderer() {
  swapChain_.Reset();
  if(context_)context_->Flush();
 }
-bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyGeometry* previewBody,const std::function<bool()>& keepLoading) {
+bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyGeometry* previewBody,const std::function<bool()>& keepLoading,bool driverDefault) {
  if(device_ || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Initialize renderer twice");
  if(!IsWindow(window) || width<=0 || height<=0 || width>D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || height>D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
   return Check(E_INVALIDARG,L"Initialize renderer dimensions/window");
@@ -195,26 +221,34 @@ bool Renderer::Initialize(HWND window, int width, int height,const visual::BodyG
  d.BufferCount=2; d.BufferDesc.Width=width; d.BufferDesc.Height=height;
  d.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM; d.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
  d.OutputWindow=window; d.SampleDesc.Count=1; d.Windowed=TRUE; d.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
- UINT flags=0;
+ // Inspect the default adapter without forcing a particular GPU on laptops.
+ // Failure to read the descriptor retains normal D3D11 scheduling.
+ UINT workerFlags=0;
+ if(!driverDefault) {
+  ComPtr<IDXGIFactory1> factory;
+  ComPtr<IDXGIAdapter1> adapter;
+  DXGI_ADAPTER_DESC1 description{};
+  if(SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory.GetAddressOf()))) &&
+     SUCCEEDED(factory->EnumAdapters1(0,adapter.GetAddressOf())) &&
+     SUCCEEDED(adapter->GetDesc1(&description)))
+    workerFlags=graphics::WorkerFlags(description.VendorId,driverDefault);
+ }
 #ifdef _DEBUG
- flags=D3D11_CREATE_DEVICE_DEBUG;
+ constexpr bool debug=true;
+#else
+ constexpr bool debug=false;
 #endif
  const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0}; D3D_FEATURE_LEVEL actual{};
- auto create = [&](UINT f) { return D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
-  f,levels,1,D3D11_SDK_VERSION,&d,swapChain_.GetAddressOf(),device_.GetAddressOf(),&actual,context_.GetAddressOf()); };
- const auto attempt=[&] {
+ const auto create=[&](UINT flags) {
   swapChain_.Reset(); context_.Reset(); device_.Reset();
-  HRESULT result=create(flags);
-  if(result==DXGI_ERROR_SDK_COMPONENT_MISSING && flags) {
-   swapChain_.Reset(); context_.Reset(); device_.Reset(); flags=0; result=create(flags);
-  }
-  return result;
+  return D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
+    flags,levels,1,D3D11_SDK_VERSION,&d,swapChain_.GetAddressOf(),device_.GetAddressOf(),&actual,context_.GetAddressOf());
  };
- HRESULT hr=attempt();
+ HRESULT hr=graphics::TryGraphicsDevice(workerFlags,debug,create);
  if(FAILED(hr)) {
   // Older DXGI versions and incompatible window surfaces need blit presentation.
   d.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
-  hr=attempt();
+  hr=graphics::TryGraphicsDevice(workerFlags,debug,create);
  }
  if (!Check(hr,L"Create DirectX 11 device")) return false;
  if(!Check(bindings_.Attach(context_.Get()),L"Attach graphics resource bindings"))return false;
@@ -303,12 +337,15 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
    !Check(device_->CreateVertexShader(handShadow->GetBufferPointer(),handShadow->GetBufferSize(),nullptr,handShadowShader_.GetAddressOf()),L"Create hand shadow shader") ||
    !Check(device_->CreateVertexShader(world->GetBufferPointer(),world->GetBufferSize(),nullptr,worldShader_.GetAddressOf()),L"Create instance shader") ||
    !Check(device_->CreateVertexShader(shadow->GetBufferPointer(),shadow->GetBufferSize(),nullptr,shadowShader_.GetAddressOf()),L"Create shadow shader") ||
+   !Check(device_->CreateVertexShader(compiled_scene::VSRigid.GetBufferPointer(),compiled_scene::VSRigid.GetBufferSize(),nullptr,rigidShader_.GetAddressOf()),L"Create rigid scenery shader") ||
+   !Check(device_->CreateVertexShader(compiled_scene::VSRigidShadow.GetBufferPointer(),compiled_scene::VSRigidShadow.GetBufferSize(),nullptr,rigidShadowShader_.GetAddressOf()),L"Create rigid depth shader") ||
    !Check(device_->CreateVertexShader(compiled_scene::VSHairShadow.GetBufferPointer(),compiled_scene::VSHairShadow.GetBufferSize(),nullptr,hairShadowVertex_.GetAddressOf()),L"Create hair shadow vertex shader") ||
    !Check(device_->CreatePixelShader(compiled_scene::PSHairShadow.GetBufferPointer(),compiled_scene::PSHairShadow.GetBufferSize(),nullptr,hairShadowPixel_.GetAddressOf()),L"Create hair coverage shader") ||
    !Check(device_->CreateVertexShader(sky->GetBufferPointer(),sky->GetBufferSize(),nullptr,skyShader_.GetAddressOf()),L"Create sky shader") ||
    !Check(device_->CreatePixelShader(compiled_scene::PSGround.data,compiled_scene::PSGround.size,nullptr,groundPixel_.GetAddressOf()),L"Create surface shader") ||
    !Check(device_->CreatePixelShader(compiled_scene::PSScenery.data,compiled_scene::PSScenery.size,nullptr,sceneryPixel_.GetAddressOf()),L"Create surface shader") ||
    !Check(device_->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,pixelShader_.GetAddressOf()),L"Create surface shader") ||
+   !Check(device_->CreatePixelShader(compiled_scene::PSHud.data,compiled_scene::PSHud.size,nullptr,hudPixel_.GetAddressOf()),L"Create HUD shader") ||
    !Check(device_->CreatePixelShader(skyPs->GetBufferPointer(),skyPs->GetBufferSize(),nullptr,skyPixel_.GetAddressOf()),L"Create sky pixel shader")) return false;
  auto elements=shader::InputElements(shader::VertexStream::Basic);
  if (!Check(device_->CreateInputLayout(elements.data(),UINT(elements.size()),vs->data,vs->size,layout_.GetAddressOf()),L"Create HUD layout"))return false;
@@ -336,10 +373,11 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  // Capacity hints for the shipped collection, rounded up from the upload
  // counts. These aren't limits. Preview meshes and future exports can grow.
  // In particular, avoid copying the whole vertex buffer near the end of load.
- vertices.reserve(14400000);
+ vertices.reserve(16500000);
  smallIndices.reserve(19200000);
- indices.reserve(40000000);
- joints.reserve(10200000);
+ indices.reserve(53000000);
+ joints.reserve(12500000);
+ visual::BlendWeights blendWeights(700000);
  visual::MeshUpload upload;
  for(unsigned group=0;group<2;++group) for (unsigned i=0;i<meshCount;++i) {
   if(!ContinueLoading(keepLoading))return false;
@@ -355,6 +393,8 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
      auto& skin=fitted[i-atlas::first].influences;
      const auto actor=atlas::Frontier((i-atlas::firstEnemy)/atlas::lods);
      authored::articulation::Fit(atlas::Base(actor),part,skin.data(),true);
+     if(atlas::Base(actor)==authored::Asset::Wolf)
+       authored::wolf::FitMouth(part,skin,true,(i-atlas::firstEnemy)%atlas::lods);
      // Hooves and claws precede the contiguous strip run, like a yoke lining.
      const bool animal=i>=atlas::Slot(atlas::Frontier::Wolf);
      if(animal)MapLocks(part,(i-atlas::first)%atlas::lods,&skin,actor<atlas::Frontier::Boar);
@@ -379,6 +419,11 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
    const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
    const unsigned lod=(i-authored::firstMesh)%authored::lodCount;
    authored::articulation::AlignHands(asset,generated);
+   if(asset==authored::Asset::Wolf) {
+     for(const auto& vertex:generated.vertices)influences.push_back(authored::Influence(asset,vertex.position));
+     authored::articulation::Fit(asset,generated,influences.data(),false);
+     authored::wolf::FitMouth(generated,influences,false,lod);
+   }
    if((asset==authored::Asset::Oak && lod==0) || (asset==authored::Asset::Pine && lod<=1))
      visual::MapCanopy(generated,asset==authored::Asset::Pine);
    if(asset==authored::Asset::Cottage || asset==authored::Asset::Inn ||
@@ -436,7 +481,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
        kind==visual::Mesh::FemaleWarriorSkirt || kind==visual::Mesh::FemaleWarriorSkirtLow)
       visual::FitMailLinks(mesh,vertices.data()+(vertices.size()-mesh.vertices.size()),
                            influences.data());
-  } else if(authored::Animated(i)) {
+  } else if(authored::Animated(i) && influences.empty()) {
     const auto asset=authored::Asset((i-authored::firstMesh)/authored::lodCount);
     for(const auto& vertex:mesh.vertices)influences.push_back(authored::Influence(asset,vertex.position));
     authored::articulation::Fit(asset,mesh,influences.data(),false);
@@ -445,10 +490,29 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
   if(skinned) {
    if(joints.size()!=std::size_t(range.base) || joints.size()+influences.size()!=vertices.size())
     return Check(E_INVALIDARG,L"Mismatched mesh joint stream");
-   for(const auto& influence:influences)if(!joints.emplace_back().Pack(influence))
+   for(const auto& influence:influences)if(!joints.emplace_back().Pack(influence,blendWeights.Intern(influence.weights)))
     return Check(E_INVALIDARG,L"Mesh joint exceeds packed index range");
   }
  }
+ // Keep the immutable table behind its view. Release the scratch lookup
+ // and CPU rows before the driver stages the larger geometry streams.
+ const auto& weights=blendWeights.Rows();
+ if(weights.empty() || weights.size()>UINT_MAX/sizeof(XMFLOAT4))
+   return Check(E_INVALIDARG,L"Invalid skin weight table size");
+ D3D11_BUFFER_DESC desc{};
+ desc.ByteWidth=UINT(weights.size()*sizeof(XMFLOAT4));
+ desc.Usage=D3D11_USAGE_IMMUTABLE;
+ desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+ desc.MiscFlags=D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+ desc.StructureByteStride=sizeof(XMFLOAT4);
+ D3D11_SUBRESOURCE_DATA initial{};initial.pSysMem=weights.data();
+ ComPtr<ID3D11Buffer> table;
+ if(!Check(device_->CreateBuffer(&desc,&initial,table.GetAddressOf()),L"Create blend weight table"))return false;
+ D3D11_SHADER_RESOURCE_VIEW_DESC view{};
+ view.ViewDimension=D3D11_SRV_DIMENSION_BUFFER;
+ view.Buffer.NumElements=UINT(weights.size());
+ if(!Check(device_->CreateShaderResourceView(table.Get(),&view,blendWeightView_.GetAddressOf()),L"Create blend weight view"))return false;
+ meshBytes_=desc.ByteWidth;
  } catch(const std::exception& exception) {
   const std::string message=exception.what();
   error_=L"Mesh upload: "+std::wstring(message.begin(),message.end());return false;
@@ -463,7 +527,6 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
  // driver stages the much larger immutable vertex buffer.
  D3D11_BUFFER_DESC b{};b.Usage=D3D11_USAGE_IMMUTABLE;
  D3D11_SUBRESOURCE_DATA data{};
- meshBytes_=0;
  const auto uploadStream=[&](auto& source,auto& buffer,UINT binding,const wchar_t* label) {
   if(source.empty())return binding==D3D11_BIND_INDEX_BUFFER || Check(E_INVALIDARG,label);
   if(source.size()>UINT_MAX/sizeof(source.front()))return Check(E_INVALIDARG,label);
@@ -579,7 +642,7 @@ bool Renderer::CreateSurfaceMaterials(resources::TexturePreparation& preparation
   for(unsigned layer=0;layer<layers;++layer) {
    resources::PreparedTexture pixels;
    const resources::TextureRequest expected{resources::TextureKind::Surface,viewIndex,layer,
-     320+visual::SurfaceSource(group,layer)*2+map,size,size,false};
+     320+visual::SurfaceSource(group,layer)*2+map,size,size,visual::ScaleSurface(group,layer)};
    if(!TakeTexture(preparation,expected,pixels,keepLoading))return false;
    context_->UpdateSubresource(texture.Get(),D3D11CalcSubresource(0,layer,desc.MipLevels),nullptr,pixels.Pixels(),size*4,0);
   }
@@ -676,6 +739,7 @@ bool Renderer::BeginFrame() {
  drawCalls_=0; stageDraws_={}; portrait_=false; skyPending_=true;
  cloudLightUpdates_=0;
  shadowCacheStats_={};
+ scenery_.source.reset();scenery_.deferred=scenery_.multiple=false;
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
  triangles_=0;
  gpuTimer_.Begin(context_.Get(),measureGpuPasses_);
@@ -738,8 +802,12 @@ void Renderer::SetAtmosphereTime(double seconds) {
 }
 void Renderer::PrepareCloudLight() {
  if(!FrameActive())return;
- const float extent=float(cloudLightSize); // Two metres per texel.
- const XMFLOAT4 field{cloudLightFieldEnabled_?extent:0.f,extent-1,0,0};
+ // The old 64 m half extent sent every vertex beyond the village through
+ // twelve volume integrations. Keep the original two-metre lattice and
+ // illuminate the mainland, lamp station and offshore wooded skyline.
+ const float extent=provinceLight_?192.f:64.f;
+ const float north=provinceLight_?float(cloudLightSize):extent;
+ const XMFLOAT4 field{cloudLightFieldEnabled_?float(cloudLightSize):0.f,extent-1,north-1,0};
  context_->UpdateSubresource(cloudLightConstants_.Get(),0,nullptr,&field,0,0);
  context_->VSSetConstantBuffers(shader::slot::cloud,1,cloudLightConstants_.GetAddressOf());
  context_->PSSetConstantBuffers(shader::slot::cloud,1,cloudLightConstants_.GetAddressOf());
@@ -750,7 +818,10 @@ void Renderer::PrepareCloudLight() {
   context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
   context_->OMSetDepthStencilState(depthOff_.Get(),0);
   context_->RSSetState(rasterizer_.Get());
-  D3D11_VIEWPORT viewport{0,0,float(cloudLightSize),float(cloudLightSize),0,1};
+  // Skip the empty outer strips. Sample limits above stop at the first
+  // and last written texel centres, including the asymmetric northern rim.
+  const float origin=(float(cloudLightSize)-extent)*.5f;
+  D3D11_VIEWPORT viewport{origin,origin,extent,(extent+north)*.5f,0,1};
   context_->RSSetViewports(1,&viewport);
   Constants data{}; data.atmosphere.x=atmospherePhase_;
   context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
@@ -785,17 +856,6 @@ bool Renderer::Project(const XMFLOAT3& world,XMFLOAT2& screen,float* depth) cons
  screen={(clip.x/clip.w+1)*.5f,(1-clip.y/clip.w)*.5f};
  if(depth) *depth=clip.w;
  return true;
-}
-void Renderer::Draw(const XMMATRIX& world,const XMMATRIX& vp,const XMFLOAT4& color,bool hud,UINT count,UINT start) {
- if(!FrameActive())return;
- ++drawCalls_;
- triangles_+=count/3;
- Constants data{}; data.atmosphere.x=atmospherePhase_; XMStoreFloat4x4(&data.world,XMMatrixTranspose(world)); XMStoreFloat4x4(&data.wvp,XMMatrixTranspose(world*vp));
- const auto normal=XMMatrixTranspose(XMMatrixInverse(nullptr,world));
- XMStoreFloat4x4(&data.normalWorld,XMMatrixTranspose(normal));
- data.color=color; data.eyeAndHud={eye_.x,eye_.y,eye_.z,hud?1.f:0.f};
- context_->UpdateSubresource(constants_.Get(),0,nullptr,&data,0,0);
- context_->OMSetDepthStencilState(hud?depthOff_.Get():depthOn_.Get(),0); context_->Draw(count,start);
 }
 void Renderer::DrawRollingCart(const XMFLOAT3& position,float yaw,float pitch,float roll,float scale,float travel) {
  if(!std::isfinite(scale) || scale<=0 || !std::isfinite(travel))return;
@@ -877,6 +937,17 @@ unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& posit
    else world_[atlas::Slot(model)+std::min(detail,atlas::lods-1)].push_back(item);
  }
  const auto palette=authored::Pose(asset,time,gait,attack,travel,gesture);
+ if(dressed && (asset==authored::Asset::Wolf || asset==authored::Asset::Boar)) {
+   const auto world=XMLoadFloat4x4(&item.instance.world);
+   for(unsigned pair=0;pair<2;++pair) {
+     std::array<XMFLOAT3,4> feet;
+     for(unsigned edge=0;edge<4;++edge) {
+       const auto p=authored::articulation::Sole(palette,asset,2*pair+edge/2,edge%2!=0);
+       XMStoreFloat3(&feet[edge],XMVector3TransformCoord(XMLoadFloat3(&p),world));
+     }
+     AddSoleContacts(feet);
+   }
+ }
  auto& gpu=bodyPalettes_[before];
  if(asset==authored::Asset::Wolf && dressed) {
    // Flex of each femur relative to the pelvis, after terrain IK. The
@@ -1198,44 +1269,125 @@ void Renderer::DrawMeshBetween(visual::Mesh mesh,const XMFLOAT3& from,const XMFL
   XMMatrixTranslation((from.x+to.x)*.5f,(from.y+to.y)*.5f,(from.z+to.z)*.5f),color,material);
 }
 void Renderer::DrawStaticScene(visual::StaticScene& scene,const std::function<void()>& emit) {
- if(!frameActive_ && scene.ready_)return;
- if (!scene.ready_) {
+ if(!frameActive_ && scene.batches_)return;
+ // A single recorded world owns all immutable casters in ordinary gameplay.
+ // Combined submissions keep the original order and use full key comparison.
+ if(frameActive_ && scenery_.source) {
+  if(scenery_.deferred)ReplayScenery(false);
+  scenery_.source.reset();scenery_.multiple=true;
+ }
+ if (!scene.batches_) {
   std::array<std::size_t,meshCount> starts{};
   for (unsigned mesh=0;mesh<meshCount;++mesh) starts[mesh]=world_[mesh].size();
   emit();
+  auto recorded=std::make_shared<Scenery>();
   for (unsigned mesh=0;mesh<meshCount;++mesh){
    const bool fixed=!visual::IsBodyMesh(visual::Mesh(mesh)) && !visual::IsSkinnedBoot(visual::Mesh(mesh)) && !visual::IsGarmentMesh(visual::Mesh(mesh)) &&
      !visual::IsHandMesh(visual::Mesh(mesh)) && !authored::Animated(mesh) && !atlas::IsMesh(mesh);
    for(std::size_t i=starts[mesh];i<world_[mesh].size();++i) {
     auto& item=world_[mesh][i];
-    // The fabric awning (-20) waves with atmosphere time in DeformCloth.
-    // Its transform stays fixed but its depth must follow the current wave.
-    if(fixed && item.instance.surface.w==0 && item.instance.surface.z!=-20)item.reserved|=2;
+    if(fixed && RigidSurface(item.instance.surface))item.reserved|=2;
    }
-   scene.batches_[mesh].assign(world_[mesh].begin()+starts[mesh],world_[mesh].end());
+   (*recorded)[mesh].assign(world_[mesh].begin()+starts[mesh],world_[mesh].end());
    // During startup only record CPU instances. No draw or extra Present,
    // and keep the queue capacity for the first interactive frame.
    if(!frameActive_)world_[mesh].resize(starts[mesh]);
   }
-  scene.ready_=true;
+  scene.batches_=std::move(recorded);
+  if(frameActive_ && !scenery_.multiple)scenery_.source=scene.batches_;
   return; // The initial draws are already queued, exactly once.
  }
+ if(!scenery_.multiple && !portrait_) {
+  scenery_.source=scene.batches_;
+  for(unsigned mesh=0;mesh<meshCount;++mesh)scenery_.starts[mesh]=world_[mesh].size();
+  scenery_.deferred=true;
+  return;
+ }
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
-  const auto& batch=scene.batches_[mesh];
+  const auto& batch=(*scene.batches_)[mesh];
   world_[mesh].insert(world_[mesh].end(),batch.begin(),batch.end());
  }
 }
+void Renderer::ReplayScenery(bool filter) {
+ scenery_.deferred=false;
+ const auto& source=*scenery_.source;
+ if(!filter) {
+  for(unsigned mesh=0;mesh<meshCount;++mesh) {
+   const auto& records=source[mesh];
+   if(!records.empty())world_[mesh].insert(world_[mesh].begin()+scenery_.starts[mesh],records.begin(),records.end());
+  }
+  return;
+ }
+ // One byte per source record, in original mesh order. A camera override
+ // after DrawStaticScene must affect this frame, including the near light.
+ const bool sameSource=visibilitySource_.lock()==scenery_.source;
+ const bool sameFar=sameSource && !std::memcmp(&visibilityFar_,&shadowProjection_[0],sizeof(visibilityFar_));
+ const bool sameNear=sameSource && !std::memcmp(&visibilityNear_,&shadowProjection_[1],sizeof(visibilityNear_));
+ const bool sameCamera=sameSource && !std::memcmp(&visibilityCamera_,&viewProjection_,sizeof(visibilityCamera_));
+ if(!sameSource) {
+  std::size_t count=0;
+  for(const auto& batch:source)count+=batch.size();
+  sceneryMasks_.resize(count);
+ }
+ ++shadowCacheStats_.replayHits;
+ const bool sameView=sameFar && sameNear && sameCamera;
+ if(sameView)++shadowCacheStats_.reusedViews;
+ const visual::Frustum farLight(shadowProjection_[0]),nearLight(shadowProjection_[1]),camera(viewProjection_);
+ std::size_t index=0;
+ for(unsigned mesh=0;mesh<meshCount;++mesh) {
+  const auto& records=source[mesh];
+  if(records.empty())continue;
+  auto& batch=world_[mesh];
+  const auto suffix=batch.size();
+  for(const auto& item:records) {
+   auto& mask=sceneryMasks_[index++];
+   // Only independent, rigid records keep identical bounds through LOD.
+   // Cloth, actors and attachments stay on the regular visibility path.
+   constexpr std::uint8_t live=0xff;
+   if(!sameView) {
+    if((item.reserved&2) && item.body==255 && item.reserved<4) {
+     const bool casts=item.instance.surface.y!=0;
+     if(!sameFar)mask=std::uint8_t((mask&6u)|(casts && farLight.VisibleSphere(item.center,item.radius)?1:0));
+     if(!sameNear)mask=std::uint8_t((mask&5u)|(casts && nearLight.VisibleSphere(item.center,item.radius)?2:0));
+     if(!sameCamera)mask=std::uint8_t((mask&3u)|(camera.VisibleSphere(item.center,item.radius)?4:0));
+    }else mask=live;
+   }
+   // The far layer is already resident. Offscreen near casters must
+   // survive because they can still cast onto a visible receiver.
+   if(!(mask&6u)) {
+    ++shadowCacheStats_.filteredRecords;
+    if(mask)++shadowCacheStats_.skippedUploads;
+    continue;
+   }
+   batch.push_back(item);
+   batch.back().visibility=mask==live?0:mask;
+  }
+  if(suffix!=scenery_.starts[mesh])
+   std::rotate(batch.begin()+scenery_.starts[mesh],batch.begin()+suffix,batch.end());
+ }
+ visibilitySource_=scenery_.source;
+ visibilityCamera_=viewProjection_;visibilityNear_=shadowProjection_[1];visibilityFar_=shadowProjection_[0];
+}
 bool Renderer::FlushWorld() {
  if(!FrameActive())return false;
+ using Clock=std::chrono::steady_clock;
+ const bool measure=measureWorldPreparation_ && !portrait_;
+ const auto started=measure?Clock::now():Clock::time_point{};
+ bool cacheFar=!portrait_ && staticShadowCacheEnabled_;
+ const bool filtered=scenery_.deferred && sceneryFiltering_ && cacheFar && shadowVisibility_ &&
+   staticShadowValid_ && !staticShadowKeys_.empty() && shadowSource_.lock()==scenery_.source &&
+   !std::memcmp(&staticShadowProjection_,&shadowProjection_[0],sizeof(staticShadowProjection_));
+ if(scenery_.deferred)ReplayScenery(filtered);
+ const auto source=std::move(scenery_.source);
+ scenery_.multiple=false;
  if (std::all_of(world_.begin(),world_.end(),[](const auto& batch) { return batch.empty(); })) {
   DrawSky(); return true;
  }
  // The far light uses immutable source geometry at full authored detail.
  // Camera LOD still controls color and near shadows, but cannot change this
  // depth cache. Compare source order BEFORE redistributing camera LOD batches.
- bool cacheFar=!portrait_ && staticShadowCacheEnabled_;
  std::size_t shadowKeyCount=0;
- if(cacheFar) {
+ if(cacheFar && !filtered) {
   if(std::memcmp(&staticShadowProjection_,&shadowProjection_[0],sizeof(staticShadowProjection_))!=0)staticShadowValid_=false;
   const visual::Frustum light(shadowProjection_[0]);
   for(unsigned mesh=0;mesh<meshCount;++mesh)for(const auto& item:world_[mesh])
@@ -1252,6 +1404,7 @@ bool Renderer::FlushWorld() {
    }
   if(shadowKeyCount!=staticShadowKeys_.size()){staticShadowValid_=false;staticShadowKeys_.resize(shadowKeyCount);}
   cacheFar=shadowKeyCount!=0;
+  shadowSource_=source;
  }
  // Choose only once the final camera is known: captures can override it after
  // queueing. A body's color and both shadow passes share the selected mesh.
@@ -1357,11 +1510,13 @@ bool Renderer::FlushWorld() {
  for (unsigned mesh=0;mesh<meshCount;++mesh) {
   std::array<UINT,8> counts{},offsets{};
   for (auto& item : world_[mesh]) {
-   item.visibility=0;
-   for (unsigned pass=firstPass;pass<passCount;++pass) {
-    if (pass<colorPass && item.instance.surface.y==0) continue;
-    if (frusta[pass].VisibleSphere(item.center,item.radius))
-      item.visibility|=1u<<pass;
+   if(!filtered || !item.visibility) {
+    item.visibility=0;
+    for (unsigned pass=firstPass;pass<passCount;++pass) {
+     if (pass<colorPass && item.instance.surface.y==0) continue;
+     if (frusta[pass].VisibleSphere(item.center,item.radius))
+       item.visibility|=1u<<pass;
+    }
    }
    // Refine the sphere only for rigid scenery. The wide cache may substitute
    // another LOD, so its visibility must never depend on this box.
@@ -1396,11 +1551,7 @@ bool Renderer::FlushWorld() {
      shadowCacheStats_.culledTriangles+=std::uint64_t(meshes_[mesh].ShadowIndices()/3)*((live&1)+(live>>1));
      item.visibility&=~live;
     }
-    if(immutable && reuseFar && item.visibility==1) {
-     const auto original=mesh>=authored::firstMesh && !(item.reserved&1)?sourceMesh(mesh):mesh;
-     staticTriangles+=meshes_[original].count/3;
-     item.visibility=0;
-    }
+    if(immutable && reuseFar && item.visibility==1)item.visibility=0;
     if(!item.visibility)++shadowCacheStats_.skippedUploads;
    }
    if(meshes_[mesh].controlCount && (item.visibility&(1u<<colorPass)) && !closeSurface[mesh]) {
@@ -1458,7 +1609,7 @@ bool Renderer::FlushWorld() {
     const auto triangles=std::uint64_t(meshes_[mesh].ShadowIndices()/3)*(end-first);
     if(kind==FarCaster::DetailCandidate && detailOnly)shadowCacheStats_.detailOnlyTriangles+=triangles;
     else if(kind==FarCaster::Live || kind==FarCaster::DetailCandidate)dynamicShadowBatches_.push_back({mesh,first,end-first});
-    else {
+    else if(!reuseFar) {
      staticShadowBatches_.push_back({mesh,first,end-first});
      staticTriangles+=triangles;
     }
@@ -1469,6 +1620,7 @@ bool Renderer::FlushWorld() {
   // not rewrite them; source geometry/transform/removal still invalidate.
  }
  // Shadow-only/fully culled scenes do not consume surface cloud lighting.
+ if(measure)shadowCacheStats_.prepareMs+=std::chrono::duration<double,std::milli>(Clock::now()-started).count();
  visual::TransientLightBlock combatLightBlock{};
  if(!portrait_) {
   if(combatLightingEnabled_)combatLightBlock=combatLights_.Block();
@@ -1504,6 +1656,7 @@ bool Renderer::FlushWorld() {
   context_->UpdateSubresource(skinConstants_.Get(),0,&used,bodyPalettes_.data(),0,0);
  }
  BindResources(RenderBindings::Stage::Vertex,shader::texture::body,1,skinPaletteView_.GetAddressOf());
+ BindResources(RenderBindings::Stage::Vertex,shader::texture::blendWeights,1,blendWeightView_.GetAddressOf());
  BindResources(RenderBindings::Stage::Pixel,shader::texture::body,1,skinPaletteView_.GetAddressOf());
  if(creatorCount_)context_->UpdateSubresource(creatorWeightBuffer_.Get(),0,nullptr,creatorWeights_.data(),0,0);
  context_->VSSetConstantBuffers(shader::slot::creator,1,creatorWeightBuffer_.GetAddressOf());
@@ -1525,7 +1678,6 @@ bool Renderer::FlushWorld() {
  const UINT strides[]={sizeof(Vertex),sizeof(Instance),sizeof(shader::JointStream)},offsets[]={0,0,0};
  context_->IASetVertexBuffers(0,3,buffers,strides,offsets);
  DXGI_FORMAT indexFormat=DXGI_FORMAT_UNKNOWN;
- context_->IASetInputLayout(worldLayout_.Get());
  context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
  context_->OMSetDepthStencilState(depthOn_.Get(),0);
  context_->OMSetBlendState(nullptr,nullptr,0xffffffff);
@@ -1552,9 +1704,6 @@ bool Renderer::FlushWorld() {
   if (portrait_ && !shadowPass) viewport=portraitViewport_;
   context_->RSSetViewports(1,&viewport);
   context_->RSSetState(shadowPass?shadowRasterizer_.Get():rasterizer_.Get());
-  context_->IASetInputLayout(worldLayout_.Get());
-  context_->VSSetShader(shadowPass?shadowShader_.Get():worldShader_.Get(),nullptr,0);
-  context_->PSSetShader(shadowPass?nullptr:pixelShader_.Get(),nullptr,0);
   if (!shadowPass) {
    if(!BindTargets(1,target_.GetAddressOf(),depth_.Get()))return false;
    ID3D11ShaderResourceView* views[]={materialView_.Get(),shadowView_.Get()};
@@ -1570,7 +1719,8 @@ bool Renderer::FlushWorld() {
   if(!FrameActive())return false;
   bool hasFibres=false;
   const auto draw=[&](const auto& batches,unsigned count,bool strands=false,bool fibres=false){
-  unsigned skinActive=~0u;
+  ID3D11VertexShader* lastVertex=nullptr;
+  ID3D11InputLayout* lastLayout=nullptr;
   ID3D11PixelShader* lastPixel=nullptr;
   for (unsigned b=0;b<count;++b) {
    const auto& batch=batches[b];
@@ -1598,25 +1748,32 @@ bool Renderer::FlushWorld() {
                       batch.mesh==authored::Slot(authored::Asset::Oak);
    const bool cutout=cardHair || (foliage && pass==1);
    const unsigned skin=(visual::IsSkinnedBoot(kind)||visual::IsBodyMesh(kind)||visual::IsGarmentMesh(kind)||authored::Animated(batch.mesh)||atlas::Skinned(batch.mesh))?1:visual::IsHandMesh(kind)?2:shadowPass&&cutout?3:0;
-   if(skin!=skinActive) {
-    context_->IASetInputLayout(skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get());
-    context_->VSSetShader(skin==3?hairShadowVertex_.Get():skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):
-      skin==1?(shadowPass?bodyShadowShader_.Get():bodyShader_.Get()):(shadowPass?shadowShader_.Get():worldShader_.Get()),nullptr,0);
-    skinActive=skin;
-   }
    auto* pixel=shadowPass?(skin==3?hairShadowPixel_.Get():nullptr):pixelShader_.Get();
-   if(specializedSurfaces_ && !portrait_ && !shadowPass && !skin) {
-     // One mesh can host multiple materials and character attachments.
-     // The shader variant must agree with every instance in the draw.
-     bool rigid=true,ground=true;
+   bool rigid=rigidShaders_ && !portrait_ && !skin;
+   bool scenery=specializedSurfaces_ && !portrait_ && !shadowPass && !skin;
+   if(rigid || scenery) {
+     // Mixed batches can use scenery materials while still needing the full
+     // vertex shader for cloth waves or axle rotation. Check both predicates.
+     bool ground=true;
      for(UINT k=0;k<batch.count;++k) {
        const auto& tag=instanceScratch_[batch.first+k].surface;
-       if(tag.w!=0 || tag.z==-31 || tag.x>float(visual::Material::Count)){rigid=false;break;}
+       if(!RigidSurface(tag))rigid=false;
+       if(tag.w!=0 || tag.z==-31 || tag.x>float(visual::Material::Count))scenery=false;
+       if(!rigid && !scenery)break;
        if(tag.x!=float(visual::Material::Ground) || tag.z!=0)ground=false;
      }
-     if(rigid)pixel=ground?groundPixel_.Get():sceneryPixel_.Get();
+     if(scenery)pixel=ground?groundPixel_.Get():sceneryPixel_.Get();
    }
-   if(!b || pixel!=lastPixel) {
+   auto* vertex=skin==3?hairShadowVertex_.Get():skin==2?(shadowPass?handShadowShader_.Get():handShader_.Get()):
+     skin==1?(shadowPass?bodyShadowShader_.Get():bodyShader_.Get()):
+     rigid?(shadowPass?rigidShadowShader_.Get():rigidShader_.Get()):(shadowPass?shadowShader_.Get():worldShader_.Get());
+   const bool firstDraw=!lastVertex;
+   if(vertex!=lastVertex) {
+    auto* layout=skin==1||skin==2?bodyLayout_.Get():worldLayout_.Get();
+    if(layout!=lastLayout){context_->IASetInputLayout(layout);lastLayout=layout;}
+    context_->VSSetShader(vertex,nullptr,0);lastVertex=vertex;
+   }
+   if(firstDraw || pixel!=lastPixel) {
      context_->PSSetShader(pixel,nullptr,0);lastPixel=pixel;
    }
    const auto format=mesh.narrow?DXGI_FORMAT_R16_UINT:DXGI_FORMAT_R32_UINT;
@@ -1641,8 +1798,9 @@ bool Renderer::FlushWorld() {
     draw(staticShadowBatches_,unsigned(staticShadowBatches_.size()));
     if(!FrameActive())return false;
     staticShadowProjection_=shadowProjection_[0];staticShadowValid_=true;
+    cachedStaticTriangles_=staticTriangles;
     ++shadowCacheStats_.rebuilds;
-   } else {++shadowCacheStats_.hits;shadowCacheStats_.avoidedTriangles+=staticTriangles;}
+   } else {++shadowCacheStats_.hits;shadowCacheStats_.avoidedTriangles+=cachedStaticTriangles_;}
    // The live destination was bound above to remove all SRV aliases; unbind
    // both depth views before copying the complete D32 subresource.
    if(!BindTargets(0,nullptr,nullptr))return false;
@@ -1957,7 +2115,8 @@ bool Renderer::FlushHud() {
  const UINT stride=sizeof(Vertex),offset=0;
  context_->IASetVertexBuffers(0,1,hudVertices_.GetAddressOf(),&stride,&offset);
  context_->IASetInputLayout(layout_.Get());
- context_->VSSetShader(vertexShader_.Get(),nullptr,0); context_->PSSetShader(pixelShader_.Get(),nullptr,0);
+ context_->VSSetShader(vertexShader_.Get(),nullptr,0); context_->PSSetShader(hudPixel_.Get(),nullptr,0);
+ context_->OMSetDepthStencilState(depthOff_.Get(),0);
  context_->OMSetBlendState(hudBlend_.Get(),nullptr,0xffffffff);
  auto* atlas=font_.View(); BindResources(RenderBindings::Stage::Pixel,shader::texture::font,1,&atlas);
  BindResources(RenderBindings::Stage::Pixel,shader::texture::map,1,mapView_.GetAddressOf());
@@ -1972,7 +2131,8 @@ bool Renderer::FlushHud() {
   D3D11_MAPPED_SUBRESOURCE mapped{};
   if (!Check(context_->Map(hudVertices_.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped),L"Upload HUD geometry")) return false;
   std::memcpy(mapped.pData,hud_.data()+start,count*sizeof(Vertex)); context_->Unmap(hudVertices_.Get(),0);
-  Draw(XMMatrixIdentity(),XMMatrixIdentity(),{1,1,1,1},true,count);
+  if(!FrameActive())return false;
+  context_->Draw(count,0);++drawCalls_;triangles_+=count/3;
  }
  hud_.clear(); return true;
 }

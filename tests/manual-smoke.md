@@ -1,3 +1,10 @@
+## Iskra in chains (0.1.90)
+
+1. Win the ordinary hunt or load an existing trophy. Ask a new player to find the trapped wolf on F8. Record whether they find her without starting Storm hunt. Inspect the arrival at 960×540 and 1280×720, both with and without the grain receipt.
+2. As a warrior, stand in the circle until the bolt lands. Step out just before impact on another shot. As a mage, compare a bolt that hits during the draw with one still in flight on release. Check that only one chain breaks per defence and that the next mark stays fixed after turning red.
+3. Load during an incoming shot and during a locked blast. Let two shots through, return after a defeat and try again. The old trophy and storm record must survive. Check the three chain segments and Iskra's remaining health under a low camera.
+4. Win, take the coach, send Iskra to the orchard and reload. Call her back. Turn around a cottage and cross a slope. Check paws, body tilt and lead distance. Leave a drop a few metres away, wait for her marker and press E twice. Expect one delivery. Cross behind a wall, fill the bag and approach a vendor or the trophy rack. Check that their controls remain available and that unclaimed loot stays recoverable.
+
 ## Storm hunt (0.1.89)
 
 1. Start with an ordinary win. Without describing the challenge, observe whether a player can find the trophy, travel back after the grain contract and explain what the three marks mean. Try a pre-challenge save with the trophy already earned.

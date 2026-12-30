@@ -17,6 +17,7 @@ struct GraphicsLifecycleTestAccess {
   static bool Recover(Engine& e){return e.TryRecoverGraphics();}
   static void Fail(Renderer& r,HRESULT code){r.Check(code,L"Injected native lifecycle regression");}
   static unsigned Recoveries(const Engine& e){return e.graphicsRecoveries_;}
+  static UINT DeviceFlags(const Engine& e){return e.renderer_->device_->GetCreationFlags();}
   static bool ClockReset(const Engine& e){return e.resetFrameClock_;}
   static bool CurrentWorldResources(const Renderer& r) {
     if(!r.terrainView_ || !r.mapView_)return false;
@@ -85,6 +86,7 @@ void Protocol() {
 }
 void NativeRecovery() {
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Initialize hidden engine");
+  const auto initialFlags=GraphicsLifecycleTestAccess::DeviceFlags(engine);
   auto& game=GraphicsLifecycleTestAccess::Session(engine);
   rpg::Command walk;walk.movement={.2f,.5f};game.ExecuteCommand(walk,.1f);
   game.SetCameraOrbit(.4f,.25f,6.f);game.OpenPanel(ui::Panel::Character);
@@ -126,6 +128,7 @@ void NativeRecovery() {
       prepared.peakBytes<=resources::TexturePreparation::defaultBudget && prepared.workerThread!=GetCurrentThreadId(),
       "Reconstruction bypassed CPU preparation or retained staging packets");
     Check(GraphicsLifecycleTestAccess::CurrentWorldResources(restored),"World textures missing or bound to the old device");
+    Check(GraphicsLifecycleTestAccess::DeviceFlags(engine)==initialFlags,"Device recovery changed scheduling flags");
     frame(generation?L"restored-2.png":L"restored-1.png");
     Check(Bytes(directory/"before.png")==Bytes(directory/(generation?"restored-2.png":"restored-1.png")),"Restored frame differs from original session");
   }

@@ -1,5 +1,65 @@
 # Mediterranean Progress
 
+## 0.1.94 — Driver worker spikes during movement and combat (2026-12-31)
+
+The hidden Release suite reproduced the intermittent CPU spikes on a GeForce RTX 4060 with driver 32.0.16.1088. In one baseline run, other threads consumed 7.786 ms of CPU time per frame during walking and 5.938 ms in combat. The busy threads started in `nvwgf2umx.dll`. The measurements identify the module and timing. They do not establish the internal driver operation.
+
+The [workload report](START_AND_DEBUG.md#driver-worker-cpu-time) now records thread CPU deltas every 60 measured frames, matches thread IDs with creation times and reports the peak window alongside inclusive process CPU time. Sampling runs only in the benchmark. NVIDIA devices request restricted internal driver threading on creation and recovery. Unsupported requests fall back to normal device creation. The HUD now uses dedicated shaders that bypass world lighting, matrix inversion and per-batch scene constant uploads.
+
+Three paired 1920 × 1080 Release comparisons covered 14,400 measured frames. Each pair ran both modes on the same build. The project was rebuilt between the second and third pairs. The normal driver path peaked at 1,687.5 ms of aggregate CPU time across five workers in a 60-frame combat window. With the request enabled, both the worker samples and the process-minus-main counters read zero at timer resolution across all twelve workload measurements. Average process CPU time per frame fell from 4.340 to 2.044 ms. Main thread CPU time rose from 1.703 to 2.044 ms.
+
+The mean of workload frame medians rose from 7.148 to 7.367 ms. The mean of the workload p99 values rose from 9.452 to 12.739 ms. Other builds and tests ran during parts of the series, so the timing comparison includes contention. These measurements demonstrate reduced worker CPU use on this system and do not establish an FPS gain. The workload images repeated exactly within each mode. Across modes, 4–13 pixels per image differed by at most one RGB code value. Mean submitted triangle counts matched.
+
+All ten targeted Release tests passed. The province walk reached all four destinations. Six of 6,000 frames exceeded 33.33 ms, all on the route to (53, 100). The longest took 60.931 ms. A further isolated run could not start while other builds were active. Interactive audio and other adapters remain unmeasured.
+
+## 0.1.93 — Scenery visibility and rigid rendering (2026-12-30)
+
+Each static recording now has an immutable identity. The frame holds the recording until the final camera is known. A matching far shadow map lets the renderer skip the caster key scan and omit rigid instances outside both the colour and near shadow views. Visibility uses one byte per record, 5,963 bytes in the current world. Each projection has a separate validity check. Replacing the recording, submitting multiple scenes or changing the far projection falls back to full depth validation. The renderer keeps submission order across static and dynamic objects.
+
+Two Direct3D 11 vertex shaders share the existing projection and lighting code. Rigid geometry bypasses deformation only after checking all instances in the batch. Moving cart wheels, cloth, hair, character attachments and skinned geometry keep their existing paths. The workload suite now separates main thread CPU time from other process threads and measures world queue preparation before driver submission.
+
+The [Release comparison](START_AND_DEBUG.md#scenery-rendering) alternated paths at nine 1920 × 1080 camera positions on a GeForce RTX 4060. The mean of the per-view median CPU preparation times fell from 0.434 to 0.127 ms while stationary and from 0.395 to 0.161 ms during orbit. In the separate vertex shader comparison, mean total GPU time across those views fell from 5.629 to 5.256 ms. All nine views matched exactly in both comparisons, including a second image after the orbit in the CPU test. These figures describe the measured work on this adapter.
+
+The main Release binary ran four full and four optimized suites in both orders, with 600 measured frames in each of four workloads per run. Across 19,200 measured frames the average of workload frame medians changed from 7.567 to 7.159 ms and the average of workload p99 values from 10.000 to 9.444 ms. Median queue preparation averaged 0.380 and 0.164 ms respectively. All 32 PNGs matched their corresponding reference. Mean submitted triangle counts were identical.
+
+Main thread time per frame fell from 2.072 to 1.927 ms. Total process CPU time averaged 2.863 and 3.421 ms respectively. One optimized run recorded 6.458 and 5.104 ms per frame on other threads during walking and combat. Two subsequent optimized runs did not reproduce that spike. The source is unresolved. End-of-run private memory averaged 1,479 and 1,483 MiB respectively.
+
+All eleven targeted Release tests passed, including shader contracts, shadows, attachments, input, location, frame timing and localization. A separate run of the four province routes reached every destination. The longest of 6,000 measured frames was 17.844 ms. These hidden runs exclude interactive audio and do not verify other GPUs.
+
+## 0.1.92 — Character rendering and mesh preparation (2026-12-30)
+
+Each skinned vertex now carries its four bone indices and a 32-bit reference to an immutable table of full-precision weight tuples. A bounded lookup cache checks the original bits before sharing a row. Replacing a cache entry cannot invalidate earlier references. The renderer releases the CPU table before staging the main geometry. Body and hand shaders fetch the same tuples for colour and both shadow passes. Body skinning skips the last two matrix pairs when their contributions are zero. Separate projection paths keep face, hair, bow and cloak deformation in the appropriate vertex stages.
+
+The Release collection previously stored 241,160,300 bytes for 12,058,015 skin records. With 684,721 shared rows the main build used 107,419,656 bytes including the table. The four 1080p benchmark captures matched the previous Release PNGs byte for byte.
+
+Close armour preparation now numbers shared edges in first-use order before allocating the final vertices and weights. It preserves the original edge orientation and correction order. Four alternating comparisons on the eight human enemy fittings measured 1.159–1.176 s for the previous subdivision and 0.317–0.327 s for the new code. The 4,935,685 vertices, their influences and the indices matched byte for byte. These timings cover subdivision alone.
+
+In the 1920 × 1080 RTX 4060 Release suite, peak working set fell from 1692 to 1533 MiB and final private memory fell from 1599 to 1473 MiB. The final resident working set stayed around 710 MiB. The four-route test reached all destinations with zero intervals above 33.33 ms in 6,000 measured frames. The longest interval was 22.76 ms. These measurements used a hidden window and a test character.
+
+Median combat GPU time in four main Release runs was 9.042, 8.510, 8.378 and 8.760 ms against the previous 9.715 ms. Combat p99 varied from 12.42 to 18.59 ms. Process CPU time varied sharply in the first two runs. Two subsequent runs with per-thread monitoring gave 2.73 and 2.42 ms of process CPU per combat frame. The earlier spikes remain unexplained. Test cold-start frame pacing and CPU time again before inferring a sustained CPU improvement.
+
+Creature motion, shared-edge ordering, shadow rendering, cache reconstruction and shader contract checks passed. The two full surface shader register mutations now run on one separate worker. CTest completed the shader checks in 50.68 seconds under the existing 90-second timeout.
+
+## 0.1.91 — Province lighting and mesh loading (2026-12-30)
+
+The previous cloud light field ended at ±63 m. The shader integrated twelve cloud volume samples for each vertex outside that square. A 192 × 224 region of a 256 × 256 R32 texture now covers x from −191 to 191 m and z from −191 to 255 m. The two-metre grid stays anchored to the same world coordinates. The full texture costs an additional 240 KiB. The shader still evaluates the volume directly beyond the written texel centres.
+
+Release testing on an RTX 4060 at 1920 × 1080 alternated both footprints for 48 pairs at each of nine camera positions. At (−91.374, 89.944) mean full GPU time went from 13.29 to 7.53 ms, including the field update. The opaque pass went from 9.91 to 4.06 ms. The largest difference in the nine image pairs was one 8-bit channel level. The separate analytic comparison also stayed within one level across the cloud cycle and at both sets of boundaries. Shader contract, shadow and shadow cache checks passed.
+
+Four hidden northwest trips with a 60 Hz cap produced 6,683 frames in 111.4 seconds. The longest interval in Mirestead was 18.12 ms and no interval exceeded 50 ms on the final run. An earlier run had one 216 ms second frame in the village. It did not recur on the final run, where the second frame took 30.83 ms. Startup still needs a cold foreground check. These trips did not reproduce the reported sustained 5–10 FPS. Use the paired test for speed comparisons because other work on the machine varied between trips.
+
+The current collection uploads 16,163,941 vertices, 12,058,015 joint weights and 51,936,090 wide indices. Reserving enough space for those streams avoided three large reallocations. The four-scene workload recorded peak working sets of 2071 and 1689 MiB before and after the reservation change. Peak commit fell from 2232 to 1964 MiB. All four PNGs matched byte for byte and both runs uploaded 1,150,882,050 immutable mesh bytes. Private memory at the end remained about 1604 MiB.
+
+## 0.1.90 — Iskra in chains (2026-12-30)
+
+The hunter and the trapper share one encounter slot in Greyfield. A direct primary hit during the draw or a grounded interception at bolt arrival breaks a chain. The trapper locks a retaliatory blast onto the hero's position before switching flanks. Three breaks expose him. The wolf survives one missed defence. Leaving the field, losing the fight or taking a second wound preserves the previous hunt trophy.
+
+The optional `SNARE` record preserves the encounter clock, lane, chain and wound counts, blast position, enemy health and the choice to travel or rest. Routes and loot hints are rebuilt locally. The wolf reuses the authored Wolf mesh and terrain support. She follows a reachable flank, routes around obstacles and can extend the ordinary pickup action to a single marked drop. The player still decides when to collect.
+
+The first capture put the wolf behind the hero. The arrival camera now looks across the chains. A mage test then found an interaction conflict at the tusks. Iskra now leaves the horn, vendor, training post and resident interactions alone. The test checks the original horn action, pickup after leaving the rack and repeated input against a spent drop.
+
+Release verification passed all 16 selected CTest suites. The warrior intercepted three bolts and the mage interrupted three draws at 30, 60 and 144 Hz. Replaying a locked shot, a wound, a failed rescue, a retreat and the subsequent storm fight preserved the hero's progress. The DirectX 11 input driver completed both routes at 1280 × 720 and 960 × 540. Reviewing those frames caught a brief invisible wolf when travelling back before the boar had finished falling. The wolf no longer waits for that old animation. First-time discovery and the feel of following through crowded streets still need a human playthrough.
+
 ## 0.1.89 — Storm hunt (2026-12-30)
 
 Defeating the Iron Tusker unlocks an optional rematch at the trophy rack. The coach returns from Dawnwatch, the farm and the orchard camp. The original hunt now has ground arrows and a diagram that turns with the camera. The atlas keeps north at the top.

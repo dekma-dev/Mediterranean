@@ -125,9 +125,13 @@ void EnemyPreparation(Renderer& r,const std::filesystem::path& out){
   auto dead=socket;dead.alive=false;begin();castfx::PrepareEnemy(r,enemy,dead);Check(r.EffectVertices()==0 && r.EndFrame(false),"Dead enemy retained charge");
   CombatVisualEvent e;e.kind=kind==EnemyKind::Wraith?K::EnemyLance:K::EnemyExecution;e.position=enemy.position;e.facing=enemy.facing;
   auto origin=socket.focus;CombatEffects fx;fx.Emit(e,&origin);fx.Advance(.05f);
-  // Prime the first release draw and readback after the empty cancellation
-  // frames. Keep the subsequent pair bit-exact, including the sky.
-  begin();fx.Render(r);Capture(r,out/"enemy-socket-warm.png");
+  // After the first empty cancellation frames the sky can still settle
+  // on the third readback. Prime that first draw without ticking the
+  // effect. The measured pair must stay bit-exact, including the sky.
+  const int warmups=kind==EnemyKind::Wraith && mode==0?4:1;
+  for(int n=0;n<warmups;++n) {
+    begin();fx.Render(r);Capture(r,out/"enemy-socket-warm.png");
+  }
   begin();fx.Render(r);const auto beam=Capture(r,out/("enemy-socket-release-"+tag+".png"));origin={30,40,50};
   begin();fx.Render(r);Check(Capture(r,out/("enemy-socket-frozen-"+tag+".png"))==beam,"Resolved beam follows a later socket change");
   // The same test must catch a real change of the launch point. Otherwise

@@ -14,6 +14,16 @@ using Skin=visual::SkinInfluence;
 constexpr unsigned ankle=11,cape=13; // humanoid weapon socket is 10
 constexpr unsigned shoulder=6,shank=10,hoof=14; // boar, after the six clip tracks
 static_assert(hoof+4<=visual::paletteBones);
+// The ankle targets are above the ground, and the front hooves sit
+// behind them. Follow the bearing surface of each toe through its roll.
+inline DirectX::XMFLOAT3 Sole(const visual::BodyPalette& palette,Asset asset,unsigned leg,bool frontEdge) {
+ const bool fore=leg<2,wolf=asset==Asset::Wolf;
+ const float x=wolf?(fore?.153f:.166f):.239f;
+ const float centre=wolf?(fore?.370f:-.341f):(fore?.442f:-.435f);
+ const float halfLength=wolf?.074f:.06f;
+ return quadruped::Point(palette,wolf?quadruped::Limb(asset,leg).toe:hoof+leg,
+              {leg%2?-x:x,.007f,centre+(frontEdge?halfLength:-halfLength)});
+}
 inline float Ease(float a,float b,float t) {
   t=std::clamp((t-a)/(b-a),0.f,1.f);return t*t*(3-2*t);
 }
@@ -245,6 +255,31 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
         const auto upper=quadruped::Limb(Asset::Wolf,p.x>0?0:1).upper;
         const Skin bridge={{3,4,upper-1,upper},{(1-neck)*(1-arm),neck*(1-arm),arm*blade,arm*(1-blade)}};
         weights[j]=collar>=1?bridge:visual::MixSkin(weights[j],bridge,collar);
+      }
+      // Fading out the carpal weights must not reintroduce radius
+      // influences above the elbow. Follow the humerus into the chest.
+      if(p.y>.46f && p.z>.06f) {
+        auto arm=weights[j];
+        bool adjust=false;
+        for(auto& bone:arm.bones)if(bone==11 || bone==16) {--bone;adjust=true;}
+        if(adjust)weights[j]=visual::MixSkin(weights[j],arm,Ease(.46f,.548f,p.y)*Ease(.06f,.107f,p.z));
+      }
+      // Above the shoulder blades the old proximity weights carried the
+      // midline with the forelegs, then abruptly handed it to the ears.
+      // Lay the nuchal crest along the spine through to the occiput.
+      // Leave the ear cups themselves and the moving scapular edges free.
+      if(p.y>.79f && p.z>-.156f && p.z<.56f) {
+        const float ridge=Ease(.79f,1.066f,p.y)*Ease(-.156f,.066f,p.z)*
+                          (1-Ease(.405f,.56f,p.z))*(1-Ease(.108f,.236f,std::abs(p.x)));
+        if(ridge>0) {
+          const float along=p.z+.14f*(p.y-1.10f);
+          const float back=1-Ease(-.134f,.169f,along);
+          const float skull=Ease(.094f,.512f,along);
+          const float neck=Ease(.041f,.338f,along);
+          const float trunk=(1-back)*(1-skull);
+          const Skin bridge={{2,3,4,5},{back,trunk*(1-neck),trunk*neck,(1-back)*skull}};
+          weights[j]=ridge>=1?bridge:visual::MixSkin(weights[j],bridge,ridge);
+        }
       }
     }
     return;
