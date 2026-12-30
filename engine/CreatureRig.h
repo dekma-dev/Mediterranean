@@ -13,7 +13,8 @@ using namespace DirectX;
 using Skin=visual::SkinInfluence;
 constexpr unsigned ankle=11,cape=13; // humanoid weapon socket is 10
 constexpr unsigned shoulder=6,shank=10,hoof=14; // boar, after the six clip tracks
-static_assert(hoof+4<=visual::paletteBones);
+constexpr unsigned pinna=18,switchRoot=20,switchTip=21;
+static_assert(switchTip<visual::paletteBones);
 // The ankle targets are above the ground, and the front hooves sit
 // behind them. Follow the bearing surface of each toe through its roll.
 inline DirectX::XMFLOAT3 Sole(const visual::BodyPalette& palette,Asset asset,unsigned leg,bool frontEdge) {
@@ -54,6 +55,17 @@ inline Skin WolfHind(XMFLOAT3 p) {
 }
 inline Skin BoarSkin(XMFLOAT3 p) {
   const float side=std::abs(p.x);
+  if(p.z<-.908f) {
+    const float root=Ease(.908f,1.021f,-p.z);
+    const float tip=Ease(.617f,.857f,p.y);
+    return {{0,switchRoot,switchTip,0},{1-root,root*tip,root*(1-tip),0}};
+  }
+  if(p.y>1.082f && p.z>.406f && p.z<.781f && side>.133f) {
+    const float ear=Ease(1.082f,1.29f,p.y)*Ease(.133f,.237f,side)*
+                    Ease(.406f,.517f,p.z)*(1-Ease(.683f,.781f,p.z));
+    const float neck=Ease(.412f,.735f,p.z);
+    return {{0,1,pinna+unsigned(p.x<0),0},{(1-neck)*(1-ear),neck*(1-ear),ear,0}};
+  }
   const unsigned i=(p.z<0?2u:0u)+(p.x<0?1u:0u);
   // Restrict the thigh field to the limbs. The old height test also
   // carried the belly, beard and lower muzzle along with the hocks.
@@ -61,7 +73,7 @@ inline Skin BoarSkin(XMFLOAT3 p) {
     Ease(.059f,.228f,std::abs(p.z))*(1-Ease(.52f,.693f,p.z)*Ease(.26f,.51f,p.y));
   const float head=Ease(.412f,.735f,p.z);
   const float low=1-Ease(.265f,.479f,p.y);
-  const float foot=1-Ease(.132f,.223f,p.y);
+  const float foot=1-Ease(.117f,.219f,p.y);
   if(p.y>.26f)return {{0,1,shoulder+i,shank+i},
      {(1-head)*(1-limb),head*(1-limb),limb*(1-low),limb*low}};
   return {{0,1,shank+i,hoof+i},{(1-head)*(1-limb),head*(1-limb),limb*(1-foot),limb*foot}};
@@ -73,31 +85,71 @@ inline void Rigid(visual::BodyPalette& out,unsigned slot,FXMVECTOR bind,FXMVECTO
 inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
   const auto safe=[](float v){return std::isfinite(v)?v:0.f;};
   const auto trunk=XMLoadFloat4x4(&out.joints[0]);
+  const bool driven=g.beast.Active() && g.beast.role>=bestiary::Role::Boar;
   const auto slope=XMMatrixRotationRollPitchYaw(safe(g.supportPitch),0,safe(g.supportRoll));
   const auto up=XMVector3TransformNormal(g_XMIdentityR1,slope);
+  // The cartilage follows the head through the hook and settles behind
+  // it. The flexible end of the tail swings about its moving attachment.
+  const auto& gait=g.beast;
+  const float alive=1-std::clamp(safe(g.collapse),0.f,1.f);
+  const float phase=safe(gait.cycle)*XM_2PI;
+  const float stride=driven?alive*std::clamp(safe(gait.moving),0.f,1.f):0.f;
+  const float run=stride*std::clamp(safe(gait.bound),0.f,1.f);
+  const float load=alive*std::clamp(safe(gait.attack.weight)+safe(gait.reaction.weight),0.f,1.f);
+  const auto hinge=[&](unsigned slot,unsigned parent,FXMVECTOR anchor,FXMMATRIX tilt) {
+    const auto t=XMLoadFloat4x4(&out.joints[parent]);
+    Rigid(out,slot,anchor,XMVector3TransformCoord(anchor,t),tilt*XMLoadFloat4x4(&out.normals[parent]));
+  };
+  for(unsigned i=0;i<2;++i) {
+    const float s=i?-1.f:1.f;
+    const float flick=alive*safe(g.ears)*(i?-.62f:1.f);
+    const float trail=(.04f*stride+.124f*run)*std::cos(phase-1.02f+s*.17f)-.26f*load-.14f*run;
+    hinge(pinna+i,1,XMVectorSet(s*.222f,1.105f,.603f,0),
+         XMMatrixRotationX(trail+flick)*XMMatrixRotationZ(-s*(flick+.079f*load)));
+  }
+  const float sway=alive*safe(g.tail)+.135f*stride*std::sin(phase-.73f);
+  hinge(switchRoot,0,XMVectorSet(.058f,.978f,-.946f,0),
+       XMMatrixRotationX(.28f*run+.21f*load+(.072f*stride+0.15f*run)*std::sin(phase-1.2f))*XMMatrixRotationZ(sway));
+  hinge(switchTip,switchRoot,XMVectorSet(.137f,.733f,-1.062f,0),
+       XMMatrixRotationX((.18f*stride+0.2f*run)*std::sin(phase-2.4f))*XMMatrixRotationZ(.16f*stride*std::sin(phase-1.84f)));
   for(unsigned i=0;i<4;++i) {
     const bool front=i<2;
     const float x=(i&1)?-.274f:.274f;
     const auto hip=XMVectorSet(x,.762f,front?.458f:-.406f,0);
     const auto hock=XMVectorSet(x,.369f,front?.342f:-.567f,0);
-    const auto sole=XMVectorSet(x,.081f,front?.414f:-.396f,0);
+    // The skin narrows at the fetlock, above the coronary band. The
+    // old rear pivot lay almost 10 cm in front of this narrow section,
+    // where the front of a lifted hoof could pull out of the shank.
+    const auto fetlock=XMVectorSet((i&1)?-.241f:.241f,.155f,front?.418f:-.489f,0);
     // Each legacy leg is now a target driver, including contact, the
     // stopped pose, terrain roll and interrupted attacks.
     const auto limb=quadruped::Limb(Asset::Boar,i);
     const auto driver=limb.upper;
     const auto track=XMLoadFloat4x4(&out.joints[driver]);
-    const auto start=XMVectorLerp(XMVector3TransformCoord(hip,track),XMVector3TransformCoord(hip,trunk),.46f);
+    const auto socket=XMVector3TransformCoord(hip,trunk);
+    auto start=XMVectorLerp(XMVector3TransformCoord(hip,track),socket,.46f);
+    if(driven) {
+      // Slide the shoulder blade under the mane. The pelvis is much
+      // less mobile. The old hip followed over half the hoof's swing.
+      const auto forward=XMVector3TransformNormal(g_XMIdentityR2,slope);
+      const float extension=XMVectorGetX(XMVector3Dot(XMVector3TransformCoord(fetlock,track)-socket,forward));
+      start=socket+forward*std::clamp(extension*(front?.25f:.095f),-.089f,.089f);
+      // Lift a loaded scapula under the bristles before the rising
+      // ground can drive a hock through its parent in a tight gather.
+      const float space=XMVectorGetX(XMVector3Dot(start-XMVector3TransformCoord(fetlock,track),up));
+      start+=up*(.16f*Ease(.43f,.17f,space));
+    }
     // Paw targets are supplied even in flight. Measure clearance in
     // the slope frame to free the toe as soon as the leg actually lifts.
     const auto marker=XMLoadFloat3(&limb.paw);
     const auto contact=XMVector3TransformCoord(marker,track);
     const float height=XMVectorGetX(XMVector3Dot(up,contact-XMVectorSet(0,safe(g.supportLift),0,0)));
     const float lift=Ease(.016f,.158f,height-limb.paw.y);
-    const float planted=std::clamp(safe(g.paws[i].weight),0.f,1.f)*(1-lift);
-    const auto goal=XMVectorLerp(XMVector3TransformCoord(sole,track),
-      contact+XMVector3TransformNormal(sole-marker,slope),planted);
+    const float planted=driven?0.f:std::clamp(safe(g.paws[i].weight),0.f,1.f)*(1-lift);
+    const auto goal=XMVectorLerp(XMVector3TransformCoord(fetlock,track),
+      contact+XMVector3TransformNormal(fetlock-marker,slope),planted);
     const auto len=[](FXMVECTOR v){return XMVectorGetX(XMVector3Length(v));};
-    const float a=len(hock-hip),b=len(sole-hock);
+    const float a=len(hock-hip),b=len(fetlock-hock);
     const auto delta=goal-start;
     const float d=len(delta);
     const auto ray=d>.0001f?delta/d:XMVectorSet(0,-1,0,0);
@@ -106,15 +158,20 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
     // of stretching the lower leg or lifting an already planted hoof.
     const auto root=goal-ray*reach;
     const float u=(a*a-b*b+reach*reach)/(2*reach);
-    const auto back=XMVector3TransformNormal(XMVectorSet(0,0,-1,0),track);
+    const auto back=XMVector3TransformNormal(XMVectorSet(0,0,-1,0),driven?slope:track);
     const auto bend=back-ray*XMVector3Dot(ray,back);
     const auto pole=len(bend)>.001f?XMVector3Normalize(bend):XMVector3Normalize(XMVector3Orthogonal(ray));
     const auto joint=root+ray*u+pole*std::sqrt(std::max(0.f,a*a-u*u));
     Rigid(out,shoulder+i,hip,root,quadruped::Align(hock-hip,joint-root));
-    Rigid(out,shank+i,hock,joint,quadruped::Align(sole-hock,goal-joint));
-    const auto q=XMQuaternionSlerp(XMQuaternionRotationMatrix(slope),
-      XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[driver])),(.24f+.66f*lift)*(1-planted));
-    Rigid(out,hoof+i,sole,goal,XMMatrixRotationQuaternion(q));
+    Rigid(out,shank+i,hock,joint,quadruped::Align(fetlock-hock,goal-joint));
+    if(driven) {
+      out.joints[hoof+i]=out.joints[driver];
+      out.normals[hoof+i]=out.normals[driver];
+    } else {
+      const auto q=XMQuaternionSlerp(XMQuaternionRotationMatrix(slope),
+        XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[driver])),(.24f+.66f*lift)*(1-planted));
+      Rigid(out,hoof+i,fetlock,goal,XMMatrixRotationQuaternion(q));
+    }
   }
 }
 

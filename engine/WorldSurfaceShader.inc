@@ -41,22 +41,23 @@ float3 WildColour(float3 p,float3 tint,bool wolf,bool elder) {
  float2 footprint=fwidth(flow);
  float fleck=(Noise(flow*float2(19,43))-.5)*(1-smoothstep(.47,1.24,dot(footprint,float2(19,43))));
  float hair=(Noise(flow*float2(32,159))-.5)*(1-smoothstep(.47,1.24,dot(footprint,float2(32,159))));
- float broken=.103*patch+.052*fleck+.022*hair;
+ float broken=.064*patch+.037*fleck+.016*hair;
  float h=y+broken;
  float3 colour;
  if(wolf) {
    // Split agouti saddle, brindled forelegs and a charcoal brush tip.
-   float cape=smoothstep(.604,1.007,h+broken-.153*x-.14*abs(z+.09))*(1-smoothstep(.29,.62,z));
+   float cape=smoothstep(.685,.993,h+broken-.205*x-.087*abs(z+.09))*(1-smoothstep(.29,.62,z));
    float buff=smoothstep(.48,.78,h)*(1-smoothstep(.77,1.16,h))*smoothstep(.07,.24,x);
-   float3 straw=elder?float3(.386,.385,.376):float3(.498,.469,.422);
-   float3 charcoal=elder?float3(.126,.138,.159):float3(.182,.18,.178);
+   float3 straw=elder?float3(.45,.447,.428):float3(.541,.516,.469);
+   float3 charcoal=elder?float3(.114,.124,.133):float3(.155,.161,.164);
    colour=lerp(straw,charcoal,cape);
-   colour+=buff*float3(.057,.017,-.006);
-   float belly=(1-smoothstep(.59,.89,h))*smoothstep(.17,.52,z);
-   float tail=1-smoothstep(-1.10,-.88,z+.13*patch);
+   colour+=buff*float3(.042,.021,.008);
+   float belly=(1-smoothstep(.535,.83,h))*smoothstep(-.58,-.29,z);
+   float tail=1-smoothstep(-1.15,-.90,z+.082*patch);
    float boot=1-smoothstep(.032,.199,h);
    float stripe=smoothstep(.16,.27,h)*(1-smoothstep(.38,.64,h))*smoothstep(.137,.205,x+broken);
-   colour*=1-.54*tail-.36*boot-.22*stripe+.16*belly;
+   float instep=1-smoothstep(.29,.53,y);
+   colour*=1-.46*tail-.24*boot-.137*stripe+.144*belly*(1-.57*instep);
    // The pale side of the muzzle runs into the ruff, leaving the
    // under-eye triangle and a narrow furrow on the nasal bridge darker.
    float face=smoothstep(.32,.64,z+.086*patch);
@@ -65,7 +66,7 @@ float3 WildColour(float3 p,float3 tint,bool wolf,bool elder) {
    float cheek=(1-smoothstep(-.036,.095,lineY))*side;
    float crown=smoothstep(.952,1.158,h-.22*x);
    float3 mask=lerp(straw*.86,charcoal,crown);
-   float3 ivory=elder?float3(.601,.591,.562):float3(.683,.623,.528);
+   float3 ivory=elder?float3(.611,.604,.574):float3(.677,.64,.576);
    mask=lerp(mask,ivory,saturate(cheek+.31*(1-smoothstep(.814,.953,h))));
    float2 delta=float2(z-.717,y-1.041);
    float eye=delta.y+.35*delta.x+.20*broken;
@@ -103,10 +104,10 @@ float3 WildColour(float3 p,float3 tint,bool wolf,bool elder) {
    float neck=1-smoothstep(.053,.407,abs(z-.26-.31*(h-.74)+.13*patch));
    float brindle=smoothstep(.64,1.22,h)*neck;
    float3 umber=elder?float3(.211,.202,.191):float3(.306,.273,.241);
-   float3 ash=elder?float3(.473,.437,.368):float3(.552,.473,.358);
+   float3 ash=elder?float3(.455,.434,.396):float3(.509,.458,.387);
    colour=lerp(umber,ash,.53*brindle+.26*ridge);
    float hoof=1-smoothstep(.24,.61,h);
-   colour*=1-.26*neck-.53*hoof-.26*ridge;
+   colour*=1-.13*neck-.54*hoof-.17*ridge;
    float2 delta=float2(z-.939,y-.929);
    float eye=delta.y+.383*delta.x+.37*broken;
    float socket=1-smoothstep(.31,1.21,length(float2(delta.x/.113,eye/.064)));
@@ -120,7 +121,18 @@ float3 WildColour(float3 p,float3 tint,bool wolf,bool elder) {
    colour*=1-.21*smoothstep(1.156,1.32,z+.2*broken);
  }
  // Retain local occlusion, follicles and sparse patches from the painted mesh.
- return lerp(colour,tint,wolf?.285:.32)*(1+.24*patch+.211*fleck+.144*hair);
+ float3 base=lerp(colour,tint,wolf?.214:.239)*(1+.157*patch+.148*fleck+.113*hair);
+ if(wolf) {
+   // Below the dark dorsal guard hairs a silver band gives way to buff
+   // on the lower half of the brush. Do not inherit the leg markings.
+   float brush=1-smoothstep(-.84,-.65,z);
+   float crest=smoothstep(.52,.8,y-.69*(z+.946)+broken);
+   float end=1-smoothstep(-1.22,-.957,z+.07*patch);
+   float3 root=lerp(float3(.54,.496,.441),float3(.182,.17,.164),crest);
+   root=lerp(root,dot(root,float3(.25,.65,.10)).xxx,elder?.78:.2);
+   base=lerp(base,root*(1-.64*end)*(1+.28*fleck+.211*hair),brush*.874);
+ }
+ return base;
 }
 
 )" R"(
@@ -155,7 +167,7 @@ float3 FlankMarkings(float3 p,bool wolf,bool elder,float3 dye,out float mantle) 
         (1-smoothstep(wolf?1.051:1.008,wolf?1.154:1.141,y)*smoothstep(.384,.566,z))*
         (1-smoothstep(wolf?.471:.606,wolf?.763:.887,z));
  // Keep the dark dorsal stripe and shade on the underside of the ribcage.
- return lerp(dye,coat*lerp(.782,1.018,smoothstep(.498,.845,y)),mantle*(wolf?.684:.645));
+ return lerp(dye,coat*lerp(.883,1.015,smoothstep(.5,.872,y)),mantle*(wolf?.75:.726));
 }
 
 // Two pigment charts per species, registered on the outer corners of the
@@ -185,7 +197,7 @@ float3 HeadMarkings(float3 p,bool wolf,bool elder,float3 dye,out float coverage)
                   smoothstep(1.019,1.125,y)*smoothstep(.162,.213,x);
  float central=1-smoothstep(wolf?.049:.071,wolf?.085:.124,x);
  float variation=Noise(p.zy*float2(29,84)+p.x*37)-.5;
- float bridge=1-smoothstep(wolf?.879:1.071,wolf?.943:1.316,z+.038*variation);
+ float bridge=1-smoothstep(wolf?.862:.951,wolf?.952:1.294,z+.045*variation);
  float maxY=wolf?1.181:1.217;
  float face=reach*back*(1-pinna)*bridge*(1-smoothstep(maxY-.059,maxY,y));
  face*=smoothstep(wolf?.743:.505,wolf?.813:.611,y);
@@ -235,8 +247,11 @@ float3 HeadMarkings(float3 p,bool wolf,bool elder,float3 dye,out float coverage)
  float3 base=lerp(dye,pigment,coverage*(wolf?.884:.69));
  // Keep the nap on the cupped ears in their own frame, shading the
  // cartilage with the mesh colour. The ear behind the cup is darker.
+ // Include depth on the folded edge, where a frontal projection has
+ // almost no width and turns individual light hairs into stripes.
  float2 ear=wolf?float2(.747+(x-.133)*.79+.28*(y-1.22),.171-(y-1.22)*.81):
                  float2(.782+(x-.334)*.49+.073*(y-1.174),.214-(y-1.174)*.691);
+ ear+=float2(-.53,.31)*(z-(wolf?.543:.713))+.011*variation;
  float2 uv=clamp(ear,wolf?float2(.655,.044):float2(.657,.074),
                      wolf?float2(.84,.329):float2(.921,.354));
  float3 roots=wolf?surfaceColorSmall.Sample(surfaceSampler,float3(uv.x*.5,uv.y,4)).rgb:
@@ -246,7 +261,7 @@ float3 HeadMarkings(float3 p,bool wolf,bool elder,float3 dye,out float coverage)
  float2 bowl=wolf?float2((x-(p.x>0?.136:.116))/.057,(y-1.222)/.077):
                    float2((x-.319-.34*(y-1.17))/.092,(y-1.183)/.121);
  float hollow=(1-smoothstep(.48,1.2,length(bowl)+.17*variation))*inCup;
- return lerp(base,roots*(.52+.63*saturate(2*dye.g)),earBase*(.18+.291*inCup))*(1-.46*hollow*earBase);
+ return lerp(base,roots*(.52+.63*saturate(2*dye.g)),earBase*(.11+.255*inCup))*(1-.46*hollow*earBase);
 }
 
 )" R"(
@@ -279,10 +294,13 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
    float distal=smoothstep(.39,.89,t+.19*(guard-.5));
    float tip=smoothstep(.74,.99,t+.094*(guard-.5));
    float body=smoothstep(.27,.65,p.y)*(1-smoothstep(wolf?.53:.8,wolf?.81:1.1,p.z));
-   float pale=smoothstep(.50,.913,shade);
-   float band=lerp(.81,1.07,distal)+pale*distal*(wolf?.43:.58);
-   band-=smoothstep(.55,.89,guard)*tip*(wolf?.48:.23);
-   if(!wolf)band=lerp(1,band,.43+.34*body);
+   float pale=smoothstep(.52,.935,shade);
+   // The pale band sits below the black tip on a wolf. On a boar
+   // isolated pale ends sit against a much darker, longer shaft.
+   float saddle=body*smoothstep(.664,1.07,p.y-.17*abs(p.x));
+   float band=lerp(.816,1.051,distal)+pale*distal*(wolf?.405:.414);
+   band-=smoothstep(.4,.88,guard)*tip*(wolf?.39+.24*saddle:.17);
+   if(!wolf)band=lerp(1,band,.47+.31*body);
    // Only unexpanded ribbons need alpha cutouts and multiple shafts.
    float width=fwidth(u);
    float filaments=1-smoothstep(.047,.23,width);
@@ -295,8 +313,8 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
      clip(lerp(1,profile,1-smoothstep(.083,.54,width))-.39);
    }
    float root=smoothstep(.04,.41,t);
-   float value=(.79+.38*guard)*lerp(1,band,.64+.36*body)*(1+.28*strand*filaments);
-   float3 endColour=dye+min(.17,dye*.56)*pale*distal*(1-.79*head);
+   float value=(.842+.306*guard)*lerp(1,band,.64+.36*body)*(1+.17*strand*filaments);
+   float3 endColour=dye+min(wolf?.148:.104,dye*.47)*pale*distal*(1-.79*head);
    albedo=endColour*value*lerp(.9-.12*body,1,root);
    roughness=lerp(.91,wolf?.72:.65,distal)+.046*(shade-.5);
    slope=0;
@@ -332,7 +350,7 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
           float2(dot(q,float3(.73,-.13,-.67)),dot(q,float3(.44,.83,.33))));
  float flankNap=CoatWeave(flank*(wolf?2.32:1.94),wolf);
  float skullNap=CoatWeave(cheek*(wolf?3.31:2.8),wolf);
- float earNap=CoatWeave(ear*4.98+.41*bend,wolf)*(wolf?.64:.31);
+ float earNap=CoatWeave(ear*4.98+.41*bend,wolf)*(wolf?.49:.24);
  float legNap=CoatWeave(leg*4.05,wolf);
  float topNap=CoatWeave(back*(wolf?2.87:2.17),wolf);
  float frontNap=CoatWeave(front*3.57,wolf);
@@ -350,7 +368,18 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
  slope=float2(ddx(pile),ddy(pile));
  float bright=smoothstep(.051,.42,grain);
  float painted=max(head,.73*mantle);
- float3 exposed=dye+bright*min(.101,dye*.24)*(1-.93*painted);
+ float3 exposed=dye+bright*min(.086,dye*.22)*(1-.93*painted);
+ if(!wolf) {
+   // Short bristles taper to the rooting disc. Break up the abrupt
+   // transition from the long hairs on the cheek to the upper snout.
+   float muzzle=smoothstep(.899,1.12,z)*(1-smoothstep(1.18,1.331,z+.053*skullNap));
+   float crown=smoothstep(.54,.798,y+.38*(z-1.12));
+   float hair=smoothstep(-.046,.33,skullNap);
+   float3 bridge=lerp(float3(.143,.126,.109),float3(.334,.299,.258),hair);
+   exposed=lerp(exposed,bridge,crown*muzzle*.49);
+   float browHair=smoothstep(.72,.923,y)*head*(1-pinna);
+   exposed*=1+.17*browHair;
+ }
  albedo=exposed*clamp(1+grain*lerp(wolf?1.51:1.18,.43,painted),.56,1.39);
  roughness=clamp((wolf?.858:.826)-.36*grain,.63,.96);
 }

@@ -58,7 +58,10 @@ void MarkRails(visual::Geometry& mesh) {
 // Coats and shoulder pelts use pairs of vertices along each lock. Reserve
 // the fractional bits of the GPU material word for strip coordinates. Neither
 // the RGB dye nor the serialized material IDs and bone weights are changed.
-void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInfluence>* mantle=nullptr,bool wolf=false) {
+void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInfluence>* mantle=nullptr,
+              atlas::Frontier actor=atlas::Frontier::Count) {
+ const bool wolf=actor>=atlas::Frontier::Wolf && actor<atlas::Frontier::Boar;
+ const bool animal=actor>=atlas::Frontier::Wolf && actor<atlas::Frontier::Count;
  const unsigned rows=lod?3:4,stride=rows*2;
  // A yoke also contains lining and metalwork. Only the final run of
  // paired, tapered strips is a pelt. Leave ordinary triangles alone.
@@ -71,6 +74,7 @@ void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInflue
    const auto id=mesh.indices[start+j];
    if(id<first || (id-first)/stride!=j/(3*(stride-2)))return;
  }
+ if(animal)atlas::detail::LayCoat(mesh,first,rows,!wolf);
  for(unsigned j=0;j<count;++j) {
    auto& dye=mesh.vertices[first+j].color;
    if(dye.w!=float(visual::Material::Fur))continue;
@@ -80,7 +84,7 @@ void MapLocks(visual::Geometry& mesh,unsigned lod,std::vector<visual::SkinInflue
    const unsigned row=(j%stride)/2,seed=1+(j/stride)%63;
    const unsigned code=seed*16+(j%2)*8+row*6/(rows-1);
    dye.w+=code/1024.f;
-   if(wolf) {
+   if(animal) {
      // Use the same pixel coverage filter as the near fibres. Each distant
      // tuft is one broad strip. Thin its edges and tips in strip space so
      // the guard hairs do not turn into solid white needles at the switch.
@@ -397,7 +401,7 @@ bool Renderer::CreatePipeline(const visual::BodyGeometry* previewBody,resources:
        authored::wolf::FitMouth(part,skin,true,(i-atlas::firstEnemy)%atlas::lods);
      // Hooves and claws precede the contiguous strip run, like a yoke lining.
      const bool animal=i>=atlas::Slot(atlas::Frontier::Wolf);
-     if(animal)MapLocks(part,(i-atlas::first)%atlas::lods,&skin,actor<atlas::Frontier::Boar);
+     if(animal)MapLocks(part,(i-atlas::first)%atlas::lods,&skin,actor);
      // The authored cage retains the full silhouette. Reuse its indices
      // for both shadow cascades, without drawing individual hairs there.
      if(i==atlas::Slot(actor) && part.vertices.size()>UINT16_MAX) {
@@ -930,8 +934,20 @@ unsigned Renderer::DrawAnimatedAsset(authored::Asset asset,const XMFLOAT3& posit
    // Both mesh and fittings share the same bind-space texture family.
    // Normal columns' w components are unused by the direction transform.
    item.instance.normal._14=asset==authored::Asset::Wolf?1.f:asset==authored::Asset::Boar?2.f:3.f;
-   if(asset==authored::Asset::Wolf || asset==authored::Asset::Boar)
+   if(asset==authored::Asset::Wolf || asset==authored::Asset::Boar) {
      item.instance.normal._24=(model==atlas::Frontier::Leader || model==atlas::Frontier::Matriarch)?1.f:0.f;
+     // The presentation clock already has a per-animal offset. A quick
+     // downstroke and a slower re-opening also work with a paused clock.
+     const bool wolf=asset==authored::Asset::Wolf;
+     const float period=wolf?8.81f:10.19f;
+     const float t=std::fmod(std::isfinite(time)?std::abs(time):0.f,period);
+     const auto blink=[&](float at){
+       const float k=std::clamp((t-at)/(t<at?-.071f:.143f),0.f,1.f);
+       return 1-k*k*(3-2*k);
+     };
+     const float shutter=blink(wolf?2.83f:3.22f)+blink(wolf?6.11f:7.96f);
+     item.instance.normal._34=std::clamp(shutter*(1-gesture.beast.attack.weight)+gesture.collapse,0.f,1.f);
+   }
    item.radius=std::max(item.radius,meshes_[atlas::Slot(model)].radius+1.f);
    if(detail>=3)item.reserved|=std::uint8_t((unsigned(model)+1)<<2);
    else world_[atlas::Slot(model)+std::min(detail,atlas::lods-1)].push_back(item);

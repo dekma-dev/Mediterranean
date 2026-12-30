@@ -109,6 +109,67 @@ inline void Forge(visual::BodyGeometry& body) {
   out.swap(indices);
 }
 
+// Set the flow on the actual guides. The field mesh, shadow and expanded
+// coat use the same sweep. Keep the two root points and the section widths.
+inline void LayCoat(visual::Geometry& mesh,std::size_t firstGuide,unsigned rows,bool boar) {
+  const auto ramp=[](float lo,float hi,float x) {
+    const float k=std::clamp((x-lo)/(hi-lo),0.f,1.f);return k*k*(3-2*k);
+  };
+  auto& v=mesh.vertices;
+  for(auto i=firstGuide;i+2*rows<=v.size();i+=2*rows) {
+    const auto centre=[&](unsigned j){
+      const auto& a=v[i+2*j].position;
+      return Offset(a,Diff(v[i+2*j+1].position,a),.5f);
+    };
+    const Point p=centre(0),d=Diff(centre(rows-1),p);
+    const float len=std::sqrt(Dot(d,d));
+    if(len<.011f)continue;
+    const auto up=Unit(Offset(v[i].normal,v[i+1].normal,1),{0,1,0});
+    const float x=std::abs(p.x);
+    // Hair behind the ears radiates around the jaw. Along the ribcage
+    // the coat parts at the spine and falls progressively more steeply.
+    const float cheek=ramp(boar?.57f:.38f,boar?.89f:.65f,p.z);
+    const float root=ramp(boar?.4f:.35f,boar?.65f:.57f,p.y);
+    const float flank=ramp(.04f,boar?.275f:.164f,x);
+    const float shoulder=ramp(-.09f,.27f,p.z)*(1-cheek);
+    const float tail=boar?0:1-ramp(-.92f,-.61f,p.z);
+    const float trunk=root*(1-tail)*(1-ramp(boar?1.07f:.78f,boar?1.24f:.875f,p.z))*
+      (1-cheek*ramp(boar?1.01f:1.075f,boar?1.13f:1.142f,p.y));
+    const float streak=std::sin(19*p.z-11*p.y+8*p.x+std::sin(23*p.x+12*p.y));
+    const float breast=ramp(boar?.49f:.27f,boar?.67f:.43f,p.z)*(1-ramp(.62f,.885f,p.y));
+    const float fall=flank*(boar?.55f:.92f)+.59f*shoulder+.17f*streak+1.48f*breast;
+    Point sweep{p.x*(.85f+2.9f*cheek),-fall+.29f, -1.f+.34f*flank};
+    sweep=Offset(sweep,up,-Dot(sweep,up));
+    const auto along=Unit(d,{0,0,-1});
+    const float fluff=std::clamp(Dot(along,up),.055f,.53f);
+    const auto comb=Unit(Offset(Unit(sweep,along),up,fluff),along);
+    const float lay=trunk*(boar?.58f:.49f)*ramp(-.89f,-.24f,Dot(comb,along));
+    auto tip=Unit(Offset(along,Diff(comb,along),lay),along);
+    // Stiffer guard hairs on the boar's neck. Flatten the breaks between
+    // successive locks on the wolf's brush without lifting the tailbone.
+    const float crest=ramp(-.19f,.29f,p.z)*(1-ramp(.48f,.64f,p.z));
+    const float crown=boar?crest*(1-ramp(.034f,.197f,x))*ramp(.97f,1.142f,p.y)*ramp(.016f,.055f,len):0;
+    tip=Offset(tip,up,.21f*tail);
+    auto shift=Diff(Offset({},tip,len*(1+.085f*trunk*streak+.24f*tail)),d);
+    if(crown>0) {
+      // Above the shoulder shield the longer bristles rise away from
+      // the undercoat. Break up the skyline in small irregular bundles.
+      const float bundle=std::sin(76*p.z+21*p.x+2*streak);
+      const float rise=crown*std::min(.110f,1.02f*len)*(.84f+.12f*bundle+.04f*streak);
+      shift.y+=rise;
+      shift.z-=rise*(.33f+.10f*bundle);
+    }
+    for(unsigned j=1;j<rows;++j) {
+      const float t=float(j)/(rows-1);
+      for(unsigned k=0;k<2;++k) {
+        auto& pos=v[i+2*j+k].position;
+        pos=Offset(pos,shift,t*(.58f+.42f*t));
+        pos=Offset(pos,up,(boar?.13f:.21f)*trunk*len*t*(1-t));
+      }
+    }
+  }
+}
+
 // Each four-row groom guide describes a ribbon of undercoat. Split the
 // width into tapered, slightly diverging guard hairs. Anchor both edges
 // and all descendants to one root even across the jaw and paw joints.
@@ -163,6 +224,9 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
     const float ridge=std::clamp((p0.y-(bristles?.78f:.53f))*3.5f,0.f,1.f);
     const float neck=std::clamp(((bristles?.94f:.539f)-p0.z)*4.f,0.f,1.f);
     const float loft=ridge*neck;
+    // Coarser guard hairs stand out against the finer flank coat.
+    const float mane=bristles?loft*std::clamp(1.4f-std::abs(p0.x)*7.f,0.f,1.f)*
+      std::clamp(1.7f-std::abs(p0.z-.27f)*4.f,0.f,1.f):0;
     const float comb=std::sin(49*p0.z+23*p0.x+3*std::sin(17*p0.y-9*p0.z));
     const float tuft=std::sin(77*p0.x-29*p0.y+17*p0.z+comb);
     // Long winter guard hairs turn back over the ruff and the flanks.
@@ -186,15 +250,15 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
     for(unsigned s=0;s<strands;++s) {
       const float u=(s+.1f+.80f*noise())/strands-.5f;
       const bool guard=noise()<(bristles?.64f:.43f);
-      const float reach=(guard?.82f+.27f*noise():.46f+.39f*noise())*
-        (1.f+loft*(.067f*comb+.051f*tuft));
-      const float splay=(noise()-.5f)*std::min(.344f*length,width*2.16f);
-      const float wave=(noise()-.5f)*length*(bristles?.031f:.067f);
+      const float reach=(guard?.81f+.25f*noise():.48f+.35f*noise())*
+        (1.f+loft*(.042f*comb+.034f*tuft));
+      const float splay=(noise()-.5f)*std::min(.28f*length,width*(bristles?1.28f:1.84f));
+      const float wave=(noise()-.5f)*length*(bristles?.017f:.049f);
       const float rise=length*((guard?.014f:-.018f)+(noise()-.5f)*.093f+
         loft*((bristles?.060f:.025f)+.032f*comb));
       const float tone=.826f+.24f*noise()+(guard?.014f:0.f);
       const float roll=(noise()-.5f)*(bristles?.39f:.28f);
-      const float radius=width*(.55f+.32f*noise())/strands;
+      const float radius=(1+1.74f*mane)*width*((guard?.55f:.68f)+.22f*noise())/strands;
       const unsigned code=16*(1+unsigned(63*noise()));
       const auto offset=unsigned(v.size())-base;
       for(unsigned row=0;row<4;++row) {
@@ -203,13 +267,14 @@ inline unsigned Comb(visual::BodyGeometry& body,bool bristles) {
         const auto normal=v[base+2*row].normal;
         auto p=sample(t*reach);
         // Gather the fibres into smaller locks before fanning out the ends.
-        const float cluster=(u<.094f*curl?-.24f:.24f)-u;
-        const float group=width*cluster*(bristles?.36f:.14f+.32f*longHair)*t*(1-t)*4;
+        const float centre=std::floor((u+.5f)*3.f)/3.f-1.f/3.f;
+        const float cluster=centre+.042f*curl-u;
+        const float group=width*cluster*(bristles?.19f:.12f+.22f*longHair)*t*(1-t)*4;
         p=Offset(p,sideAxis,u*width*(1-.31f*t)+splay*t*t+wave*t*(1-t)*4+group);
         const float arc=longHair*length*t*t;
-        p.x+=arc*(.064f*tuft+.051f*curl);
-        p.y-=arc*t*((bristles?.041f:.131f)+.054f*curl);
-        p.z-=arc*((bristles?.064f:.119f)+.089f*comb);
+        p.x+=arc*(.037f*tuft+.036f*curl);
+        p.y-=arc*t*((bristles?.058f:.121f)+.036f*curl);
+        p.z-=arc*((bristles?.081f:.099f)+.051f*comb);
         p=Offset(p,normal,rise*t*(1.7f-.7f*t));
         p=Offset(p,normal,arc*((guard?.089f:.021f)+.046f*curl));
         // Give the rasterizer a footprint even at the taper. Retain

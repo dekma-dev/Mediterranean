@@ -1503,6 +1503,12 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   // contact tick. No extra integration during colour or shadow rendering.
   if(player.health>0)playerAnimation_.UpdateCloak(dt,player.movementDistance,player.verticalSpeed,
     forwardAcceleration,rootYawRate);
+  std::optional<CharacterPose> defender;
+  const auto guardPose=[&]() -> const CharacterPose& {
+    if(!defender)defender=BuildCharacterPose(playerPose_.attack,playerPose_.gait,player.outfit.shield,
+      playerAnimation_.pose,weaponForm,player.outfit.model);
+    return *defender;
+  };
   const auto& enemies=scene_.Combatants();
   presentation::Bind(enemyActors_,enemies,scene_.Trainer());
   for (std::size_t i=0;i<enemyActors_.size();++i) {
@@ -1557,7 +1563,31 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
         if(h.phase==Phase::Lock || h.phase==Phase::Stamp)
           pose.windup=pose.WindupDuration()*(h.Pulse()?std::max(0.f,1-h.time/rpg::TuskHunt::warn):1-h.Fraction());
         actor.beast.Update(dt,pose,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
-      } else actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
+      } else {
+        auto target=p;
+        if(enemy.kind==rpg::EnemyKind::Wolf && enemy.windup>0 && player.outfit.shield &&
+           player.guardWindow>0 && player.barrier>0 && active && detailed) {
+          // A raised plate intercepts the bite before the chest. Project
+          // only along the committed heading, so a dodge cannot steer it.
+          // BeastLocomotion freezes the distance at hind-foot takeoff.
+          const float sx=std::sin(enemy.facing),sz=std::cos(enemy.facing);
+          const auto plate=SpellReleasePoint(guardPose(),true);
+          const float scale=visual::ModelScale(player.outfit.model);
+          const float plateX=scale*(c*plate.x+s*plate.z);
+          const float plateZ=scale*(c*plate.z-s*plate.x);
+          const float lateral=(p.x+plateX-enemy.position.x)*sz-(p.z+plateZ-enemy.position.z)*sx;
+          if(s*sx+c*sz<-.25f && std::abs(lateral)<.52f*scale) {
+            // The open mandible trails the nasal tip by a different
+            // distance in the low snap and the leader's overhead bite.
+            const bool leader=presentation::BeastLocomotion::Elite(enemy);
+            const float inset=leader?.18f:.30f;
+            const float stop=std::clamp(-sx*plateX-sz*plateZ-inset,0.f,leader?.334f:.181f);
+            target.x-=sx*stop;
+            target.z-=sz*stop;
+          }
+        }
+        actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&target,obstruction);
+      }
       for(unsigned contact=0;contact<actor.beast.feet.count;++contact)creatureSteps_.Add(actor.beast.feet.events[contact],p);
       actor.motion.phase=actor.beast.phase;
       actor.animation.pose.travel=actor.beast.travel;
@@ -1581,12 +1611,6 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     enemyActors_[i].animation.pose.motion=enemyActors_[i].animation.locomotion.pose;
   }
   UpdateFaces(dt);
-  std::optional<CharacterPose> defender;
-  const auto guardPose=[&]() -> const CharacterPose& {
-    if(!defender)defender=BuildCharacterPose(playerPose_.attack,playerPose_.gait,player.outfit.shield,
-      playerAnimation_.pose,weaponForm,player.outfit.model);
-    return *defender;
-  };
   const auto plateCenter=[&] {
     return castfx::FromPose(guardPose(),{player.position.x,player.worldHeight,player.position.z},
       playerPose_.facing,weaponForm,true,hasWeapon,player.health>0,player.outfit.model).focus;

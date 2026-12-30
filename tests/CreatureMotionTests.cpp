@@ -178,7 +178,94 @@ void WolfMotion() {
    for(const auto& s:skin)Check(std::abs(s.weights.x+s.weights.y+s.weights.z+s.weights.w-1)<.001f,"Invalid wolf skin weight");
  }
 }
+void BoarMotion() {
+ using namespace authored;
+ using B=bestiary::Action;
+ for(auto role:{bestiary::Role::Boar,bestiary::Role::Matriarch}) {
+   // A follow-up turns the shoulder and snout through the cone, but
+   // must not drag the ground-contact targets in the same arc.
+   for(float progress:{.25f,.75f}) {
+     rpg::Enemy e;e.id=408;e.kind=rpg::EnemyKind::Boar;e.elite=role==bestiary::Role::Matriarch;
+     e.position={-38.5f,24.7f};e.health=e.MaxHealth();e.state=rpg::EnemyState::Pursuing;
+     e.followUp=true;e.windup=(1-progress)*e.WindupDuration();
+     presentation::BeastLocomotion b;b.Reset(e.id);b.Place(e);
+     motion::MovementSample m{};
+     b.Update(1.f/60,e,m,{},1,true);
+     auto g=b.gesture;
+     const float side=progress<.5f?1.f:-1.f;
+     Check(side*g.yaw>.08f && side*g.headYaw>.12f,"Boar follow-up lost the shoulder or tusk sweep");
+     const auto sweep=Pose(A::Boar,0,0,0,0,g);
+     g.headYaw=g.yaw=0;
+     const auto neutral=Pose(A::Boar,0,0,0,0,g);
+     for(unsigned i=0;i<4;++i)
+       Check(Distance(quadruped::Paw(sweep,A::Boar,i),quadruped::Paw(neutral,A::Boar,i))<.001f,
+             "Boar follow-up rotated the hoof targets");
+   }
+   for(auto action:{B::Break,B::Stagger}) {
+     Gesture g;g.beast.role=role;
+     const auto& clip=bestiary::Get(role,action);
+     float lift=0,step=0;
+     for(unsigned k=clip.marks[0];k<=clip.marks[2];++k) {
+       g.beast.reaction={action,float(k),1};
+       const auto pose=Pose(A::Boar,0,0,0,0,g);
+       unsigned grounded=0;
+       for(unsigned i=0;i<4;++i) {
+         const auto pad=quadruped::Paw(pose,A::Boar,i);
+         const auto rest=quadruped::Limb(A::Boar,i).paw;
+         lift=std::max(lift,pad.y-rest.y);step=std::max(step,rest.z-pad.z);
+         if(Distance(pad,rest)<.0001f)++grounded;
+       }
+       Check(grounded>=2,"Boar flinch unloaded both diagonals");
+     }
+     Check(lift>.05f && step>.05f,"Boar lost the authored recoil step");
+     g.beast.moving=g.beast.bound=1;g.beast.cycle=.37f;
+     g.beast.reaction.frame=float(clip.marks[1]);
+     const auto rushing=Pose(A::Boar,0,0,0,0,g);
+     g.beast.reaction={};
+     const auto stride=Pose(A::Boar,0,0,0,0,g);
+     for(unsigned i=0;i<4;++i)
+       Check(Distance(quadruped::Paw(rushing,A::Boar,i),quadruped::Paw(stride,A::Boar,i))<.0001f,
+             "Recoil moved a galloping hoof");
+   }
+   for(auto action:{B::Prowl,B::Bound,B::Retreat,B::Maul,B::Snap}) {
+     const auto& clip=bestiary::Get(role,action);
+     float low=10,high=-10,lift[4]={};
+     unsigned airborne=0;
+     for(unsigned frame=0;frame<120;++frame) {
+       Gesture g;
+       auto& b=g.beast;b.role=role;
+       const float u=frame/120.f;
+       if(action<=B::Retreat) {
+         b.cycle=u;b.moving=1;b.bound=action==B::Bound?1.f:0.f;b.reverse=action==B::Retreat?1.f:0.f;
+       } else b.attack={action,clip.End()*u,1};
+       const auto pose=Pose(A::Boar,u,0,0,0,g);
+       Finite(pose);
+       const auto nose=quadruped::Point(pose,1,{0,.78f,1.105f});
+       low=std::min(low,nose.y);high=std::max(high,nose.y);
+       bool flying=true;
+       for(unsigned i=0;i<4;++i) {
+         const auto toe=articulation::Sole(pose,A::Boar,i,true);
+         const auto heel=articulation::Sole(pose,A::Boar,i,false);
+         const float clearance=std::min(heel.y,toe.y);
+         Check(clearance>-.0001f,"Cloven hoof crosses the floor before terrain IK");
+         lift[i]=std::max(lift[i],clearance);
+         flying&=clearance>.008f;
+         if(action<=B::Retreat && b.Stance(i))
+           Check(std::abs(heel.y-toe.y)<.0001f && clearance<.008f,"Loaded boar hoof tips off the ground");
+       }
+       if(flying)++airborne;
+     }
+     if(action==B::Bound) {
+       Check(airborne>0 && high-low<.16f,"Boar gallop lost suspension or rocks the whole skull");
+       for(float h:lift)Check(h>.062f,"Boar drags a hoof during recovery");
+     }
+     if(action==B::Snap || action==B::Maul)
+       Check(!airborne && high-low>.26f && std::max(lift[0],lift[1])>.075f,"Boar toss lost its planted lead step");
+   }
+ }
+}
 void DistalJoints() {
+ BoarMotion();
  WolfMotion();
  WolfCarriage();
  // Both variants lead with different legs. The loaded hock must stay
@@ -297,7 +384,8 @@ void DistalJoints() {
    for(unsigned i=0;i<4;++i) {
      const unsigned upper=articulation::shoulder+i,lower=articulation::shank+i,foot=articulation::hoof+i;
      const float x=(i&1)?-.274f:.274f;
-     XMFLOAT3 a{x,.762f,i<2?.458f:-.406f},b{x,.369f,i<2?.342f:-.567f},c{x,.081f,i<2?.414f:-.396f};
+     XMFLOAT3 a{x,.762f,i<2?.458f:-.406f},b{x,.369f,i<2?.342f:-.567f};
+     const XMFLOAT3 c{(i&1)?-.241f:.241f,.155f,i<2?.418f:-.489f};
      auto hip=Point(pose,upper,a),knee=Point(pose,lower,b),hoof=Point(pose,foot,c);
      Check(Distance(knee,Point(pose,upper,b))<.0001f && Distance(hoof,Point(pose,lower,c))<.0001f,"Separated boar hock or hoof");
      Check(std::abs(Distance(hip,knee)-Distance(a,b))<.0001f &&
@@ -782,6 +870,8 @@ void Hunt() {
          const float height=jaw.y-rpg::WorldMap::Height(s.Player());
          if(expected!=O::Miss)Check(gap<.56f && height>.25f && height<1.5f,"Distant or buried animal hit");
          else Check(gap>1.8f,"Missed animal steered after the player");
+         if(take.wolf && expected==O::Absorbed)
+           Check(gap>.36f,"Wolf jaw continued through a raised shield toward the player");
          if(hz==60)std::cout<<"Hunt "<<i<<" gap "<<gap<<" height "<<height<<"\n";
        }
      }

@@ -58,17 +58,17 @@ struct BeastLocomotion {
    // Small integration steps keep the phase matched to the changing clip blend
    // at different frame rates. A stationary collider never advances the stride.
    for(float elapsed=0;elapsed<dt;) {
-     const float h=std::min(wolf && distance>0?1.f/720:1.f/240,dt-elapsed);
+     const float h=std::min(distance>0?1.f/720:1.f/240,dt-elapsed);
      const float middle=motion::Ease(speed,targetSpeed,14.f,h*.5f);
      const bool back=movement.forward<-.1f;
      const float reverse=motion::Ease(performance.reverse,back?1.f:0.f,16.f,h*.5f);
      // Changing gait moves four different touchdown markers. Limit that
      // motion independently of acceleration so a foot cannot reverse in air.
      const float desired=BeastPerformance::Bound(middle,wolf),previous=strideBlend;
-     if(wolf && distance>0)strideBlend=std::clamp(desired,previous-3.2f*h,previous+3.2f*h);
-     const float blend=wolf?.5f*(previous+strideBlend):desired;
+     if(distance>0)strideBlend=std::clamp(desired,previous-3.2f*h,previous+3.2f*h);
+     const float blend=.5f*(previous+strideBlend);
      const float stride=BeastPerformance::Stride(gesture.beast.role,blend,reverse);
-     const float step=(wolf && distance>0?.22f*targetSpeed+.78f*middle:targetSpeed)*h/stride;
+     const float step=(distance>0?.22f*targetSpeed+.78f*middle:0.f)*h/stride;
      // Retreat has a forward-running clock and its own reversed footwork.
      // Keep the signed phase for the legacy presentation interface.
      phase=std::remainder(phase+step*motion::tau*(back?-1.f:1.f),motion::tau);
@@ -99,11 +99,14 @@ struct BeastLocomotion {
    performance.Update(gesture.beast,dt,enemy.stunned>0?0.f:enemy.windup,enemy.WindupDuration(),
      releaseAge,speed,active,struck,outcome,distance>0,obstruction);
    auto& body=gesture.beast;
-   if(wolf && distance>0)body.bound=strideBlend;
+   if(distance>0)body.bound=strideBlend;
    if(wolf && outcome!=rpg::BeastOutcome::None) {
      // Start out on the unloaded diagonal. Cache the nearest unwrapped
      // phase just once: changing paths half-way through a step pops a paw.
      returnPhase=Elite(enemy)?.10f:.60f;
+     // For a running contact, keep the lead that was actually in the
+     // air. The default unloaded diagonal is for a standing bite.
+     returnPhase+=std::remainder(body.cycle-returnPhase,1.f)*BeastPerformance::Smooth(body.moving/.62f);
      const float end=returnPhase+lunge/bestiary::Get(body.role,bestiary::Action::Retreat).stride;
      exitPhase=end+std::remainder(body.cycle-end,1.f);
    }
@@ -142,10 +145,14 @@ struct BeastLocomotion {
        const float resume=exitPhase+std::remainder(body.cycle-exitPhase,1.f);
        const float join=smooth((t-.21f)/.79f)*body.moving;
        const float clockPhase=returnPhase+step+(resume-returnPhase-step)*join;
+       // If contact follows a sprint, the outgoing gallop is still
+       // visible during the first part of the return. Cross the shortest
+       // phase arc as it unloads instead of snapping to the retreat lead.
+       const float hold=smooth(body.moving/.54f)*(1-smooth(t/.39f));
        body.cycle=clockPhase-std::floor(clockPhase);
        // When stationary the incoming clip is idle. Fade directly to
        // retreat, without traversing a forward stride on the way.
-       body.reverse=performance.reverse+(1-performance.reverse)*(1-body.moving*(1-blend));
+       body.reverse=performance.reverse+(1-performance.reverse)*(1-body.moving*(1-blend))*(1-hold);
        body.moving+=(1-body.moving)*blend;
      }
    }
@@ -169,6 +176,14 @@ struct BeastLocomotion {
    const float t=float(std::fmod(clock,double(motion::tau)*20)),sniff=std::pow(std::max(0.f,std::sin(t*.65f)),4.f)*idleBlend;
    gesture.headPitch=(wolf?.10f:.16f)*sniff;
    gesture.headYaw=std::sin(t*.7f)*(wolf?.16f:.08f)*idleBlend;
+   if(!wolf && enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
+     // Sweep the tusks across the locked cone before sampling contact.
+     // Turning the instance after IK also turned the planted hooves.
+     const float u=std::clamp(1-enemy.windup/enemy.WindupDuration(),0.f,1.f);
+     const float sweep=std::sin(u*motion::tau)*std::sin(u*motion::tau*.5f);
+     gesture.yaw+=.15f*sweep;
+     gesture.headYaw+=.24f*sweep;
+   }
    gesture.ears=std::pow(std::max(0.f,std::sin(t*2.1f)),12.f)*.13f*idleBlend;
    gesture.tail=std::sin(t*1.7f)*.12f*idleBlend;
    const float load=active && enemy.windup>0?combat::Smooth(1-enemy.windup/enemy.WindupDuration()):0;

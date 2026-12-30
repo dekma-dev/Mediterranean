@@ -51,6 +51,93 @@ inline DirectX::XMMATRIX Align(DirectX::FXMVECTOR from,DirectX::FXMVECTOR to) {
  }
  return XMMatrixRotationAxis(XMVector3Normalize(axis),std::acos(dot));
 }
+// The six imported boar tracks drive the trunk and timing. A cloven foot
+// needs its own roll: the old rigid leg swung the hoof through the ground
+// in mid flight. Build the four distal frames in the support plane before
+// BoarLegs resolves the hocks and the muscular shoulder attachments.
+inline void BoarContacts(visual::BodyPalette& palette,const Gesture& gesture,float alive) {
+ using namespace DirectX;
+ using A=bestiary::Action;
+ const auto& p=gesture.beast;
+ const auto unit=[](float x){return std::isfinite(x)?std::clamp(x,0.f,1.f):0.f;};
+ const auto ramp=[&](float x){x=unit(x);return x*x*(3-2*x);};
+ const float move=unit(p.moving),back=unit(p.reverse),run=unit(p.bound)*(1-back);
+ const float duty=p.StanceFraction();
+ const float stride=(1-back-run)*bestiary::Get(p.role,A::Prowl).stride+
+                    run*bestiary::Get(p.role,A::Bound).stride-back*bestiary::Get(p.role,A::Retreat).stride;
+ const bool heavy=p.role==bestiary::Role::Matriarch;
+ const auto frame=SupportFrame(gesture,true);
+ const float strike=p.attack.action==A::Maul || p.attack.action==A::Snap?
+   unit(p.attack.weight)*(1-unit(p.reaction.weight)):0.f;
+ const float time=strike>0?p.attack.frame/bestiary::Get(p.role,p.attack.action).marks[1]:0.f;
+ const bool reacting=p.reaction.action==A::Break || p.reaction.action==A::Stagger;
+ const float recoil=reacting?ramp(p.reaction.weight/.72f)*(1-move):0.f;
+ float beat=0.f;
+ if(recoil>0) {
+   const auto& m=bestiary::Get(p.role,p.reaction.action).marks;
+   const float relative=p.reaction.frame-m[1];
+   beat=1+relative/float(relative<0?m[1]-m[0]:m[2]-m[1]);
+ }
+ for(unsigned i=0;i<4;++i) {
+   const auto leg=Limb(Asset::Boar,i);
+   const bool fore=i<2,lead=(i%2==0)==heavy;
+   const float side=i%2?-1.f:1.f;
+   const float phase=p.StepPhase(i);
+   const float u=unit((phase-duty)/(1-duty));
+   const float wave=std::sin(XM_PI*u),swing=wave*wave;
+   // Match the ground velocity on entry and departure. The rear foot
+   // trails for longer, the front one folds then reaches past the chest.
+   const float reach=fore?ramp((u-.34f)/.37f)*ramp((1-u)/.23f):
+                          ramp(u/.21f)*ramp((.58f-u)/.32f);
+   const float sweep=stride*(.5f*duty-phase+ramp(u));
+   float z=move*(sweep+run*(fore?.098f:-.127f)*reach);
+   float y=move*(swing*((fore?.074f:.073f)+(fore?.044f:.058f)*run)+.019f*reach*run);
+   // During the gather the hind cloven pair passes outside the forefeet.
+   const float lane=fore?ramp(u/.16f)*ramp((.72f-u)/.36f):ramp((u-.19f)/.39f)*ramp((1-u)/.17f);
+   float x=side*move*((fore?-.028f:.028f)*swing-.018f+(fore?-.055f:.063f)*lane*run);
+   // Split the short hook into a leading step, a catch on the other
+   // forefoot and a trailing brace. During a running charge the actual
+   // ground stride has priority over this in-place weight transfer.
+   const float step=fore?(lead?.49f:.758f):(lead?.89f:.211f);
+   const float span=fore?(lead?.38f:.352f):.341f;
+   const float brace=strike*(1-move);
+   const float out=ramp((time-step)/span);
+   const float reset=fore?ramp((time-(lead?1.36f:1.205f))/.41f):
+                          ramp((time-(lead?1.53f:1.233f))/.293f);
+   const float advance=brace*(out-reset);
+   const float lift=4*brace*(out*(1-out)+.61f*reset*(1-reset));
+   z+=advance*(fore?(lead?.23f:.153f):(lead?-.108f:-.075f));
+   x+=side*advance*(fore?.049f:.023f);
+   y+=lift*(fore?.108f:.064f);
+   const float roll=move*swing*((fore?.38f:.29f)+run*.18f)*(.86f+.83f*std::cos(XM_PI*u))+
+                    lift*(fore?.34f:.19f);
+   const auto marker=XMLoadFloat3(&leg.paw);
+   if(recoil>0) {
+     // Read the original, already blended reaction before replacing the
+     // single-bone driver. Remove the support frame so its bank and reach
+     // are not folded into the hoof displacement a second time.
+     const auto source=XMVector3TransformCoord(marker,XMLoadFloat4x4(&palette.joints[leg.upper]));
+     const auto delta=XMVector3TransformNormal(source-frame.transform.r[3],XMMatrixTranspose(frame.rotation))-marker;
+     // A hoof in the source can dip below ground. Catch the
+     // load on alternate diagonals, retaining the authored lateral check
+     // and backstep only on the unloaded pair. Planted targets win below.
+     const float peak=(fore==lead)?.69f:1.31f;
+     const float release=ramp(1-std::abs(beat-peak)/.31f);
+     const float trial=recoil*release;
+     x+=trial*std::clamp(XMVectorGetX(delta),-.11f,.11f);
+     z+=trial*std::clamp(XMVectorGetZ(delta),-.16f,.16f);
+     y+=trial*std::clamp(XMVectorGetY(delta),.063f,.11f);
+   }
+   auto goal=XMVector3TransformCoord(marker+XMVectorSet(x,y,z,0)*alive,frame.transform);
+   const auto& f=gesture.paws[i];
+   if(f.weight>0 && std::isfinite(f.target.x+f.target.y+f.target.z))
+     goal=XMVectorLerp(goal,XMLoadFloat3(&f.target),unit(f.weight)*alive);
+   const auto rotation=XMMatrixRotationX(roll*alive)*frame.rotation;
+   const auto transform=XMMatrixTranslationFromVector(-marker)*rotation*XMMatrixTranslationFromVector(goal);
+   XMStoreFloat4x4(&palette.joints[leg.upper],transform);
+   XMStoreFloat4x4(&palette.normals[leg.upper],rotation);
+ }
+}
 inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gesture) {
  using namespace DirectX;
  if(asset!=Asset::Wolf && asset!=Asset::Boar)return;
@@ -58,6 +145,10 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
  const float alive=1-std::clamp(std::isfinite(gesture.collapse)?gesture.collapse:0.f,0.f,1.f);
  const bool canine=asset==Asset::Wolf && gesture.beast.role<bestiary::Role::Boar;
  const auto& clip=gesture.beast;
+ if(asset==Asset::Boar && clip.Active() && clip.role>=bestiary::Role::Boar) {
+   BoarContacts(palette,gesture,alive);
+   return;
+ }
  const auto smooth=[](float x){x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
  const float run=canine?alive*std::clamp(clip.moving*clip.bound*(1-clip.reverse),0.f,1.f):0.f;
  const float gait=canine?alive*std::clamp(clip.moving,0.f,1.f):0.f;
@@ -86,6 +177,18 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      const float length=std::sqrt(std::max(0.f,span*span-lever.x*lever.x));
      lever.y=-length*std::cos(angle);lever.z=length*std::sin(angle);
    };
+   // A travelling wolf places its pads nearer the midline than its
+   // shoulders. Narrow the tracks together, leaving the swing leg room
+   // to pass outside below. Keep the spread of the forward bound.
+   const float trot=std::max(0.f,gait-run)*(1-std::clamp(clip.reverse,0.f,1.f));
+   if(trot>0) {
+     const float u=std::clamp((clip.StepPhase(i)-.58f)/.42f,0.f,1.f);
+     const float roll=std::sin(XM_PI*u);
+     pad.x+=(i%2?1.f:-1.f)*trot*(fore?.041f:.033f);
+     // The wrist folds while clearing the chest, then uncurls before
+     // the next load. Keep both endpoints at zero angular velocity.
+     toePitch[i]=trot*roll*roll*(fore?.32f:.14f);
+   }
    if(run>0) {
      // In stance dz/dphase is minus the ground distance per cycle.
      // Meet it at both ends of the swing with a cubic Hermite curve.
@@ -120,7 +223,7 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
        const float plant=smooth((phase-.758f)/.242f);
        aim(.65f-1.54f*extension+1.76f*gather-.22f*plant-.16f*stretch,run);
      }
-     toePitch[i]=run*up*up*(fore?.56f:.27f);
+     toePitch[i]+=run*up*up*(fore?.56f:.27f);
    }
    if(clip.attack.weight>0 && (clip.attack.action==bestiary::Action::Snap || clip.attack.action==bestiary::Action::Maul)) {
      const auto& marks=bestiary::Get(clip.role,clip.attack.action).marks;

@@ -38,7 +38,8 @@ struct BeastPerformance {
    const float drive=std::clamp((progress-start)/(1-start),0.f,1.f);
    // Decelerate into the grip. The bite still advances just a fraction
    // of a key during the first tick after contact, even at 30 Hz.
-   const float close=role<Role::Boar?drive*drive*(2.87f-1.87f*drive):drive*drive*(2.f-drive);
+   const float endRate=role<Role::Boar?.13f:.51f;
+   const float close=drive*drive*((3-endRate)-(2-endRate)*drive);
    const float t=drive>0?Mix(float(marks[0]),float(marks[1]),close):gather*marks[0];
    return {action,t,Smooth(progress/.27f)};
  }
@@ -59,11 +60,12 @@ struct BeastPerformance {
    if(advancing) {p.bound=Bound(speed,wolf);p.reverse=reverse;}
    // A full stride needs time to emerge from rest. A speed threshold
    // alone made the feet snap to the opposite end of a stride at push-off.
-   if(wolf && !advancing) {
+   if(!advancing) {
      // Preserve the outgoing support pose on the first braking tick.
      // Exponential decay here used to undo 35% of a stride in one frame.
      stopAge=std::min(1.f,stopAge+dt);
-     p.moving=stopFrom*(1-Smooth(stopAge/(p.role==Role::Leader?.252f:.228f)));
+     const float brake=wolf?(p.role==Role::Leader?.252f:.228f):(p.role==Role::Matriarch?.286f:.243f);
+     p.moving=stopFrom*(1-Smooth(stopAge/brake));
    } else {
      p.moving=motion::Ease(p.moving,advancing?Smooth(speed/.58f):0.f,advancing?17.f:13.f,dt);
      stopAge=0;stopFrom=p.moving;
@@ -98,8 +100,8 @@ struct BeastPerformance {
      // key. Brake continuously instead of freezing, then fast-forwarding.
      const float drive=p.role==Role::Leader?.28f:.228f;
      const float rate=.13f*(marks[1]-marks[0])*durationOut/(drive*(marks[2]-marks[1]));
-     const float recover=wolf?Smooth(u)+rate*u*(1-u)*(1-u):
-       Mix(Smooth(u),u*(2-u),Smooth((u-.09f)/.29f)*(missed?.28f:.46f));
+     const float tusk=.51f*(marks[1]-marks[0])*durationOut/((p.role==Role::Matriarch?.46f:.365f)*(marks[2]-marks[1]));
+     const float recover=Smooth(u)+(wolf?rate:tusk)*u*(1-u)*(1-u);
      p.attack={strike,Mix(float(marks[1]),float(marks[2]),recover),
        1-Smooth((recovery/durationOut-.48f)/.52f)};
    }

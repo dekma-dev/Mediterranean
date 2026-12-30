@@ -900,6 +900,29 @@ void SkinBody(inout InstanceIn i,uint4 joints,float4 weights) {
   float3 dz=(CoveredBodyPoint(i.p+float3(0,0,e),fitted)-CoveredBodyPoint(i.p-float3(0,0,e),fitted))/(2*e);
   i.n=i.n.x*cross(dy,dz)+i.n.y*cross(dz,dx)+i.n.z*cross(dx,dy);i.p=p;
  }
+ // Sweep the lid margins around the cornea in bind space. The upper
+ // lid travels farther than the lower one. Leave the corners anchored.
+ [branch] if(i.surface.x==22 && i.surface.w==0 && (i.n0.w==1 || i.n0.w==2) &&
+              i.n2.w>0 && (i.tint.w==14 || i.tint.w==0)) {
+   bool dog=i.n0.w==1;
+   float3 eye=float3(abs(bind.x),bind.yz)-(dog?float3(.1321,1.0406,.7171):float3(.1938,.9288,.9392));
+   if(dot(eye,eye)<.0016) {
+     float2 dir=dog?float2(.792,.61):float2(.846,.534);
+     float u=dot(eye.xz,float2(dir.y,-dir.x));
+     dir.x*=sign(bind.x);
+     float y=eye.y-(dog?.36:.26)*u;
+     float arc=saturate(1-u*u/(dog?.00057:.00084));
+     float weight=i.n2.w*arc*(1-smoothstep(.012,.025,abs(y)));
+     if(i.tint.w==14) {
+       float upper=smoothstep(-.005,.005,y);
+       i.p.y+=weight*lerp(.0085,-.0146,upper);
+       i.p.xz+=dir*weight*lerp(.0047,.0036,upper);
+     } else {
+       // The wet eye recedes slightly as the lids pass over its apex.
+       i.p.xz-=dir*(.0037*weight);
+     }
+   }
+ }
  // A tucked knee rolls into the flank. Redistribute the outer quadriceps
  // in bind space before skinning. The inverse transpose of this rank-one
  // displacement keeps the folds lit continuously across the transition.
@@ -983,6 +1006,7 @@ VOut VSBody(SkinIn v) {
    // The export split the very same pelt into Hair (front) and Fur (rear).
    if(o.creator.z<=2) {
        o.creator.w=v.object.n1.w;
+       o.creator.y=v.object.n2.w;
        if(o.material==12)o.material=17;
      }
    if(o.creator.z==5 && o.material!=17)o.creator.z=0;
@@ -1737,10 +1761,10 @@ float4 ShadeSurface(VOut i) {
      float r=length(uv);
      float blur=clamp(fwidth(r),.024,.39);
      float edge=1-smoothstep(.91-blur,1.09+blur,r);
-     float pupil=1-smoothstep(.362-blur*.46,.491+blur*.46,r);
+     float pupil=1-smoothstep(.423-blur*.46,.569+blur*.46,r);
      float spokes=Noise(uv/max(.035,r)*26.8+.38*r)-.5;
-     float lid=smoothstep(-.002,.009,local.y+.0016*uv.x);
-     float3 ring=canine?float3(.557,.406,.204):float3(.344,.235,.151);
+     float lid=smoothstep(-.003,.008,local.y-.0026*uv.x+.011*i.creator.y);
+     float3 ring=canine?float3(.513,.381,.211):float3(.336,.239,.17);
      ring*=.66+.37*smoothstep(.46,1.16,1.0-local.y*74)+.51*spokes*(1-smoothstep(.11,.34,blur));
      ring*=1-.69*smoothstep(.74,.977,r);
      albedo=lerp(float3(.018,.014,.012),ring,edge);
@@ -1751,17 +1775,18 @@ float4 ShadeSurface(VOut i) {
      float film=smoothstep(-.39,.43,uv.y)*(1-lid);
      // A reflected opening in the sky, filtered by projected pupil size.
      float2 highlight=uv-float2(i.tp.x>0?-.276:.276,.257);
-     float reflection=exp(-dot(highlight,highlight)/((canine?.013:.018)+.38*blur*blur));
+     float reflection=exp(-dot(highlight,highlight)/((canine?.021:.023)+.38*blur*blur));
      // Preserve a reflected skylight as the cornea drops below a few pixels.
      // Warm lower iris, cooler upper reflection under the eyelid.
      float horizon=exp(-abs(uv.y-.145+.226*uv.x*uv.x)*7.6)*edge;
      float lower=smoothstep(.13,.8,-uv.y)*edge*(1-pupil);
      albedo+=float3(.93,.96,1)*reflection*(1-.57*blur)+float3(.117,.143,.176)*(film+.58*horizon);
-     albedo+=float3(.114,.067,.023)*lower;
-     albedo+=ring*.207*edge*(1-pupil)*(1-.61*lid);
+     albedo+=float3(.077,.049,.023)*lower;
+     albedo+=ring*.144*edge*(1-pupil)*(1-.61*lid);
      albedo+=float3(.94,.966,1)*pow(sky,83)+float3(.34,.32,.27)*pow(ground,112);
+     albedo*=1-.89*smoothstep(.6,.975,i.creator.y);
      heightDerivative=0;
-     roughness=.19;
+     roughness=.19+.48*i.creator.y;
    } else if(!canine && i.tp.y>.528 && i.tp.y<.842 && i.tp.z>.925 && abs(i.tp.x)>.067) {
      // Follow the curve of the lower canine, with dentine at the gum,
      // longitudinal scoring and a smoother, ivory-coloured working edge.
@@ -1939,9 +1964,9 @@ float4 ShadeSurface(VOut i) {
    // Let the broad skull and shoulder normals carry the form. Individual
    // fibres keep their perturbed normals for specular highlights.
    float3 coatNormal=lerp(geometric,n,.58);
-   hemisphere=max(.395,.418+.19*coatNormal.y);
-   diffuse=saturate((dot(coatNormal,lightDir)+.257)/1.257);
-   visibility=lerp(visibility,1,.076);
+   hemisphere=max(.349,.428+.169*coatNormal.y);
+   diffuse=saturate((dot(coatNormal,lightDir)+.305)/1.305);
+   visibility=lerp(visibility,1,.061);
  } else if (i.material==17) {
    hemisphere=max(hemisphere,.49);
    diffuse=saturate((dot(n,lightDir)+.35)/1.35);
@@ -2019,7 +2044,7 @@ float4 ShadeSurface(VOut i) {
      float th=dot(halfVector,axis)*rsqrt(max(1e-18,q));
      float glint=pow(saturate(1-th*th),i.creator.z==1?17:26);
      float fade=smoothstep(1e-17,1e-14,q)*smoothstep(.03,.83,i.hair.y);
-     float sheen=(i.creator.z==1?.135:.23)*fade;
+     float sheen=(i.creator.z==1?.153:.193)*fade;
      specular+=float3(.034,.033,.031)*glint*sheen*sqrt(nv);
    }
  }
@@ -2034,6 +2059,14 @@ float4 ShadeSurface(VOut i) {
  float clothSheen=i.material==17?.29*pow(1-nv,3):(i.material==6 || i.material==15 || i.material==20)?.22*pow(1-nv,5):0;
  diffuseWeight*=1-clothSheen;
  float3 result=base*diffuseWeight*(ambient*cavity+sunlight*diffuseLight*visibility);
+ // Backlit guard hairs transmit light towards the viewer, while their
+ // roots remain shaded. Keep the response off the opaque hide.
+ if(i.material==17 && (i.creator.z==1 || i.creator.z==2) && i.hair.z>0) {
+   float back=saturate(-dot(view,lightDir));
+   float shaft=smoothstep(.31,.975,i.hair.y)*(1-nv)*(1-nv);
+   float3 scatter=lerp(base,sqrt(base),.29);
+   result+=scatter*sunlight*visibility*shaft*(.046+.293*back*back);
+ }
  result+=specular*sunlight*diffuse*visibility*3.14159265;
  // Soft fiber grazing response distinguishes cloth from coated leather/metal.
  // Diffuse is attenuated as the sheen increases; no extra texture fetch.

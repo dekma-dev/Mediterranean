@@ -24,7 +24,7 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const bool heavy=clip.role==bestiary::Role::Leader || clip.role==bestiary::Role::Matriarch;
  const float phase=bounded(clip.cycle,1.f)*XM_2PI;
  const float bound=unit(clip.bound)*(wolf?1-unit(clip.reverse):1.f);
- const float reaction=wolf?unit(clip.reaction.weight):0.f;
+ const float reaction=unit(clip.reaction.weight);
  const float moving=performing?unit(clip.moving)*(1-collapse)*(1-unit(clip.attack.weight))*(1-reaction):0.f;
  const float gallop=wolf?bound*moving:0.f;
  // The fore pair load just after phase zero, the hind pair half a
@@ -34,8 +34,8 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const float impulse=std::cos(2*phase-(heavy?1.19f:.98f));
  const float settle=(std::sin(2*phase-.68f)*(1-bound)+
                      (wolf?.80f*impulse+.20f*front:std::sin(phase-1.17f))*bound)*moving;
- const float bank=(heavy?.053f:.039f)*cross;
- const float nod=wolf?.022f*settle+.049f*front*gallop:.057f*settle;
+ const float bank=(heavy?.053f:.039f)*cross*(wolf?1.f:.35f);
+ const float nod=wolf?.022f*settle+.049f*front*gallop:.012f*settle;
  const float headAngle=-nod*.64f+(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,.18f)*(1-collapse);
  const auto headRotation=XMMatrixRotationX(headAngle)*XMMatrixRotationY(bounded(gesture.headYaw,.20f)*(1-collapse));
  const float neckHeight=wolf?.80f:1.f,neckForward=wolf?.29f:.45f;
@@ -134,6 +134,31 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  for(unsigned bone=0;bone<visual::paletteBones;++bone) {
   auto transform=XMLoadFloat4x4(&palette.joints[bone]);
   auto rotation=XMLoadFloat4x4(&palette.normals[bone]);
+  if(!wolf && performing && bone<=1 && moving>0) {
+    // Load the forequarters just after the front contact pair. The head
+    // follows half a beat later. Control roll about the rib cage rather
+    // than at ground level: a stiff neck cannot orbit the feet on a bank.
+    const bool skull=bone==1;
+    const float lead=heavy?1.f:-1.f;
+    const float beat=phase-(heavy?.48f:.38f)-(skull?0.78f:0.f);
+    const float pitchLoad=std::cos(beat)*bound;
+    const float vertical=std::cos(2*beat);
+    const float pitch=skull?.137f+.025f*bound+.054f*pitchLoad:
+                            .011f+0.118f*pitchLoad+.014f*vertical*(1-bound);
+    const float roll=lead*(skull?.031f:.047f)*std::sin(beat);
+    const float swing=lead*(skull?-.047f:.021f)*std::cos(beat);
+    const auto target=XMMatrixRotationRollPitchYaw(pitch,swing,roll);
+    const auto anchor=skull?XMVectorSet(0,.78f,1.105f,0):XMVectorSet(0,.8f,0,0);
+    const auto centre=XMVector3TransformCoord(anchor,transform);
+    const float bodyY=(heavy?.734f:.745f)-.022f*bound-(heavy?.022f:.017f)*vertical;
+    const float arc=skull?bodyY-.079f-(heavy?0.094f:0.104f)*pitchLoad:bodyY;
+    const float w=(skull?.73f:.78f)*moving;
+    const auto pose=XMVectorSet(lead*(skull?.026f:.018f)*std::sin(beat),arc,
+                               XMVectorGetZ(centre),1);
+    rotation=XMMatrixRotationQuaternion(XMQuaternionSlerp(XMQuaternionRotationMatrix(rotation),
+                                         XMQuaternionRotationMatrix(target),w));
+    transform=XMMatrixTranslationFromVector(-anchor)*rotation*XMMatrixTranslationFromVector(XMVectorLerp(centre,pose,w));
+  }
   if(wolf && bone==6) {
     transform=mandible;rotation=mandibleRotation;
   }

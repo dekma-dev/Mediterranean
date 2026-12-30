@@ -86,10 +86,14 @@ const Clip& Get(Role role,Action a) {
 float Performance::StepPhase(unsigned leg) const {
  return Active() && leg<4?Wrap(cycle-Contact(*this,leg)):0.f;
 }
-bool Performance::Stance(unsigned leg) const {
- if(!Active() || leg>=4)return false;
+float Performance::StanceFraction() const {
  const float run=Unit(bound),back=Unit(reverse);
- return StepPhase(leg)<.58f-.29f*run*(1-back);
+ // A transverse gallop suspends the heavy body after the last
+ // hind hoof springs away, before the trailing forefoot lands.
+ return .58f-(role>=Role::Boar?.338f:.29f)*run*(1-back);
+}
+bool Performance::Stance(unsigned leg) const {
+ return Active() && leg<4 && StepPhase(leg)<StanceFraction();
 }
 void Apply(visual::BodyPalette& out,const Performance& p,float collapse) {
  using namespace DirectX;
@@ -104,14 +108,16 @@ void Apply(visual::BodyPalette& out,const Performance& p,float collapse) {
    if(!(l.weight>0) || l.action<Action::Maul || l.action>=Action::Count)return current;
    const auto& clip=Get(p.role,l.action);
    auto key=At(clip,i,l.frame);
-   if(p.role<Role::Boar && (l.action==Action::Maul || l.action==Action::Snap)) {
+   if(l.action==Action::Maul || l.action==Action::Snap) {
      // The drop just past the bite marker spans only two source frames.
      // Filter symmetrically in clip time so seeking or changing refresh
      // rate cannot add lag. Keep the loaded and resting keys intact.
-     const float radius=clip.End()*.041f;
+     const bool boar=p.role>=Role::Boar;
+     const float radius=clip.End()*(boar?.047f:.041f);
      const float distance=std::abs(l.frame-float(clip.marks[1]))/clip.End();
      const float w=Unit((.26f-distance)/.14f);
-     if(w>0)key=Blend(key,Blend(At(clip,i,l.frame-radius),At(clip,i,l.frame+radius),.5f),.54f*w*w*(3-2*w));
+     if(w>0)key=Blend(key,Blend(At(clip,i,l.frame-radius),At(clip,i,l.frame+radius),.5f),
+                      (boar?.64f:.54f)*w*w*(3-2*w));
    }
    return Blend(current,key,Unit(l.weight)*scale);
  };

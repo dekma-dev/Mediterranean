@@ -571,7 +571,9 @@ each guide. Check the guides in Blender and the expanded coat in DirectX.
 The upload step stores the ratio of fibre width to sampling width in the
 low eight fractional bits of the packed fur code. The Blender data uses
 the integer material ID. During upload, MapLocks also supplies a tapered
-fill for both wolf guide meshes. The renderer can switch to four-row
+fill for wolf and boar guide meshes. `LayCoat` aligns the fibres to the
+cheeks, flanks and brush and lifts the boar's shoulder bristles on the
+guides shared by the colour and shadow passes. The renderer can switch to four-row
 guides before selecting the three-row field mesh. Comb writes individual
 coverage values on the expanded fibres. Compare the same strike with
 automatic selection at 8, 10 and 14 metres at 1120 pixels high, then
@@ -610,6 +612,13 @@ and the expanded hairs use the same rest-space markings. `WinterCoat`
 derives relief before lighting. The Blender vertex view displays the
 underlying dye. Check the final forehead, ear rims, jaw and shoulder
 transitions in DirectX, in profile and head-on, including the field LOD.
+
+For these four animals, `Renderer::DrawAnimatedAsset` stores eyelid
+closure in `instance.normal._34`. It uses the individual actor clock so
+freezing the animation also freezes the lids. Check a full blink at
+2.83 seconds for a wolf and 3.22 seconds for a boar, with no attack or
+collapse. Check the silhouette in both the colour and shadow passes.
+Full attack weight keeps the eyes open. Collapse closes them.
 
 When changing paw or hoof length, check both ends of the contact shadow
 in `articulation::Sole`. Wolf pads follow the toes. Boar contacts follow
@@ -753,8 +762,9 @@ total of 255. Keep hero records 0–31 and the helmet records 56–57 unchanged.
   The hunter's sword is part of the original body and uses its own pivot.
 * On bipeds, the renderer fits cuffs and soles to joints 11–12 and the rear
   cloak to 13–14. In a beast palette the indices have different meanings.
-  The boar's original six channels still drive stance. Upper legs, shanks
-  and hooves occupy 6–9, 10–13 and 14–17 respectively.
+  The boar's six source channels supply the trunk, head and leg drivers.
+  Upper legs, shanks and hooves occupy 6–9, 10–13 and 14–17 respectively.
+  The pinnae use 18–19 and the two tail segments use 20–21.
 * Paw details precede the continuous fur run. Keep paired strip rows together,
   four rows near and three reduced, with the root first. The upload path uses
   the root's fitted weights for the entire lock.
@@ -965,7 +975,21 @@ Run the local Blender executable from the repository root with `--background --f
 
 The BMA1 bank in resource 312 has four rows and seven actions per row. Prowl, Bound and Retreat use the authored stride and four touchdown times. Snap and Maul carry load, impact and return. Break and Stagger use the reaction marker instead of impact. Each little-endian record stores role, action, number of samples and joints, four zero-based markers, stride in metres and a quaternion plus displacement per skin transform per frame. The importer checks the closed loops, sample limits, marker ranges, unit rotations and exact end of the buffer.
 
-Frostfang uses all thirty joints. The boar has six skin transforms. The exporter fits each pastern path to a rigid limb at the animated shoulder or hip. It cannot bend a separate knee on this rig. Front A and Hind A belong to the opposite side on the ordinary animals compared with the elites. The runtime aligns each leg to its own contact when blending from a walk to a bound. Arc length comes from successful movement. A stop fades the last moving pose without advancing or rephasing the feet. The ground solver releases lifted feet before the jump and limits how far each planted leg can stretch.
+Frostfang uses all thirty joints. The boar exporter fits each pastern
+path to a rigid limb at the animated shoulder or hip in the six-channel
+archive. At runtime, `BoarContacts` builds individual hoof paths in the
+support plane using stride distance and contact timing. On a stagger or
+break, alternate diagonal pairs step back under the shifting weight.
+`BoarLegs` fits the articulated limbs to those targets after terrain
+correction. The follow-up sweep rotates the shoulder and neck before
+sampling contacts so the final draw preserves the planted hoof positions.
+
+Front A and Hind A belong to the opposite side on the ordinary animals
+compared with the elites. The runtime aligns each leg to its own contact
+when blending from a walk to a bound. Arc length comes from successful
+movement. A stop fades the last moving pose without advancing or
+rephasing the feet. The ground solver releases lifted feet before the
+jump and limits how far each planted leg can stretch.
 
 The wolf commits its reach before the final 235 ms. The boar keeps running under the shoulder drive during its 400 ms rush. A presentation offset follows the support plane and fades on recovery. Navigation, warning, hit test and attack times stay on the simulation actor. A cancellation fades the current key. The release carries its own result and drives the mouth or tusk effect even if the player selects another actor.
 

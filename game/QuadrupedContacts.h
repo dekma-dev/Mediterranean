@@ -82,18 +82,22 @@ public:
        f.anchor.y=height({f.anchor.x,f.anchor.z})+sole+.045f*std::sin(3.14159265f*t);
        planted=true;
        if(f.step>=.16f)f.step=-1;
-     } else if(authored && planted && f.planted && error>(wolf?.19f:.095f)) {
+     } else if(authored && planted && f.planted && error>.19f) {
        // Carry only the excess beyond the reach of the solver. Resetting
        // to the raw foot here makes the paw jump by the full reach limit.
-       const float keep=(wolf?.19f:.095f)/error;
+       const float keep=.19f/error;
        f.anchor.x=raw.x+(f.anchor.x-raw.x)*keep;
        f.anchor.z=raw.z+(f.anchor.z-raw.z)*keep;
        f.anchor.y=height({f.anchor.x,f.anchor.z})+sole;
-     } else if(planted && (!f.planted || error>(wolf?.23f:.14f))) {
+     } else if(planted && (!f.planted || error>((wolf || authored)?.23f:.14f))) {
        f.anchor=raw;f.anchor.y=height({raw.x,raw.z})+sole;
        // No event for spawn, idle settle, or a contact correction forced by a
        // long turn. Sound/dust only follows a new moving stance.
-       if(!f.planted && moving)events[count++]={id,{f.anchor.x,f.anchor.y-sole,f.anchor.z},yaw,
+       // The first few centimetres of a boar's reversal can cross a
+       // marker just by changing the gait blend. A hoof with no loaded
+       // stride yet must not stamp a second footprint there.
+       if(!f.planted && moving && (wolf || !authored || clip.moving>.5f))
+         events[count++]={id,{f.anchor.x,f.anchor.y-sole,f.anchor.z},yaw,
          std::clamp(speed/(wolf?3.f:4.f),.15f,1.f),!wolf};
      }
      f.planted=planted;
@@ -121,7 +125,7 @@ public:
      if(authored)target.y=std::max(target.y,height({target.x,target.z})+sole);
      // The paw centre clears the ground before the rolled toe or heel does.
      // Sample both ends in the same world frame as the pinned contact.
-     if(authored && wolf) {
+     if(authored) {
        const auto pad=authored::quadruped::Paw(base,asset,i);
        for(bool front:{false,true}) {
          const auto edge=authored::articulation::Sole(base,asset,i,front);

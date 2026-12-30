@@ -234,11 +234,6 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
       float yaw=pose.facing;
       if(enemy.id==rpg::TuskHunt::id && (patrol.hunt.Aiming() || patrol.hunt.phase==rpg::TuskHunt::Phase::Charge))
         yaw=patrol.hunt.yaw;
-      if(enemy.kind==rpg::EnemyKind::Boar && enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
-        const float u=1-enemy.windup/enemy.WindupDuration();
-        // Load the shoulder then drive across the locked cone and settle.
-        yaw+=.43f*std::sin(u*motion::tau)*std::sin(u*motion::tau*.5f);
-      }
       renderer.DrawAnimatedAsset(asset,{enemy.position.x,ground,enemy.position.z},yaw,float(actors_[i].clock),pose.phase,pose.attack,actors_[i].travel,3,
         enemy.hitFlash>0?XMFLOAT4{1,.7f,.55f,1}:XMFLOAT4{1,1,1,1},gesture,FrontierLook(enemy));
     } else DrawPreparedCharacter(renderer,enemy.position,ground,pose.facing,
