@@ -42,7 +42,9 @@ visual::SkinInfluence Influence(Asset asset,DirectX::XMFLOAT3 p) {
 visual::BodyPalette Pose(Asset asset,float time,float gait,float attack,float travel,Gesture gesture) {
  if(asset==Asset::Wolf) {
   auto result=wolf::Pose(time,gait,gesture.beast.Active()?0.f:travel);ApplyBeastCombat(result,asset,attack,gesture);
-  quadruped::Apply(result,asset,gesture);ApplyBeastCollapse(result,asset,gesture);return result;
+  quadruped::Apply(result,asset,gesture);
+  articulation::WolfElbows(result);
+  ApplyBeastCollapse(result,asset,gesture);return result;
  }
  using namespace DirectX;
  visual::BodyPalette palette{};

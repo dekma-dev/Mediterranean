@@ -10,6 +10,7 @@
 #include "engine/WorldTiming.h"
 #include "engine/GpuFrameQueue.h"
 #include "engine/Geometry.h"
+#include "engine/IndexPages.h"
 #include "engine/Skinning.h"
 #include "engine/HandSkinning.h"
 #include "engine/FontAtlas.h"
@@ -40,6 +41,7 @@ public:
   // Idle-owner admission only. A wait may yield to messages; pump/revalidate
   // lifecycle before sampling input. BeginFrame retains its blocking fallback.
   FrameCapacity PollFrameCapacity();
+  std::uint64_t CapacityFrame()const{return gpuQueue_.PendingFrame();}
   FrameCapacity WaitFrameCapacity();
   bool BeginFrame();
   bool EndFrame(bool vsync = true);
@@ -321,8 +323,12 @@ private:
   resources::TexturePreparationStats textureLoadingStats_;
   DWORD loadingThread_=0;
   bool ContinueLoading(const std::function<bool()>& keepLoading);
-  bool TakeTexture(resources::TexturePreparation& preparation,const resources::TextureRequest& expected,
-    resources::PreparedTexture& texture,const std::function<bool()>& keepLoading);
+  struct TextureUploads;
+  bool overlapTextures_=true;
+  unsigned overlappedTextures_=0;
+  double meshPackMs_=0,meshUploadMs_=0;
+  bool PumpTextures(TextureUploads& uploads,resources::TexturePreparation& preparation,
+    const std::function<bool()>& keepLoading,bool drain);
   bool CreatePipeline(const visual::BodyGeometry* previewBody,resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
   visual::TransientLights combatLights_;
   std::array<visual::SearchBeam,2> searchBeams_{};
@@ -330,10 +336,8 @@ private:
   bool combatLightingEnabled_=true;
   Microsoft::WRL::ComPtr<ID3D11Buffer> combatLightConstants_;
   bool FlushHud();
-  bool CreateMaterials(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
-  bool CreateSurfaceMaterials(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
-  bool CreateUiArtwork(resources::TexturePreparation& preparation,const std::function<bool()>& keepLoading);
-  bool CreateCreatorResources(resources::TexturePreparation&,const std::function<bool()>&);
+  bool CreateMaterials(const std::function<bool()>& keepLoading);
+  bool CreateCreatorResources();
   Microsoft::WRL::ComPtr<ID3D11Buffer> creatorDeltaBuffer_,creatorWeightBuffer_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> creatorDeltaView_;
   std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>,3> creatorTextures_;
@@ -374,15 +378,17 @@ private:
   static constexpr unsigned maxInstances = maxWorldInstances;
   using Instance=visual::SceneInstance;
   using Item=visual::SceneItem;
-  struct MeshRange {
-    UINT start=0,count=0;
-    UINT controlStart=0,controlCount=0,fibreCount=0;
-    UINT ShadowIndices() const {return controlCount?controlCount:count;}
+  struct MeshRange : geometry::IndexRange {
+    geometry::IndexRange control;
+    UINT fibreCount=0;
+    UINT ShadowIndices() const {return control.count?control.count:count;}
     INT base=0;
     float radius=0;
     DirectX::XMFLOAT3 center{},half{};
-    bool narrow=false;
   };
+  bool indexPaging_=true;
+  std::size_t indexBoundaryBytes_=0;
+  std::vector<geometry::IndexPage> indexPages_;
   std::array<MeshRange,meshCount> meshes_{};
   std::array<std::vector<Item>,meshCount> world_;
   using Scenery=visual::StaticScene::Batches;

@@ -10,10 +10,12 @@ namespace presentation {
 struct BeastLocomotion {
  float phase=0,travel=0,speed=0,jaw=0,jawVelocity=0,strideBlend=0;
  float pitchVelocity=0,rollVelocity=0,liftVelocity=0;
+ float departureAge=0;
  double clock=0;
  float idleBlend=0,idleVelocity=0;
  float lunge=0,guardRise=0,interruptedLift=0,interruptedReach=0;
  float returnPhase=0,exitPhase=0;
+ bool chargeLead=false;
  BeastPerformance performance;
  QuadrupedContacts feet;
  authored::Gesture gesture{};
@@ -42,6 +44,7 @@ struct BeastLocomotion {
  static bool Elite(const rpg::Enemy& e){return e.elite;}
  template<class Enemy> static bool Elite(const Enemy& e){return e.Elite();}
  template<class Enemy> void Place(const Enemy& enemy) {
+   departureAge=0;chargeLead=false;
    performance.Load(gesture.beast,enemy.kind==rpg::EnemyKind::Wolf,Elite(enemy),
      enemy.health>0?enemy.windup:0.f,enemy.WindupDuration());
    const auto ground=Support(enemy.position,enemy.facing,enemy.kind==rpg::EnemyKind::Wolf,rpg::WorldMap::Height);
@@ -68,7 +71,21 @@ struct BeastLocomotion {
    dt=std::min(dt,.05f);clock+=dt;
    const bool wolf=enemy.kind==rpg::EnemyKind::Wolf;
    if(gesture.beast.role!=BeastPerformance::Select(wolf,Elite(enemy)))Place(enemy);
-   const float distance=std::isfinite(enemy.movementDistance)?std::clamp(enemy.movementDistance,0.f,.85f):0;
+   const float measured=std::isfinite(enemy.movementDistance)?std::clamp(enemy.movementDistance,0.f,.85f):0;
+   // Below half the moving-stance threshold a contact correction can
+   // restart the braking clip even though the hoof has not taken a step.
+   const bool settling=performance.outcome==rpg::BeastOutcome::Hit && performance.recovery<.716f;
+   constexpr float grace=.04f,transfer=.10f;
+   const float request=settling && measured<.05f*dt?0.f:measured;
+   if(outcome==rpg::BeastOutcome::Hit)departureAge=0;
+   else if(request>0 || departureAge>=grace)
+     departureAge=std::min(grace+transfer,departureAge+dt);
+   else departureAge=0;
+   // Confirm a slow restart before changing the braking pose. A run
+   // must take over immediately, even at high refresh rates.
+   const bool pending=settling && performance.stopAge>0 && departureAge<grace &&
+                      request<=std::min(.04f,1.5f*dt);
+   const float distance=pending?0.f:request;
    const float targetSpeed=distance/dt;
    // Small integration steps keep the phase matched to the changing clip blend
    // at different frame rates. A stationary collider never advances the stride.
@@ -140,6 +157,18 @@ struct BeastLocomotion {
    const float catchTime=blocked?.015f:.06f;
    const auto smooth=BeastPerformance::Smooth;
    float returnSpeed=0.f;
+   // The recovery steps follow the committed lunge, independently of
+   // the retreat clip clock. A block, miss or new stride owns its feet.
+   // A counter-hit is a one-tick event on the upper body. Interrupting
+   // the swing here would plant an airborne foot for that one tick.
+   // Commit the incoming diagonal once. Ignore brief navigation jitter,
+   // then hand the feet back to the gait without restarting the arc.
+   if(outcome==rpg::BeastOutcome::Hit)
+     chargeLead=!wolf && performance.stopFrom>.5f && performance.stopAge-performance.recovery<.06f;
+   const float supportWeight=1-smooth((departureAge-grace)/transfer);
+   const bool stepBack=!performance.preparing && !performance.cancelled &&
+     performance.outcome==rpg::BeastOutcome::Hit && enemy.stunned<=0 &&
+     supportWeight>0 && (!wolf || lunge>.025f) && performance.recovery<(wolf?.66f:.716f);
    if(pounce && enemy.stunned<=0) {
      const float u=std::clamp(1-enemy.windup/rpg::Enemy::leapSeconds,0.f,1.f);
      body.reach=0;
@@ -247,7 +276,8 @@ struct BeastLocomotion {
    const auto asset=wolf?authored::Asset::Wolf:authored::Asset::Boar;
    const float strike=active?(enemy.windup>0?load:1-combat::Smooth(releaseAge/.4f)):0;
    const auto base=authored::Pose(asset,float(clock),phase,strike,travel,gesture);
-   feet.Update(dt,asset,enemy.id,enemy.position,enemy.facing,phase,travel,std::max(speed,returnSpeed),base,gesture,rpg::WorldMap::Height);
+   feet.Update(dt,asset,enemy.id,enemy.position,enemy.facing,phase,travel,std::max(speed,returnSpeed),
+               base,gesture,rpg::WorldMap::Height,stepBack?performance.recovery:-1.f,chargeLead,supportWeight);
  }
 };
 }

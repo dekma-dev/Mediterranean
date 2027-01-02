@@ -1,5 +1,45 @@
 # Mediterranean Progress
 
+## 0.1.99 — Geometry storage and loading (2027-01-02)
+
+The D3D11 loader now consumes ready layers between meshes while the existing worker decodes the next textures. The owner uploads the final layer before generating an array's mip chain. The same path handles surfaces, interface art, effects and character atlases. A slow worker can finish during the final drain. Cancellation and device replacement retain the two-packet, 32 MiB staging limit.
+
+Large meshes can use 16-bit triangle windows with a per-draw vertex offset. Detailed subdivided enemies use first-use vertex ordering within each window. Their control triangles and packed skin weights follow the same remap. Weight interning runs in the original order to preserve the lookup table. Excessive seams or fragmentation keep the wide path. Colour and transparent draws preserve instance order. Depth passes reuse the entire batch. The oak and control surfaces keep one draw per batch.
+
+The [Release probes](START_AND_DEBUG.md#graphics-startup-and-queue-waits) compare the same binary with each path enabled. In the initial full comparison, 42,558,363 indices moved to 16 bits, with 3,059 extra boundary vertices and matching joint rows. Immutable mesh storage fell from 1,017,394,862 to 932,424,968 bytes, including the 146,832-byte boundary cost. All seven world views and twelve animated pairs matched in raw colour and triangle count.
+
+The queue records each completion event's submission ID. F3 and the session report associate a pre-input wait with that submission, retain early query results and drop stale associations at interruptions. The startup report includes per-phase wall and owner CPU times, process page faults and read counts.
+
+Release on RTX 4060, driver 32.0.16.1088, hidden D3D11 windows. In an eight-renderer series, discarding the first pair left three warm initializations per path. Median graphics initialization went from 3,785 to 2,780 ms. All 30 textures arrived during geometry preparation in each compact trial. Median time waiting for a decoded packet fell from 1,086 ms to zero. This covers renderer initialization inside one process. A cold executable load, roster interaction and audible playback remain separate measurements.
+
+Both orders of the pixel comparison passed. Each time below is the arithmetic mean of the per-view medians across the two orders. The close-up host timer includes Present, while the world host timer covers the game render call.
+
+| Measurement | Original | Compact |
+| --- | ---: | ---: |
+| World render call, 7 views, ms | 2.85 | 2.69 |
+| World GPU, ms | 8.97 | 8.88 |
+| Close-up submission and Present, 12 pairs, ms | 0.85 | 0.95 |
+| Close-up GPU, ms | 9.08 | 7.65 |
+| Draw calls across 12 pairs | 88 | 398 |
+
+View timings varied with run order. Some individual views were slower. The memory reduction and warm load improvement are the clearest results. Extra submissions are a real cost when many detailed actors fill the view. Test on a lower-end CPU before extending the paging policy.
+
+Five Release suites passed (`GpuFrameQueueTests`, `FramePacingTests`, `TexturePreparationTests`, `FrameAdmissionTests`, `GraphicsLifecycleTests`). The hidden game smoke test passed device creation, shaders, fullscreen restoration, resize and world/UI capture.
+
+Two 1080p province runs used the normal 60 Hz limit and muted mixer. These are independent runs. The earlier reference predates concurrent creature and shader changes. Other build or test processes were visible in 5 of 30 process samples during the repeat.
+
+| Province measurement | 0.1.98 reference | 0.1.99 first | 0.1.99 repeat |
+| --- | ---: | ---: | ---: |
+| Active intervals | 5,214 | 5,198 | 5,202 |
+| Median / p99 interval, ms | 16.75 / 21.50 | 16.75 / 21.25 | 16.75 / 21.25 |
+| Maximum, ms | 31.38 | 28.30 | 46.27 |
+| Intervals above 33.334 / 50 ms | 0 / 0 | 0 / 0 | 3 / 0 |
+| Mean tick work including waits, ms | 2.74 | 4.13 | 3.05 |
+| Local DXGI use, MiB | 1,334.87 | 1,254.00 | 1,254.00 |
+| Final private / resident memory, MiB | 1,440.82 / 673.27 | 1,354.90 / 696.41 | 1,355.14 / 691.07 |
+
+The repeat's third interval spent 28.13 ms waiting for submission 3. The GPU took 39.83 ms, including 21.77 ms of opaque geometry. The longest interval was in Iron Court near (62.57, −80.59). Its recorded tick work took 1.93 ms. The remaining delay was outside those phases and needs a scheduling trace before assigning a cause.
+
 ## 0.1.98 — First world image (2027-01-02)
 
 The first world render now fills the static depth cache underneath the opaque Chronicles artwork, before roster interaction. On Enter, the engine submits the selected scene once into the existing back buffer. It drains the submitted DXGI events in order and returns through the message pump before presenting. A resized buffer gets a new image. The same handoff runs after device recovery and in direct playback. The normal two-frame queue, frame limits and rendering quality are unchanged. If DXGI completion events are unavailable, the existing presentation fallback still applies.

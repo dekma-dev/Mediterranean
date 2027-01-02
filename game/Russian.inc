@@ -3888,6 +3888,7 @@
 {"Bodies near / mid / far", "Персонажи вблизи / рядом / вдали"},
 {"Parts simplified / omitted", "Детали упрощены / скрыты"},
 {"GPU on this frame", "ГП в этом кадре"},
+{"GPU in blocked slot", "ГП в ожидаемом кадре"},
 {"Shadows / opaque / sky / effects and HUD", "Тени / объекты / небо / эффекты и интерфейс"},
 {"Peak frame", "Пик кадра"},
 {"Slow frames", "Задержки"},

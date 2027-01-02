@@ -80,6 +80,10 @@ void WolfCarriage() {
      const auto eye=authored::quadruped::Point(standing,5,{.132f,1.041f,.717f});
      const auto nose=authored::quadruped::Point(standing,5,{0,.92f,.981f});
      const auto withers=authored::quadruped::Point(standing,3,{0,1.156f,.2f});
+     const auto left=authored::quadruped::Paw(standing,A::Wolf,2);
+     const auto right=authored::quadruped::Paw(standing,A::Wolf,3);
+     Check(std::max(left.z,right.z)<-.40f && std::abs(left.z-right.z)>.034f,
+           "Wolf hind pads are tucked together under the abdomen at rest");
      Check(eye.y>withers.y+.022f && eye.y<withers.y+.195f,"Wolf lost its alert neck silhouette");
      Check(nose.z>eye.z+.18f && nose.y<eye.y,"Wolf muzzle tilted up at rest");
      for(unsigned frame=0;frame<32;++frame) {
@@ -91,6 +95,32 @@ void WolfCarriage() {
        Check(Distance(a,b)<.080f && b.z>a.z,"Wolf nape pinches or separates during bound");
      }
    }
+ }
+}
+void BoarHide() {
+ using namespace authored::articulation;
+ using authored::quadruped::Point;
+ for(auto role:{bestiary::Role::Boar,bestiary::Role::Matriarch}) {
+   authored::Gesture g;
+   g.beast.role=role;
+   g.supportRoll=.17f;
+   const auto still=authored::Pose(A::Boar,1,0,0,0,g);
+   g.beast.bound=g.beast.moving=1;
+   float travel[4]{};
+   for(unsigned frame=0;frame<64;++frame) {
+     g.beast.cycle=frame/64.f;
+     const auto pose=authored::Pose(A::Boar,1,0,0,0,g);
+     for(unsigned i=0;i<4;++i) {
+       const XMFLOAT3 side{(i&1)?-.274f:.274f,.876f,i<2?.39f:-.46f};
+       const auto skin=BoarSkin(side);
+       Check(skin.bones[3]==girdle+i && skin.weights.w>.99f,"Shoulder hide follows the wrong leg");
+       Check(Distance(Point(still,0,side),Point(still,girdle+i,side))<.0001f,"Boar hide drifts at rest");
+       const float slip=Distance(Point(pose,0,side),Point(pose,girdle+i,side));
+       Check(slip<.09f,"Boar shoulder separated from the ribs");
+       travel[i]=std::max(travel[i],slip);
+     }
+   }
+   for(unsigned i=0;i<4;++i)Check(travel[i]>(i<2?.068f:.040f),"Boar side locked to the ribs");
  }
 }
 void WolfMotion() {
@@ -118,6 +148,14 @@ void WolfMotion() {
          Check(Distance(Point(pose,joint,p),Point(pose,joint+1,p))<.0001f,"Wolf limb disconnected across gait blend");
        };
        seam(leg.upper,leg.knee);seam(leg.lower,leg.wrist);seam(leg.ankle,leg.paw);
+       if(i<2) {
+         const auto padJoint=authored::articulation::elbowPad+i;
+         const auto centre=Point(pose,leg.lower,leg.knee);
+         Check(Distance(centre,Point(pose,padJoint,leg.knee))<.0001f,"Wolf elbow skin left the solved pivot");
+         auto tip=leg.knee;
+         tip.z-=.046f;
+         Check(std::abs(Distance(centre,Point(pose,padJoint,tip))-.046f)<.0001f,"Wolf elbow volume compressed");
+       }
      }
    }
    const auto action=role==Role::Leader?Action::Maul:Action::Snap;
@@ -289,6 +327,22 @@ void BoarMotion() {
          lowest=std::min(lowest,clearance);
          if(action<=B::Retreat && b.Stance(i))
            Check(std::abs(heel.y-toe.y)<.0001f && clearance<.008f,"Loaded boar hoof tips off the ground");
+         if(action==B::Bound) {
+           // Check the two actual ends of the claw through recovery.
+           // Rolling the whole driver used to leave a level, dragging
+           // hind toe and fold the distal link past horizontal.
+           const float swing=(b.StepPhase(i)-b.StanceFraction())/(1-b.StanceFraction());
+           if(swing>.31f && swing<.37f)
+             Check(heel.y-toe.y>.06f && clearance>.132f,"Boar did not pick up the heel after push-off");
+           if(i<2 && swing>.77f && swing<.82f)
+             Check(toe.y>heel.y,"Boar forehoof still curled under at full reach");
+           const float side=i%2?-1.f:1.f;
+           const auto hock=quadruped::Point(pose,articulation::shank+i,
+               {side*.274f,.369f,i<2?.342f:-.567f});
+           const auto fetlock=quadruped::Point(pose,articulation::hoof+i,
+               {side*.241f,.155f,i<2?.418f:-.489f});
+           Check(hock.y>fetlock.y+.006f,"Boar folded the fetlock through the hock");
+         }
        }
        if(lowest>.008f)++airborne;
        if(lowest>.030f) {
@@ -313,6 +367,36 @@ void DistalJoints() {
  BoarMotion();
  WolfMotion();
  WolfCarriage();
+ // A straight hock can disguise a completely folded stifle. Measure
+ // the femur and tibia separately through push-off and the loop seam.
+ for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader}) {
+   using namespace authored::quadruped;
+   bool opened[2]{};
+   XMFLOAT3 previous[2]{},velocity[2]{};
+   for(unsigned frame=0;frame<122;++frame) {
+     authored::Gesture g;
+     g.beast.role=role;g.beast.moving=g.beast.bound=1;g.beast.cycle=(frame%120)/120.f;
+     const auto pose=authored::Pose(A::Wolf,1,0,0,0,g);
+     for(unsigned i=0;i<4;++i) {
+       const auto limb=Limb(A::Wolf,i);
+       const auto knee=Point(pose,limb.lower,limb.knee),distal=Point(pose,limb.ankle,limb.wrist);
+       Check(knee.y>distal.y+.05f,"Wolf elbow or stifle collapses onto its distal joint");
+       if(i<2)continue;
+       const auto hip=Point(pose,limb.upper,limb.hip);
+       const auto femur=XMVector3Normalize(XMLoadFloat3(&hip)-XMLoadFloat3(&knee));
+       const auto shin=XMVector3Normalize(XMLoadFloat3(&distal)-XMLoadFloat3(&knee));
+       const float cosine=XMVectorGetX(XMVector3Dot(femur,shin));
+       if(g.beast.Stance(i))Check(cosine<.35f,"Loaded wolf stifle closes below 70 degrees");
+       const unsigned side=i-2;
+       if(cosine<-.70f && distal.z<hip.z)opened[side]=true;
+       XMFLOAT3 delta;
+       XMStoreFloat3(&delta,XMLoadFloat3(&knee)-XMLoadFloat3(&previous[side]));
+       if(frame>=2)Check(Distance(delta,velocity[side])<.010f,"Wolf stifle snaps at extension");
+       previous[side]=knee;velocity[side]=delta;
+     }
+   }
+   Check(opened[0] && opened[1],"Wolf push-off no longer extends both hind limbs");
+ }
  // Both variants lead with different legs. The loaded hock must stay
  // open through recovery, including the interval after the hit marker.
  for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader})
@@ -398,6 +482,28 @@ void DistalJoints() {
    Check(skin[0].bones[2]==leg.toe && skin[0].weights.z>.99f,"Forepaw pad stretched with the radius");
    Check(skin[1].bones[1]==leg.ankle && skin[1].weights.y>.5f,"Forepaw carpal bridge missing");
    Check(skin[2].bones[0]==leg.lower && skin[2].weights.x>.99f,"Forelimb is attached to the toes");
+ }
+ // At full extension the brush swings away from the sacrum while
+ // the leading scapula retracts. Neither may lift a strip of back.
+ for(bool overlay:{false,true}) {
+   visual::Geometry back;
+   for(int i=0;i<=70;++i)
+     back.vertices.push_back({{.063f,.956f,-.7f+.01f*i},{0,1,0},{}});
+   std::vector<visual::SkinInfluence> skin(back.vertices.size());
+   for(auto& w:skin)w={{19,9,0,0},{.58f,.42f,0,0}};
+   authored::articulation::Fit(A::Wolf,back,skin.data(),overlay);
+   float previous=1;
+   for(const auto& w:skin) {
+     float pelvis=0;
+     const float weights[]={w.weights.x,w.weights.y,w.weights.z,w.weights.w};
+     for(unsigned k=0;k<4;++k) {
+       if(weights[k]<=.0001f)continue;
+       Check(w.bones[k]>=1 && w.bones[k]<=3,"Wolf lumbar coat follows a limb or the brush");
+       if(w.bones[k]==1)pelvis+=weights[k];
+     }
+     Check(std::abs(previous-pelvis)<.04f,"Wolf lumbar skin has a hard weight boundary");
+     previous=pelvis;
+   }
  }
  // The lowered brush sits beside the hock. A hind-leg weight at its
  // root makes the silhouette split when that paw leaves the ground.
@@ -568,6 +674,67 @@ void Solvers() {
  }
 }
 void Terrain() {
+ // A counter-hit is a one-tick event. It must not snap the swinging
+ // hoof to the ground and then resume its return arc on the next tick.
+ for(bool charge:{false,true}) {
+   rpg::Enemy e;e.id=408;e.kind=rpg::EnemyKind::Boar;e.health=e.MaxHealth();
+   e.position={-38.5f,24.7f};e.state=rpg::EnemyState::Pursuing;e.facing=0;
+   presentation::BeastLocomotion b;b.Reset(e.id);b.Place(e);
+   motion::MovementSample m{};m.forward=1;
+   const int counter=charge?16:30;
+   for(int k=-120;k<=counter+1;++k) {
+     e.movementDistance=charge && k<0?(k<-60?1.3f:4.f)/60:0;
+     e.position.z+=e.movementDistance;
+     e.windup=k<0 && -k/60.f<=e.WindupDuration()?-k/60.f:0;
+     const rpg::Vec2 aim{e.position.x,e.position.z+1.55f};
+     b.Update(1.f/60,e,m,{},k>=0?k/60.f:1.f,true,true,
+              k==0?rpg::BeastOutcome::Hit:rpg::BeastOutcome::None,k==counter,&aim);
+     if(k<counter-1)continue;
+     const auto rig=authored::Pose(A::Boar,float(b.clock),b.phase,0,b.travel,b.gesture);
+     for(bool tip:{false,true}) {
+       const auto edge=authored::articulation::Sole(rig,A::Boar,charge?3:1,tip);
+       const float ground=rpg::WorldMap::Height({e.position.x+edge.x,e.position.z+edge.z});
+       Check(edge.y+rpg::WorldMap::Height(e.position)-ground>.045f,"Counter-hit interrupted a raised hoof");
+     }
+   }
+ }
+ // A retreat may report a free paw while its rolled toe still touches
+ // the bank. Track each edge from its own touchdown, without using pin.
+ for(bool elite:{false,true})for(bool sprint:{false,true}) {
+   rpg::Enemy e;e.id=408;e.kind=rpg::EnemyKind::Wolf;e.elite=elite;
+   e.position={-38.5f,24.7f};e.health=e.MaxHealth();e.state=rpg::EnemyState::Pursuing;e.facing=0;
+   presentation::BeastLocomotion b;b.Reset(e.id);b.Place(e);
+   motion::MovementSample m{};m.forward=1;
+   bool touching[8]{};
+   XMFLOAT3 contact[8]{};
+   unsigned loaded=0;
+   for(int frame=0;frame<180;++frame) {
+     const int k=frame-120;
+     e.movementDistance=sprint && k<0?(frame<60?1.3f:4.f)/60:0;
+     e.position.z+=e.movementDistance;
+     e.windup=k<0 && -k/60.f<=e.WindupDuration()?-k/60.f:0;
+     const rpg::Vec2 aim{e.position.x,e.position.z+1.55f};
+     b.Update(1.f/60,e,m,{},k>=0?k/60.f:1.f,true,true,
+              k==0?rpg::BeastOutcome::Hit:rpg::BeastOutcome::None,false,&aim);
+     if(k<0)continue;
+     const auto rig=authored::Pose(A::Wolf,float(b.clock),b.phase,0,b.travel,b.gesture);
+     bool supported=false;
+     for(unsigned j=0;j<8;++j) {
+       auto edge=authored::articulation::Sole(rig,A::Wolf,j/2,(j&1)!=0);
+       edge.x+=e.position.x;edge.z+=e.position.z;
+       const float gap=edge.y+rpg::WorldMap::Height(e.position)-rpg::WorldMap::Height({edge.x,edge.z});
+       Check(gap>-.001f,"Wolf recovery buries a paw");
+       supported|=gap<.02f;
+       const bool down=gap<=.012f;
+       if(down && !touching[j])contact[j]=edge;
+       if(down)Check(std::hypot(edge.x-contact[j].x,edge.z-contact[j].z)<.03f,
+                     "Wolf slides on a grounded pad while recovering from a bite");
+       touching[j]=down;
+     }
+     if(supported)++loaded;
+   }
+   Check(loaded>=55,"Wolf floats through the catch instead of loading a paw");
+ }
  // Check the completed solve on the steep downhill and the next
  // upslope. A legal target can still be missed at either reach stop.
  for(bool charging:{false,true}) {
@@ -1230,6 +1397,6 @@ void NativeCaptures() {
 }
 int main() {try {
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
- Solvers();DistalJoints();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();CloseFittings();AtlasIndexPages();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
+ Solvers();DistalJoints();BoarHide();Terrain();RatesAndLifecycle();EventsAndEffects();Workload();CloseFittings();AtlasIndexPages();Archive();Footwork();Hunt();GameTransitions();NativeCaptures();
  std::cout<<"PASS: creature joints, terrain, refresh rates, lifecycle, sound/footprint bounds and native color/shadow passes\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

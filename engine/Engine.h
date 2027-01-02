@@ -77,6 +77,13 @@ private:
   double pacingWaitSeconds_=0;
   std::uint64_t capacityWaits_=0,capacityMessageWakes_=0;
   double capacityWaitSeconds_=0,pendingCapacityMilliseconds_=0;
+  std::uint64_t pendingCapacityFrame_=0;
+  struct StartupPhase {
+    const char* name=nullptr;
+    double elapsed=0,threadMs=-1;
+    std::int64_t faults=-1,readBytes=-1;
+  };
+  std::array<StartupPhase,9> startup_{};
   std::chrono::steady_clock::time_point inputSampleTime_{};
   double inputDeadlineLateness_=0;
 

@@ -2227,7 +2227,7 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     line(253,label("Last slow frame")+"   "+ms(h.interval)+unit+"   ("+ms(h.x)+", "+ms(h.z)+")",15,gold);
     line(278,label("Update / sound / draw")+"   "+ms(h.update)+" / "+ms(h.audio)+" / "+ms(h.draw)+unit,14,ink);
     line(302,label("Present / GPU wait")+"   "+ms(h.present)+" / "+ms(h.capacity)+unit,14,ink);
-    line(326,label("GPU on this frame")+"   "+(gpu.frame?ms(gpu.milliseconds)+unit:"..."),14,gold);
+    line(326,(h.capacityFrame?label("GPU in blocked slot"):label("GPU on this frame"))+"   "+(gpu.frame?ms(gpu.milliseconds)+unit:"..."),14,gold);
     if(gpu.detailed) {
       const auto& pass=gpu.passes;
       line(350,label("Shadows / opaque / sky / effects and HUD")+"   "+ms(pass[1]+pass[2])+" / "+ms(pass[3])+" / "+ms(pass[4])+" / "+ms(pass[5])+unit,13,ink);

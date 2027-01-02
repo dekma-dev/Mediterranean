@@ -354,7 +354,7 @@ Hover over **+** for a preview of the first available slot, then click to bind. 
 
 **Вехи** shows all three disciplines. Select an available node to compare the affected stats. **План развития** edits a draft. Pick a final talent to highlight all missing prerequisites, see their total cost and add the whole path. Removing an ancestor also removes its dependent nodes. Paths that exceed five points cannot be added. **Проверить план** opens the comparison and confirmation screen. Planning spends no live points. Switching tabs cancels an outstanding confirmation. Use **F5** to persist the changes.
 
-**F3** displays the measured gameplay frame rate and the longest interval in the last completed one-second window. The lower rows keep the latest delay of at least 50 ms, its world coordinates and CPU timings in milliseconds. The draw group includes frame setup. Present can include VSync. GPU queue wait measures time before sampling input. The top GPU value is the latest available measurement. The lower GPU value belongs to the exact slow frame. Enable F3 before travel to include both shadow passes combined, opaque geometry, sky and effects with HUD. Dots indicate an unavailable or pending reading. Changing character or interrupting focus resets these counters.
+**F3** displays the measured gameplay frame rate and the longest interval in the last completed one-second window. The lower rows keep the latest delay of at least 50 ms, its world coordinates and CPU timings in milliseconds. The draw group includes frame setup. Present can include VSync. GPU queue wait measures time before sampling input. The top GPU value is the latest available measurement. When the engine waited for a queue slot, **GPU in blocked slot** shows the work submitted to that slot. It may be one submission older than the CPU work in the same interval. Otherwise the lower reading follows the submitted scene. Enable F3 before travel to include both shadow passes combined, opaque geometry, sky and effects with HUD. Dots indicate an unavailable or pending reading. Changing character or interrupting focus resets these counters.
 
 To reproduce the route check, build the `NavigationTests` target and run `NavigationTests.exe --field-benchmark` from its output directory. The command measures three routes per starting location. Coordinates are in metres. The results describe pathfinding time in milliseconds. Use **F3** or `--profile-session` for the actual game frame. Compare the same resolution and build configuration.
 
@@ -367,6 +367,25 @@ To isolate the long frame seen near Mirestead (−91.7, 90.3), use `CameraContro
 #### Province lighting
 
 From a Release build directory, run `.\ShadowCacheTests.exe --province-light` on the same GPU used for play. This compares nine frozen 1920 × 1080 views, including three camera positions along the Mirestead approach. Each line reports the image difference in 8-bit channel values followed by two sets of GPU times in milliseconds. The first uses the village footprint and the second uses the province footprint. Both pay for updating the light field. Compare **full** for the total cost, **opaque** for the main geometry pass and **setup** for the work before shadows. Real movement and pacing are measured separately by the session test above.
+
+#### Graphics startup and queue waits
+
+Use an x64 Release build. Finish other builds on the same drive before timing a run. Run the following commands separately from the build directory.
+
+```powershell
+.\FrameAdmissionTests.exe --mesh-pages
+.\FrameAdmissionTests.exe --mesh-pages-reverse
+.\FrameAdmissionTests.exe --upload-series
+.\CameraControlsTests.exe --province-session
+```
+
+The first two commands compare the original submission path with compact geometry and overlapped texture uploads in both orders. Each checks raw pixels and triangle counts in seven 1080p views and twelve 960 × 540 paired actor close-ups. The reported medians exclude readback and warm-up. World CPU time covers the game render call. For close-ups the host measurement includes pose submission and Present. GPU time comes from asynchronous timestamps. A value of -1 means no GPU samples were available.
+
+The upload series creates eight renderers in the same process. Discard the first pair, then compare the three remaining runs per mode. `Paged=0` keeps wide indices for large meshes and delays texture uploads. `Paged=1` uses the normal game path. The timer covers renderer initialization only. Use a separate process launch to investigate cold file access.
+
+For real travel, inspect `province-session.txt` or launch the game with `--profile-session` and exit normally. **Startup from Initialize** separates graphics, terrain, scenery and visible-only steps such as the roster and audio. It excludes executable loading before engine initialization. Process faults include soft faults. Process read bytes do not account for all mapped-file traffic. Geometry preparation includes texture uploads performed between meshes, so adding decoder duration would double-count parallel work.
+
+**GPU capacity stalls** records the twelve longest queue waits with the submitted frame ID and any available GPU passes. The wall interval and wait are measured on the host. The GPU duration covers the full submission, part of which can overlap earlier CPU work. An unavailable timestamp stays unavailable after device replacement.
 
 #### First view after choosing a hero
 

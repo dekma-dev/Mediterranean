@@ -69,10 +69,12 @@ int main(){
   Check(SUCCEEDED(device->CreateTexture2D(&desc,nullptr,&staging)),"Create queue-test readback");
   GpuFrameQueue queue;Check(queue.Initialize(device.Get())&&queue.Available(),"Native GPU completion events unavailable");
   for(int frame=0;frame<180;++frame){
+    Check(queue.PendingFrame()==(frame>=2?std::uint64_t(frame-1):0),"Wrong blocking submission at wrap");
     Check(SUCCEEDED(queue.Begin()),"A queued frame must finish without polling");
+    Check(!queue.PendingFrame(),"Reclaimed frame remained pending");
     const float color[]={float(frame),.25f,.5f,1};context->ClearRenderTargetView(view.Get(),color);
     if(frame==179)context->CopyResource(staging.Get(),target.Get());
-    Check(SUCCEEDED(queue.End()),"GPU frame event submission failed");
+    Check(SUCCEEDED(queue.End(frame+1)),"GPU frame event submission failed");
   }
   context->Flush();
   HRESULT drained;

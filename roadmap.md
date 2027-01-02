@@ -1,5 +1,13 @@
 # Mediterranean Roadmap
 
+## 0.1.99 — Geometry storage and loading
+
+R1 now covers [graphics startup and queue waits](START_AND_DEBUG.md#graphics-startup-and-queue-waits). Load ready texture layers while preparing geometry. Keep the two-packet staging limit, the existing detail levels and the original triangle order in colour passes. Report both index savings and boundary vertex costs.
+
+Next, repeat the paired scenes and the province route on integrated graphics. Check groups of close enemies as well as isolated models. Compare frame-time tails and graphics memory with identical camera and scene state. For exceptionally slow launches, measure process creation separately and correlate file activity with the startup phases. Test the visible roster and audio on a quiet desktop.
+
+Track deadline lateness alongside the worst intervals. Recheck the Iron Court approach around (62.57, −80.59), where one 46.27 ms interval included only 1.93 ms of measured tick work. Keep the current timestamps for queue submissions so a long host wake can be distinguished from slow geometry or shadows.
+
 ## 0.1.98 — First world image
 
 R1 now covers [the first view after choosing a hero](START_AND_DEBUG.md#first-view-after-choosing-a-hero). The Chronicles screen prepares the province shadows. Entry shows the actual saved hero and HUD once the submitted image is ready. The world clock and input restart after that handoff. Device recovery follows the same path.

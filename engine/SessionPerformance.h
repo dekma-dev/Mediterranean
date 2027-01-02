@@ -47,9 +47,26 @@ public:
     SceneCost scene{};
   };
   struct Worst {std::uint64_t frame=0;bool menu=false;double interval=0;Phases phases{};Place place;};
+  struct Blocked {
+    std::uint64_t frame=0,submission=0;
+    double interval=0,wait=0;
+    bool menu=false,awaiting=false;
+    GpuObservation gpu{};
+  };
+  const Blocked& LongestWait()const{return blocked_.front();}
   // The next frame's start closes the preceding frame's wall interval. Pair
   // that interval with the preceding work, not the work about to execute.
-  void Begin(double interval){if(pending_)Record(interval,pendingPhases_,pendingMenu_,pendingPlace_);pending_=false;}
+  void Begin(double interval,double wait=0,std::uint64_t submission=0){
+    if(!pending_)return;
+    const auto previous=frames_;
+    Record(interval,pendingPhases_,pendingMenu_,pendingPlace_);
+    pending_=false;
+    if(frames_==previous || !submission || !std::isfinite(wait) || wait<=blocked_.back().wait)return;
+    Blocked row{frames_,submission,interval,wait,pendingMenu_,true};
+    const auto& prior=recent_[submission%recent_.size()];
+    if(prior.frame==submission){row.gpu=prior;row.awaiting=false;}
+    for(auto& entry:blocked_)if(row.wait>entry.wait)std::swap(row,entry);
+  }
   void Finish(const Phases& phases,bool menu){pendingPhases_=phases;pendingMenu_=menu;pendingPlace_={};pending_=true;}
   void FinishWorld(const Phases& phases,std::string_view area,float x,float z,unsigned searches,unsigned draws,const SceneCost& scene={}){
     Finish(phases,false);
@@ -64,7 +81,12 @@ public:
       gpuOwners_[frame%gpuOwners_.size()]={frame,pendingPlace_.name};
   }
   void RecordGpu(const GpuObservation& sample) {
-    if(!sample.frame || !sample.detailed)return;
+    if(!sample.frame)return;
+    recent_[sample.frame%recent_.size()]=sample;
+    for(auto& entry:blocked_)if(entry.awaiting && entry.submission==sample.frame){
+      entry.gpu=sample;entry.awaiting=false;
+    }
+    if(!sample.detailed)return;
     auto& owner=gpuOwners_[sample.frame%gpuOwners_.size()];
     if(owner.frame!=sample.frame)return;
     owner.frame=0;
@@ -76,7 +98,10 @@ public:
       return;
     }
   }
-  void Interrupt(){pending_=false;gpuOwners_={};}
+  void Interrupt(){
+    pending_=false;gpuOwners_={};recent_={};
+    for(auto& entry:blocked_)entry.awaiting=false;
+  }
   void Record(double interval,const Phases& phases,bool menu){ Record(interval,phases,menu,Place{}); }
 private:
   void Record(double interval,const Phases& phases,bool menu,const Place& place){
@@ -121,6 +146,13 @@ public:
       for(double cost:a.passes)out<<" / "<<cost/a.gpuFrames;
       out<<'\n';
     }
+    out<<"GPU capacity stalls: interval frame / menu / wall ms / wait ms / blocking submission / GPU ms / setup / far / near / opaque / sky / overlay\n";
+    for(const auto& entry:blocked_)if(entry.frame){
+      out<<entry.frame<<" / "<<entry.menu<<" / "<<entry.interval<<" / "<<entry.wait<<" / "<<entry.submission<<" / ";
+      if(entry.gpu.frame)out<<entry.gpu.milliseconds;else out<<"unavailable";
+      if(entry.gpu.detailed)for(double cost:entry.gpu.passes)out<<" / "<<cost;
+      out<<'\n';
+    }
     out<<"Worst world locations: frame / area / x / z / guidance searches / draws\n";
     for(const auto& f:worst_)if(f.frame && f.place.name[0])
       out<<f.frame<<" / "<<f.place.name.data()<<" / "<<f.place.x<<" / "<<f.place.z<<" / "<<f.place.searches<<" / "<<f.place.draws<<'\n';
@@ -149,6 +181,8 @@ private:
   };
   struct Owner {std::uint64_t frame=0;std::array<char,64> name{};};
   std::array<Owner,16> gpuOwners_{};
+  std::array<Blocked,12> blocked_{};
+  std::array<GpuObservation,4> recent_{};
   std::array<Area,48> areas_{};
   Place pendingPlace_{};
   std::array<std::array<Distribution,7>,2> groups_{};

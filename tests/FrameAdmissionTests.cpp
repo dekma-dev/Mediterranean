@@ -1,6 +1,10 @@
 #include "engine/Engine.h"
 #include "engine/Renderer.h"
+#include "engine/SurfaceOrder.h"
 #include "game/Game.h"
+#include "game/MapArtwork.h"
+#include <algorithm>
+#include <memory>
 #include "platform/Win32Window.h"
 #include "platform/MessagePump.h"
 #include <chrono>
@@ -17,6 +21,19 @@
 // Controlled native completion-event delays, not driver hangs. Production
 // events normally come from EnqueueSetEvent. No desktop input/settings change.
 struct FrameAdmissionTestAccess {
+  static void Paging(Renderer& r,bool enabled){r.indexPaging_=enabled;r.overlapTextures_=enabled;}
+  static std::size_t Savings(const Renderer& r){
+    std::size_t count=0;
+    for(auto& page:r.indexPages_)count+=page.count;
+    return 2*count-r.indexBoundaryBytes_;
+  }
+  static void CheckUploads(const Renderer& r,bool compact){
+    const auto& stats=r.TextureLoadingStats();
+    if(stats.delivered!=resources::TextureManifest().size() || stats.prepared!=stats.delivered ||
+       stats.peakBytes>resources::TexturePreparation::defaultBudget || stats.peakPackets>2 ||
+       stats.liveBytes || stats.livePackets || (!compact && r.overlappedTextures_))
+      throw std::runtime_error("Texture reservation or delivery changed");
+  }
   static void DrawChronicles(Engine& e){e.DrawChronicles();}
   static int Play(Engine& e,const Engine::Playback& playback){return e.RunLoop(playback);}
   static double Wait(const Engine& e){return e.pendingCapacityMilliseconds_;}
@@ -49,6 +66,155 @@ struct FrameAdmissionTestAccess {
 namespace {
 using Access=FrameAdmissionTestAccess;using Clock=std::chrono::steady_clock;
 void Check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+void IndexCases(){
+  using namespace geometry;
+  std::vector<IndexPage> pages;
+  IndexUpload uploader(pages);
+  IndexRange range;
+  Check(uploader.Append({0,1,2},3,true,range) && range.narrow,"Small mesh");
+  std::vector<std::uint32_t> source;
+  for(unsigned base:{100u,100000u,220000u})
+    for(unsigned i=0;i<10000;++i)source.insert(source.end(),{base+65534,base,base+1});
+  Check(uploader.Append(source,300000,true,range) && range.pageCount==3 && range.start==3,"Window boundaries");
+  for(unsigned start:{0u,29997u,30000u,60003u}){
+    unsigned visited=0;
+    const unsigned length=unsigned(source.size())-start-3;
+    const auto calls=SubmitPages(pages,range,start,length,3,[&](unsigned first,unsigned n,unsigned base,unsigned instance){
+      Check(n && n%3==0 && instance==visited/length,"Split triangle or instance");
+      for(unsigned i=0;i<n;++i,++visited)
+        Check(base+uploader.indices16.at(first+i)==source.at(start+visited%length),"Incorrect index in clipped page");
+    });
+    Check(visited==length*3 && calls==3*(3-start/30000),"Missing page");
+  }
+  const auto before=uploader.indices16.size();
+  source.back()=300000;
+  Check(!uploader.Append(source,300000,true,range) && uploader.indices16.size()==before && pages.size()==3,"Invalid index rollback");
+  source.back()=220001;
+  source[30002]=165535;
+  Check(uploader.Append(source,300000,true,range) && !range.narrow && !range.pageCount &&
+        pages.size()==3 && uploader.wide==source,"Wide triangle fallback");
+  Check(!uploader.Append({1,2},3,true,range),"Partial triangle accepted");
+  // Interleave the two halves like original corners and edge midpoints.
+  // A seam vertex is needed twice, and the control also has unused guides.
+  std::vector<std::uint32_t> forged;
+  for(unsigned i=0;i<69999;++i)forged.push_back(i%2?35000+i/2:i/2);
+  forged.insert(forged.end(),{0,69999,1});
+  std::vector<std::uint32_t> cage={0,70000,1234};
+  const auto original=cage;
+  SurfaceOrder order;
+  Check(order.Build(forged,70001,cage) && order.sourceVertex.size()==70003,"Surface boundary copies");
+  for(unsigned i=0;i<original.size();++i)Check(order.sourceVertex.at(cage[i])==original[i],"Control vertex changed");
+  Check(uploader.Append(order.indices,order.sourceVertex.size(),true,range) && range.pageCount==2,"Dense partition");
+  unsigned cursor=0;
+  SubmitPages(pages,range,0,range.count,1,[&](unsigned first,unsigned n,unsigned base,unsigned){
+    for(unsigned i=0;i<n;++i)Check(order.sourceVertex.at(base+uploader.indices16.at(first+i))==forged.at(cursor++),"Surface changed");
+  });
+  Check(cursor==forged.size(),"Missing dense triangle");
+  auto invalid=original;invalid.back()=70001;
+  Check(!order.Build(forged,70001,invalid) && invalid.back()==70001,"Invalid control index");
+}
+
+// Use identical camera and animation state. Never include the readback or
+// the first static-shadow upload in the timed samples.
+void MeshComparison(bool series,bool reverse){
+  using Pixels=std::vector<std::uint8_t>;
+  constexpr rpg::Vec2 points[]={{0,-10},{-68,74},{53,100},{73,-91},{-111,111},{-91.374f,89.944f},{0,-10}};
+  struct Reference {Pixels pixels; unsigned triangles=0;};
+  std::array<Reference,std::size(points)> views;
+  std::array<Reference,unsigned(atlas::Frontier::Count)> actors;
+  std::size_t originalBytes=0;
+  // Exclude the first pair from warm-cache statistics. Alternate the
+  // remaining trials in both orders to avoid favouring the second path.
+  constexpr bool order[]={false,true,true,false,false,true,true,false};
+  for(unsigned i=0;i<(series?std::size(order):2);++i){
+    const bool compact=reverse?!order[i]:order[i];
+    Win32Window w;Check(w.Create(GetModuleHandleW(nullptr),1920,1080,L"Index views",false),"Hidden graphics window");
+    auto renderer=std::make_unique<Renderer>();
+    auto& r=*renderer;
+    Access::Paging(r,compact);
+    const auto begin=Clock::now();
+    Check(r.Initialize(w.GetHandle(),1920,1080),"Graphics setup");
+    const auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();
+    Access::CheckUploads(r,compact);
+    std::cout<<"Paged="<<compact<<" init_ms="<<elapsed
+             <<" mesh_bytes="<<r.MeshBytes()<<"\n"<<r.AdapterDiagnostics()<<std::endl;
+    if(!i)originalBytes=r.MeshBytes()+Access::Savings(r);
+    Check((!compact || Access::Savings(r)>0) && originalBytes==r.MeshBytes()+Access::Savings(r),"Index memory accounting");
+    if(series)continue;
+    auto game=std::make_unique<Game>();game->Initialize();
+    Check(PrepareWorldArtwork(r,game->State().Map()),"World artwork");
+    game->PreloadWorld(r);
+    const auto snapshot=game->State().Save();
+    r.MeasureGpuPasses(true);
+    for(unsigned v=0;v<views.size();++v){
+      auto data=snapshot;auto& ref=views[v];
+      const auto start=data.find('\n',data.find("PROFILE "))+1;
+      data.replace(start,data.find(' ',data.find(' ',start)+1)-start,std::to_string(points[v].x)+" "+std::to_string(points[v].z));
+      Check(game->RestoreSnapshot(data),"Camera location");
+      game->ExecuteFrame({},.016f);
+      game->SetCameraOrbit(v==5?-.68f:.85f,v==5?.30f:.42f,v==6?4.f:10.f);
+      if(v==6)game->OpenPanel(ui::Panel::Character);
+      Pixels pixels;
+      Check(r.BeginFrame(),"Readback begin");game->Render(r);
+      const unsigned triangles=r.Triangles();
+      Check(r.CapturePixels(pixels) && !pixels.empty() && r.EndFrame(false),"World readback");
+      if(!i)ref={std::move(pixels),triangles};
+      else Check(triangles==ref.triangles && pixels==ref.pixels,"Mesh image or triangle count changed");
+      std::vector<double> gpu,cpu;
+      const auto warm=r.GpuFrame()+12;
+      for(int n=0;n<72;++n){
+        platform::PumpMessages(4096,1);
+        Check(r.BeginFrame(),"Sample begin");
+        for(std::size_t i=0;i<r.GpuReadyCount();++i)
+          if(r.GpuReady()[i].frame>warm)gpu.push_back(r.GpuReady()[i].milliseconds);
+        const auto t=Clock::now();
+        game->Render(r);
+        if(n>=12)cpu.push_back(std::chrono::duration<double,std::milli>(Clock::now()-t).count());
+        Check(r.EndFrame(false),"Sample end");
+      }
+      Check(r.ValidateDebugMessages(),"Invalid D3D command");
+      std::sort(cpu.begin(),cpu.end());std::sort(gpu.begin(),gpu.end());
+      std::cout<<"view="<<v<<" triangles="<<triangles<<" draws="<<r.LastDrawCalls()
+               <<" cpu_ms="<<cpu[cpu.size()/2]<<" gpu_ms="<<(gpu.empty()?-1:gpu[gpu.size()/2])<<" samples="<<gpu.size()<<std::endl;
+    }
+    Check(r.Resize(960,540),"Actor comparison resize");
+    unsigned totalDraws=0;
+    for(unsigned a=0;a<actors.size();++a){
+      const auto model=atlas::Frontier(a);
+      auto& ref=actors[a];
+      const auto pose=[&]{
+        r.SetCamera({1.1f,1.45f,-3.1f},{0,1,0});
+        for(float x:{-.58f,.58f})
+          Check(r.DrawAnimatedAsset(atlas::Base(model),{x,0,0},DirectX::XM_PI,.63f+x,.8f,.72f,1,0,{1,1,1,1},{},model)
+                 !=visual::maxBodies,"Missing actor");
+      };
+      Check(r.BeginFrame(),"Actor begin");pose();
+      Pixels pixels;
+      Check(r.CapturePixels(pixels) && r.EndFrame(false) && r.ValidateDebugMessages(),"Close-up actor");
+      const auto triangles=r.Triangles();
+      Check(triangles>10000,"No visible actor geometry");
+      totalDraws+=r.LastDrawCalls();
+      if(!i)ref={std::move(pixels),triangles};
+      else Check(ref.pixels==pixels && ref.triangles==triangles,"Animated close-up or shadow changed");
+      const auto warm=r.GpuFrame()+8;
+      std::vector<double> gpu,submit;
+      for(int sample=0;sample<40;++sample){
+        platform::PumpMessages(4096,1);
+        Check(r.BeginFrame(),"Actor sample");
+        for(std::size_t j=0;j<r.GpuReadyCount();++j)
+          if(r.GpuReady()[j].frame>warm)gpu.push_back(r.GpuReady()[j].milliseconds);
+        const auto start=Clock::now();pose();
+        Check(r.EndFrame(false),"Actor submit");
+        if(sample>=8)submit.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+      }
+      std::sort(gpu.begin(),gpu.end());std::sort(submit.begin(),submit.end());
+      std::cout<<"actor="<<a<<" draws="<<r.LastDrawCalls()<<" submit_present_ms="<<submit[submit.size()/2]
+               <<" gpu_ms="<<(gpu.empty()?-1:gpu[gpu.size()/2])<<" samples="<<gpu.size()<<std::endl;
+    }
+    std::cout<<"actor_pairs="<<actors.size()<<" draws="<<totalDraws<<std::endl;
+  }
+  std::cout<<(series?"PASS: bounded texture uploads":"PASS: index memory saving and exact images")<<std::endl;
+}
 struct Fence {
   HANDLE handle;
   explicit Fence(Engine& e,bool latest=false):handle(latest?Access::HoldLatest(e):Access::Hold(e)){}
@@ -279,11 +445,15 @@ void CancellationAndProtocol(Engine& e){
 }
 int main(int argc,char** argv)try{
   const std::string_view mode=argc==2?argv[1]:"";
+  IndexCases();
+  if(mode=="--mesh-pages" || mode=="--mesh-pages-reverse" || mode=="--upload-series"){
+    MeshComparison(mode=="--upload-series",mode=="--mesh-pages-reverse");return 0;
+  }
   if(mode=="--world-entry" || mode=="--cold-entry" || mode=="--direct-entry"){
     Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),1920,1080,false,false),"Hidden entry engine");
     EntryTrial(engine,mode!="--direct-entry",mode=="--world-entry");return 0;
   }
-  Check(argc==1,"Expected --world-entry, --cold-entry or --direct-entry");
+  Check(argc==1,"Expected --world-entry, --cold-entry, --direct-entry, --mesh-pages, --mesh-pages-reverse or --upload-series");
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Hidden admission engine");
   engine.ProfileSession(L"frame-admission-review/unused-session.txt");
   LoadingCoverage(engine);TimingAndImages(engine);WorldEntryLifecycle(engine);InputDuringWait(engine);CancellationAndProtocol(engine);

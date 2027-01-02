@@ -85,21 +85,29 @@ inline void BoarContacts(visual::BodyPalette& palette,const Gesture& gesture,flo
    const float phase=p.StepPhase(i);
    const float u=unit((phase-duty)/(1-duty));
    const float wave=std::sin(XM_PI*u),swing=wave*wave;
-   // Match the ground velocity on entry and departure. The rear foot
-   // trails for longer, the front one folds then reaches past the chest.
-   const float reach=fore?ramp((u-.34f)/.37f)*ramp((1-u)/.23f):
-                          ramp(u/.21f)*ramp((.58f-u)/.32f);
+   // Both trajectory endpoints share the loaded hoof's ground speed.
+   // The trailing foreleg unfolds first. Its partner still has the
+   // carpus folded against the chest when the hind pair pushes off.
    const float sweep=stride*(.5f*duty-phase+ramp(u));
-   // The outside cloven hoof trails behind the hip during extension.
-   // Recover earlier on the first hind leg, while its mate still pushes.
-   const float floatTime=ramp(u/.138f)*ramp((1-u)/.138f);
-   // The leading hoof lands ahead of its mate. Delay forward
-   // unfolding at the carpus while the hocks travel under the gut.
-   const float pass=fore?(lead?-.232f:-.073f):(lead?.041f:.182f);
-   const float offset=(lead?.031f:-.031f)*(1-1.6f*floatTime);
-   float z=move*(sweep+run*(offset+(fore?.104f:-.154f)*reach+pass*swing));
-   float y=move*(swing*((fore?.074f:.073f)+(fore?.055f:.024f)*run)+
-                 (.023f*reach+(fore?.081f:.071f)*floatTime)*run);
+   const float floatTime=ramp(u/.128f)*ramp((1-u)/.148f);
+   const float catchTime=lead?.524f:.42f;
+   const float open=fore?ramp((u-catchTime)/.255f)*ramp((1-u)/.227f):
+                         ramp(u/.201f)*ramp(((lead?.64f:.531f)-u)/.34f);
+   const float pass=fore?(lead?-.236f:-.043f):(lead?-.01f:.141f);
+   const float offset=(lead?.032f:-.032f)*(1-1.51f*ramp(u/.245f)*ramp((1-u)/.267f));
+   float z=move*(sweep+run*(offset+(fore?.092f:-.148f)*open+pass*swing));
+   // Roll off the split toe first and let the heel rise behind it.
+   // The rear contact marker lies behind the claws. A centre-height
+   // arc alone flattens the toe's flight when the hoof rotates.
+   const float fold=ramp(u/(fore?.336f:.257f))*ramp(((fore?.799f:.715f)-u)/.475f);
+   const float rollRun=fore?(.805f*fold-.058f*open):.659f*fold;
+   const float rollTravel=move*(swing*(fore?.38f:.29f)*(.86f+.83f*std::cos(XM_PI*u))*(1-run)+run*rollRun);
+   const float kick=fore?ramp(u/.31f)*ramp((.89f-u)/.54f):
+                         ramp(u/.39f)*ramp((.862f-u)/.54f);
+   const float carry=fore?.106f*floatTime+(lead?.084f:.071f)*kick+.018f*open:
+                          .094f*floatTime+(lead?.053f:.046f)*kick;
+   const float clearance=(fore?0.f:.125f*std::sin(rollRun))-.073f*(1-std::cos(rollRun));
+   float y=move*((1-run)*swing*(fore?.074f:.073f)+run*(carry+clearance));
    // During the gather the hind cloven pair passes outside the forefeet.
    const float lane=fore?ramp(u/.16f)*ramp((.72f-u)/.36f):ramp((u-.19f)/.39f)*ramp((1-u)/.17f);
    float x=side*move*((fore?-.028f:.028f)*swing-.018f+(fore?-.055f:.063f)*lane*run);
@@ -117,8 +125,7 @@ inline void BoarContacts(visual::BodyPalette& palette,const Gesture& gesture,flo
    z+=advance*(fore?(lead?.23f:.153f):(lead?-.108f:-.075f));
    x+=side*advance*(fore?.049f:.023f);
    y+=lift*(fore?.108f:.064f);
-   const float roll=move*swing*((fore?.38f:.29f)+run*(fore?.326f:.21f))*(.86f+.83f*std::cos(XM_PI*u))+
-                    lift*(fore?.34f:.19f);
+   const float roll=rollTravel+lift*(fore?.34f:.19f);
    const auto marker=XMLoadFloat3(&leg.paw);
    if(recoil>0) {
      // Read the original, already blended reaction before replacing the
@@ -188,6 +195,18 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
    // A travelling wolf places its pads nearer the midline than its
    // shoulders. Narrow the tracks together, leaving the swing leg room
    // to pass outside below. Keep the spread of the forward bound.
+   // A stationary bite retains the resting stagger. The retreat clip
+   // already places the hind feet behind the pelvis. Let it carry the
+   // full load until the braking step has finished.
+   const float rest=alive*(1-smooth(clip.moving))*(1-smooth(clip.reverse));
+   const float stagger=((i%2==0)==leader)?.125f:.194f;
+   if(!fore && rest>0) {
+     // Set the rear pads behind the hip in a relaxed, staggered stance.
+     // Rotate the metatarsal as well, leaving the sole flat for terrain IK.
+     const bool nearSide=(i%2==0)==leader;
+     pad.z-=rest*stagger;
+     aim(nearSide?.514f:.373f,rest);
+   }
    const float trot=std::max(0.f,gait-run)*(1-std::clamp(clip.reverse,0.f,1.f));
    if(trot>0) {
      const float u=std::clamp((clip.StepPhase(i)-.58f)/.42f,0.f,1.f);
@@ -219,10 +238,10 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      const float pass=fore?0.f:smooth((u-.35f)/.34f)*smooth((1-u)/.16f);
      // Keep one carpus folded through suspension as the other reaches
      // for the ground. Unfold the first hind limb under the belly.
-     const float recover=fore?(lead?-.145f:.043f):(lead?-.017f:.054f);
-     const float reach=fore?(lead?.092f:.148f):(lead?-.314f:-.327f);
-     const float z=sweep+swing*std::sin(XM_2PI*u)*up+stretch*reach-.049f*pass+recover*up*up;
-     const float height=fore?.107f+.038f*std::cos(XM_PI*u):.047f+.014f*std::cos(XM_PI*u);
+     const float recover=fore?(lead?-.167f:.079f):(lead?-.017f:.054f);
+     const float reach=fore?(lead?.111f:.181f):(lead?-.314f:-.327f);
+     const float z=sweep+swing*std::sin(XM_2PI*u)*up+stretch*reach-.079f*pass+recover*up*up;
+     const float height=fore?.107f+.038f*std::cos(XM_PI*u):.023f+.010f*std::cos(XM_PI*u);
      const float lane=fore?smooth(u/.146f)*smooth((.70f-u)/.41f):smooth((u-.19f)/.48f)*smooth((1-u)/.113f);
      const float center=fore?.079f:.271f;
      pad.x+=run*lane*((i%2?-center:center)-pad.x);
@@ -231,18 +250,27 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      // suspensions. A lone sinusoid leaves the soles tracing the floor.
      const float free=smooth(u/.104f)*smooth((1-u)/.110f);
      pad.y+=run*(.065f+height*up*up+stretch*(fore?.031f:.017f)+free*(fore?.071f:.058f)-pad.y);
-     if(fore)aim(.64f-.88f*(roll-smooth(u))-.706f*up*up,run);
-     else {
+     if(fore) {
+       // Fold just after toe-off, then open the trailing wrist first.
+       // The digital pads turn towards the ground before the limb
+       // reaches full protraction, independently of elbow extension.
+       const float fold=smooth(u/(lead?.354f:.299f))*
+                        smooth(((lead?.815f:.696f)-u)/.433f);
+       const float open=smooth((u-(lead?.363f:.296f))/.422f)*smooth((1-u)/.204f);
+       aim(.64f-.88f*(roll-smooth(u))-.623f*fold+.26f*open,run);
+       toePitch[i]+=run*(.528f*fold-.095f*open);
+       pad.y+=run*(lead?.027f:-.014f)*fold;
+     } else {
        // Roll over the pad through push-off, trail the toes behind
        // the heel, then bring them under the stifle before landing.
        const float extension=smooth((phase-.090f)/.277f);
-       const float gather=smooth((phase-.457f)/.325f);
+       const float gather=smooth((phase-.465f)/.317f);
        const float plant=smooth((phase-.782f)/.218f);
        // Let the hock drop as the paw passes the belly. The toe
        // trajectory stays fixed and the stifle clears the hip.
-       aim(.74f-1.63f*extension+2.06f*gather-.43f*plant-.18f*stretch+.125f*pass,run);
+       aim(.74f-1.63f*extension+2.06f*gather-.43f*plant-.21f*stretch+.125f*pass,run);
+       toePitch[i]+=run*up*up*.27f;
      }
-     toePitch[i]+=run*up*up*(fore?.56f:.27f);
    }
    if(clip.attack.weight>0 && (clip.attack.action==bestiary::Action::Snap || clip.attack.action==bestiary::Action::Maul)) {
      const auto& marks=bestiary::Get(clip.role,clip.attack.action).marks;
@@ -260,7 +288,7 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
        aim(lead?.68f:-.19f,push);
        toePitch[i]=push*(lead?.06f:.31f);
      } else {
-       pad.z-=push*(lead?.128f:.195f);
+       pad.z+=push*(stagger*rest-(lead?.128f:.195f));
        pad.y+=push*(lead?.091f:.043f);
        aim(.21f,push);
        toePitch[i]=.18f*push;
@@ -371,7 +399,7 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      const float limitReach=.997f*(upper+lower);
      float reach=std::clamp(length,.126f,limitReach);
      if(gait>0) {
-       const float band=i<2?.045f*gait+.024f*run:.067f*run;
+       const float band=i<2?.045f*gait+.024f*run:.079f*run;
        const float excess=band-std::abs(length-limitReach);
        if(excess>0)reach-=excess*excess/(4*band);
      }

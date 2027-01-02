@@ -14,7 +14,10 @@ using Skin=visual::SkinInfluence;
 constexpr unsigned ankle=11,cape=13; // humanoid weapon socket is 10
 constexpr unsigned shoulder=6,shank=10,hoof=14; // boar, after the six clip tracks
 constexpr unsigned pinna=18,switchRoot=20,switchTip=21;
-static_assert(switchTip<visual::paletteBones);
+constexpr unsigned girdle=22; // two scapulae and two haunches under the boar hide
+constexpr unsigned brisket=26;
+constexpr unsigned elbowPad=30; // wolf only, beyond the 30 authored channels
+static_assert(brisket<visual::paletteBones && elbowPad+1<visual::paletteBones);
 // The ankle targets are above the ground, and the front hooves sit
 // behind them. Follow the bearing surface of each toe through its roll.
 inline DirectX::XMFLOAT3 Sole(const visual::BodyPalette& palette,Asset asset,unsigned leg,bool frontEdge) {
@@ -40,8 +43,11 @@ inline Skin WolfHind(XMFLOAT3 p) {
   // folds its leading edge into a point when the tibia swings forward.
   const float patella=Ease(-.396f,-.205f,p.z);
   const float thigh=Ease(leg.knee.y-.099f,leg.knee.y+.147f,p.y+.046f*patella);
-  const float hock=Ease(leg.wrist.y-.071f,leg.wrist.y+.078f,p.y);
-  const float toe=1-Ease(leg.paw.y-.020f,leg.paw.y+.093f,p.y);
+  // Leave a rigid metatarsal shaft between the hock and the pads. The
+  // back of the heel follows the ankle before the toes roll off the ground.
+  const float hock=Ease(leg.wrist.y-.042f,leg.wrist.y+.056f,p.y);
+  const float heel=p.y-.28f*std::clamp(p.z-leg.paw.z+.033f,-.109f,.105f);
+  const float toe=1-Ease(leg.paw.y-.019f,leg.paw.y+.063f,heel);
   const auto chain=p.y<.325f?Skin{{leg.lower,leg.ankle,leg.toe,0},
     {hock,(1-hock)*(1-toe),toe,0}}:Pair(leg.lower,leg.upper,thigh);
   const float width=.103f+.042f*Ease(.329f,.55f,p.y);
@@ -84,6 +90,22 @@ inline Skin BoarSkin(XMFLOAT3 p) {
   const float head=Ease(.412f,.735f,p.z);
   const float low=1-Ease(.265f,.479f,p.y);
   const float foot=1-Ease(.117f,.219f,p.y);
+  if(p.y>.479f && p.z>-.91f && p.z<.70f) {
+    // At the top of the leg the shank has completely faded. Reuse its
+    // weight for a sliding shoulder / haunch. Fade before the spine,
+    // rib centre, throat and tail so there is no left/right midline seam.
+    const float panel=Ease(.036f,.234f,side)*Ease(.479f,.744f,p.y)*
+       (1-Ease(1.045f,1.32f,p.y))*Ease(.014f,.292f,std::abs(p.z))*
+       Ease(-.91f,-.545f,p.z)*(1-Ease(.426f,.70f,p.z));
+    const float body=(1-head)*(1-limb);
+    // A separate fold rises between the forelegs under the beard.
+    const float fold=(1-Ease(.056f,.203f,side))*Ease(.15f,.455f,p.z)*
+      (1-Ease(.543f,.697f,p.z))*Ease(.479f,.54f,p.y)*(1-Ease(.554f,.821f,p.y));
+    const Skin hide={{0,1,shoulder+i,girdle+i},{body*(1-panel),head*(1-limb),limb,body*panel}};
+    if(fold<=0)return hide;
+    const Skin chest={{brisket,1,shoulder+i,0},{body,head*(1-limb),limb,0}};
+    return visual::MixSkin(hide,chest,fold);
+  }
   if(p.y>.26f)return {{0,1,shoulder+i,shank+i},
      {(1-head)*(1-limb),head*(1-limb),limb*(1-low),limb*low}};
   return {{0,1,shank+i,hoof+i},{(1-head)*(1-limb),head*(1-limb),limb*(1-foot),limb*foot}};
@@ -91,6 +113,18 @@ inline Skin BoarSkin(XMFLOAT3 p) {
 inline void Rigid(visual::BodyPalette& out,unsigned slot,FXMVECTOR bind,FXMVECTOR posed,FXMMATRIX rotation) {
   XMStoreFloat4x4(&out.joints[slot],XMMatrixTranslationFromVector(-bind)*rotation*XMMatrixTranslationFromVector(posed));
   XMStoreFloat4x4(&out.normals[slot],rotation);
+}
+// The outside of the elbow follows the halfway rotation about the
+// solved pivot. A linear blend alone collapses the tip in deep flexion.
+inline void WolfElbows(visual::BodyPalette& out) {
+  for(unsigned i=0;i<2;++i) {
+    const auto leg=quadruped::Limb(Asset::Wolf,i);
+    const auto fulcrum=XMLoadFloat3(&leg.knee);
+    const auto a=XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[leg.upper]));
+    const auto b=XMQuaternionRotationMatrix(XMLoadFloat4x4(&out.normals[leg.lower]));
+    const auto bend=XMMatrixRotationQuaternion(XMQuaternionSlerp(a,b,.5f));
+    Rigid(out,elbowPad+i,fulcrum,XMVector3TransformCoord(fulcrum,XMLoadFloat4x4(&out.joints[leg.lower])),bend);
+  }
 }
 inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
   const auto safe=[](float v){return std::isfinite(v)?v:0.f;};
@@ -106,14 +140,30 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
   const float stride=driven?alive*std::clamp(safe(gait.moving),0.f,1.f):0.f;
   const float run=stride*std::clamp(safe(gait.bound),0.f,1.f);
   const float load=alive*std::clamp(safe(gait.attack.weight)+safe(gait.reaction.weight),0.f,1.f);
+  const float gather=run*(1-load)*(.5f+.5f*std::cos(phase-1.675f));
+  const auto breast=XMVectorSet(0,.554f,.478f,0);
+  Rigid(out,brisket,breast,XMVector3TransformCoord(breast+XMVectorSet(0,.052f,-.032f,0)*gather*gather,trunk),
+        XMLoadFloat4x4(&out.normals[0]));
   const auto hinge=[&](unsigned slot,unsigned parent,FXMVECTOR anchor,FXMMATRIX tilt) {
     const auto t=XMLoadFloat4x4(&out.joints[parent]);
     Rigid(out,slot,anchor,XMVector3TransformCoord(anchor,t),tilt*XMLoadFloat4x4(&out.normals[parent]));
   };
+  // At the start of the upward cut the ear tips lag towards the
+  // muzzle, then fall back as the head brakes. Sample the clip clock
+  // directly so the motion also survives seeks and distant LODs.
+  float lag=0;
+  if(driven && gait.attack.weight>0 &&
+     (gait.attack.action==bestiary::Action::Snap || gait.attack.action==bestiary::Action::Maul)) {
+    const auto& marks=bestiary::Get(gait.role,gait.attack.action).marks;
+    const float t=safe(gait.attack.frame)/marks[1];
+    lag=alive*std::clamp(safe(gait.attack.weight),0.f,1.f)*
+        (.23f*Ease(.82f,.987f,t)-.44f*Ease(.987f,1.19f,t)+.21f*Ease(1.19f,1.49f,t));
+  }
   for(unsigned i=0;i<2;++i) {
     const float s=i?-1.f:1.f;
     const float flick=alive*safe(g.ears)*(i?-.62f:1.f);
-    const float trail=(.04f*stride+.124f*run)*std::cos(phase-1.02f+s*.17f)-.26f*load-.14f*run;
+    const float trail=(.064f*stride+.172f*run)*std::cos(phase-1.33f+s*.19f)-.27f*load-.16f*run+
+                      lag*(1+s*.12f);
     hinge(pinna+i,1,XMVectorSet(s*.222f,1.107f,.599f,0),
          XMMatrixRotationX(trail+flick)*XMMatrixRotationZ(-s*(flick+.079f*load)));
   }
@@ -125,6 +175,18 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
   for(unsigned i=0;i<4;++i) {
     const bool front=i<2;
     const float x=(i&1)?-.274f:.274f;
+    // The scapula slides back as the hoof takes weight. The fascia
+    // over the pelvis has a shorter excursion and follows the push.
+    // Keep the hide in the same banked frame as the ribs, even at rest.
+    const float beat=XM_2PI*safe(gait.StepPhase(i));
+    const float effort=(stride*.47f+run*.53f)*(1-load);
+    const float drift=effort*std::cos(beat+(front?.91f:.75f));
+    const float press=effort*std::cos(beat-(front?.71f:1.02f));
+    const auto centre=XMVectorSet(x,.876f,front?.39f:-.46f,0);
+    const auto shift=XMVectorSet(x*.052f*press,(front?.039f:.023f)*press,
+                                  (front?.073f:.043f)*drift,0);
+    Rigid(out,girdle+i,centre,XMVector3TransformCoord(centre+shift,trunk),
+          XMMatrixRotationX((front?-.126f:-.064f)*drift)*XMLoadFloat4x4(&out.normals[0]));
     const auto hip=XMVectorSet(x,.762f,front?.458f:-.406f,0);
     const auto hock=XMVectorSet(x,.369f,front?.342f:-.567f,0);
     // The skin narrows at the fetlock, above the coronary band. The
@@ -149,7 +211,19 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
       // Lift a loaded scapula under the bristles before the rising
       // ground can drive a hock through its parent in a tight gather.
       const float space=XMVectorGetX(XMVector3Dot(start-XMVector3TransformCoord(fetlock,track),up));
-      start+=up*(.16f*Ease(.43f,.17f,space));
+      float yield=.16f*Ease(.43f,.17f,space);
+      // A bank can lift the hoof above the folded carpus. In the
+      // slope frame, the upper link length bounds the drop from
+      // shoulder to hock. Ease into this stop before the links fold
+      // level, without moving the anchored end of the leg.
+      if(run>0) {
+        const float upper=XMVectorGetX(XMVector3Length(hock-hip));
+        const float deficit=upper+.009f-(space+yield);
+        constexpr float band=.032f;
+        const float ramp=std::clamp(deficit+band,0.f,2*band);
+        yield+=run*(std::max(0.f,deficit-band)+ramp*ramp/(4*band));
+      }
+      start+=up*yield;
     }
     // Paw targets are supplied even in flight. Measure clearance in
     // the slope frame to free the toe as soon as the leg actually lifts.
@@ -265,7 +339,18 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
   // bind-space path clears both hocks. Match the root of every fur lock to it.
   if(asset==Asset::Wolf) {
     for(unsigned j=0;j<mesh.vertices.size();++j) {
-      const auto p=mesh.vertices[j].position;
+      auto p=mesh.vertices[j].position;
+      // At the left scapular seam a wide root can straddle the neck and
+      // upper arm. MapLocks copies the first edge across the entire lock.
+      // Sample its centre there so a head turn cannot detach the shoulder.
+      if(overlay && (mesh.vertices.size()-j)%2==0 && p.z>.24f && p.z<.38f &&
+         mesh.vertices[j].color.w==float(visual::Material::Fur)) {
+        const auto q=mesh.vertices[j+1].position;
+        const XMFLOAT3 mid{(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f};
+        const float x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
+        if(mid.x>-.200f && mid.x<-.194f && mid.y>.935f && mid.y<.978f &&
+           mid.z>.264f && mid.z<.352f && x*x+y*y+z*z>.0124f*.0124f)p=mid;
+      }
       // In the soft belly between the two leg pairs a nearest-limb
       // assignment drags the ventral midline with a passing hind paw.
       // Blend into two adjacent vertebrae, retaining the two strongest
@@ -309,10 +394,13 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
         const auto leg=quadruped::Limb(Asset::Wolf,p.x>0?0:1);
         const float carpus=Ease(.108f,.201f,p.y);
         const float pad=1-Ease(.056f,.122f,p.y-.24f*(p.z-.34f));
-        const float elbow=Ease(.383f,.547f,p.y);
-        const float arm=(1-Ease(.45f,.59f,p.y))*Ease(.08f,.173f,p.z)*
+        const float elbow=Ease(.357f,.564f,p.y);
+        const float padWeight=Ease(.346f,.468f,p.y)*(1-Ease(.468f,.581f,p.y))*
+           (1-Ease(.206f,.31f,p.z))*.88f;
+        const float arm=(1-Ease(.48f,.59f,p.y))*Ease(.08f,.149f,p.z)*
                         (1-Ease(.43f,.56f,p.z))*Ease(.022f,.094f,std::abs(p.x));
-        const Skin adjusted=p.y>.30f?Pair(leg.lower,leg.upper,elbow):
+        const Skin adjusted=p.y>.30f?Skin{{leg.lower,leg.upper,elbowPad+unsigned(p.x<=0),0},
+          {(1-elbow)*(1-padWeight),elbow*(1-padWeight),padWeight,0}}:
           Skin{{leg.lower,leg.ankle,leg.toe,0},{carpus*(1-pad),(1-carpus)*(1-pad),pad,0}};
         if(arm>=1)weights[j]=adjusted;
         else if(arm>0)weights[j]=visual::MixSkin(weights[j],adjusted,arm);
@@ -355,6 +443,29 @@ inline void Fit(Asset asset,const visual::Geometry& mesh,Skin* weights,bool over
           const Skin bridge={{2,3,4,5},{back,trunk*(1-neck),trunk*neck,(1-back)*skull}};
           weights[j]=ridge>=1?bridge:visual::MixSkin(weights[j],bridge,ridge);
         }
+      }
+      // The upper sacrum belongs to the pelvis. Carry the lumbar arch
+      // into the ribs without borrowing the swinging brush or a scapula
+      // at either end. Let the flanks follow the thighs below the crest.
+      if(p.y>.665f && p.z>-.988f && p.z<.249f) {
+        // Tilt the boundary along the rib cage. Longitudinal shear is
+        // greatest on the gathered frame, with the hind pads forward.
+        const float arch=Ease(.665f,.886f,p.y)*Ease(-.988f,-.790f,p.z)*(1-Ease(.036f,.249f,p.z));
+        const float lumbar=Ease(-.689f,-.048f,p.z);
+        const float ribs=Ease(-.323f,.226f,p.z+.31f*(p.y-1.10f));
+        const Skin bridge={{1,2,3,0},{1-lumbar,lumbar*(1-ribs),lumbar*ribs,0}};
+        weights[j]=arch>=1?bridge:visual::MixSkin(weights[j],bridge,arch);
+      }
+      // The lower root of the brush lies above the old tail envelope.
+      // Carry it with the sacral hinge instead of pinning it between
+      // the moving tail and the underside of the pelvis.
+      if(p.z<-.56f && p.z>-1.f && p.y>.49f && p.y<.926f) {
+        const float root=Ease(-1.f,-.875f,p.z)*(1-Ease(-.696f,-.56f,p.z))*
+           Ease(.49f,.612f,p.y)*(1-Ease(.757f,.926f,p.y))*(1-Ease(.081f,.166f,std::abs(p.x)));
+        const float tip=Ease(.725f,.952f,-p.z+.57f*(.628f-p.y));
+        const float base=Ease(.555f,.756f,-p.z+.42f*(.706f-p.y));
+        const Skin brush={{1,19,20,0},{1-base,base*(1-tip),base*tip,0}};
+        if(root>0.f)weights[j]=visual::MixSkin(weights[j],brush,root);
       }
     }
     return;

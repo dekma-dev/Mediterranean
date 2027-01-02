@@ -3,6 +3,7 @@
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #include <array>
+#include <cstdint>
 
 // Bound CPU render-ahead without polling GPU queries or letting Map/Present
 // spend a core waiting in the driver. Two frames retain CPU/GPU overlap.
@@ -54,11 +55,12 @@ private:
     pending_[slot]=false;return S_OK;
   }
 public:
-  HRESULT End(){
+  std::uint64_t PendingFrame()const{return pending_[cursor_]?frames_[cursor_]:0;}
+  HRESULT End(std::uint64_t frame=0){
     if(!device_)return S_OK;
     if(pending_[cursor_])return E_UNEXPECTED;
     const HRESULT result=device_->EnqueueSetEvent(events_[cursor_]);
-    if(SUCCEEDED(result)){pending_[cursor_]=true;cursor_=(cursor_+1)%events_.size();}
+    if(SUCCEEDED(result)){frames_[cursor_]=frame;pending_[cursor_]=true;cursor_=(cursor_+1)%events_.size();}
     return result;
   }
   bool Available()const{return device_!=nullptr;}
@@ -68,12 +70,13 @@ public:
       if(pending_[i])WaitForSingleObject(events_[i],INFINITE);
       CloseHandle(events_[i]);events_[i]=nullptr;pending_[i]=false;
     }
-    device_.Reset();cursor_=0;waitMilliseconds_=0;
+    device_.Reset();cursor_=0;frames_={};waitMilliseconds_=0;
   }
 private:
   Microsoft::WRL::ComPtr<IDXGIDevice2> device_;
   std::array<HANDLE,2> events_{};
   std::array<bool,2> pending_{};
+  std::array<std::uint64_t,2> frames_{};
   size_t cursor_=0;
   double waitMilliseconds_=0;
 };

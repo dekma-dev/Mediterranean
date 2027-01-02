@@ -719,7 +719,29 @@ Check the wolf gallop in both gathered and extended suspension. Sample
 the front and back edges of every foot through the cycle. The rescued wolf
 and ambient animals use the same role poses and terrain support via
 `BeastLocomotion::Roam`. On a blocked bite or charge, `ShieldContact`
-projects the animated muzzle onto the player's shield for the impact effect.
+projects the moving jaw or inner tusk onto the player's shield.
+
+Keep the lumbar crest on joints 1–3 through the gathering phase. Check
+both edges of the crest in profile near phase 8/48. A shoulder or tail
+weight here produces a step in the silhouette even on an intact mesh.
+On the step back from a successful bite, compare the heel and toe against
+the ground in world space throughout each planted interval.
+
+The boar cuts up from the shoulder. The head follows the supported neck
+socket at (0, 0.93, 0.48). The ordinary boar leads with the negative-X
+cutter and the matriarch leads on the opposite side. Preserve the two
+cutting edges used by `BeastLocomotion::Mouth` when editing the tusks.
+Check the leg contact and rising stroke at the release marker using
+`CreatureMotionTests`. A second pass on the way down is too late.
+The crest is already laid back in the Blender guides. Keep the extra
+lift in `LayCoat` within 36 mm to avoid a second ridge.
+
+When reviewing recovery, run a standing attack and a running attack.
+Test an immediate stop, a counter-hit during swing and a slow restart.
+The incoming lead stays fixed through the landing. The matriarch takes
+a short step with hind hoof 2 to release it after braking. Compare both
+edges of the hoof with the terrain. The planted flag can remain set
+while the solver carries the hoof to a new position in the air.
 
 For wolves, `quadruped::Apply` transforms terrain targets into clip space
 before the limb solve and restores the slope and lunge once at the end.

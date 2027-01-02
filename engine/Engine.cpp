@@ -24,6 +24,29 @@
 #include "platform/Win32Window.h"
 #include "platform/MessagePump.h"
 
+namespace {
+struct Reading {long long ticks=-1,faults=-1,bytes=-1;};
+Reading ReadCosts(){
+  Reading value;
+  FILETIME start{},end{},kernel{},user{};
+  if(GetThreadTimes(GetCurrentThread(),&start,&end,&kernel,&user)) {
+    const auto ticks=[](FILETIME t){return (static_cast<long long>(t.dwHighDateTime)<<32)+t.dwLowDateTime;};
+    value.ticks=ticks(kernel)+ticks(user);
+  }
+  PROCESS_MEMORY_COUNTERS memory{};
+  if(GetProcessMemoryInfo(GetCurrentProcess(),&memory,sizeof(memory)))value.faults=memory.PageFaultCount;
+  IO_COUNTERS io{};
+  if(GetProcessIoCounters(GetCurrentProcess(),&io))value.bytes=static_cast<long long>(io.ReadTransferCount);
+  return value;
+}
+template<class Costs>
+void RecordCosts(Costs& cost,const Reading& before,const Reading& after){
+  if(before.ticks>=0 && after.ticks>=before.ticks)cost.threadMs=double(after.ticks-before.ticks)*.0001;
+  if(before.faults>=0 && after.faults>=before.faults)cost.faults=after.faults-before.faults;
+  if(before.bytes>=0 && after.bytes>=before.bytes)cost.readBytes=after.bytes-before.bytes;
+}
+}
+
 Engine::Engine() = default;
 
 Engine::~Engine() = default;
@@ -47,6 +70,19 @@ void Engine::DrawChronicles(){
 
 bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible, bool fullscreen,const std::string& snapshot,
                         const std::filesystem::path& roster,bool driverDefault) {
+  // Profile mode can be enabled after Initialize. Keep only startup
+  // boundaries here, with no writes or per-frame sampling during play.
+  startup_={};
+  auto previous=std::chrono::steady_clock::now();
+  auto reading=ReadCosts();
+  const auto mark=[&](unsigned slot,const char* phase){
+    const auto now=std::chrono::steady_clock::now();
+    const auto current=ReadCosts();
+    auto& row=startup_.at(slot);row.name=phase;
+    row.elapsed=std::chrono::duration<double,std::milli>(now-previous).count();
+    RecordCosts(row,reading,current);
+    reading=current;previous=now;
+  };
   driverDefault_=driverDefault;
   window_ = std::make_unique<Win32Window>();
   if (!window_->Create(instance, width, height, localization::Wide(L"Mediterranean").c_str(), visible,fullscreen)) {
@@ -54,6 +90,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
     return false;
   }
 
+  mark(0,"Window");
   renderer_ = std::make_unique<Renderer>();
   if(visible) window_->SetLoading(true);
   RECT client{}; GetClientRect(window_->GetHandle(),&client);
@@ -64,6 +101,7 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
     return false;
   }
 
+  mark(1,"Graphics device, geometry and textures");
   window_->SetLoading(false);
   const auto loading=[&](ui::LoadingStage stage) {
     if(!visible) return true;
@@ -76,28 +114,35 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   if(!loading(ui::LoadingStage::World)) return false;
   game_ = std::make_unique<Game>();
   game_->Initialize();
+  mark(2,"World loading image and simulation");
   // Surveying the province samples every terrain texel. Finish it while the
   // world loading screen is visible, before the first interactive frame.
   if(!PrepareWorldArtwork(*renderer_,game_->State().Map(),loadingPump)) {
     if(!loadingCancelled_)error_=renderer_->Error();
     return false;
   }
+  mark(3,"Terrain and map artwork");
   if(!snapshot.empty() && !game_->RestoreSnapshot(snapshot)) {
     error_=L"Saved progress could not be loaded. The save has been kept. Restore a valid save and try again.";
     return false;
   }
   game_->PreloadWorld(*renderer_);
+  mark(4,"Restore and scenery");
   if(visible) {
     if(!loading(ui::LoadingStage::Chronicles)) return false;
+    mark(5,"Chronicles and shadow preparation");
     game_->ChooseCharacter(roster.empty()?std::filesystem::path(RPG_SAVE_DIRECTORY)/"patrol.save":roster);
+    mark(6,"Roster");
     if(!loading(ui::LoadingStage::Sound)) return false;
     audio_=std::make_unique<Audio>();
     if(!audio_->Initialize()) audio_.reset();
+    mark(7,"Sound loading image and audio");
   }
   game_->SetAudioAvailable(bool(audio_));
   game_->SetFullscreenState(window_->Fullscreen());
   SetWindowTextW(window_->GetHandle(), localization::Wide(game_->WindowTitle()).c_str());
 
+  mark(8,"Ready");
   running_ = true;
   return true;
 }
@@ -598,7 +643,7 @@ int Engine::RunLoop(const Playback& playback) {
   LARGE_INTEGER started{};QueryPerformanceCounter(&started);frameClock_.Sample(started.QuadPart,false);
   pumpedMessages_=pumpBudgetYields_=0;pumpSeconds_=0;
   pacingWaits_=pacedFrames_=0;pacingWaitSeconds_=0;
-  capacityWaits_=capacityMessageWakes_=0;capacityWaitSeconds_=pendingCapacityMilliseconds_=0;
+  capacityWaits_=capacityMessageWakes_=pendingCapacityFrame_=0;capacityWaitSeconds_=pendingCapacityMilliseconds_=0;
   inputSampleTime_={};inputDeadlineLateness_=0;
   bool suspended=false;
   diagnostics::SessionWorkers workers;
@@ -621,7 +666,7 @@ int Engine::RunLoop(const Playback& playback) {
     LARGE_INTEGER now{};QueryPerformanceCounter(&now);
     if (!active) {
       workers.Interrupt();
-      pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      pendingCapacityMilliseconds_=0;pendingCapacityFrame_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,false);pacing.Reset();
@@ -645,7 +690,7 @@ int Engine::RunLoop(const Playback& playback) {
     const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:gameplayLimit_;
     if(interrupted || resumed){
       workers.Interrupt();
-      pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      pendingCapacityMilliseconds_=0;pendingCapacityFrame_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,true,true);pacing.Reset();
@@ -670,7 +715,7 @@ int Engine::RunLoop(const Playback& playback) {
     const auto step=frameClock_.Sample(now.QuadPart,true);
     if(step.resynchronized){
       workers.Interrupt();
-      pendingCapacityMilliseconds_=0;inputSampleTime_={};
+      pendingCapacityMilliseconds_=0;pendingCapacityFrame_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
@@ -684,14 +729,14 @@ int Engine::RunLoop(const Playback& playback) {
     if(profile_){
       // Close the previous interval before sampling input or performing a
       // scripted route reset. The two reports now share the same frame IDs.
-      profile_->Begin(step.wallSeconds*1000);
+      profile_->Begin(step.wallSeconds*1000,pendingCapacityMilliseconds_,pendingCapacityFrame_);
       workers.Observe(double(now.QuadPart)/frequency.QuadPart,game_->ChoosingCharacter(),bool(audio_),
         {profile_->Frames(),step.wallSeconds*1000,pendingCapacityMilliseconds_},
         [this]{return audio_?audio_->TakePerformanceData():XAUDIO2_PERFORMANCE_DATA{};});
     }
     inputSampleTime_=profile_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
     inputDeadlineLateness_=pacing.Lateness(now.QuadPart)*1000;
-    renderer_->WorldTiming().Admit(step.wallSeconds*1000,pendingCapacityMilliseconds_);
+    renderer_->WorldTiming().Admit(step.wallSeconds*1000,pendingCapacityMilliseconds_,pendingCapacityFrame_);
     if(playback) {
       Input::Frame frame;
       if(!playback(*game_,frame,step.seconds))break;
@@ -701,7 +746,7 @@ int Engine::RunLoop(const Playback& playback) {
       input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
     }
     Tick(step.seconds);
-    pendingCapacityMilliseconds_=0;inputSampleTime_={};
+    pendingCapacityMilliseconds_=0;pendingCapacityFrame_=0;inputSampleTime_={};
     pacing.Admit(now.QuadPart);++pacedFrames_;
   }
 
@@ -723,6 +768,9 @@ int Engine::RunLoop(const Playback& playback) {
 
 std::string Engine::ExecutionDiagnostics()const {
   const auto& s=frameClock_.Stats();std::ostringstream out;out<<std::fixed<<std::setprecision(6);
+  out<<"Startup from Initialize: stage / wall ms / thread ms / process faults / process read bytes\n";
+  for(const auto& row:startup_)if(row.name)
+    out<<row.name<<" / "<<row.elapsed<<" / "<<row.threadMs<<" / "<<row.faults<<" / "<<row.readBytes<<'\n';
   out<<"Engine execution: frame admission capped at "<<execution::FrameClock::maximumStep<<" s; simulation steps <= 1/120 s\n"
      <<"Admitted frames / clock resets / capped frames / invalid samples: "<<s.frames<<" / "<<s.resynchronizations<<" / "<<s.clampedFrames<<" / "<<s.invalidSamples<<'\n'
      <<"Wall / admitted / excluded / capped seconds: "<<s.wallSeconds<<" / "<<s.gameSeconds<<" / "<<s.excludedSeconds<<" / "<<s.clampedSeconds<<'\n'
@@ -788,6 +836,7 @@ bool Engine::PrepareFrame() {
   const auto capacity=renderer_->PollFrameCapacity();
   if(capacity==Renderer::FrameCapacity::Failed){HandleGraphicsFailure();return false;}
   if(capacity==Renderer::FrameCapacity::Deferred) {
+    pendingCapacityFrame_=renderer_->CapacityFrame();
     const auto begin=std::chrono::steady_clock::now();
     const auto result=renderer_->WaitFrameCapacity();
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
@@ -915,28 +964,12 @@ void Engine::Tick(double deltaSeconds) {
   if(profile_ && !game_->ChoosingCharacter()) {
     // Only sample OS counters during explicit session profiling. Per-thread
     // CPU distinguishes a long computation from time blocked or descheduled.
-    const auto counters=[] {
-      struct Reading {long long ticks=-1,faults=-1,bytes=-1;} value;
-      FILETIME start{},end{},kernel{},user{};
-      if(GetThreadTimes(GetCurrentThread(),&start,&end,&kernel,&user)) {
-        const auto ticks=[](FILETIME t){return (static_cast<long long>(t.dwHighDateTime)<<32)+t.dwLowDateTime;};
-        value.ticks=ticks(kernel)+ticks(user);
-      }
-      PROCESS_MEMORY_COUNTERS memory{};
-      if(GetProcessMemoryInfo(GetCurrentProcess(),&memory,sizeof(memory)))value.faults=memory.PageFaultCount;
-      IO_COUNTERS io{};
-      if(GetProcessIoCounters(GetCurrentProcess(),&io))value.bytes=static_cast<long long>(io.ReadTransferCount);
-      return value;
-    };
-    const auto before=counters();
+    const auto before=ReadCosts();
     {
       diagnostics::SceneTrace trace(sceneCost);
       game_->Render(*renderer_);
     }
-    const auto after=counters();
-    if(before.ticks>=0 && after.ticks>=before.ticks)sceneCost.threadMs=double(after.ticks-before.ticks)*.0001;
-    if(before.faults>=0 && after.faults>=before.faults)sceneCost.faults=after.faults-before.faults;
-    if(before.bytes>=0 && after.bytes>=before.bytes)sceneCost.readBytes=after.bytes-before.bytes;
+    RecordCosts(sceneCost,before,ReadCosts());
   } else game_->Render(*renderer_);
   const double sampleToRender=profile_ && inputSampleTime_!=Clock::time_point{}?
     std::chrono::duration<double,std::milli>(Clock::now()-inputSampleTime_).count():0;

@@ -223,13 +223,13 @@ float3 FlankMarkings(float3 p,bool wolf,bool elder,float3 dye,out float mantle) 
    toned+=shoulder*float3(.064,.061,.056)*smoothstep(.058,.39,rake);
    // Overlapping bundles lie back over the ribs. A soft dark root
    // and a narrower silver point share the same broken centreline.
-   float2 locks=float2(57*(u-.072*current+.009*ends),7*y+2.4*z);
+   float2 locks=float2(79*(u-.108*current+.013*ends-.019*rake),13*y+4.1*z);
    float detail=1-smoothstep(.43,1.16,fwidth(locks.x));
    float clump=Noise(locks);
    float tip=smoothstep(.62,.87,clump)*smoothstep(-.23,.26,ends+.38*current);
    float coat=detail*shoulder*smoothstep(.14,.295,x);
-   toned*=1-.238*coat*(1-smoothstep(.17,.51,clump));
-   toned+=float3(.143,.134,.118)*tip*coat;
+   toned*=1-.088*coat*(1-smoothstep(.17,.51,clump));
+   toned+=float3(.046,.042,.037)*tip*coat;
  }
  float trunk=smoothstep(.283,.495,y)*(1-smoothstep(wolf?.345:.485,wolf?.632:.801,z))*
              smoothstep(wolf?-.824:-1.023,wolf?-.592:-.763,z);
@@ -371,20 +371,25 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
  if(wolf) {
    // Carry the shoulder ticking down the outside of the radius.
    // The chest and inner leg keep the paler winter undercoat.
-   float patch=Noise(float2(p.z+.48*p.x,p.y*.61)*21)-.5;
+   float patch=Noise(float2(p.z+.33*abs(p.x),p.y*.61)*21)-.5;
    float grain=Noise(float2(p.z-.14*p.y,p.y*.43)*95)-.5;
    float h=p.y+.076*patch+.022*grain;
    float fore=smoothstep(.058,.226,p.z)*(1-smoothstep(.47,.568,p.z));
-   float leg=fore*(1-smoothstep(.484,.77,h))*smoothstep(.06,.182,abs(p.x)+.048*patch);
+   float outside=smoothstep(.036,.164,abs(p.x)+.026*patch);
+   float foreleg=fore*(1-smoothstep(.484,.77,h))*(.58+.42*outside);
+   float hock=(1-smoothstep(.18,.42,h))*(1-smoothstep(-.29,-.046,p.z))*smoothstep(-.924,-.672,p.z);
    float heel=smoothstep(.083,.278,h)*(1-smoothstep(.36,.576,h));
    float blade=smoothstep(.246,.481,h)*(1-smoothstep(.54,.76,h));
-   dye*=1-leg*(float3(.22,.291,.346)+.22*blade+.148*heel+.25*patch+.19*grain);
+   dye*=1-(foreleg+.72*hock)*(float3(.162,.194,.223)+.098*blade+.078*heel+.113*patch+.116*grain);
  }
  // The Blender fitting contains real tapered whiskers, separate from
  // the colour of the short coat underneath.
  if(i.hair.y<0 && p.z>(wolf?.726:1.031)) {
    float amount=smoothstep(wolf?.726:1.031,wolf?.78:1.097,p.z);
-   albedo=lerp(dye,i.tint.rgb*(wolf?.81:1.43),amount);
+   // A vibrissa is translucent against the pale jowl. The smallest
+   // hairs resolve to a fraction of a pixel in the hunting camera.
+   float3 fibre=wolf?max(i.tint.rgb,float3(.202,.168,.132)):i.tint.rgb*1.43;
+   albedo=lerp(dye,fibre,amount*(wolf?.79:1));
    slope=0;
    roughness=.63;
    return;
@@ -484,6 +489,16 @@ void WinterCoat(VOut i,bool wolf,inout float3 albedo,inout float roughness,inout
  float mud=ankle*(1-smoothstep(.018,wolf?.076:.167,soilHeight))*(wolf?.32+.42*silt:.82);
  exposed=lerp(exposed,exposed*float3(.68,.619,.566)+float3(.04,.033,.025),mud);
  if(!wolf) {
+   // Short, downward-growing fibres follow the flexors. Discard the
+   // transverse bands of the long body coat above the split hooves.
+   float cuff=ankle*smoothstep(.064,.164,side)*smoothstep(.061,.152,abs(z))*
+              (1-smoothstep(.562,.746,z))*smoothstep(.077,.147,y+.032*legNap);
+   float tendon=z-(z>0?.428-.166*y:-.475-.164*y)+.024*bend;
+   float edge=1-smoothstep(.009,.054,abs(tendon-.018));
+   float salt=smoothstep(-.21,.37,legNap+.42*frontNap+.28*grain);
+   float3 guard=lerp(float3(.135,.122,.109),float3(.324,.308,.282),salt);
+   float3 nap=guard*(.91+.145*edge+.14*Noise(leg*float2(57,10))-.15*mud);
+   exposed=lerp(exposed,nap,.71*cuff);
    // Short bristles taper to the rooting disc. Break up the abrupt
    // transition from the long hairs on the cheek to the upper snout.
    float muzzle=smoothstep(.894,1.114,z)*(1-smoothstep(1.231,1.353,z+.053*skullNap));

@@ -29,8 +29,9 @@ inline SkinInfluence Hinge(bool lower,float z) {
 inline XMFLOAT3 Chin(XMFLOAT3 p) {
  const float d=std::max(0.f,Lip(p.z)-p.y);
  const float width=1-Ramp(.010f,.099f,std::abs(p.x));
- const float forward=.016f*width*Ramp(.828f,.925f,p.z)*(1-std::exp(-d/.011f));
- const float depth=.017f*width*Ramp(.803f,.954f,p.z)*(1-std::exp(-d/.0075f));
+ const float forward=.010f*width*Ramp(.828f,.925f,p.z)*(1-std::exp(-d/.011f));
+ const float depth=(.009f*Ramp(.803f,.865f,p.z)+.005f*Ramp(.824f,.947f,p.z))*
+                   (.62f+.38f*width)*(1-std::exp(-d/.0095f));
  return {p.x,p.y-depth,p.z+forward};
 }
 inline void RoundChin(Vertex& v) {
@@ -55,11 +56,11 @@ inline void RoundChin(Vertex& v) {
 // intersection points. Bend the completed lips, gum and skin together.
 // The corner recedes into the cheek, then the lip sags over the canine.
 inline float LipFold(XMFLOAT3 p) {
- const float t=(p.y-Lip(p.z))/.050f;
+ const float t=(p.y-Lip(p.z))/.059f;
  const float corner=Ramp(.716f,.751f,p.z)*(1-Ramp(.751f,.838f,p.z));
  const float flews=Ramp(.754f,.834f,p.z)*(1-Ramp(.834f,.92f,p.z));
  const float pad=Ramp(.886f,.947f,p.z)*(1-Ramp(.947f,.986f,p.z));
- return (-.009f*corner-.004f*flews+.0015f*pad)*std::exp(-t*t);
+ return (.004f*corner-.011f*flews-.002f*pad)*std::exp(-t*t);
 }
 inline void Fold(Vertex& v) {
  const auto p=v.position;
@@ -112,23 +113,37 @@ struct Cavity {
  void Line(unsigned a,unsigned b,unsigned root,bool lower) {
    using namespace DirectX;
    const float sign=lower?1.f:-1.f;
-   const auto rim=[&](unsigned id,bool inset){
+   const auto rim=[&](unsigned id,unsigned row){
      auto p=mesh.vertices[id].position;
      auto w=skin[id];
-     if(inset) {
-       p.x*=.875f;
-       p.y-=sign*.003f*Ramp(.716f,.755f,p.z);
-       p.z=.716f+(p.z-.716f)*.94f;
+     const float t=Ramp(.716f,.765f,p.z);
+     // Roll the dark vermilion edge into the softer gingiva. Both
+     // surfaces recede into their own jaw so the lips can still seal.
+     if(row) {
+       p.x*=row==1?.948f:row==2?.823f:.58f;
+       p.y-=sign*t*(row==1?.0017f:row==2?.0085f:.006f);
+       p.z=.716f+(p.z-.716f)*(row==1?.982f:row==2?.94f:.872f);
        w=Hinge(lower,p.z);
      }
-     const XMFLOAT4 color=inset?XMFLOAT4{.145f,.037f,.034f,0}:XMFLOAT4{.033f,.016f,.013f,0};
-     return Add({p,{0,sign,0},color},w);
+     const XMFLOAT4 color=row==0?XMFLOAT4{.043f,.026f,.022f,0}:
+                          row==1?XMFLOAT4{.103f,.041f,.037f,0}:
+                          row==2?XMFLOAT4{.241f,.079f,.063f,0}:
+                          lower?XMFLOAT4{.356f,.134f,.12f,0}:XMFLOAT4{.152f,.052f,.046f,0};
+     const float slope=row==1?.56f:row==2?.12f:row==3?-.18f:0.f;
+     XMFLOAT3 n;
+     XMStoreFloat3(&n,XMVector3Normalize(XMVectorSet(slope*p.x*16,sign,slope*t*t,0)));
+     return Add({p,n,color},w);
    };
    const auto p=mesh.vertices[a].position,q=mesh.vertices[b].position;
    const bool up=(p.z-.716f)*q.x-p.x*(q.z-.716f)>0.f;
    if(up!=lower)std::swap(a,b);
-   const auto u=rim(a,false),v=rim(b,false),m=rim(a,true),n=rim(b,true);
-   Face(u,v,m); Face(m,v,n); Face(m,n,root);
+   auto u=rim(a,0),v=rim(b,0);
+   for(unsigned row=1;row<=3;++row) {
+     const auto m=rim(a,row),n=rim(b,row);
+     Face(u,v,m); Face(m,v,n);
+     u=m;v=n;
+   }
+   Face(u,v,root);
  }
  // The two sides of an original edge compute the intersection in
  // identical order, including across material and UV boundaries.

@@ -174,8 +174,10 @@ TexturePreparation::Result TexturePreparation::Take(PreparedTexture& output,std:
   if(GetCurrentThreadId()!=impl_->owner)return Result::Failed;
   output.Reset();
   const auto start=Clock::now();std::unique_lock<std::mutex> lock(impl_->budget->mutex);
-  impl_->budget->changed.wait_for(lock,wait,[&]{return impl_->budget->cancelled.load() || impl_->done || !impl_->ready.empty();});
-  impl_->budget->stats.consumerWaitSeconds+=Seconds(start);
+  if(wait.count()>0){
+    impl_->budget->changed.wait_for(lock,wait,[&]{return impl_->budget->cancelled.load() || impl_->done || !impl_->ready.empty();});
+    impl_->budget->stats.consumerWaitSeconds+=Seconds(start);
+  }
   if(impl_->budget->cancelled.load())return Result::Cancelled;
   if(FAILED(impl_->failure))return Result::Failed;
   if(!impl_->ready.empty()) {
