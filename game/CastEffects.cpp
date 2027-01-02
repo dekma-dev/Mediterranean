@@ -161,6 +161,25 @@ Attachments FromPose(const CharacterPose& pose,XMFLOAT3 root,float facing,rpg::W
  if(a.blade){a.edgeBase=world(pose.WeaponPoint(rpg::weaponTraceRoot));a.edgeTip=world(pose.WeaponPoint(rpg::WeaponTraceTip(form)));}
  return a;
 }
+DirectX::XMFLOAT3 ShieldContact(const Attachments& plate,DirectX::XMFLOAT3 point) {
+ using namespace DirectX;
+ if(!plate.plate)return plate.focus;
+ const auto right=XMLoadFloat3(&plate.plateRight),up=XMLoadFloat3(&plate.plateUp);
+ const auto center=XMLoadFloat3(&plate.focus);
+ const auto offset=XMLoadFloat3(&point)-center;
+ const float scale2=XMVectorGetX(XMVector3LengthSq(up));
+ if(!(scale2>.001f))return plate.focus;
+ // Project the arriving muzzle in the buckler's own scaled axes. The
+ // boss sits above the centre of the plate, which narrows at the foot.
+ const float x=XMVectorGetX(XMVector3Dot(offset,right))/scale2;
+ const float y=XMVectorGetX(XMVector3Dot(offset,up))/scale2+.042f;
+ const float radius=std::hypot(x/.235f,y/.339f);
+ if(!std::isfinite(radius))return plate.focus;
+ const float t=1.f/std::max(1.f,radius);
+ XMFLOAT3 result;
+ XMStoreFloat3(&result,center+right*(x*t)+up*(y*t-.042f));
+ return result;
+}
 void Prepare(Renderer& r,const rpg::Simulation& state,const Attachments& a){Prepare(r,presentation::CapturePlayer(state),a);}
 void Prepare(Renderer& r,const presentation::PlayerFrame& state,const Attachments& a){
  if(!Valid(a) || state.health<=0)return;

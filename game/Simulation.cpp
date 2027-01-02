@@ -1734,7 +1734,7 @@ void Simulation::Update(float seconds,const Command& command) {
     else EndHunt(false);
   }
   UpdateCare(dt,command);
-  UpdateCompanion(dt);
+  UpdateCompanion(dt,command.wolfGuide);
   if(WatchVisible() && watch_.bread.Started())AdvanceBread(dt,command,stepOrigin);
   if(gate_.Active())AdvanceGateDrill(dt);
   if(!reserveWasReady && EmpoweredReady() && health_>0) EmitVisual(CombatVisualKind::ReserveReady,player_,height_,facing_);

@@ -12,7 +12,7 @@ struct BeastLocomotion {
  float pitchVelocity=0,rollVelocity=0,liftVelocity=0;
  double clock=0;
  float idleBlend=0,idleVelocity=0;
- float lunge=0,interruptedLift=0,interruptedReach=0;
+ float lunge=0,guardRise=0,interruptedLift=0,interruptedReach=0;
  float returnPhase=0,exitPhase=0;
  BeastPerformance performance;
  QuadrupedContacts feet;
@@ -29,6 +29,16 @@ struct BeastLocomotion {
    result.supportLift=std::clamp((fl+fr+bl+br)*.25f-height(p),-.18f,.18f);
    return result;
  }
+ // A companion or a non-combat animal has no enemy controller. Use its
+ // existing distance clock with the same support plane and poses as the hunt.
+ static authored::Gesture Roam(rpg::Vec2 p,float yaw,bool wolf,float radians,float speed,float travel) {
+   auto g=Support(p,yaw,wolf,rpg::WorldMap::Height);
+   g.beast.role=BeastPerformance::Select(wolf,false);
+   g.beast.cycle=radians/6.2831853f;
+   g.beast.bound=BeastPerformance::Bound(speed,wolf);
+   g.beast.moving=std::clamp(travel/(wolf?1.05f:.75f),0.f,1.f);
+   return g;
+ }
  static bool Elite(const rpg::Enemy& e){return e.elite;}
  template<class Enemy> static bool Elite(const Enemy& e){return e.Elite();}
  template<class Enemy> void Place(const Enemy& enemy) {
@@ -40,14 +50,19 @@ struct BeastLocomotion {
  DirectX::XMFLOAT3 Mouth(rpg::Vec2 position,float yaw,bool wolf,float time,float attack) const {
    const auto asset=wolf?authored::Asset::Wolf:authored::Asset::Boar;
    const auto rig=authored::Pose(asset,time,phase,attack,travel,gesture);
+   // The snout moves outside the defender. Anchor the impact to the
+   // inside cutting edge, mirrored for the matriarch's opposite lead.
+   const DirectX::XMFLOAT3 tusk=gesture.beast.role==bestiary::Role::Matriarch?
+       DirectX::XMFLOAT3{.196f,.671f,1.171f}:DirectX::XMFLOAT3{-.178f,.661f,1.148f};
    const auto p=wolf?authored::quadruped::Point(rig,6,{0,.79f,.956f}):
-                       authored::quadruped::Point(rig,1,{0,.78f,1.105f});
+                       authored::quadruped::Point(rig,1,tusk);
    const float c=std::cos(yaw),s=std::sin(yaw);
    return {position.x+c*p.x+s*p.z,rpg::WorldMap::Height(position)+p.y,position.z-s*p.x+c*p.z};
  }
  template<class Enemy> void Update(float dt,const Enemy& enemy,const motion::MovementSample& movement,
              const animation::Sample& animation,float releaseAge,bool active,bool detailed=true,
-             rpg::BeastOutcome outcome=rpg::BeastOutcome::None,bool struck=false,const rpg::Vec2* defender=nullptr,float obstruction=-1) {
+             rpg::BeastOutcome outcome=rpg::BeastOutcome::None,bool struck=false,const rpg::Vec2* defender=nullptr,float obstruction=-1,
+             float highGuard=0) {
    feet.count=0;
    if(!std::isfinite(dt)||dt<=0||enemy.health<=0)return;
    dt=std::min(dt,.05f);clock+=dt;
@@ -84,14 +99,24 @@ struct BeastLocomotion {
    if(wolf && enemy.windup>0 && (pounce || enemy.rooted>0)) {
      // A follow-up leap has its own simulated translation. Never stack a
      // cosmetic lunge on it, including after followUp flips at release.
-     lunge=0;
+     lunge=guardRise=0;
    } else if(defender && enemy.windup>0 && (!performance.preparing || enemy.windup>(wolf?advance:.4f))) {
      const auto p=enemy.position;
      const float gap=(defender->x-p.x)*std::sin(enemy.facing)+(defender->z-p.z)*std::cos(enemy.facing);
      const float pitch=gesture.supportPitch;
      const float extension=(Elite(enemy)?1.265f:1.17f)*std::cos(pitch)+(Elite(enemy)?.86f:.67f)*std::sin(pitch);
-     lunge=wolf?std::clamp((gap-extension-.074f)/std::cos(pitch),0.f,1.19f):
-       std::clamp(gap-1.22f,0.f,.19f);
+     // Commit to the shield height at push-off, just like the distance.
+     // A late dodge or lowering the arm must not steer the flying wolf.
+     guardRise=wolf && Elite(enemy)?std::clamp(highGuard,0.f,1.f):0.f;
+     // The raised buckler meets the nose, not the open lower jaw.
+     // Leave room for the last extension of the neck and the forward
+     // roll of the plate as the forepaws take the landing load.
+     const float chin=.074f+.071f*guardRise;
+     // The matriarch's charge already carries the shoulder to the
+     // defender. Only the shorter boar has to reach with the forequarters.
+     const float rush=Elite(enemy)?.032f:.294f;
+     lunge=wolf?std::clamp((gap-extension-chin)/std::cos(pitch),0.f,1.19f):
+       std::clamp(gap-1.22f,0.f,rush);
    }
    if(performance.preparing) {
      interruptedLift=gesture.beast.lift;interruptedReach=gesture.beast.reach;
@@ -110,7 +135,7 @@ struct BeastLocomotion {
      const float end=returnPhase+lunge/bestiary::Get(body.role,bestiary::Action::Retreat).stride;
      exitPhase=end+std::remainder(body.cycle-end,1.f);
    }
-   const float retreat=wolf?(Elite(enemy)?.51f:.465f):.46f;
+   const float retreat=wolf?(Elite(enemy)?.56f:.585f):.46f;
    const bool blocked=performance.outcome==rpg::BeastOutcome::Absorbed;
    const float catchTime=blocked?.015f:.06f;
    const auto smooth=BeastPerformance::Smooth;
@@ -133,6 +158,11 @@ struct BeastLocomotion {
      const float flight=performance.preparing?advance-enemy.windup:advance+performance.recovery;
      const float u=std::clamp(flight/(advance+.045f),0.f,1.f);
      body.lift=wolf?std::min(lunge*1.35f,1.f)*(.113f*4*u*(1-u))*smooth(u/.21f)*smooth((1-u)/.16f):0.f;
+     if(guardRise>0 && flight>0 && flight<advance+.204f) {
+       const float flightTime=flight/(advance+.204f);
+       const float arc=std::sin(flightTime*motion::tau*.5f);
+       body.lift+=.137f*guardRise*arc*arc*(1-brace);
+     }
      if(wolf && !performance.preparing && lunge>0 && landing<1.f && performance.recovery>catchTime) {
        // Step back on alternating pads. Only a moving actor needs to
        // join the navigation clock. A stationary one finishes the step
@@ -171,11 +201,34 @@ struct BeastLocomotion {
    // Deterministic, per-actor idle beats yield immediately to accepted combat.
    const bool quiet=enemy.state==rpg::EnemyState::Idle && enemy.windup<=0 && speed<.12f && enemy.stunned<=0;
    motion::Spring(idleBlend,idleVelocity,quiet?1.f:0.f,12.f,dt);
-   // All frequencies are multiples of .05 rad/s, so wrapping this common
-   // period cannot snap the head, ears or tail after a long idle.
-   const float t=float(std::fmod(clock,double(motion::tau)*20)),sniff=std::pow(std::max(0.f,std::sin(t*.65f)),4.f)*idleBlend;
-   gesture.headPitch=(wolf?.10f:.16f)*sniff;
-   gesture.headYaw=std::sin(t*.7f)*(wolf?.16f:.08f)*idleBlend;
+   // A held fixation, two short samples of the scent and a slower
+   // release. Each window closes before the clock wraps. Vary the
+   // side and tempo within a pack without changing the stride clock.
+   const float side=(enemy.id&1u)?1.f:-1.f;
+   const float t=float(std::fmod(clock*(.94+.016*(enemy.id%9)),12.6));
+   const auto beat=[&](float a,float b,float c,float d) {
+     return smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
+   };
+   const float attend=beat(1.92f,2.38f,3.55f,4.46f);
+   const float sample=beat(2.50f,2.66f,2.69f,2.87f)+.74f*beat(2.93f,3.07f,3.11f,3.34f);
+   const float seek=beat(5.53f,6.45f,8.20f,9.34f);
+   const float glance=beat(9.92f,10.21f,10.74f,11.58f);
+   const float twitch=beat(1.76f,1.87f,1.90f,2.21f)+.53f*beat(3.43f,3.56f,3.60f,3.77f)
+                     +.81f*beat(9.81f,9.92f,9.96f,10.19f);
+   const float breath=std::sin(t*(motion::tau*4/12.6f));
+   const float scan=beat(2.43f,3.39f,3.48f,4.27f)+beat(6.55f,7.89f,8.34f,9.05f);
+   gesture.headPitch=idleBlend*(.009f*breath+(wolf?
+     -.098f*attend+.044f*sample+.20f*seek-.046f*glance:
+     .504f*attend-.078f*sample+.397f*seek-.081f*glance));
+   gesture.headYaw=idleBlend*side*(wolf?
+     .36f*attend-.072f*scan+.137f*seek-.26f*glance:
+     .13f*attend-.268f*scan+.127f*seek-.14f*glance);
+   gesture.ears=.145f*twitch*idleBlend;
+   gesture.tail=(.045f*breath+.114f*(attend-glance)-.088f*scan)*idleBlend;
+   if(guardRise>0) {
+     const float aim=performance.preparing?smooth(1-enemy.windup/advance):1-smooth(performance.recovery/.165f);
+     gesture.headPitch-=.17f*guardRise*aim;
+   }
    if(!wolf && enemy.followUp && enemy.windup>0 && enemy.stunned<=0 && enemy.rooted<=0) {
      // Sweep the tusks across the locked cone before sampling contact.
      // Turning the instance after IK also turned the planted hooves.
@@ -184,8 +237,6 @@ struct BeastLocomotion {
      gesture.yaw+=.15f*sweep;
      gesture.headYaw+=.24f*sweep;
    }
-   gesture.ears=std::pow(std::max(0.f,std::sin(t*2.1f)),12.f)*.13f*idleBlend;
-   gesture.tail=std::sin(t*1.7f)*.12f*idleBlend;
    const float load=active && enemy.windup>0?combat::Smooth(1-enemy.windup/enemy.WindupDuration()):0;
    // The archive already contains a crouch, skull rotation and lunge.
    // Let a boar dig its forelegs into the ground as the rush decelerates.

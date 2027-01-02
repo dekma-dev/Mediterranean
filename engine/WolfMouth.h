@@ -51,21 +51,48 @@ inline void RoundChin(Vertex& v) {
    XMVector3Cross(z,x)*n.y+XMVector3Cross(x,y)*n.z));
  if(p.y<Lip(p.z)-1.e-6f)v.position=q;
 }
+// Keep the split itself planar so neighbours still share identical
+// intersection points. Bend the completed lips, gum and skin together.
+// The corner recedes into the cheek, then the lip sags over the canine.
+inline float LipFold(XMFLOAT3 p) {
+ const float t=(p.y-Lip(p.z))/.050f;
+ const float corner=Ramp(.716f,.751f,p.z)*(1-Ramp(.751f,.838f,p.z));
+ const float flews=Ramp(.754f,.834f,p.z)*(1-Ramp(.834f,.92f,p.z));
+ const float pad=Ramp(.886f,.947f,p.z)*(1-Ramp(.947f,.986f,p.z));
+ return (-.009f*corner-.004f*flews+.0015f*pad)*std::exp(-t*t);
+}
+inline void Fold(Vertex& v) {
+ const auto p=v.position;
+ if(p.z<=.716f || p.z>=.986f || p.y<.66f || p.y>1.02f)return;
+ const float h=LipFold(p),e=.0001f;
+ const auto n=v.normal;
+ const float dz=(LipFold({p.x,p.y,p.z+e})-h)/e;
+ const float dy=(LipFold({p.x,p.y+e,p.z})-h)/e;
+ // Inverse transpose for y' = y + h(y,z).
+ const float y=n.y/(1+dy);
+ using namespace DirectX;
+ XMStoreFloat3(&v.normal,XMVector3Normalize(XMVectorSet(n.x,y,n.z-y*dz,0)));
+ v.position.y+=h;
+}
 inline void ChinCoat(visual::Geometry& mesh,unsigned lod) {
  const unsigned stride=lod?6:8;
+ auto solid=mesh.vertices.size();
  // Move each strip as a unit to preserve the guide width and length.
  for(auto end=mesh.vertices.size();end>=stride;end-=stride) {
    auto* guide=mesh.vertices.data()+end-stride;
    if(guide[0].color.w!=float(visual::Material::Fur))break;
    const auto a=guide[0].position,b=guide[1].position;
-   if(a.z<.8f || a.y>.86f)continue;
+   solid=end-stride;
+   if(a.z<.70f || a.y>1.04f)continue;
    const XMFLOAT3 root{.5f*(a.x+b.x),.5f*(a.y+b.y),.5f*(a.z+b.z)};
-   const auto q=Chin(root);
+   auto q=Chin(root);
+   q.y+=LipFold(q);
    for(unsigned k=0;k<stride;++k) {
      guide[k].position.y+=q.y-root.y;
      guide[k].position.z+=q.z-root.z;
    }
  }
+ for(std::size_t i=0;i<solid;++i)Fold(mesh.vertices[i]);
 }
 struct Cavity {
  visual::Geometry& mesh;
@@ -224,5 +251,6 @@ inline void FitMouth(visual::Geometry& mesh,std::vector<visual::SkinInfluence>& 
      }
    }
  }
+ for(auto& v:mesh.vertices)Fold(v);
 }
 }

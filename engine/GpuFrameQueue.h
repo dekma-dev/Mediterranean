@@ -19,21 +19,31 @@ public:
     return true;
   }
   HRESULT Begin(){
-    return Acquire(INFINITE,false);
+    return Acquire(cursor_,INFINITE,false);
   }
   // S_FALSE means the slot is still pending (Poll) or window messages woke
   // the wait. Neither path consumes/replaces the outstanding completion event.
-  HRESULT Poll(){return Acquire(0,false);}
-  HRESULT WaitForCapacity(){return Acquire(INFINITE,true);}
+  HRESULT Poll(){return Acquire(cursor_,0,false);}
+  HRESULT WaitForCapacity(){return Acquire(cursor_,INFINITE,true);}
+  // A free producer slot does not mean the last submitted image is ready.
+  // Walk in submission order without changing the next producer slot. A
+  // message wake can split the drain across multiple owner-loop iterations.
+  HRESULT WaitForIdle(){
+    for(size_t i=0;i<events_.size();++i){
+      const HRESULT result=Acquire((cursor_+i)%events_.size(),INFINITE,true);
+      if(result!=S_OK)return result;
+    }
+    return S_OK;
+  }
 private:
   friend struct FrameAdmissionTestAccess;
-  HRESULT Acquire(DWORD milliseconds,bool messages){
-    if(!device_||!pending_[cursor_])return S_OK;
+  HRESULT Acquire(size_t slot,DWORD milliseconds,bool messages){
+    if(!device_||!pending_[slot])return S_OK;
     LARGE_INTEGER start{},end{},frequency{};if(milliseconds)QueryPerformanceCounter(&start);
     // DXGI also signals completion on device removal. Keep the event alive
     // until then; closing a pending event on a timeout could race the driver.
-    const DWORD result=messages?MsgWaitForMultipleObjectsEx(1,&events_[cursor_],milliseconds,QS_ALLINPUT,MWMO_INPUTAVAILABLE):
-      WaitForSingleObject(events_[cursor_],milliseconds);
+    const DWORD result=messages?MsgWaitForMultipleObjectsEx(1,&events_[slot],milliseconds,QS_ALLINPUT,MWMO_INPUTAVAILABLE):
+      WaitForSingleObject(events_[slot],milliseconds);
     const DWORD error=result==WAIT_FAILED?GetLastError():ERROR_GEN_FAILURE;
     if(milliseconds){
       QueryPerformanceCounter(&end);QueryPerformanceFrequency(&frequency);
@@ -41,7 +51,7 @@ private:
     }
     if(result==WAIT_TIMEOUT || (messages && result==WAIT_OBJECT_0+1))return S_FALSE;
     if(result!=WAIT_OBJECT_0)return HRESULT_FROM_WIN32(error);
-    pending_[cursor_]=false;return S_OK;
+    pending_[slot]=false;return S_OK;
   }
 public:
   HRESULT End(){

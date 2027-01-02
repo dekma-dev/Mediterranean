@@ -175,10 +175,49 @@ void SurfaceChecks(const rpg::WorldMap& map,bool benchmark) {
   for(int repeat=0;repeat<16;++repeat) for(auto p:points) {const auto s=map.SurfaceAt(p);checksum+=s.dirt+s.paving;}
   std::cout<<"Surface queries: "<<points.size()*16<<"; ms: "<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<"; checksum: "<<checksum<<'\n';
 }
+// Matched player/companion queries. Timings are descriptive and not CTest thresholds.
+void EscortRoutes(const rpg::WorldMap& map,bool benchmark) {
+  using V=rpg::Vec2;
+  std::vector<std::pair<V,V>> streets;
+  for(const auto& building:map.Obstacles())if(building.kind==rpg::PropKind::Building) {
+    const auto p=building.center;
+    for(int axis=0;axis<2;++axis){
+      const V delta=axis?V{0,building.halfZ+1}:V{building.halfX+1,0};
+      const V a{p.x-delta.x,p.z-delta.z},b{p.x+delta.x,p.z+delta.z};
+      if(map.CanStand(a,.45f) && map.CanStand(b,.45f) && !map.CanTravel(a,b,.28f))
+        streets.push_back({a,b});
+    }
+    if(streets.size()>=64)break;
+  }
+  Require(streets.size()>=8,"Missing village corner cases");
+  for(float radius:{.28f,.45f}){
+    std::vector<double> times;
+    unsigned turns=0;
+    for(int run=0;run<(benchmark?7:1);++run)for(const auto& street:streets) {
+      const auto a=run%2?street.second:street.first,b=run%2?street.first:street.second;
+      const auto start=std::chrono::steady_clock::now();
+      const auto path=map.FindPath(a,b,radius);
+      times.push_back(std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count());
+      Require(!path.empty(),"No route around building");
+      auto p=a;
+      for(auto q:path) {
+        Require(ReferenceTravel(map,p,q,radius),"Street route cuts into a wall");
+        p=q;
+      }
+      Require(p.x==b.x && p.z==b.z,"Street route lost its endpoint");
+      turns+=unsigned(path.size());
+    }
+    std::sort(times.begin(),times.end());
+    if(benchmark)std::cout<<"Radius "<<radius<<" searches "<<times.size()<<" points "<<turns
+      <<" us p50/p95/max "<<times[times.size()/2]<<' '<<times[times.size()*95/100]<<' '<<times.back()<<'\n';
+  }
+}
 int main(int argc,char** argv) {
   rpg::WorldMap map;
   if(argc==2 && std::string(argv[1])=="--surface-benchmark") {SurfaceChecks(map,true);return 0;}
   if(argc==2 && std::string(argv[1])=="--field-benchmark") {ProvinceChecks(map,true);return 0;}
+  if(argc==2 && std::string(argv[1])=="--escort-benchmark"){EscortRoutes(map,true);return 0;}
+  EscortRoutes(map,false);
   ProvinceChecks(map,false);
   SurfaceChecks(map,false);
   using Ship=rpg::Anchorage;

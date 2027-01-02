@@ -1,3 +1,16 @@
+## First view after choosing a hero (0.1.98)
+
+1. Start a Release session with `--profile-session`. Check the Chronicles screen for a leaked world image. Enter a saved character in Dawnwatch, then return to the roster and choose a hero saved outside the village. Check the first image for the right hero, scenery, HUD, shadows and camera.
+2. During entry try switching focus, moving or resizing the window and returning to play. Check that the game does not jump forward or replay a click, camera drag or spell. Verify movement on the first fresh key press. Repeat with a close request during entry.
+3. Compare [entry measurements](../START_AND_DEBUG.md#first-view-after-choosing-a-hero) with the first few interactive intervals. Record the monitor, adapter, game limit, resolution and whether the window stayed in the foreground. Check the transition to world audio separately.
+
+## Follow Iskra (0.1.97)
+
+1. After the rescue, return to Dawnwatch. Press M, mark the road beyond a cottage and close the atlas. Without touching movement, watch Iskra take the lead, leave alternating tracks and wait in sight. Check that she looks back, the trail fades and the hero stays put.
+2. Walk around the cottage, sprint, stop, then reverse the mark. Check clearances, stride and the route message on the minimap side. Right-click the map to recall her. A quest alone must never send her away.
+3. Mark a different road, leave loot within ten metres, then collect it once with E. Confirm that guidance resumes. Draw a pursuer and check that tracking pauses. Lose the pursuer and resume the route.
+4. Mark a point across the sea, try a solid house and then clear the pin. No trail should cross a wall or open water. Rest her with F8, reload and call her back. Check at 960×540 and 1280×720.
+
 ## Iskra in chains (0.1.90)
 
 1. Win the ordinary hunt or load an existing trophy. Ask a new player to find the trapped wolf on F8. Record whether they find her without starting Storm hunt. Inspect the arrival at 960×540 and 1280×720, both with and without the grain receipt.

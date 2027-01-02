@@ -593,6 +593,11 @@ vertex and triangle indices, joint bytes and weight bytes when refitting
 the lips, nose, ear cups and coat roots. Preserve the dark inner ear and
 lighter rim in the point colours.
 
+Check the boar's shoulder in grazing light on both sides. The groove behind
+the scapula runs diagonally down to the elbow. Carry its rounded transition
+through all three body levels and both bristle levels. Leave the roots of the
+tail brush inside the skin so the tuft follows the final joint through a turn.
+
 The six generated coat textures are packed in the Blender file. Runtime
 copies live in `assets/materials`. The two small surface arrays store wolf
 and boar colour respectively in these layers. WIC resamples each source
@@ -709,6 +714,12 @@ is joint 6, with a common hinge at (0, 0.846, 0.716) in bind space. This
 cut exists in the client. Preserve the closed muzzle in the Blender
 source. When changing its silhouette, check both lips at the peak of
 Snap and Maul as well as in the closed pose.
+
+Check the wolf gallop in both gathered and extended suspension. Sample
+the front and back edges of every foot through the cycle. The rescued wolf
+and ambient animals use the same role poses and terrain support via
+`BeastLocomotion::Roam`. On a blocked bite or charge, `ShieldContact`
+projects the animated muzzle onto the player's shield for the impact effect.
 
 For wolves, `quadruped::Apply` transforms terrain targets into clip space
 before the limb solve and restores the slope and lunge once at the end.

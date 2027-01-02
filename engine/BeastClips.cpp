@@ -29,7 +29,16 @@ float Plant(const Clip& clip,Role role,unsigned leg) {
 }
 float Contact(const Performance& p,unsigned leg) {
  const auto mark=[&](Action a){return Plant(Get(p.role,a),p.role,leg);};
- return CycleMix(CycleMix(mark(Action::Prowl),mark(Action::Bound),Unit(p.bound)),mark(Action::Retreat),Unit(p.reverse));
+ float bound=mark(Action::Bound);
+ if(p.role>=Role::Boar) {
+   // Transverse gallop. The first hind hoof loads before the lead
+   // forefoot comes up, leaving a single suspension after push-off.
+   const bool heavy=p.role==Role::Matriarch;
+   const bool lead=(leg%2==0)==heavy;
+   bound=leg<2?(lead?0.f:(heavy?.806f:.823f)):
+                (lead?(heavy?.398f:.370f):(heavy?.206f:.190f));
+ }
+ return CycleMix(CycleMix(mark(Action::Prowl),bound,Unit(p.bound)),mark(Action::Retreat),Unit(p.reverse));
 }
 struct Sample {XMVECTOR q,p;};
 Sample Blend(Sample a,Sample b,float weight) {
@@ -90,7 +99,8 @@ float Performance::StanceFraction() const {
  const float run=Unit(bound),back=Unit(reverse);
  // A transverse gallop suspends the heavy body after the last
  // hind hoof springs away, before the trailing forefoot lands.
- return .58f-(role>=Role::Boar?.338f:.29f)*run*(1-back);
+ const float stance=role>=Role::Boar?(role==Role::Matriarch?.224f:.215f):wolfBoundStance;
+ return .58f-(.58f-stance)*run*(1-back);
 }
 bool Performance::Stance(unsigned leg) const {
  return Active() && leg<4 && StepPhase(leg)<StanceFraction();

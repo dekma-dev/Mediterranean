@@ -43,6 +43,13 @@ public:
   FrameCapacity WaitFrameCapacity();
   bool BeginFrame();
   bool EndFrame(bool vsync = true);
+  // Keep the loading screen on the front buffer until the first complete
+  // world image is ready. The caller pumps messages before presenting it.
+  enum class EntryImage { None, Submitted, Ready };
+  EntryImage WorldEntryImage() const {return entryImage_;}
+  bool SubmitWorldEntry();
+  FrameCapacity WaitForWorldEntry();
+  bool PresentWorldEntry();
   bool FrameActive() const { return ready_ && frameActive_ && !frameFailed_; }
   HRESULT FailureCode() const { return failureCode_; }
   HRESULT DeviceRemovedReason() const { return removedReason_; }
@@ -289,7 +296,11 @@ public:
 private:
   friend struct GraphicsLifecycleTestAccess;
   friend struct FrameAdmissionTestAccess;
-  FrameCapacity AcquireFrameCapacity(bool wait);
+  enum class Admission { Poll, Wait, Entry };
+  FrameCapacity AcquireFrameCapacity(Admission mode);
+  enum class Delivery { Immediate, VSync, Entry };
+  bool FinishFrame(Delivery delivery);
+  EntryImage entryImage_=EntryImage::None;
   friend struct MemoryLifetimeTestAccess;
   bool Check(HRESULT result, const wchar_t* operation);
   void BindResources(RenderBindings::Stage stage,UINT first,UINT count,ID3D11ShaderResourceView* const* views) {

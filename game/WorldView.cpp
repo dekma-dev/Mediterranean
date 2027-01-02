@@ -1,4 +1,5 @@
 #include "game/WorldView.h"
+#include "game/BeastLocomotion.h"
 #include "game/WorldMap.h"
 #include "game/CharacterView.h"
 #include "game/CampaignGear.h"
@@ -191,7 +192,7 @@ void WorldView::UpdateResidents(float dt,rpg::Vec2 player,bool alive,bool talkin
 WorldPresentation WorldView::CapturePresentation() const {
   WorldPresentation result;result.wildlife=wildlifePreview_;
   for(std::size_t i=0;i<result.animals.size();++i) {
-    const auto& a=wildlife_.Animals()[i];result.animals[i]={a.position,a.yaw,a.gait,a.travel};
+    const auto& a=wildlife_.Animals()[i];result.animals[i]={a.position,a.yaw,a.gait,a.travel,a.speed};
   }
   for(std::size_t i=0;i<result.residents.size();++i)result.residents[i]=residents_[i].pose;
   return result;
@@ -212,8 +213,10 @@ void WorldView::Draw(Renderer& r,const rpg::WorldMap& map,float time,bool sparri
   // Ambient actors update outside rendering; repeated views cannot advance AI.
   if(dynamic.wildlife) for(unsigned i=0;i<dynamic.animals.size();++i) {
     const auto& a=dynamic.animals[i];
+    const auto pose=presentation::BeastLocomotion::Roam(a.position,a.yaw,i==0,a.gait,a.speed,a.travel*1.6f);
     r.DrawAnimatedAsset(i==0?authored::Asset::Wolf:authored::Asset::Boar,
-      {a.position.x,map.Height(a.position),a.position.z},a.yaw,time+i*2,a.gait,0,a.travel);
+      {a.position.x,map.Height(a.position),a.position.z},a.yaw,time+i*2,a.gait,0,a.travel,3,
+      {1,1,1,1},pose,i==0?atlas::Frontier::Wolf:atlas::Frontier::Boar);
   }
   using M=visual::Mesh;
   using S=visual::Material;

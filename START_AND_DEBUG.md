@@ -1,3 +1,13 @@
+## Follow Iskra
+
+After [freeing Iskra](#iskra-in-chains), open **M** and click a reachable piece of road. If she is resting at the orchard, call her back from **F8** first. Close the map and walk after the blue paw prints. Iskra stops at bends and waits up to five metres ahead. You keep control of movement and the camera.
+
+- **Идите за Искрой** means she is following the marked route. **Искра ждёт вас** means she has stopped to let you catch up.
+- Right-click the map or use **Убрать метку** to bring her back to your side. Selecting a quest without a pin leaves her at heel.
+- If she finds a drop, press **E** to collect it. During pursuit she returns to you. She resumes the marked route when the way is clear.
+
+For a short check in Dawnwatch, mark the far side of a cottage. Stop before the corner and then walk past it. The [manual checks](tests/manual-smoke.md#follow-iskra-0197) also cover lost sight and clearing the pin. From a Release build folder, run `NavigationTests.exe --escort-benchmark` for the street timings and `CameraControlsTests.exe --tusk` for the native atlas and recall tests.
+
 ## Iskra in chains
 
 1. Complete [the Iron Tusker](#the-iron-tusker). An existing trophy counts. Open **F8** in Dawnwatch, on the farm, by the orchard fire or in the clearing. Click **К пленённой волчице** above the contract, then press **E** beside the wolf in the middle of the clearing. The tusks at the edge still start [Storm hunt](#storm-hunt).
@@ -357,6 +367,43 @@ To isolate the long frame seen near Mirestead (−91.7, 90.3), use `CameraContro
 #### Province lighting
 
 From a Release build directory, run `.\ShadowCacheTests.exe --province-light` on the same GPU used for play. This compares nine frozen 1920 × 1080 views, including three camera positions along the Mirestead approach. Each line reports the image difference in 8-bit channel values followed by two sets of GPU times in milliseconds. The first uses the village footprint and the second uses the province footprint. Both pay for updating the light field. Compare **full** for the total cost, **opaque** for the main geometry pass and **setup** for the work before shadows. Real movement and pacing are measured separately by the session test above.
+
+#### First view after choosing a hero
+
+Run a Release session with `--profile-session` and enter the world. Check **Completed world entries** and **Last world entry**. The latter starts after the Entering banner is submitted and ends when the first world Present returns. It includes time spent away from the window. The submit, GPU wait and Present measurements cover only those calls. Earlier loading, the roster and the first input deadline are separate.
+
+**Entry far shadow hits / rebuilds** shows whether the selected view reused the province depth map. Dynamic shadows and the near cascade are drawn for the actual character. **Entry GPU frame** becomes available after subsequent frames return a complete set of timestamps. GPU timings overlap CPU work, so do not add the two together.
+
+For repeatable 1920 × 1080 checks, build `FrameAdmissionTests` in Release. Run these commands in separate output folders or keep the two reports after each run.
+
+```powershell
+.\FrameAdmissionTests.exe --world-entry
+.\FrameAdmissionTests.exe --cold-entry
+.\FrameAdmissionTests.exe --direct-entry
+```
+
+The first two use a temporary saved hero, the roster and Enter. The cold control skips drawing the scene under the Chronicles art. Both use the same GPU completion check. Direct entry bypasses the roster. These hidden tests omit sound initialization. Alternate the order and close unrelated graphics workloads before comparing.
+
+In `world-entry.csv`, row zero measures the time from Enter (or the start of the direct loop) to the first gameplay input. Rows 1–89 cover consecutive input intervals. GPU columns identify the preceding submitted frame. Empty timings mean that no complete result had arrived. `world-entry.txt` contains the matching device and session report. Hidden windows do not measure scanout or physical input latency.
+
+#### Audio and background CPU
+
+Use `RPGNative.exe --profile-session session-performance.txt` from a Release directory for a real session. Stay in character selection, enter the world, walk beyond the village, start a fight and mute both volume controls for a few seconds. Restore the original volumes and exit normally.
+
+The session report compares three windows of at least one second each. **Highest worker load** ranks the combined CPU time of threads other than the game loop. **Highest audio quantum** ranks the most expensive mixer processing pass. **Longest frame in complete windows** shows the load during the longest frame interval covered by a complete window. Each row gives its first and last frame, the slowest frame ID, interval and GPU queue wait. Match that ID to **Worst active intervals**. A partial window at the end of play or before a focus change can appear only in the per-frame list.
+
+A value of 1,000 CPU ms per second corresponds to one fully occupied logical processor. Worker CPU already includes audio. A coincident peak alone cannot identify which thread caused it. Transitions between character selection and play, lost focus and clock resets start fresh windows. For `--province-session`, the console reports snapshot restore and path search time separately per leg. Check those costs when a slow frame coincides with a route reset.
+
+For a repeatable sound-only test, build and run the Release test target from the repository root.
+
+```powershell
+cmake --build build-ninja-release --target AudioFrameTests
+.\build-ninja-release\AudioFrameTests.exe --profile-mixer
+```
+
+This requires an audio endpoint. The program mutes its own mastering voice while running the real mixer. Each of five scenes uses 180 updates at 60 Hz after settling the fades. Compare the same scene across several runs, alternating build order on an idle machine. Use **process** minus **main** for other thread cycles. **quantum_peak_p50_p95_max** summarizes 30 per-window maxima sampled every 100 ms. **active** averages the source count at those boundaries. Check submitted cues and glitches too. The [XAudio2 counters](https://learn.microsoft.com/en-us/windows/win32/api/xaudio2/ns-xaudio2-xaudio2_performance_data) and process cycle counters have separate scales.
+
+When both controls reach zero, XAudio2 can keep reporting its final processing pass while stopped. Verify the muted interval with the active source count and worker cycles. Use `CameraControlsTests.exe --province-session` to measure the mixer alongside world rendering. The hidden graphics benchmark alone does not start XAudio2.
 
 #### Driver worker CPU time
 

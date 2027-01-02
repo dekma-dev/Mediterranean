@@ -9,6 +9,7 @@
 #include "engine/GraphicsRecovery.h"
 #include "engine/FrameClock.h"
 #include "engine/FramePacing.h"
+#include "engine/GpuObservation.h"
 #include "engine/SessionPerformance.h"
 #include <string>
 
@@ -45,6 +46,19 @@ private:
   int RunLoop(const Playback& playback);
   unsigned gameplayLimit_=execution::FramePacing::gameplayHz;
   bool PrepareFrame();
+  void DrawChronicles();
+  void StartWorldEntry();
+  void AdvanceWorldEntry();
+  struct WorldEntry {
+    bool pending=false;
+    std::chrono::steady_clock::time_point started{};
+    double submissionMs=0,waitMs=0,presentMs=0,elapsedMs=0;
+    unsigned wakes=0,resizes=0;
+    unsigned shadowHits=0,shadowRebuilds=0;
+    std::uint64_t frame=0;
+    GpuObservation gpu{};
+  } entry_;
+  unsigned completedEntries_=0;
   void Tick(double deltaSeconds);
   std::wstring profilePath_;
   std::unique_ptr<diagnostics::SessionPerformance> profile_;

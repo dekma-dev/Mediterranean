@@ -892,11 +892,17 @@ Audio::~Audio() {
   if(engine_) engine_->Release();
   if(ownsCom_) CoUninitialize();
 }
+XAUDIO2_PERFORMANCE_DATA Audio::TakePerformanceData()const{
+  XAUDIO2_PERFORMANCE_DATA data{};
+  if(engine_)engine_->GetPerformanceData(&data);
+  return data;
+}
 bool Audio::Initialize(bool muteOutput) {
   // One owner, one initialization attempt. Re-entry used to overwrite raw
   // XAudio2/voice pointers and the COM ownership flag, losing their releases.
   if(initializationAttempted_)return false;
   initializationAttempted_=true;
+  attachedActors_.fill(~0u);
   const HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
   ownsCom_=SUCCEEDED(com);
   if(FAILED(com) && com!=RPC_E_CHANGED_MODE) return false;
@@ -948,18 +954,70 @@ bool Audio::Initialize(bool muteOutput) {
     buffer.AudioBytes=UINT32(ambienceSamples_[i].size()*2);
     buffer.pAudioData=reinterpret_cast<const BYTE*>(ambienceSamples_[i].data());
     ambience_[i]->SetVolume(0);
-    if(FAILED(ambience_[i]->SubmitSourceBuffer(&buffer)) || FAILED(ambience_[i]->Start(0,1))) return false;
+    if(FAILED(ambience_[i]->SubmitSourceBuffer(&buffer))) return false;
   }
-  // Encoded scores remain in read-only resources; XAudio2 decodes on demand.
-  return SUCCEEDED(music_->Start(0,1)) && SUCCEEDED(menuMusic_->Start(0,1)) && SUCCEEDED(combatMusic_->Start(0,1)) && SUCCEEDED(engine_->CommitChanges(1));
+  // Buffers stay queued throughout the session. The first frame starts only
+  // the audible loops. Stop/Start retains each cursor and needs no resubmit.
+  return true;
+}
+void Audio::UpdateLoops(float effectsVolume,bool menu) {
+  const float world=musicGain_*(1-menuBlend_);
+  const float ambient=menu?0:std::clamp(effectsVolume,0.f,1.f)*.35f;
+  const std::array<float,6> gains{
+    world*(recordedMusic_?.62f*(1-intensity_.value):.38f),
+    musicGain_*(recordedMusic_?.62f:.38f)*menuBlend_,
+    world*(recordedMusic_?.60f:.30f)*intensity_.value,
+    ambient*ambientMix_.levels[0],ambient*ambientMix_.levels[1],ambient*ambientMix_.levels[2]};
+  std::array<IXAudio2SourceVoice*,6> sources{
+    music_,menuMusic_,combatMusic_,ambience_[0],ambience_[1],ambience_[2]};
+  // Exponential fades never quite reach zero. Hysteresis well below a
+  // 16-bit sample prevents repeated starts at a region boundary.
+  constexpr UINT32 operation=2;
+  auto next=loops_;
+  unsigned starts=0,stops=0;
+  bool pending=false;
+  for(size_t i=0;i<sources.size();++i){
+    // The procedural fallback has a drum stem locked to its world score.
+    // They must start and stop together even at zero combat intensity.
+    const float gate=!recordedMusic_ && (i==0 || i==2)?std::max(gains[0],gains[2]):gains[i];
+    const bool play=gate>(loops_[i].playing?.000003f:.00001f);
+    auto* source=sources[i];
+    if(!play && !loops_[i].playing)continue;
+    if(!play){
+      if(FAILED(source->Stop(0,operation))){++spatialUpdateErrors_;continue;}
+      next[i].playing=false;++stops;pending=true;
+      continue;
+    }
+    if(!loops_[i].playing || gains[i]!=loops_[i].gain){
+      if(FAILED(source->SetVolume(gains[i],operation))){++spatialUpdateErrors_;continue;}
+      next[i].gain=gains[i];pending=true;
+    }
+    if(!loops_[i].playing){
+      if(FAILED(source->Start(0,operation))){++spatialUpdateErrors_;continue;}
+      next[i].playing=true;++starts;
+    }
+  }
+  if(!pending)return;
+  if(FAILED(engine_->CommitChanges(operation))){++spatialUpdateErrors_;return;}
+  loops_=next;
+  stats_.loopStarts+=starts;stats_.loopStops+=stops;++stats_.loopCommits;
 }
 void Audio::ClearEffects() {
+  if(!effectsDirty_ && !roomDirty_)return;
   // Reset the shared delay lines only while their processing thread is stopped.
   // The dirty flag avoids a stop/restart on every muted/menu frame.
   const bool resetRoom=roomDirty_&&room_.Voice();
-  if(resetRoom&&!suspended_)engine_->StopEngine();
-  for(auto* voice:voices_) if(voice) { voice->Stop(); voice->FlushSourceBuffers(); }
-  if(resetRoom){room_.Reset();if(!suspended_)engine_->StartEngine();}
+  const bool restart=resetRoom && !suspended_ && !muted_;
+  if(restart)engine_->StopEngine();
+  for(size_t i=0;i<voices_.size();++i)if(voiceLevels_[i]>0){
+    voices_[i]->Stop();voices_[i]->FlushSourceBuffers();++stats_.effectFlushes;
+  }
+  if(resetRoom){
+    room_.Reset();
+    if(FAILED(room_.Voice()->DisableEffect(0)))++spatialUpdateErrors_;
+  }
+  if(restart && FAILED(engine_->StartEngine()))++spatialUpdateErrors_;
+  effectsDirty_=false;activeSpatialVoices_=0;
   roomDirty_=false;acousticClock_=0;enclosureTarget_=0;acousticResponses_={};obstructionTargets_.fill(0);
   environmental_.fill(false);attachedActors_.fill(~0u);attachments_={};preparationTokens_.fill(0);preparation_.fill(false);preparationGain_.fill(0);
   voiceLevels_.fill(0); voicePeaks_.fill(0); voicePriorities_.fill(0); spatial_.fill(false); voiceEnvelopes_.fill(nullptr); effectGain_=.85f;
@@ -967,9 +1025,12 @@ void Audio::ClearEffects() {
 void Audio::Suspend(bool value) {
   if(!engine_ || value==suspended_) return;
   suspended_=value;
-  if(value) {ambientMix_.Reset();for(auto* voice:ambience_) if(voice) voice->SetVolume(0);}
-  if(value) { engine_->StopEngine(); ClearEffects(); events_.Reset(); intensity_.Reset();musicGain_=0;music_->SetVolume(0);menuMusic_->SetVolume(0);combatMusic_->SetVolume(0);generation_=~0u; }
-  else engine_->StartEngine();
+  if(value) {
+    if(!muted_)engine_->StopEngine();
+    ClearEffects();events_.Reset();intensity_.Reset();ambientMix_.Reset();
+    musicGain_=0;generation_=~0u;
+    UpdateLoops(0,true);
+  } else if(!muted_ && FAILED(engine_->StartEngine()))++spatialUpdateErrors_;
 }
 void Audio::Update(const rpg::Simulation& state,unsigned generation,float musicVolume,float effectsVolume,float seconds,float cameraYaw,const presentation::CreatureContacts* contacts,bool menu,const sound::Audition* audition,const sound::Events* accepted) {
   presentation::SceneSnapshot scene;scene.Capture(state,0);legacyFrame_.Capture(scene);
@@ -993,48 +1054,76 @@ void Audio::Update(const sound::Frame& frame) {
   const auto generation=frame.generation;const auto musicVolume=frame.musicVolume,effectsVolume=frame.effectsVolume,seconds=frame.seconds,cameraYaw=frame.cameraYaw;
   const bool menu=frame.menu;const auto* audition=frame.hasAudition?&frame.audition:nullptr;
 
+  const bool hadEffects=activeSpatialVoices_!=0;
   activeSpatialVoices_=0;
   if(!music_ || suspended_) return;
   musicGain_=sound::MusicGain(musicGain_,musicVolume,seconds);
   const float dt=std::isfinite(seconds)?std::clamp(seconds,0.f,.1f):0;
   if(generation_==~0u)menuBlend_=float(menu);
   menuBlend_+=(float(menu)-menuBlend_)*-std::expm1(-dt/1.25f);
-  if(menu!=wasMenu_){ClearEffects();events_.Reset();intensity_.Reset();ambientMix_.Reset();wasMenu_=menu;}
-  if(generation!=generation_) {
-    generation_=generation; ClearEffects(); events_.Reset(); variations_.fill(0);intensity_.Reset();
-    ambientMix_.Reset();
+  if(menu!=wasMenu_ || generation!=generation_) {
+    if(generation!=generation_)variations_.fill(0);
+    generation_=generation;wasMenu_=menu;
+    ClearEffects();events_.Reset();intensity_.Reset();ambientMix_.Reset();
   }
   if(menu || !frame.alive) intensity_.Reset();
   else intensity_.Update(frame.threat,seconds);
-  music_->SetVolume(musicGain_*(recordedMusic_?.62f:.38f)*(1-menuBlend_)*(recordedMusic_?1-intensity_.value:1));
-  menuMusic_->SetVolume(musicGain_*(recordedMusic_?.62f:.38f)*menuBlend_);
-  combatMusic_->SetVolume(musicGain_*(recordedMusic_?.60f:.30f)*intensity_.value*(1-menuBlend_));
   ambientMix_.Update(frame.player,intensity_.value,seconds);
-  for(size_t i=0;i<ambience_.size();++i)
-    ambience_[i]->SetVolume(menu?0:std::clamp(effectsVolume,0.f,1.f)*.35f*ambientMix_.levels[i]);
+  // Keep focus suspension independent of both volume controls. Consume
+  // audition identities even while muted so unmuting cannot replay a cast.
+  const bool silent=effectsVolume<=0 && musicVolume<=0 && musicGain_<=.000003f;
+  if(muted_ && !silent){
+    if(FAILED(engine_->StartEngine())){++spatialUpdateErrors_;return;}
+    muted_=false;
+  }
+  if(!muted_)UpdateLoops(effectsVolume,menu);
+  if(silent){
+    if(!muted_){engine_->StopEngine();muted_=true;ClearEffects();}
+    if(audition && menu)events_.Preview(*audition);
+    ++stats_.mutedFrames;
+    return;
+  }
   if(menu) {
     if(!audition){ClearEffects();return;}
     if(events_.Preview(*audition))ClearEffects();
   } else events_=frame.events;
   const auto preparationToken=menu?events_.preparationSerial:frame.preparationToken;
   if(effectsVolume<=0) { ClearEffects(); return; }
-  if(room_.Voice())room_.Voice()->SetVolume(std::clamp(effectsVolume,0.f,1.f));
+  const float roomGain=std::clamp(effectsVolume,0.f,1.f);
+  if(room_.Voice() && roomGain!=roomGain_){
+    if(SUCCEEDED(room_.Voice()->SetVolume(roomGain)))roomGain_=roomGain;
+    else ++spatialUpdateErrors_;
+  }
+  if(!events_.count && !hadEffects){
+    acousticClock_=0;
+    effectGain_=sound::MixGain(effectGain_,0,dt);
+    return;
+  }
   // Apply the voice changes as one XAudio2 operation set so a new effect never
   // starts with the preceding frame's louder sparse-mix gain.
   constexpr UINT32 mixOperation=1;
+  bool queued=false;
   const auto player=frame.player;
   const sound::AcousticPoint listener{player.x,frame.worldHeight+1.55f,player.z};
   acousticClock_-=dt;const bool traceAcoustics=!menu&&acousticClock_<=0;
   if(traceAcoustics){acousticClock_=.05f;enclosureTarget_=acousticWorld_->Enclosure(listener);}
-  // Resolve moving warning/creature emitters once per update. Contact tails
-  // keep their accepted point; dead/missing emitters freeze rather than jump.
+  // Poll each live cursor once. Reuse it for both stealing priority and
+  // headroom so the two decisions refer to the same point in the tail.
+  std::array<XAUDIO2_VOICE_STATE,12> cursors{};
+  const auto retire=[&](size_t v,bool flush){
+    voices_[v]->Stop();
+    if(flush){voices_[v]->FlushSourceBuffers();++stats_.effectFlushes;}
+    voiceLevels_[v]=voicePeaks_[v]=0;voicePriorities_[v]=0;
+    attachedActors_[v]=~0u;voiceEnvelopes_[v]=nullptr;
+    preparation_[v]=false;preparationTokens_[v]=0;preparationGain_[v]=0;
+  };
   for(size_t v=0;v<voices_.size();++v)if(voiceLevels_[v]>0){
+    auto& status=cursors[v];voices_[v]->GetState(&status);
+    if(!status.BuffersQueued){retire(v,false);continue;}
+    if(voiceEnvelopes_[v])voicePriorities_[v]=sound::TailPriority(voicePriorities_[v],voiceEnvelopes_[v]->Peak(status.SamplesPlayed));
     sound::AcousticPoint point;
     if(attachments_[v].Resolve(frame,point)){origins_[v]={point.x,point.z};heights_[v]=point.y;}
   }
-  for(size_t v=0;v<voices_.size();++v){XAUDIO2_VOICE_STATE status{};voices_[v]->GetState(&status);
-    if(!status.BuffersQueued)voicePriorities_[v]=0;
-    else if(voiceEnvelopes_[v])voicePriorities_[v]=sound::TailPriority(voicePriorities_[v],voiceEnvelopes_[v]->Peak(status.SamplesPlayed));}
   for(unsigned i=0;i<events_.count;++i) {
     const auto cue=events_.cues[i]; const auto index=size_t(cue);
     const unsigned priority=sound::CuePriority(cue);const int chosen=sound::SelectVoice(voicePriorities_,priority);
@@ -1044,17 +1133,20 @@ void Audio::Update(const sound::Frame& frame) {
     const unsigned variant=sequence%sound::EffectVariants(cue);
     const auto& alternative=effectVariants_[index][variant?variant-1:0];
     const auto& pcm=variant && !alternative.empty()?alternative:samples_[index];
-    XAUDIO2_VOICE_STATE previous{};voice->GetState(&previous);
+    auto& previous=cursors[v];
+    if(!voiceLevels_[v])voice->GetState(&previous);
+    if(previous.BuffersQueued)retire(v,true);
     // EOS resets SamplesPlayed. Only an idle, reset voice has an unambiguous
     // per-buffer cursor; preempted voices use the conservative full-file peak.
     voiceEnvelopes_[v]=!previous.BuffersQueued && previous.SamplesPlayed==0?&envelopes_[index][variant]:nullptr;
-    voice->Stop();
-    voice->FlushSourceBuffers();
-    voiceLevels_[v]=voicePeaks_[v]=0;voicePriorities_[v]=0;
     voice->SetFrequencyRatio(sound::EmitterPitch(cue,sequence,events_.origins[i]),mixOperation);
+    queued=true;
     XAUDIO2_BUFFER buffer{}; buffer.Flags=XAUDIO2_END_OF_STREAM;
     buffer.AudioBytes=UINT32(pcm.size()*2); buffer.pAudioData=reinterpret_cast<const BYTE*>(pcm.data());
     if(SUCCEEDED(voice->SubmitSourceBuffer(&buffer))) {
+      effectsDirty_=true;
+      nativeMix_[v]={};
+      voice->GetState(&previous);
       voiceLevels_[v]=sound::CueLevel(cue); voicePeaks_[v]=peaks_[index];
       voicePriorities_[v]=priority;
       preparation_[v]=sound::IsPreparation(cue);preparationGain_[v]=1;
@@ -1073,17 +1165,13 @@ void Audio::Update(const sound::Frame& frame) {
   float peakLoad=0;
   std::array<float,12> levels{};
   for(size_t v=0;v<voices_.size();++v) {
-    XAUDIO2_VOICE_STATE status{}; voices_[v]->GetState(&status);
-    if(!status.BuffersQueued) {
-      voiceLevels_[v]=voicePeaks_[v]=0;
-      attachedActors_[v]=~0u;voiceEnvelopes_[v]=nullptr;
-      continue; // No audible source: avoid filters, matrices and spatial math.
-    }
+    if(!voiceLevels_[v])continue;
+    const auto& status=cursors[v];
     // A release or cancelled channel fades its preparation once; a later cast
     // cannot revive the previous tail. Physical impacts retain their full tail.
     if(preparation_[v] && (!(menu?audition->preparing:frame.preparing) || preparationTokens_[v]!=preparationToken || preparationGain_[v]<1)) {
       preparationGain_[v]*=std::exp(-dt/.035f);
-      if(preparationGain_[v]<.005f){voices_[v]->Stop();voices_[v]->FlushSourceBuffers();voiceLevels_[v]=voicePeaks_[v]=0;continue;}
+      if(preparationGain_[v]<.005f){retire(v,true);continue;}
     }
     ++activeSpatialVoices_;
     const auto place=spatial_[v]?sound::Place3D({origins_[v].x-player.x,heights_[v]-listener.y,origins_[v].z-player.z},cameraYaw):sound::Placement{};
@@ -1091,19 +1179,27 @@ void Audio::Update(const sound::Frame& frame) {
       obstructionTargets_[v]=environmental_[v]&&spatial_[v]?acousticWorld_->Obstruction({origins_[v].x,heights_[v],origins_[v].z},listener):0;
     acousticResponses_[v].Update(obstructionTargets_[v],environmental_[v]?enclosureTarget_:0,dt);
     const auto& response=acousticResponses_[v];
+    auto& mix=nativeMix_[v];
     const XAUDIO2_FILTER_PARAMETERS filter{LowPassOnePoleFilter,response.FilterCoefficient(),1};
-    if(FAILED(voices_[v]->SetFilterParameters(&filter,mixOperation)))++spatialUpdateErrors_;
+    if(mix.filter!=filter.Frequency){
+      if(FAILED(voices_[v]->SetFilterParameters(&filter,mixOperation)))++spatialUpdateErrors_;
+      else {mix.filter=filter.Frequency;queued=true;}
+    }
     levels[v]=voiceLevels_[v]*place.gain*(preparation_[v]?preparationGain_[v]:1.f)*response.DirectGain();
+    const auto route=[&](IXAudio2Voice* output,std::array<float,2>& last,float gain){
+      const std::array<float,2> matrix{place.left*gain,place.right*gain};
+      if(matrix==last)return;
+      if(FAILED(voices_[v]->SetOutputMatrix(output,1,2,matrix.data(),mixOperation)))++spatialUpdateErrors_;
+      else {last=matrix;queued=true;}
+    };
     if(room_.Voice()){
-      const float wet=environmental_[v]?response.WetSend():0;
-      const float matrix[]={place.left*wet,place.right*wet};
-      if(FAILED(voices_[v]->SetOutputMatrix(room_.Voice(),1,2,matrix,mixOperation)))++spatialUpdateErrors_;
-      if(status.BuffersQueued&&wet>0)roomDirty_=true;
+      if(environmental_[v] && !roomDirty_){
+        if(FAILED(room_.Voice()->EnableEffect(0,mixOperation)))++spatialUpdateErrors_;
+        else {roomDirty_=true;queued=true;}
+      }
+      route(room_.Voice(),mix.wet,environmental_[v]&&roomDirty_?response.WetSend():0);
     }
-    if(outputChannels_==2) {
-      const float matrix[]={place.left,place.right};
-      if(FAILED(voices_[v]->SetOutputMatrix(master_,1,2,matrix,mixOperation)))++spatialUpdateErrors_;
-    }
+    if(outputChannels_==2)route(master_,mix.dry,1);
     // Mono and surround endpoints retain XAudio2's native routing; attenuation
     // still applies. Stereo gets equal-power pan, including already-playing tails.
     const float peak=voiceEnvelopes_[v]?voiceEnvelopes_[v]->Peak(status.SamplesPlayed):voicePeaks_[v];
@@ -1111,7 +1207,13 @@ void Audio::Update(const sound::Frame& frame) {
     peakLoad+=levels[v]*peak*(environmental_[v]&&room_.Voice()?1.25f:1.f);
   }
   effectGain_=sound::MixGain(effectGain_,peakLoad,seconds);
-  for(size_t v=0;v<voices_.size();++v)
-    if(voiceLevels_[v]>0)voices_[v]->SetVolume(std::clamp(effectsVolume,0.f,1.f)*effectGain_*levels[v],mixOperation);
-  if(FAILED(engine_->CommitChanges(mixOperation)))++spatialUpdateErrors_;
+  for(size_t v=0;v<voices_.size();++v)if(voiceLevels_[v]>0){
+    const float volume=roomGain*effectGain_*levels[v];
+    if(volume==nativeMix_[v].volume)continue;
+    if(FAILED(voices_[v]->SetVolume(volume,mixOperation)))++spatialUpdateErrors_;
+    else {nativeMix_[v].volume=volume;queued=true;}
+  }
+  if(queued && FAILED(engine_->CommitChanges(mixOperation))){
+    nativeMix_={};++spatialUpdateErrors_;
+  }
 }

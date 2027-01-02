@@ -11,10 +11,28 @@
 #include <thread>
 #include <array>
 #include <iterator>
+#include <string_view>
+#include <vector>
 
 // Controlled native completion-event delays, not driver hangs. Production
 // events normally come from EnqueueSetEvent. No desktop input/settings change.
 struct FrameAdmissionTestAccess {
+  static void DrawChronicles(Engine& e){e.DrawChronicles();}
+  static int Play(Engine& e,const Engine::Playback& playback){return e.RunLoop(playback);}
+  static double Wait(const Engine& e){return e.pendingCapacityMilliseconds_;}
+  static void StartEntry(Engine& e){e.StartWorldEntry();}
+  static void Advance(Engine& e){e.AdvanceWorldEntry();}
+  static bool Entering(const Engine& e){return e.entry_.pending;}
+  static unsigned Wakes(const Engine& e){return e.entry_.wakes;}
+  static unsigned Resizes(const Engine& e){return e.entry_.resizes;}
+  static bool Reset(const Engine& e){return e.resetFrameClock_;}
+  static HANDLE HoldLatest(Engine& e){
+    // Retire the real events before substituting a synthetic last submission.
+    auto& q=e.renderer_->gpuQueue_;
+    const auto event=Hold(e);
+    q.cursor_=1;
+    return event;
+  }
   static HANDLE Hold(Engine& e){
     auto& q=e.renderer_->gpuQueue_;q.Reset();
     if(!q.Initialize(e.renderer_->device_.Get()))throw std::runtime_error("Queue initialization");
@@ -33,7 +51,7 @@ using Access=FrameAdmissionTestAccess;using Clock=std::chrono::steady_clock;
 void Check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 struct Fence {
   HANDLE handle;
-  explicit Fence(Engine& e):handle(Access::Hold(e)){}
+  explicit Fence(Engine& e,bool latest=false):handle(latest?Access::HoldLatest(e):Access::Hold(e)){}
   void Release(){if(handle)SetEvent(handle);handle=nullptr;}
   void Complete(){handle=nullptr;}
   ~Fence(){Release();} // Only signal our synthetic outstanding work on failure.
@@ -48,6 +66,69 @@ void Ready(Engine& e){
   while(!Access::Prepare(e)){Drain();Check(Clock::now()<deadline,"Capacity admission stalled");}
 }
 void EmptyInput(Engine& e){Input::Frame f;f.focused=true;f.nativeKeys=true;f.width=Access::Render(e).Width();f.height=Access::Render(e).Height();Access::Controls(e).Update(f);}
+
+// Run in a fresh process per trial. Keep file IO, screenshots and logging
+// outside timed gameplay. Also exercise the actual roster and Enter command.
+void EntryTrial(Engine& e,bool roster,bool preload){
+  auto& game=Access::Session(e);auto& renderer=Access::Render(e);
+  const auto initial=game.State().Save();
+  if(roster){
+    const auto directory=std::filesystem::current_path()/("entry-"+std::to_string(GetTickCount64()));
+    Check(std::filesystem::create_directory(directory),"Create isolated entry roster");
+    const auto file=directory/"patrol.save";
+    std::ofstream save(file,std::ios::binary);save<<initial;save.close();Check(bool(save),"Write entry roster");
+    Check(renderer.BeginFrame(),"Begin chronicles");
+    if(preload)Access::DrawChronicles(e);
+    else ui::RenderLoading(renderer,ui::LoadingStage::Chronicles);
+    Check(renderer.EndFrame(false),"Submit chronicles");
+    game.ChooseCharacter(file);
+    Check(renderer.BeginFrame(),"Begin sound screen");
+    ui::RenderLoading(renderer,ui::LoadingStage::Sound);
+    Check(renderer.EndFrame(false),"Submit sound screen");
+  }
+  e.ProfileSession(L"world-entry.txt");
+  struct Sample {double interval=0,wait=0;std::uint64_t frame=0;unsigned draws=0;};
+  std::array<Sample,90> samples{};
+  std::array<GpuObservation,128> gpu{};
+  auto previous=Clock::now();unsigned menus=0;size_t index=0;
+  const int code=Access::Play(e,[&](Game& g,Input::Frame& frame,double){
+    const auto now=Clock::now();
+    frame.focused=true;frame.width=renderer.Width();frame.height=renderer.Height();
+    for(size_t i=0;i<renderer.GpuReadyCount();++i){
+      const auto& ready=renderer.GpuReady()[i];
+      if(ready.frame<gpu.size())gpu[ready.frame]=ready;
+    }
+    if(g.ChoosingCharacter()){
+      Check(++menus<30,"Enter did not leave roster");
+      if(menus==15){frame.down[VK_RETURN]=true;previous=now;}
+      return true;
+    }
+    if(index==samples.size())return false;
+    if(index==0)Check(!Access::Entering(e) && renderer.WorldEntryImage()==Renderer::EntryImage::None,"Input admitted with an incomplete world");
+    samples[index++]={std::chrono::duration<double,std::milli>(now-previous).count(),Access::Wait(e),renderer.GpuFrame(),renderer.LastDrawCalls()};
+    previous=now;
+    return true;
+  });
+  Check(code==0 && index==samples.size() && (!roster || menus>=15),"Incomplete world-entry trial");
+  Check(renderer.ValidateDebugMessages(),"World-entry graphics diagnostics");
+  std::ofstream trace("world-entry.csv");
+  trace<<"input,interval_ms,wait_ms,previous_gpu_frame,draws,gpu_ms,setup,far,near,opaque,sky,overlay\n";
+  double maximum=0,total=0,wait=0;
+  for(size_t i=0;i<index;++i){
+    const auto& s=samples[i];
+    if(i){maximum=std::max(maximum,s.interval);wait=std::max(wait,s.wait);}
+    total+=s.interval;
+    trace<<i<<','<<s.interval<<','<<s.wait<<','<<s.frame<<','<<s.draws;
+    if(s.frame<gpu.size() && gpu[s.frame].frame){
+      const auto& observation=gpu[s.frame];trace<<','<<observation.milliseconds;
+      if(observation.detailed)for(auto pass:observation.passes)trace<<','<<pass;
+    }
+    trace<<'\n';
+  }
+  trace.close();Check(bool(trace),"Write entry trace");
+  std::cout<<"Entry ms="<<samples.front().interval<<" first interval="<<samples[1].interval
+    <<" max interactive interval="<<maximum<<" max wait="<<wait<<" total to input 90="<<total<<"\n";
+}
 // Hidden game windows intentionally ignore foreground keyboard messages. Use
 // an owned message-only accumulator with the same KeyTransitions type, without
 // stealing focus from the user's desktop or weakening that production guard.
@@ -71,8 +152,25 @@ std::string Capture(Engine& e,const char* name){
   Check(r.Capture(path.wstring()) && r.EndFrame(false),"Capture retained admission image");
   std::ifstream in(path,std::ios::binary);Check(bool(in),"Read native capture");return {std::istreambuf_iterator<char>(in),{}};
 }
+void LoadingCoverage(Engine& e){
+  auto& r=Access::Render(e);
+  const auto saved=Access::Session(e).State().Save();
+  const auto draw=[&](bool stage){
+    Check(r.BeginFrame(),"Begin loading coverage");
+    if(stage)Access::DrawChronicles(e);
+    else ui::RenderLoading(r,ui::LoadingStage::Chronicles);
+    std::vector<std::uint8_t> pixels;
+    Check(r.CapturePixels(pixels) && r.EndFrame(false),"Read opaque loading image");
+    return pixels;
+  };
+  const auto plain=draw(false);
+  Check(!plain.empty() && plain==draw(true),"World leaked through loading art");
+  Check(r.ShadowCacheStats().rebuilds==1,"Loading did not populate static shadows");
+  Check(Access::Session(e).State().Save()==saved,"Chronicles changed game state");
+}
 void TimingAndImages(Engine& e){
   EmptyInput(e);Ready(e);Access::Tick(e,0); // Warm scene/shaders before comparison.
+  Check(Access::Render(e).ShadowCacheStats().hits==1,"First view rebuilt unchanged static shadows");
   const auto saved=Access::Session(e).State().Save();const auto image=Capture(e,"before.png");
   std::ofstream csv("frame-admission-review/controlled-delay.csv");csv<<"early_admission,repeat,pre_input_wait_ms,input_to_present_ms\n";
   double before=0,after=0;
@@ -94,6 +192,48 @@ void TimingAndImages(Engine& e){
   Ready(e);Check(image==Capture(e,"after.png"),"Admission changed retained world/HUD pixels");
   const auto& profile=Access::Profile(e);Check(profile.InputAge(false).count==5 && profile.InputAge(false).maximum>0,"Actual Tick CPU-age recording missing");
   std::ofstream report("frame-admission-review/presentation-profile.txt");report<<e.ExecutionDiagnostics();profile.Write(report);
+}
+void WorldEntryLifecycle(Engine& e){
+  auto& r=Access::Render(e);auto& w=Access::Window(e);auto& game=Access::Session(e);
+  const auto expected=Capture(e,"entry-reference.png");
+  const auto frame=r.GpuFrame();const auto saved=game.State().Save();
+  const auto deadline=Clock::now()+std::chrono::seconds(10);
+  const auto advance=[&]{
+    Drain();Check(Clock::now()<deadline,"World entry stalled");Access::Advance(e);
+    Check(game.State().Save()==saved,"World entry advanced simulation or changed save");
+  };
+  Access::StartEntry(e);
+  while(r.WorldEntryImage()==Renderer::EntryImage::None)advance();
+  Check(r.WorldEntryImage()==Renderer::EntryImage::Submitted && r.GpuFrame()==frame+1,"Entry needs one selected world frame");
+  {
+    Fence fence(e,true);
+    Check(PostMessageW(w.GetHandle(),WM_ENTERSIZEMOVE,0,0)!=FALSE,"Post modal during latest image");
+    Access::Advance(e);
+    Check(Access::Wakes(e)==1 && Access::Entering(e) && r.WorldEntryImage()==Renderer::EntryImage::Submitted,
+          "Free producer slot was mistaken for a completed image");
+    Drain();Check(w.ConsumeClockInterruption(),"Entry swallowed modal message");
+    PostMessageW(w.GetHandle(),WM_EXITSIZEMOVE,0,0);
+    fence.Release();
+  }
+  while(Access::Entering(e))advance();
+  Check(Access::Reset(e) && r.GpuFrame()==frame+1 && r.WorldEntryImage()==Renderer::EntryImage::None,
+    "Entry replayed a frame or missed clock resynchronization");
+  Check(Capture(e,"entry-after.png")==expected,"Entry changed retained HUD/world pixels");
+  // A resize between the fence and the pump must retire the old image.
+  Access::StartEntry(e);
+  while(r.WorldEntryImage()!=Renderer::EntryImage::Ready)advance();
+  const auto submitted=r.GpuFrame();
+  RECT bounds{};Check(GetWindowRect(w.GetHandle(),&bounds)!=FALSE,"Hidden bounds");
+  const int width=bounds.right-bounds.left,height=bounds.bottom-bounds.top;
+  const auto resize=[&](int extra){
+    Check(SetWindowPos(w.GetHandle(),nullptr,0,0,width+extra,height+extra,SWP_NOZORDER|SWP_NOMOVE|SWP_NOACTIVATE)!=FALSE,"Resize hidden entry window");
+    Drain();
+  };
+  resize(80);advance();
+  Check(Access::Resizes(e)==1 && r.WorldEntryImage()==Renderer::EntryImage::None && Access::Entering(e),"Resized image was presented stale");
+  while(Access::Entering(e))advance();
+  Check(r.GpuFrame()==submitted+1 && r.ValidateDebugMessages(),"Resize failed to rebuild exactly one world image");
+  resize(0);Ready(e);
 }
 void InputDuringWait(Engine& e){
   Drain();EmptyInput(e);auto& game=Access::Session(e);KeyTransitions queued;KeyWindow events(queued);Drain();
@@ -137,9 +277,15 @@ void CancellationAndProtocol(Engine& e){
   Check(nested.PollFrameCapacity()==Renderer::FrameCapacity::Failed && !nested.EndFrame(false),"Admission allowed a nested active frame");
 }
 }
-int main()try{
+int main(int argc,char** argv)try{
+  const std::string_view mode=argc==2?argv[1]:"";
+  if(mode=="--world-entry" || mode=="--cold-entry" || mode=="--direct-entry"){
+    Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),1920,1080,false,false),"Hidden entry engine");
+    EntryTrial(engine,mode!="--direct-entry",mode=="--world-entry");return 0;
+  }
+  Check(argc==1,"Expected --world-entry, --cold-entry or --direct-entry");
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Hidden admission engine");
   engine.ProfileSession(L"frame-admission-review/unused-session.txt");
-  TimingAndImages(engine);InputDuringWait(engine);CancellationAndProtocol(engine);
+  LoadingCoverage(engine);TimingAndImages(engine);WorldEntryLifecycle(engine);InputDuringWait(engine);CancellationAndProtocol(engine);
   std::cout<<"PASS: pre-input GPU admission, message/close/focus/modal wake, retained key tap, exact world pixels, CPU-age accounting and idle protocol\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

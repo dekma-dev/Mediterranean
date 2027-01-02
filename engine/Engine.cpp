@@ -36,6 +36,15 @@ bool Engine::PumpLoadingMessages() {
   return true;
 }
 
+void Engine::DrawChronicles(){
+  // Exercise the actual terrain, skin and shadow pipelines while the roster
+  // is being read. The opaque loading art is last in the same back buffer.
+  // The normal scenery/projection keys decide if this depth map can be used
+  // for the selected save. Never advance the game to warm a different view.
+  game_->Render(*renderer_,false);
+  ui::RenderLoading(*renderer_,ui::LoadingStage::Chronicles);
+}
+
 bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible, bool fullscreen,const std::string& snapshot,
                         const std::filesystem::path& roster,bool driverDefault) {
   driverDefault_=driverDefault;
@@ -58,7 +67,9 @@ bool Engine::Initialize(HINSTANCE instance, int width, int height, bool visible,
   window_->SetLoading(false);
   const auto loading=[&](ui::LoadingStage stage) {
     if(!visible) return true;
-    if(!renderer_->BeginFrame()) {error_=renderer_->Error();return false;}ui::RenderLoading(*renderer_,stage);
+    if(!renderer_->BeginFrame()) {error_=renderer_->Error();return false;}
+    if(stage==ui::LoadingStage::Chronicles)DrawChronicles();
+    else ui::RenderLoading(*renderer_,stage);
     if(!renderer_->EndFrame(false)) {error_=renderer_->Error();return false;}
     return true;
   };
@@ -403,13 +414,6 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
   const auto original=game_->State().Save();
   const char* names[]={"Stationary spawn HUD","Village walking and orbit","Repeated combat and orbit","Merchant, character and bag"};
   LARGE_INTEGER frequency{},start{},updated{},rendered{},finish{}; QueryPerformanceFrequency(&frequency);
-  const auto cpuSeconds=[](bool mainThread){FILETIME created{},exited{},kernel{},user{};
-    const auto ok=mainThread?GetThreadTimes(GetCurrentThread(),&created,&exited,&kernel,&user):
-                             GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user);
-    if(!ok)return -1.0;
-    const auto ticks=[](FILETIME t){return double((std::uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime);};
-    return (ticks(kernel)+ticks(user))*1e-7;
-  };
   std::ofstream report{std::filesystem::path(reportPath)};
   report<<std::fixed<<std::setprecision(3)
     <<"Workload report version: 3\nBuild stamp: "<<__DATE__<<' '<<__TIME__
@@ -473,7 +477,7 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
       QueryPerformanceCounter(&start);
       if(frame==90) {
         firstMeasuredGpuFrame=renderer_->GpuFrame()+1;
-        firstProcessCpu=cpuSeconds(false);firstMainCpu=cpuSeconds(true);
+        firstProcessCpu=diagnostics::CpuSeconds(false);firstMainCpu=diagnostics::CpuSeconds(true);
         firstQueueWait=renderer_->GpuQueueWaitMilliseconds();
       }
       game_->ExecuteFrame(command,1.f/60);
@@ -518,7 +522,7 @@ bool Engine::BenchmarkSuite(const std::wstring& reportPath,bool fullHd,bool shad
     if ((scene==1 && distance<10) || (scene==2 && (windups==0 || hits==0 || effectFrames==0))) {
       error_=L"Benchmark workload did not exercise movement or combat."; return false;
     }
-    const double mainCpu=cpuSeconds(true),processCpu=cpuSeconds(false);
+    const double mainCpu=diagnostics::CpuSeconds(true),processCpu=diagnostics::CpuSeconds(false);
     workers.Capture(600);
     report<<"\n"<<names[scene]<<"\nFirst frame / warmup peak ms: "<<firstFrameMs<<" / "<<warmupPeakMs;
     workers.Write(report);
@@ -597,6 +601,10 @@ int Engine::RunLoop(const Playback& playback) {
   capacityWaits_=capacityMessageWakes_=0;capacityWaitSeconds_=pendingCapacityMilliseconds_=0;
   inputSampleTime_={};inputDeadlineLateness_=0;
   bool suspended=false;
+  diagnostics::SessionWorkers workers;
+  // Direct sessions use the same first-image barrier as an Enter action.
+  // Keep initialization and the raw renderer benchmarks free of hidden draws.
+  if(!game_->ChoosingCharacter())StartWorldEntry();
   while (running_) {
     const auto pump=platform::PumpMessages();
     pumpedMessages_+=pump.messages;pumpBudgetYields_+=pump.budgetReached;pumpSeconds_+=pump.seconds;
@@ -612,6 +620,7 @@ int Engine::RunLoop(const Playback& playback) {
     resetFrameClock_=false;
     LARGE_INTEGER now{};QueryPerformanceCounter(&now);
     if (!active) {
+      workers.Interrupt();
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
@@ -626,15 +635,24 @@ int Engine::RunLoop(const Playback& playback) {
       continue;
     }
     const bool resumed=suspended;suspended=false;
+    if(entry_.pending){
+      // Every stage returns through the pump, including a successful wait.
+      // Never sample a command, run the mixer or update actors under the banner.
+      workers.Interrupt();
+      AdvanceWorldEntry();
+      continue;
+    }
     const auto hz=game_->ChoosingCharacter()?execution::FramePacing::selectionHz:gameplayLimit_;
     if(interrupted || resumed){
+      workers.Interrupt();
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
       frameClock_.Sample(now.QuadPart,true,true);pacing.Reset();
       game_->CancelUiGesture();input_.CancelGestures();window_->SetMouseLook(false);
       window_->ConsumeWheel();window_->ConsumeKeys();window_->ConsumeText();window_->ConsumeMouseMotion();
-      input_.Update(window_->GetHandle());
+      if(playback)input_.Update(Input::Frame{});
+      else input_.Update(window_->GetHandle());
       pacing.Remaining(now.QuadPart,hz);pacing.Admit(now.QuadPart);continue;
     }
     const double remaining=pacing.Remaining(now.QuadPart,hz);
@@ -651,6 +669,7 @@ int Engine::RunLoop(const Playback& playback) {
     QueryPerformanceCounter(&now);
     const auto step=frameClock_.Sample(now.QuadPart,true);
     if(step.resynchronized){
+      workers.Interrupt();
       pendingCapacityMilliseconds_=0;inputSampleTime_={};
       renderer_->WorldTiming().Interrupt();
       if(profile_)profile_->Interrupt();
@@ -662,6 +681,14 @@ int Engine::RunLoop(const Playback& playback) {
       continue;
     }
     if(step.seconds<=0)continue; // Do not consume an edge on a zero-time update.
+    if(profile_){
+      // Close the previous interval before sampling input or performing a
+      // scripted route reset. The two reports now share the same frame IDs.
+      profile_->Begin(step.wallSeconds*1000);
+      workers.Observe(double(now.QuadPart)/frequency.QuadPart,game_->ChoosingCharacter(),bool(audio_),
+        {profile_->Frames(),step.wallSeconds*1000,pendingCapacityMilliseconds_},
+        [this]{return audio_?audio_->TakePerformanceData():XAUDIO2_PERFORMANCE_DATA{};});
+    }
     inputSampleTime_=profile_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
     inputDeadlineLateness_=pacing.Lateness(now.QuadPart)*1000;
     renderer_->WorldTiming().Admit(step.wallSeconds*1000,pendingCapacityMilliseconds_);
@@ -673,7 +700,6 @@ int Engine::RunLoop(const Playback& playback) {
       const auto mouse=window_->ConsumeMouseMotion();
       input_.Update(window_->GetHandle(),window_->MouseLook(),mouse.x,mouse.y,window_->ConsumeText(),window_->ConsumeKeys());
     }
-    if(profile_)profile_->Begin(step.wallSeconds*1000);
     Tick(step.seconds);
     pendingCapacityMilliseconds_=0;inputSampleTime_={};
     pacing.Admit(now.QuadPart);++pacedFrames_;
@@ -686,6 +712,7 @@ int Engine::RunLoop(const Playback& playback) {
     std::ofstream report{std::filesystem::path(profilePath_)};
     if(report){
       report<<renderer_->AdapterDiagnostics()<<ExecutionDiagnostics()<<'\n';profile_->Write(report);
+      workers.Write(report);
       PROCESS_MEMORY_COUNTERS_EX memory{};memory.cb=sizeof(memory);
       if(GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),sizeof(memory)))
         report<<"\nFinal private / resident MiB: "<<memory.PrivateUsage/1048576.0<<" / "<<memory.WorkingSetSize/1048576.0<<'\n';
@@ -703,6 +730,18 @@ std::string Engine::ExecutionDiagnostics()const {
   out<<"Presentation limits gameplay / character selection Hz: "<<gameplayLimit_<<" / "<<execution::FramePacing::selectionHz
      <<"\nPaced frames / waits / waited seconds: "<<pacedFrames_<<" / "<<pacingWaits_<<" / "<<pacingWaitSeconds_<<'\n';
   out<<"Pre-input GPU capacity waits / message wakes / seconds: "<<capacityWaits_<<" / "<<capacityMessageWakes_<<" / "<<capacityWaitSeconds_<<'\n';
+  out<<"Completed world entries: "<<completedEntries_<<'\n';
+  if(entry_.started!=std::chrono::steady_clock::time_point{}){
+    out<<"Last world entry pending / elapsed / submit / GPU wait / present ms / wakes / resizes: "
+       <<entry_.pending<<" / "<<entry_.elapsedMs<<" / "<<entry_.submissionMs<<" / "<<entry_.waitMs<<" / "
+       <<entry_.presentMs<<" / "<<entry_.wakes<<" / "<<entry_.resizes<<'\n';
+    out<<"Entry far shadow hits / rebuilds: "<<entry_.shadowHits<<" / "<<entry_.shadowRebuilds<<'\n';
+    if(entry_.gpu.detailed){
+      out<<"Entry GPU frame / total / setup / far / near / opaque / sky / overlay ms: "<<entry_.gpu.frame<<" / "<<entry_.gpu.milliseconds;
+      for(double ms:entry_.gpu.passes)out<<" / "<<ms;
+      out<<'\n';
+    }
+  }
   if(game_)out<<game_->StepDiagnostics();
   if(audio_){const auto& a=audio_->Stats();
     out<<"Audio device frames / rejected / submitted cues: "<<a.frames<<" / "<<a.rejected<<" / "<<a.submitted<<'\n';}
@@ -734,6 +773,8 @@ bool Engine::TryRecoverGraphics() {
     return false;
   }
   ++graphicsRecoveries_;resetFrameClock_=true;error_.clear();
+  if(!game_->ChoosingCharacter())StartWorldEntry();
+  else entry_={}; // Device-local timestamps restart on the replacement device.
   OutputDebugStringW(L"Graphics restored; existing game session retained.\n");
   return true;
 }
@@ -762,6 +803,58 @@ bool Engine::PrepareFrame() {
   }
   return true;
 }
+void Engine::StartWorldEntry(){
+  entry_={};
+  entry_.pending=true;
+  entry_.started=std::chrono::steady_clock::now();
+  renderer_->WorldTiming().Interrupt();
+  if(profile_)profile_->Interrupt();
+}
+
+void Engine::AdvanceWorldEntry(){
+  using Clock=std::chrono::steady_clock;
+  const auto begin=Clock::now();
+  const auto elapsed=[](Clock::time_point start){return std::chrono::duration<double,std::milli>(Clock::now()-start).count();};
+  switch(renderer_->WorldEntryImage()){
+    case Renderer::EntryImage::None:
+      if(!PrepareFrame())return;
+      renderer_->MeasureGpuPasses(profile_ || game_->ShowingMetrics());
+      if(!renderer_->BeginFrame()){HandleGraphicsFailure();return;}
+      game_->Render(*renderer_);
+      if(!renderer_->SubmitWorldEntry()){HandleGraphicsFailure();return;}
+      entry_.frame=renderer_->GpuFrame();
+      entry_.shadowHits+=renderer_->ShadowCacheStats().hits;
+      entry_.shadowRebuilds+=renderer_->ShadowCacheStats().rebuilds;
+      entry_.submissionMs+=elapsed(begin);
+      return;
+    case Renderer::EntryImage::Submitted:{
+      const auto result=renderer_->WaitForWorldEntry();
+      entry_.waitMs+=elapsed(begin);
+      if(result==Renderer::FrameCapacity::Failed){HandleGraphicsFailure();return;}
+      entry_.wakes+=result==Renderer::FrameCapacity::Deferred;
+      return;
+    }
+    case Renderer::EntryImage::Ready:{
+      RECT client{};
+      if(!GetClientRect(window_->GetHandle(),&client)){running_=false;return;}
+      if(client.right>0 && client.bottom>0 &&
+         (renderer_->Width()!=client.right || renderer_->Height()!=client.bottom)){
+        game_->CancelUiGesture();
+        if(!renderer_->Resize(client.right,client.bottom)){HandleGraphicsFailure();return;}
+        ++entry_.resizes;
+        return; // The new back buffer needs a fresh image and matching HUD.
+      }
+      if(!renderer_->PresentWorldEntry()){HandleGraphicsFailure();return;}
+      entry_.presentMs=elapsed(begin);
+      entry_.elapsedMs=elapsed(entry_.started);
+      ++completedEntries_;
+      entry_.pending=false;
+      resetFrameClock_=true;
+      return;
+    }
+  }
+}
+
 void Engine::Tick(double deltaSeconds) {
   if (!renderer_) return;
   using Clock=std::chrono::steady_clock;
@@ -808,19 +901,14 @@ void Engine::Tick(double deltaSeconds) {
   mark(2);
   for(std::size_t i=0;i<renderer_->GpuReadyCount();++i) {
     const auto& sample=renderer_->GpuReady()[i];
+    if(sample.frame==entry_.frame)entry_.gpu=sample;
     renderer_->WorldTiming().Resolve(sample);
     if(profile_)profile_->RecordGpu(sample);
   }
   if(wasChoosing && !game_->ChoosingCharacter()) {
     ui::RenderLoading(*renderer_,ui::LoadingStage::Entering);
     if(!renderer_->EndFrame(false)) {HandleGraphicsFailure();return;}
-    // Publish the initial world and its actual HUD while the entrance screen
-    // covers the cold scenery/skin uploads. Do not advance actors a second
-    // time or charge the player for that delay on the next simulation tick.
-    if(!renderer_->BeginFrame()) {HandleGraphicsFailure();return;}
-    game_->Render(*renderer_);
-    if(!renderer_->EndFrame()) {HandleGraphicsFailure();return;}
-    resetFrameClock_=true;
+    StartWorldEntry();
     return;
   }
   diagnostics::SceneCost sceneCost;

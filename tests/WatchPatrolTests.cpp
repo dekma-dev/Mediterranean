@@ -5,6 +5,8 @@
 #include "tests/TuskFixture.h"
 #include "tests/WolfFixture.h"
 #include "game/CommandExecution.h"
+#include "game/CommandSchedule.h"
+#include "game/NavigationRoute.h"
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -605,6 +607,71 @@ void BreadRoad(int hz,unsigned wounds,unsigned spill,int gate) {
   }
   Check(s.Load(initial) && s.Save()==initial && !s.Watch().bread.Started(),"Pre-delivery save changed");
 }
+void LeadRoad(Simulation s,int hz) {
+  using H=TuskHunt;
+  const auto start=s.Player();
+  const Vec2 pin{-13,-8};
+  ui::NavigationRoute route;
+  auto refresh=[&](float dt){route.Update(dt,s,true,pin);};
+  refresh(0);
+  Check(route.Points().size()>1 && !s.Map().CanTravel(start,pin,.45f),"Guide fixture needs a cottage corner");
+  Check(!route.Scout({1,-3}).active,"Stale pin directed the wolf");
+  CommandSchedule schedule;
+  CommandExecution execution;
+  execution.BeginTrace(s,120);
+  bool prints=false;
+  const auto frame=[&](Vec2 move){
+    Command c;c.wolfGuide=route.Scout(pin);c.movement=move;
+    const auto plan=schedule.Begin(1.f/hz,c);
+    for(unsigned i=0;i<plan.count;++i){
+      Check(plan.At(i).wolfGuide.active==c.wolfGuide.active,"Substep lost pin");
+      const auto a=s.Watch().rescue.wolf;
+      execution.Advance(s,plan.seconds,plan.At(i));
+      const auto b=s.Watch().rescue.wolf;
+      Check(b.visible && s.Map().CanTravel(a.position,b.position,.28f) &&
+        H::Distance(a.position,b.position)<.081f,"Scout crossed a wall or teleported");
+      for(const auto& print:b.tracks)if(print.life>0){
+        prints=true;
+        Check(b.guiding && s.Map().CanStand(print.position,.1f),"Footprint inside a prop or left after recall");
+      }
+    }
+    schedule.Complete(plan,plan.count);refresh(1.f/hz);
+  };
+  for(int i=0;i<3*hz;++i)frame({});
+  const auto wait=s.Watch().rescue.wolf;
+  Check(wait.guiding && wait.waiting && prints && H::Distance(start,s.Player())==0 &&
+    H::Distance(start,wait.position)<=WolfRescue::lead+.3f,"Scout failed to stop in sight of a stationary hero");
+  Check(execution.VerifyTrace().matched,"Scout changed on command replay");
+  for(int i=0;i<2*hz;++i)frame({});
+  for(const auto& print:s.Watch().rescue.wolf.tracks)Check(print.life==0,"Idle wolf kept painting the road");
+  {
+    Simulation fight=s;
+    auto& foe=const_cast<Enemy&>(fight.Enemies().front());
+    foe.position={start.x,start.z+2};foe.home=foe.position;
+    foe.health=foe.MaxHealth();foe.state=EnemyState::Pursuing;foe.attackCooldown=1.f;
+    Command c;c.wolfGuide=route.Scout(pin);Step(fight,c,3);
+    Check(!fight.Watch().rescue.wolf.guiding,"The wolf ignored a pursuing raider");
+  }
+  Simulation reloaded;
+  Check(reloaded.Load(s.Save()) && !reloaded.Watch().rescue.wolf.guiding,"A map direction entered the save");
+  Command bad;bad.wolfGuide={{-8,-8},pin,true};Step(s,bad);
+  Check(!s.Watch().rescue.wolf.guiding,"Wolf followed a pin inside a house");
+  bad.wolfGuide={WorldMap::station,WorldMap::station,true};Step(s,bad);
+  Check(!s.Watch().rescue.wolf.guiding,"Wolf was sent across open water");
+  const auto first=route.Points().front();
+  bool rounded=false;
+  for(int i=0;i<16*hz && !route.Points().empty();++i){
+    const auto p=s.Player(),q=route.Points().front();
+    const float d=std::max(.001f,H::Distance(p,q));
+    frame({(q.x-p.x)/d,(q.z-p.z)/d});
+    const auto dog=s.Watch().rescue.wolf;
+    rounded|=dog.guiding && H::Distance(first,dog.position)>1 && dog.position.x<-7;
+  }
+  Check(rounded && route.Status()==ui::NavigationRoute::State::Arrived,"Scout failed the village turn");
+  Step(s,{},360);
+  const auto home=s.Watch().rescue.wolf;
+  Check(!home.guiding && !home.waiting && H::Distance(home.position,s.Player())<2.2f,"Wolf did not heel at arrival");
+}
 void FetchRoad(const Simulation& rescued) {
   using H=TuskHunt;
   // Leave a normal campaign drop in a clear spot. The test changes only
@@ -630,9 +697,11 @@ void FetchRoad(const Simulation& rescued) {
   Order(s,O::RestWolf);Step(s,{},280);
   Check(!s.NearbyLoot().bodies && !s.Watch().rescue.wolf.visible,"Sleeping wolf fetched loot");
   Order(s,O::CallWolf);
+  Command guide;guide.wolfGuide={H::Along(p,angle+1.57f,3.f),p,true};
+  Check(s.Map().CanTravel(p,guide.wolfGuide.corner,.45f),"Fetch diversion needs a walkable pin");
   for(int i=0;i<450 && !s.NearbyLoot().bodies;++i) {
     const auto a=s.Watch().rescue.wolf.position;
-    Step(s);
+    Step(s,guide);
     const auto b=s.Watch().rescue.wolf.position;
     Check(s.Map().CanTravel(a,b,.28f) && H::Distance(a,b)<.08f,"Wolf crossed an obstacle or skipped ahead");
   }
@@ -642,11 +711,14 @@ void FetchRoad(const Simulation& rescued) {
   body.position=H::Along(p,angle,11.f);
   Check(!s.NearbyLoot().bodies,"Stale scent reached beyond leash");
   body.position=found;
-  Command take;take.interact=true;Step(s,take);
+  Check(!s.Watch().rescue.wolf.guiding,"Navigation displaced the pending pickup");
+  Command take=guide;take.interact=true;Step(s,take);
   if(!body.looted)std::cerr<<"Unclaimed at "<<p.x<<", "<<p.z<<" / "<<s.Message()<<" / "<<s.InteractionPrompt()<<"\n";
   Check(body.looted && s.Gold()==gold+5 && s.Potions()==potions+1 && !s.NearbyLoot().bodies,"Wolf delivery missed E");
   Step(s,take,2);
   Check(s.Gold()==gold+5 && s.Potions()==potions+1 && !s.Watch().rescue.wolf.pointing,"Repeated fetch paid again");
+  Step(s,guide,60);
+  Check(s.Watch().rescue.wolf.guiding,"Guide failed to resume after loot delivery");
 }
 void RescueRoad(Simulation& s,int hz,ClassId hero) {
   using R=WolfRescue;using P=R::Phase;
@@ -699,6 +771,7 @@ void RescueRoad(Simulation& s,int hz,ClassId hero) {
   Check(s.Watch().rescue.phase==P::Follow && s.Watch().rescue.wolf.visible,"Rescue replayed");
   Order(s,O::Hunt);
   Check(s.Watch().atVillage && TuskHunt::Distance(s.Player(),s.Watch().rescue.wolf.position)<2,"Companion missed coach");
+  if(interrupt)LeadRoad(s,hz);
   if(hz==60) {
     Order(s,O::Tempest);Step(s,help);Roundtrip(s);
     Check(s.Watch().hunt.Challenge() && !s.Watch().rescue.wolf.visible,"Companion walked into storm");

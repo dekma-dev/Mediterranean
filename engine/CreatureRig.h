@@ -36,7 +36,10 @@ inline Skin Pair(unsigned a,unsigned b,float blend) {
 // back to the pelvis, never to a tail joint or the opposite knee.
 inline Skin WolfHind(XMFLOAT3 p) {
   const auto leg=quadruped::Limb(Asset::Wolf,p.x>0?2:3);
-  const float thigh=Ease(leg.knee.y-.094f,leg.knee.y+.13f,p.y);
+  // Carry the skin over the patella with the femur. A horizontal band
+  // folds its leading edge into a point when the tibia swings forward.
+  const float patella=Ease(-.396f,-.205f,p.z);
+  const float thigh=Ease(leg.knee.y-.099f,leg.knee.y+.147f,p.y+.046f*patella);
   const float hock=Ease(leg.wrist.y-.071f,leg.wrist.y+.078f,p.y);
   const float toe=1-Ease(leg.paw.y-.020f,leg.paw.y+.093f,p.y);
   const auto chain=p.y<.325f?Skin{{leg.lower,leg.ankle,leg.toe,0},
@@ -45,8 +48,11 @@ inline Skin WolfHind(XMFLOAT3 p) {
   const float side=Ease(.012f,width,std::abs(p.x));
   const float femur=Ease(-.66f,-.521f,p.z)*(1-Ease(-.254f,-.067f,p.z));
   const float tail=(1-Ease(-.723f,-.53f,p.z))*Ease(.391f,.554f,p.y);
-  const float limb=(1-Ease(.485f,.819f,p.y))*side*
-                   (1-Ease(.397f,.65f,p.y)*(1-femur))*(1-tail);
+  // Keep the patella fully on its own two links. Only the forward
+  // edge of the fold transitions early into the abdominal wall.
+  const float flank=Ease(-.264f,-.148f,p.z);
+  const float limb=(1-Ease(.49f-.06f*flank,.824f,p.y))*side*
+                   (1-Ease(.361f,.63f,p.y)*(1-femur))*(1-tail);
   const float spine=Ease(-.294f,-.039f,p.z);
   const Skin trunk={{1,2,19,0},{(1-tail)*(1-spine),(1-tail)*spine,tail,0}};
   if(limb>=1)return chain;
@@ -55,21 +61,25 @@ inline Skin WolfHind(XMFLOAT3 p) {
 }
 inline Skin BoarSkin(XMFLOAT3 p) {
   const float side=std::abs(p.x);
-  if(p.z<-.908f) {
-    const float root=Ease(.908f,1.021f,-p.z);
-    const float tip=Ease(.617f,.857f,p.y);
+  if(p.z<-.948f) {
+    const float root=Ease(.948f,1.061f,-p.z);
+    const float tip=Ease(.607f,.843f,p.y);
     return {{0,switchRoot,switchTip,0},{1-root,root*tip,root*(1-tip),0}};
   }
-  if(p.y>1.082f && p.z>.406f && p.z<.781f && side>.133f) {
-    const float ear=Ease(1.082f,1.29f,p.y)*Ease(.133f,.237f,side)*
-                    Ease(.406f,.517f,p.z)*(1-Ease(.683f,.781f,p.z));
+  if(p.y>1.055f && p.z>.499f && p.z<.897f && side>.153f) {
+    const float ear=Ease(1.055f,1.268f,p.y)*Ease(.153f,.244f,side)*
+                    Ease(.499f,.578f,p.z)*(1-Ease(.829f,.897f,p.z));
     const float neck=Ease(.412f,.735f,p.z);
     return {{0,1,pinna+unsigned(p.x<0),0},{(1-neck)*(1-ear),neck*(1-ear),ear,0}};
   }
   const unsigned i=(p.z<0?2u:0u)+(p.x<0?1u:0u);
   // Restrict the thigh field to the limbs. The old height test also
   // carried the belly, beard and lower muzzle along with the hocks.
-  const float limb=(1-Ease(.42f,.795f,p.y))*Ease(.068f,.202f,side)*
+  // Below the carpal joint the two claws of a split hoof, including
+  // the medial one, must rotate together. A fraction of trunk weight
+  // here used to fan the sole open in the folded part of a gallop.
+  const float width=.133f+.069f*Ease(.252f,.472f,p.y);
+  const float limb=(1-Ease(.42f,.795f,p.y))*Ease(.068f,width,side)*
     Ease(.059f,.228f,std::abs(p.z))*(1-Ease(.52f,.693f,p.z)*Ease(.26f,.51f,p.y));
   const float head=Ease(.412f,.735f,p.z);
   const float low=1-Ease(.265f,.479f,p.y);
@@ -104,13 +114,13 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
     const float s=i?-1.f:1.f;
     const float flick=alive*safe(g.ears)*(i?-.62f:1.f);
     const float trail=(.04f*stride+.124f*run)*std::cos(phase-1.02f+s*.17f)-.26f*load-.14f*run;
-    hinge(pinna+i,1,XMVectorSet(s*.222f,1.105f,.603f,0),
+    hinge(pinna+i,1,XMVectorSet(s*.222f,1.107f,.599f,0),
          XMMatrixRotationX(trail+flick)*XMMatrixRotationZ(-s*(flick+.079f*load)));
   }
   const float sway=alive*safe(g.tail)+.135f*stride*std::sin(phase-.73f);
-  hinge(switchRoot,0,XMVectorSet(.058f,.978f,-.946f,0),
+  hinge(switchRoot,0,XMVectorSet(.0564f,.9506f,-.988f,0),
        XMMatrixRotationX(.28f*run+.21f*load+(.072f*stride+0.15f*run)*std::sin(phase-1.2f))*XMMatrixRotationZ(sway));
-  hinge(switchTip,switchRoot,XMVectorSet(.137f,.733f,-1.062f,0),
+  hinge(switchTip,switchRoot,XMVectorSet(.1355f,.733f,-1.1011f,0),
        XMMatrixRotationX((.18f*stride+0.2f*run)*std::sin(phase-2.4f))*XMMatrixRotationZ(.16f*stride*std::sin(phase-1.84f)));
   for(unsigned i=0;i<4;++i) {
     const bool front=i<2;
@@ -133,7 +143,9 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
       // less mobile. The old hip followed over half the hoof's swing.
       const auto forward=XMVector3TransformNormal(g_XMIdentityR2,slope);
       const float extension=XMVectorGetX(XMVector3Dot(XMVector3TransformCoord(fetlock,track)-socket,forward));
-      start=socket+forward*std::clamp(extension*(front?.25f:.095f),-.089f,.089f);
+      const float slide=front?.25f+.065f*run:.095f;
+      const float travel=.089f+(front?.035f:.008f)*run;
+      start=socket+forward*std::clamp(extension*slide,-travel,travel);
       // Lift a loaded scapula under the bristles before the rising
       // ground can drive a hock through its parent in a tight gather.
       const float space=XMVectorGetX(XMVector3Dot(start-XMVector3TransformCoord(fetlock,track),up));
@@ -153,7 +165,13 @@ inline void BoarLegs(visual::BodyPalette& out,const Gesture& g) {
     const auto delta=goal-start;
     const float d=len(delta);
     const auto ray=d>.0001f?delta/d:XMVectorSet(0,-1,0,0);
-    const float reach=std::clamp(d,std::abs(a-b)+.001f,a+b-.0008f);
+    // Let the shoulder yield before the leg locks straight. The
+    // quadratic shoulder of the clamp is C1 at both ends of its band.
+    const float limit=a+b-.0008f-.004f*run;
+    float reach=std::clamp(d,std::abs(a-b)+.001f,limit);
+    const float band=.052f*run;
+    const float excess=band-std::abs(d-limit);
+    if(excess>0)reach-=excess*excess/(4*band);
     // Move the shoulder pad within the trunk at full extension instead
     // of stretching the lower leg or lifting an already planted hoof.
     const auto root=goal-ray*reach;

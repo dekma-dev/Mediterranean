@@ -148,16 +148,23 @@ inline void LayCoat(visual::Geometry& mesh,std::size_t firstGuide,unsigned rows,
     // Stiffer guard hairs on the boar's neck. Flatten the breaks between
     // successive locks on the wolf's brush without lifting the tailbone.
     const float crest=ramp(-.19f,.29f,p.z)*(1-ramp(.48f,.64f,p.z));
-    const float crown=boar?crest*(1-ramp(.034f,.197f,x))*ramp(.97f,1.142f,p.y)*ramp(.016f,.055f,len):0;
-    tip=Offset(tip,up,.21f*tail);
-    auto shift=Diff(Offset({},tip,len*(1+.085f*trunk*streak+.24f*tail)),d);
+    const float crown=boar?crest*(1-ramp(.029f,.241f,x))*ramp(.97f,1.142f,p.y)*ramp(.016f,.055f,len):0;
+    if(tail>0) {
+      // Follow the bend of the brush. Straight, hanging tufts on the
+      // underside used to part from the next ring when the tail rose.
+      const float turn=ramp(.676f,1.019f,-p.z+.54f*(.48f-p.y));
+      const auto tangent=Unit({.63f*p.x,-.89f+.58f*turn+.069f*streak,-.44f-.58f*turn},along);
+      const auto flow=Unit(Offset(tangent,up,.26f),along);
+      tip=Unit(Offset(tip,Diff(flow,tip),tail*(.67f+.21f*turn)),tip);
+    }
+    auto shift=Diff(Offset({},tip,len*(1+.085f*trunk*streak+.18f*tail)),d);
     if(crown>0) {
       // Above the shoulder shield the longer bristles rise away from
       // the undercoat. Break up the skyline in small irregular bundles.
       const float bundle=std::sin(76*p.z+21*p.x+2*streak);
-      const float rise=crown*std::min(.110f,1.02f*len)*(.84f+.12f*bundle+.04f*streak);
+      const float rise=crown*std::min(.036f,.42f*len)*(.77f+.18f*bundle+.05f*streak);
       shift.y+=rise;
-      shift.z-=rise*(.33f+.10f*bundle);
+      shift.z-=rise*(.85f+.18f*bundle);
     }
     for(unsigned j=1;j<rows;++j) {
       const float t=float(j)/(rows-1);

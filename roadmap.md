@@ -1,5 +1,27 @@
 # Mediterranean Roadmap
 
+## 0.1.98 — First world image
+
+R1 now covers [the first view after choosing a hero](START_AND_DEBUG.md#first-view-after-choosing-a-hero). The Chronicles screen prepares the province shadows. Entry shows the actual saved hero and HUD once the submitted image is ready. The world clock and input restart after that handoff. Device recovery follows the same path.
+
+Next, correlate stalls during travel with the GPU submission that freed the blocked queue slot. In a two-frame queue this can be an older image than the one associated with the latest input. Repeat on a quiet foreground desktop and on integrated graphics. Check full startup time, focus changes and audio at the transition as well as the first interactive intervals.
+
+Also time initialization before the roster. One hidden process took about 164 s to reach the roster fixture while another build was linking on D. Five repeats took roughly 3 s each. Separate process launch, mapped resource reads, texture preparation, device uploads and terrain preparation on a cold and a warm file cache.
+
+## 0.1.97 — Iskra leads the way
+
+[Follow Iskra](START_AND_DEBUG.md#follow-iskra) connects the Greyfield rescue to everyday travel. The map sends a short walking direction to the companion, who waits at corners and leaves fading tracks. The player keeps full movement control. Combat and discovered loot interrupt guidance. The street test checks both actor clearances against the same buildings.
+
+Next for R6, watch a player mark the road beyond a cottage, follow the tracks and collect a drop without coaching. Check the look back and the return to heel in a crowded market and on the farm road. For R1, compare [worker and frame windows](START_AND_DEBUG.md#audio-and-background-cpu) in a foreground session, including the first view after choosing a hero. Distinguish the time spent waiting for GPU capacity from CPU work and route setup.
+
+The repeat route no longer stalls when the test changes destinations. Investigate cold rendering separately. In the latest hidden run the second frame spent 44.57 ms of its 61.63 ms interval waiting for GPU capacity. Check shader and terrain preparation on entry before changing normal frame pacing.
+
+## 0.1.96 — Background audio and worker CPU peaks
+
+The sound engine pauses inaudible music and ambience, preserves playback positions and stops mixing after both volume controls fade to zero. The [session and mixer checks](START_AND_DEBUG.md#audio-and-background-cpu) distinguish overall worker CPU time from XAudio2 processing peaks. They cover character selection, travel, combat, mute and recovery. Normal gameplay does not collect the extra counters.
+
+Next, compare the busiest worker interval with the worst frame on a longer foreground session. Repeat the same route on integrated graphics and a second audio endpoint. Check audible transitions at region boundaries, the first combat cue after unmuting and the return to character selection.
+
 ## 0.1.94 — Driver worker spikes during movement and combat
 
 The [worker CPU comparison](START_AND_DEBUG.md#driver-worker-cpu-time) traced the intermittent spikes from 0.1.93 to threads starting in the NVIDIA Direct3D driver. The renderer now requests restricted internal threading on NVIDIA hardware, including after device recovery. Other adapters keep their existing policy. The HUD has a dedicated shader pair and no longer needs world constants.

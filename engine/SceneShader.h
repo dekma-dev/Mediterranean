@@ -1007,7 +1007,10 @@ VOut VSBody(SkinIn v) {
    if(o.creator.z<=2) {
        o.creator.w=v.object.n1.w;
        o.creator.y=v.object.n2.w;
-       if(o.material==12)o.material=17;
+       if(o.material==12) {
+         o.material=17;
+         o.hair=float3(0,-1,0); // unexpanded hairs, including the muzzle whiskers
+       }
      }
    if(o.creator.z==5 && o.material!=17)o.creator.z=0;
  }
@@ -1729,7 +1732,7 @@ float4 ShadeSurface(VOut i) {
  // local frame. Keep nostril recesses dark and exclude lips and claws.
  [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==14 && (i.creator.z==1 || i.creator.z==2)) {
    bool canine=i.creator.z==1;
-   float nose=canine?smoothstep(.899,.942,i.tp.z)*smoothstep(.848,.874,i.tp.y):smoothstep(1.205,1.265,i.tp.z);
+   float nose=canine?smoothstep(.901,.948,i.tp.z)*smoothstep(.854,.881,i.tp.y):smoothstep(1.203,1.286,i.tp.z);
    float2 st=i.tp.xy+i.tp.z*float2(.49,-.69);
    float2 uv=st*(canine?387:310);
    float fine=1-smoothstep(.49,1.56,max(fwidth(uv.x),fwidth(uv.y)));
@@ -1740,14 +1743,15 @@ float4 ShadeSurface(VOut i) {
    heightDerivative=lerp(heightDerivative,float2(ddx(relief),ddy(relief)),nose);
    float3 hide=i.tint.rgb*(canine?float3(.905,.998,1.072):float3(.977,.919,.916));
    // A thin damp rim around the nostril, broken where the boar has been rooting.
-   float pad=canine?smoothstep(.932,.966,i.tp.z):smoothstep(1.295,1.354,i.tp.z);
+   float pad=canine?smoothstep(.941,.984,i.tp.z):smoothstep(1.277,1.344,i.tp.z);
    float wet=pad*smoothstep(.042,.19,dot(hide,float3(.27,.61,.12))+.091*crack);
-   float soil=canine?0:pad*(1-smoothstep(.619,.722,i.tp.y+.12*crack+.043*pebble));
-   hide=lerp(hide,float3(.259,.18,.111),soil*.38);
+   float soil=canine?0:pad*(1-smoothstep(.572,.672,i.tp.y+.12*crack+.043*pebble));
+   hide=lerp(hide,float3(.252,.184,.135),soil*.63);
    hide*=1+(.33*pebble-.096*pores)*fine+.18*crack;
    albedo=lerp(albedo,hide,nose);
    roughness=lerp(roughness,clamp(.49-.144*pebble+.19*crack-.172*wet+.16*soil,.235,.76),nose);
  }
+ float3 cornealSky=0;
  // Pigmented iris and a small corneal catchlight on the authored eyes.
  // Bound the effect to the two orbital sockets, leaving teeth and claws matte.
  [branch] if(i.bodyStyle==0 && i.creator.x==0 && i.material==0 && (i.creator.z==1 || i.creator.z==2)) {
@@ -1757,33 +1761,32 @@ float4 ShadeSurface(VOut i) {
    float3 local=float3(abs(i.tp.x),i.tp.yz)-(canine?float3(.1321,1.0406,.7171):float3(.1938,.9288,.9392));
    if(length(local)<(canine?.022:.028)) {
      float2 plane=float2(dot(local.xz,canine?float2(.61,-.792):float2(.534,-.846)),local.y);
-     float2 uv=plane/(canine?float2(.012125,.0105):float2(.012027,.01018));
+     float2 uv=plane/(canine?float2(.01363,.01186):float2(.01264,.01095));
      float r=length(uv);
      float blur=clamp(fwidth(r),.024,.39);
      float edge=1-smoothstep(.91-blur,1.09+blur,r);
-     float pupil=1-smoothstep(.423-blur*.46,.569+blur*.46,r);
+     float pupil=1-smoothstep(.399-blur*.46,.527+blur*.46,r);
      float spokes=Noise(uv/max(.035,r)*26.8+.38*r)-.5;
      float lid=smoothstep(-.003,.008,local.y-.0026*uv.x+.011*i.creator.y);
-     float3 ring=canine?float3(.513,.381,.211):float3(.336,.239,.17);
-     ring*=.66+.37*smoothstep(.46,1.16,1.0-local.y*74)+.51*spokes*(1-smoothstep(.11,.34,blur));
-     ring*=1-.69*smoothstep(.74,.977,r);
+     float3 ring=canine?float3(.464,.371,.231):float3(.319,.248,.173);
+     ring*=.69+.328*smoothstep(.46,1.16,1.0-local.y*74)+.31*spokes*(1-smoothstep(.11,.34,blur));
+     ring*=1-.53*smoothstep(.71,1.024,r);
      albedo=lerp(float3(.018,.014,.012),ring,edge);
      albedo=lerp(albedo,float3(.006,.006,.005),pupil)*(1-.54*lid);
      float3 ray=normalize(eyeAndHud.xyz-i.wp);
      float sky=saturate(dot(geometric,normalize(ray+float3(-.26,.78,.26))));
-     float ground=saturate(dot(geometric,normalize(ray+float3(.27,.43,.52))));
      float film=smoothstep(-.39,.43,uv.y)*(1-lid);
-     // A reflected opening in the sky, filtered by projected pupil size.
-     float2 highlight=uv-float2(i.tp.x>0?-.276:.276,.257);
-     float reflection=exp(-dot(highlight,highlight)/((canine?.021:.023)+.38*blur*blur));
-     // Preserve a reflected skylight as the cornea drops below a few pixels.
-     // Warm lower iris, cooler upper reflection under the eyelid.
+     // A single view-dependent glint under the upper lid. Its projected
+     // width grows as the globe falls below a few pixels.
+     float reflection=pow(sky,lerp(103,35,blur))*(1-.69*lid)*(1-.42*blur);
      float horizon=exp(-abs(uv.y-.145+.226*uv.x*uv.x)*7.6)*edge;
      float lower=smoothstep(.13,.8,-uv.y)*edge*(1-pupil);
-     albedo+=float3(.93,.96,1)*reflection*(1-.57*blur)+float3(.117,.143,.176)*(film+.58*horizon);
+     // Corneal reflection is lit by the sky, including on the shadowed
+     // side. Occlude it under the lid at the same rate as the aperture.
+     cornealSky=(float3(.69,.715,.765)*reflection+float3(.075,.09,.12)*(film+.68*horizon))*
+                (1-smoothstep(.49,.96,i.creator.y))*(1-.48*blur);
      albedo+=float3(.077,.049,.023)*lower;
      albedo+=ring*.144*edge*(1-pupil)*(1-.61*lid);
-     albedo+=float3(.94,.966,1)*pow(sky,83)+float3(.34,.32,.27)*pow(ground,112);
      albedo*=1-.89*smoothstep(.6,.975,i.creator.y);
      heightDerivative=0;
      roughness=.19+.48*i.creator.y;
@@ -1960,13 +1963,14 @@ float4 ShadeSurface(VOut i) {
   if(tree)visibility=lerp(visibility,1,.14);
  }
  // Neighbouring fibres fill the gaps between a coat's overlapping locks.
- if (i.material==17 && (i.creator.z==1 || i.creator.z==2)) {
+ bool animalCoat=i.material==17 && (i.creator.z==1 || i.creator.z==2);
+ if (animalCoat) {
    // Let the broad skull and shoulder normals carry the form. Individual
    // fibres keep their perturbed normals for specular highlights.
    float3 coatNormal=lerp(geometric,n,.58);
-   hemisphere=max(.349,.428+.169*coatNormal.y);
+   hemisphere=max(.385,.463+.164*coatNormal.y);
    diffuse=saturate((dot(coatNormal,lightDir)+.305)/1.305);
-   visibility=lerp(visibility,1,.061);
+   visibility=lerp(visibility,1,.076);
  } else if (i.material==17) {
    hemisphere=max(hemisphere,.49);
    diffuse=saturate((dot(n,lightDir)+.35)/1.35);
@@ -2036,7 +2040,7 @@ float4 ShadeSurface(VOut i) {
  }
  // Follow constant-U curves of the deformed coat in screen space.
  // The two-sided cylinder lobe is insensitive to ribbon winding.
- [branch] if(i.material==17 && (i.creator.z==1 || i.creator.z==2)) {
+ [branch] if(animalCoat) {
    specular*=.27;
    if(i.hair.z>0) {
      float3 axis=ddx(i.wp)*ddy(i.hair.x)-ddy(i.wp)*ddx(i.hair.x);
@@ -2044,7 +2048,7 @@ float4 ShadeSurface(VOut i) {
      float th=dot(halfVector,axis)*rsqrt(max(1e-18,q));
      float glint=pow(saturate(1-th*th),i.creator.z==1?17:26);
      float fade=smoothstep(1e-17,1e-14,q)*smoothstep(.03,.83,i.hair.y);
-     float sheen=(i.creator.z==1?.153:.193)*fade;
+     float sheen=(i.creator.z==1?.128:.174)*fade;
      specular+=float3(.034,.033,.031)*glint*sheen*sqrt(nv);
    }
  }
@@ -2056,9 +2060,25 @@ float4 ShadeSurface(VOut i) {
   float wrapped=saturate((dot(n,lightDir)+.28)/1.28)/1.28;
   diffuseLight=lerp(diffuse.xxx,wrapped.xxx,float3(.28,.16,.09));
  }
- float clothSheen=i.material==17?.29*pow(1-nv,3):(i.material==6 || i.material==15 || i.material==20)?.22*pow(1-nv,5):0;
+ float clothSheen=i.material==17?(animalCoat?0:.29*pow(1-nv,3)):(i.material==6 || i.material==15 || i.material==20)?.22*pow(1-nv,5):0;
  diffuseWeight*=1-clothSheen;
  float3 result=base*diffuseWeight*(ambient*cavity+sunlight*diffuseLight*visibility);
+ result+=cornealSky*skyFill;
+ if(animalCoat) {
+   // Diffuse skylight catches the exposed side of a lock in shadow.
+   // A dark, coarse leg still receives bounce from the ground.
+   float up=saturate(.53+.47*geometric.y);
+   float outside=1-saturate(dot(geometric,lightDir)*visibility);
+   float foot=(1-smoothstep(.19,.61,i.tp.y))*smoothstep(.018,.149,i.tp.y);
+   float facing=saturate(.3+.7*dot(geometric,normalize(float3(-lightDir.x,.46,-lightDir.z))));
+   float coarse=i.creator.z==2?1:0;
+   float brisket=1-smoothstep(.19,.44,abs(i.tp.x));
+   float reflected=.022+.066*facing+(.058+.102*coarse)*foot;
+   // Deep occlusion under the ribcage, open sky on the outer flank.
+   reflected*=1-.29*brisket*saturate(-geometric.y);
+   result+=sqrt(base)*skyFill*cavity*outside*reflected*(.59+.41*up);
+   result+=base*float3(.154,.132,.103)*outside*(.46+coarse*.54)*cavity;
+ }
  // Backlit guard hairs transmit light towards the viewer, while their
  // roots remain shaded. Keep the response off the opaque hide.
  if(i.material==17 && (i.creator.z==1 || i.creator.z==2) && i.hair.z>0) {

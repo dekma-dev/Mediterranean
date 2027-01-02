@@ -162,7 +162,13 @@ public:
   bool RoomAvailable() const {return room_.Voice()!=nullptr;}
   unsigned SpatialUpdateErrors() const {return spatialUpdateErrors_;}
   unsigned ActiveSpatialVoices() const {return activeSpatialVoices_;}
-  struct Statistics {std::uint64_t frames=0,rejected=0,submitted=0;};
+  // Consumes the XAudio2 counters for one reporting interval. Only explicit
+  // profiling sessions and muted native tests should read them.
+  XAUDIO2_PERFORMANCE_DATA TakePerformanceData() const;
+  struct Statistics {
+    std::uint64_t frames=0,rejected=0,submitted=0;
+    std::uint64_t loopStarts=0,loopStops=0,loopCommits=0,effectFlushes=0,mutedFrames=0;
+  };
   const Statistics& Stats()const{return stats_;}
   struct VoiceView {rpg::EntityId actor=~0u;sound::AcousticPoint position{};bool orphaned=false,preparation=false;float preparationGain=0;std::uint64_t token=0;};
   std::array<VoiceView,12> Voices()const;
@@ -170,6 +176,7 @@ public:
   void Update(const rpg::Simulation& state,unsigned generation,float musicVolume,float effectsVolume,float seconds=1.f/60,float cameraYaw=0,const presentation::CreatureContacts* contacts=nullptr,bool menu=false,const sound::Audition* audition=nullptr,const sound::Events* accepted=nullptr);
   void Update(const sound::Frame& frame);
 private:
+  friend struct AudioDeviceTestAccess;
   bool initializationAttempted_=false;
   IXAudio2* engine_=nullptr;
   IXAudio2MasteringVoice* master_=nullptr;
@@ -194,9 +201,18 @@ private:
   IXAudio2SourceVoice* menuMusic_=nullptr;
   IXAudio2SourceVoice* combatMusic_=nullptr;
   std::array<IXAudio2SourceVoice*,3> ambience_{};
+  // World, menu, combat, followed by the three ambient beds.
+  struct Loop {float gain=0;bool playing=false;};
+  std::array<Loop,6> loops_{};
+  void UpdateLoops(float effectsVolume,bool menu);
   std::array<std::vector<std::int16_t>,3> ambienceSamples_;
   sound::AmbientMix ambientMix_;
   std::array<IXAudio2SourceVoice*,12> voices_{};
+  struct NativeMix {
+    float filter=-1,volume=-1;
+    std::array<float,2> dry{-1,-1},wet{-1,-1};
+  };
+  std::array<NativeMix,12> nativeMix_{};
   std::array<float,12> voiceLevels_{},voicePeaks_{};
   std::array<float,12> preparationGain_{};
   std::array<unsigned,12> voicePriorities_{};
@@ -219,7 +235,8 @@ private:
   sound::MusicIntensity intensity_;
   sound::Events events_;
   unsigned generation_=~0u;
-  bool suspended_=false;
+  bool suspended_=false,muted_=false,effectsDirty_=false;
+  float roomGain_=1;
   bool ownsCom_=false;
   float effectGain_=.85f;
   float musicGain_=0;

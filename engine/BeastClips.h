@@ -27,6 +27,7 @@ struct Layer {
  float frame=0,weight=0;
 };
 struct Performance {
+ static constexpr float wolfBoundStance=.255f;
  Role role=Role::Count;
  float cycle=0,moving=0,bound=0,reverse=0;
  Layer attack{},reaction{};

@@ -4461,7 +4461,10 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
     const auto turn=[&](float x,float y)->Point{return {1040+std::cos(angle)*x-std::sin(angle)*y,footer+15+std::sin(angle)*x+std::cos(angle)*y};};
     c.Triangle(turn(0,-9),turn(-5,6),turn(5,6),tint);
    } else c.Diamond(1040,footer+15,4,4,tint);
-   c.FitText(1058,footer,196,hasWaypoint?"Route to waypoint":"Route to objective",11,tint);
+   const auto& scout=s.Watch().rescue.wolf;
+   const bool leading=hasWaypoint && scout.guiding && navigation_.Status()==NavigationRoute::State::Travelling;
+   c.FitText(1058,footer,196,leading?(scout.waiting?"Iskra is waiting":"Follow Iskra"):
+     hasWaypoint?"Route to waypoint":"Route to objective",11,leading?Color{.43f,.91f,.81f,1}:tint);
    c.FitText(1058,footer+16,196,navigation_.Status()==NavigationRoute::State::Arrived?"Destination reached":
      navigation_.Status()==NavigationRoute::State::Unreachable?routeHint:
      std::to_string(int(std::ceil(navigation_.Distance())))+" m on foot",12,ink);
@@ -7011,7 +7014,9 @@ bool Interface::Draw(Renderer& renderer,const HudSnapshot& s,float time,bool deb
      navigation_.Status()==NavigationRoute::State::Travelling?std::to_string(int(std::ceil(navigation_.Distance())))+" m on foot":
      "Click ground to mark / right-click to clear",11,muted);
    if (hasWaypoint) button({833,562,286,39},"Clear waypoint",Action::ClearWaypoint);
-   c.Text(156,619,"Markers guide you; they do not move your character automatically.",13,muted);
+   if(s.Watch().rescue.phase==rpg::WolfRescue::Phase::Follow)
+     c.FitText(156,619,945,"Mark a trail for Iskra. Follow her tracks on foot. Clear the marker to call her back.",13,muted);
+   else c.Text(156,619,"Markers guide you; they do not move your character automatically.",13,muted);
   } else {
    const int current=std::clamp(int(s.CurrentQuest())-int(rpg::QuestId::Patrol),0,rpg::frontierQuestCount+1);
    const int selected=journalSelection>=0 && journalSelection<rpg::frontierQuestCount+8?journalSelection:current;

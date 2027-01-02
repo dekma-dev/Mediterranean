@@ -989,6 +989,8 @@ void Game::Update(double seconds,const Input& input,float wheel) {
   const bool wasAlive=simulation_.Health()>0;
   // Menus capture local commands, but never stop simulation time.
   command.queueAttack=true;
+  if(interface_.hasWaypoint && !command.restart && !command.respawn)
+    command.wolfGuide=interface_.Navigation().Scout(interface_.waypoint);
   const auto frame=ExecuteFrame(command,dt);
   if (wasAlive && simulation_.Health()<=0) {
     CancelUiGesture(); interface_.Close(interface_.panel);
@@ -1565,6 +1567,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
         actor.beast.Update(dt,pose,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&p,obstruction);
       } else {
         auto target=p;
+        float highGuard=0;
         if(enemy.kind==rpg::EnemyKind::Wolf && enemy.windup>0 && player.outfit.shield &&
            player.guardWindow>0 && player.barrier>0 && active && detailed) {
           // A raised plate intercepts the bite before the chest. Project
@@ -1580,13 +1583,14 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
             // The open mandible trails the nasal tip by a different
             // distance in the low snap and the leader's overhead bite.
             const bool leader=presentation::BeastLocomotion::Elite(enemy);
+            if(leader)highGuard=std::clamp((scale*plate.y-.76f)/.32f,0.f,1.f);
             const float inset=leader?.18f:.30f;
             const float stop=std::clamp(-sx*plateX-sz*plateZ-inset,0.f,leader?.334f:.181f);
             target.x-=sx*stop;
             target.z-=sz*stop;
           }
         }
-        actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&target,obstruction);
+        actor.beast.Update(dt,enemy,movement,actor.animation.pose,releaseAge,active,detailed,outcome,struck,&target,obstruction,highGuard);
       }
       for(unsigned contact=0;contact<actor.beast.feet.count;++contact)creatureSteps_.Add(actor.beast.feet.events[contact],p);
       actor.motion.phase=actor.beast.phase;
@@ -1611,9 +1615,19 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
     enemyActors_[i].animation.pose.motion=enemyActors_[i].animation.locomotion.pose;
   }
   UpdateFaces(dt);
-  const auto plateCenter=[&] {
-    return castfx::FromPose(guardPose(),{player.position.x,player.worldHeight,player.position.z},
-      playerPose_.facing,weaponForm,true,hasWeapon,player.health>0,player.outfit.model).focus;
+  const auto plateContact=[&](rpg::EntityId id,const DirectX::XMFLOAT3* muzzle=nullptr) {
+    const auto plate=castfx::FromPose(guardPose(),{player.position.x,player.worldHeight,player.position.z},
+      playerPose_.facing,weaponForm,true,hasWeapon,player.health>0,player.outfit.model);
+    if(muzzle)return castfx::ShieldContact(plate,*muzzle);
+    for(std::size_t n=0;n<enemies.size();++n) {
+      const auto& foe=enemies[n];
+      if(foe.id!=id || !foe.Beast())continue;
+      const auto& actor=enemyActors_[n];
+      const auto tip=actor.beast.Mouth(foe.position,actor.motion.facing,
+        foe.kind==rpg::EnemyKind::Wolf,float(actor.clock),actor.motion.attack);
+      return castfx::ShieldContact(plate,tip);
+    }
+    return plate.focus;
   };
   // Publish one solution for the character draw, blade trails and impact.
   // Once contact has happened the weapon recoils from that point, even
@@ -1634,9 +1648,8 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
   for(std::size_t i=0;i<step.events.count;++i) {
     const auto& event=step.events.values[i];
     if(plateHit(event)) {
-      // Sparks leave the actual boss of the shield and stay in world space
-      // when the player moves away or immediately starts the return cut.
-      const auto socket=plateCenter();
+      // Lock the spark to the impact on the shield face at release.
+      const auto socket=plateContact(event.target);
       auto contact=event;
       contact.source={socket.x,socket.z};contact.sourceHeight=socket.y;
       contact.discipline=true;
@@ -1658,7 +1671,7 @@ std::optional<rpg::Vec2> Game::PresentStep(const rpg::StepReceipt& step) {
         if(player.outfit.shield && clash.blocked==event.actor) {
           // The tusk or jaw path and the metal flash terminate at one
           // world-space point, even if the defender immediately strafes.
-          const auto socket=plateCenter();
+          const auto socket=plateContact(event.actor,&mouth);
           contact.destination={socket.x,socket.z};
           contact.destinationHeight=socket.y-rpg::WorldMap::Height(contact.destination);
         } else if(contact.beastOutcome==rpg::BeastOutcome::Hit || contact.beastOutcome==rpg::BeastOutcome::Absorbed ||

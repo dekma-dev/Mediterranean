@@ -26,6 +26,34 @@
 
 namespace presentation {
 namespace {
+// Soft ground marks follow the actual paw trail. Sample the tangent plane
+// once per footprint so the pads sit on slopes without billboarding.
+void ScoutTracks(Renderer& renderer,const rpg::WolfRescue::Companion& wolf) {
+  if(!wolf.guiding || !wolf.visible)return;
+  for(const auto& print:wolf.tracks) {
+    if(print.life<=0)continue;
+    const float s=std::sin(print.yaw),c=std::cos(print.yaw);
+    const auto p=print.position;
+    const auto ground=rpg::WorldMap::Height;
+    const float h=ground(p);
+    const float dx=(ground({p.x+.12f,p.z})-ground({p.x-.12f,p.z}))/.24f;
+    const float dz=(ground({p.x,p.z+.12f})-ground({p.x,p.z-.12f}))/.24f;
+    const auto at=[&](float u,float v){
+      const float x=c*u+s*v,z=c*v-s*u;
+      return DirectX::XMFLOAT3{p.x+x,h+.035f+x*dx+z*dz,p.z+z};
+    };
+    const float opacity=std::min(1.f,print.life*1.6f);
+    const auto pad=[&](float x,float z,float w,float d){
+      renderer.DrawGroundMark(at(x-w,z-d),at(x-w,z+d),at(x+w,z+d),at(x+w,z-d),
+        {.33f,.94f,1.f,.96f*opacity});
+    };
+    pad(0,-.058f,.123f,.105f);
+    for(float side:{-1.f,1.f}){
+      pad(.116f*side,.031f,.047f,.066f);
+      pad(.042f*side,.101f,.046f,.072f);
+    }
+  }
+}
 // A survey pin belongs to the live HUD. Use opaque, depth-tested geometry
 // so cliffs and houses hide it. It has no collider, shadow or attack budget.
 void WaypointFlag(Renderer& renderer,rpg::Vec2 point,float time) {
@@ -181,6 +209,7 @@ bool RenderFrame::Draw(Renderer& renderer,WorldView& resources,ui::HudLayout& re
     breadview::Draw(renderer,scene_,time_,hands);
     campview::Draw(renderer,scene_,time_);
     tuskview::Draw(renderer,patrol.hunt,player,time_);
+    if(drawInterface_ && interface_.hasWaypoint)ScoutTracks(renderer,patrol.rescue.wolf);
     wolfview::Draw(renderer,patrol,player,scene_.Player().height,time_);
   }
   const auto anchor=rpg::WorldMap::astralAnchor;

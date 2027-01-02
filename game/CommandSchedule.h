@@ -35,6 +35,7 @@ public:
     plan.held.movement=command.movement;plan.held.sprint=command.sprint;
     plan.held.steerFacing=command.steerFacing;plan.held.facingYaw=command.facingYaw;
     plan.held.haltMovement=command.haltMovement;plan.held.queueAttack=command.queueAttack;
+    plan.held.wolfGuide=command.wolfGuide;
     ++stats_.frames;stats_.subdivided+=plan.count>1;stats_.admittedSeconds+=seconds;
     stats_.peakSteps=std::max(stats_.peakSteps,plan.count);
     return plan;

@@ -27,6 +27,12 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  const float reaction=unit(clip.reaction.weight);
  const float moving=performing?unit(clip.moving)*(1-collapse)*(1-unit(clip.attack.weight))*(1-reaction):0.f;
  const float gallop=wolf?bound*moving:0.f;
+ // The imported pelvis sinks through late propulsion. Return that
+ // compression as extension before the next forefoot loads. Transport
+ // the sacrum and brush together and ease the lift through the loin.
+ const float recoil=unit(.5f+.5f*std::cos(phase-5.11f));
+ const float launch=gallop*(.028f+.114f*recoil*recoil);
+ const float tuck=gallop*(.5f+.5f*std::cos(phase-1.92f));
  // The fore pair load just after phase zero, the hind pair half a
  // stride later. The earlier, mirrored lead takes the first shoulder.
  const float cross=std::sin(phase-.45f)*(1-.62f*bound)*moving*(wolf && !heavy?-1.f:1.f);
@@ -36,8 +42,8 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
                      (wolf?.80f*impulse+.20f*front:std::sin(phase-1.17f))*bound)*moving;
  const float bank=(heavy?.053f:.039f)*cross*(wolf?1.f:.35f);
  const float nod=wolf?.022f*settle+.049f*front*gallop:.012f*settle;
- const float headAngle=-nod*.64f+(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,.18f)*(1-collapse);
- const auto headRotation=XMMatrixRotationX(headAngle)*XMMatrixRotationY(bounded(gesture.headYaw,.20f)*(1-collapse));
+ const float headAngle=-nod*.64f+(wolf?-.22f:.30f)*strength+bounded(gesture.headPitch,wolf?.22f:.52f)*(1-collapse);
+ const auto headRotation=XMMatrixRotationX(headAngle)*XMMatrixRotationY(bounded(gesture.headYaw,wolf?.37f:.20f)*(1-collapse));
  const float neckHeight=wolf?.80f:1.f,neckForward=wolf?.29f:.45f;
  const auto head=XMMatrixTranslation(0,-neckHeight,-neckForward)*headRotation*
    XMMatrixTranslation(0,neckHeight,neckForward+(wolf?.10f:0.f)*strength);
@@ -45,13 +51,13 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
  // the damage marker even when the viewer seeks directly to that key.
  float gape=unit(gesture.jaw)*.10f;
  if(wolf && performing) {
-   gape=.044f*gallop*(1.f+.30f*front);
+   gape=.135f*gallop*(1.f+.26f*front);
    if(clip.attack.weight>0 && (clip.attack.action==bestiary::Action::Snap || clip.attack.action==bestiary::Action::Maul)) {
      const auto& marks=bestiary::Get(clip.role,clip.attack.action).marks;
      const float t=bounded(clip.attack.frame,120.f)/marks[1];
      const auto ramp=[&](float a,float b){const float u=unit((t-a)/(b-a));return u*u*(3-2*u);};
-     const float open=ramp(.28f,.88f)*(1-ramp(.94f,1.145f));
-     gape+=(heavy?.38f:.354f)*open*unit(clip.attack.weight)*(1-reaction);
+     const float open=ramp(.24f,.76f)*(1-ramp(.946f,1.129f));
+     gape+=(heavy?.514f:.565f)*open*unit(clip.attack.weight)*(1-reaction);
    }
  }
  const float jawAngle=gape*(1-collapse);
@@ -93,7 +99,7 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
    // During compression the head trails the plunging shoulders.
    const float rest=(heavy?.437f:.472f)*carry;
    const float elevation=std::atan2(XMVectorGetY(neck),XMVectorGetZ(neck));
-   const float target=.712f-.221f*bound-.035f*front*bound;
+   const float target=.712f-.317f*bound-.054f*front*bound;
    const float angle=rest+moving*(.38f+.36f*bound)*(target-elevation-rest)+
                      .135f*catchLoad-.061f*drive;
    raise=XMMatrixRotationX(-angle);
@@ -109,10 +115,14 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
    const float steady=(.31f+.42f*bound)*moving+.46f*bite;
    const float slope=.54f*carry+(.21f+.23f*bound)*moving+.51f*bite;
    const float tip=.075f*carry-grade*slope+steady*(pitch+.041f)+.038f*drive;
-   level=XMMatrixRotationX(angle+tip)*XMMatrixRotationY(-yaw*(.43f*bite+.36f*gallop));
+   // Pull across the bite as the forequarters load. A shield stop
+   // arrests the larger animal's head before it can turn through.
+   const float pull=heavy?0.f:.102f*catchLoad-.032f*drive;
+   level=XMMatrixRotationX(angle+tip)*XMMatrixRotationY(pull-yaw*(.43f*bite+.36f*gallop))*
+         XMMatrixRotationZ(-.73f*pull);
    levelHead=XMMatrixTranslationFromVector(-poll)*level*XMMatrixTranslationFromVector(poll);
-   earFold=moving*.034f+gallop*(.154f+.042f*std::cos(phase-.99f))+
-           bite*.094f+drive*.121f+catchLoad*.074f+reaction*.16f*(1-collapse);
+   earFold=moving*.034f+gallop*(.242f+.091f*std::cos(phase-1.28f))+
+           bite*.172f+drive*.521f+catchLoad*.106f+reaction*.16f*(1-collapse);
  }
  // Counterbalance the stride with a held brush. Rotate the chain from
  // its posed sacral attachment, then let the two distal sections trail
@@ -128,7 +138,8 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
    const auto direction=root-tip;
    const float droop=std::atan2(XMVectorGetY(direction),XMVectorGetZ(direction));
    const float sway=std::atan2(XMVectorGetX(direction),XMVectorGetZ(direction));
-   brushRotation=XMMatrixRotationY(-.54f*balance*sway)*XMMatrixRotationX(.68f*balance*(droop-.43f));
+   const float trail=.43f-.21f*gallop-.098f*drive;
+   brushRotation=XMMatrixRotationY(-.54f*balance*sway)*XMMatrixRotationX((.68f+.18f*gallop)*balance*(droop-trail));
    brush=XMMatrixTranslationFromVector(-root)*brushRotation*XMMatrixTranslationFromVector(root);
  }
  for(unsigned bone=0;bone<visual::paletteBones;++bone) {
@@ -143,15 +154,17 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
     const float beat=phase-(heavy?.48f:.38f)-(skull?0.78f:0.f);
     const float pitchLoad=std::cos(beat)*bound;
     const float vertical=std::cos(2*beat);
-    const float pitch=skull?.137f+.025f*bound+.054f*pitchLoad:
-                            .011f+0.118f*pitchLoad+.014f*vertical*(1-bound);
+    const float pitch=skull?.094f+.014f*bound+.048f*pitchLoad:
+                            .011f+.181f*pitchLoad+.014f*vertical*(1-bound);
     const float roll=lead*(skull?.031f:.047f)*std::sin(beat);
     const float swing=lead*(skull?-.047f:.021f)*std::cos(beat);
     const auto target=XMMatrixRotationRollPitchYaw(pitch,swing,roll);
     const auto anchor=skull?XMVectorSet(0,.78f,1.105f,0):XMVectorSet(0,.8f,0,0);
     const auto centre=XMVector3TransformCoord(anchor,transform);
-    const float bodyY=(heavy?.734f:.745f)-.022f*bound-(heavy?.022f:.017f)*vertical;
-    const float arc=skull?bodyY-.079f-(heavy?0.094f:0.104f)*pitchLoad:bodyY;
+    const float spring=(.5f+.5f*std::cos(phase-4.43f))*bound;
+    const float bodyY=(heavy?.745f:.757f)-.027f*bound-(heavy?.022f:.017f)*vertical;
+    const float arc=skull?bodyY-.041f-(heavy?.083f:.087f)*pitchLoad:
+                          bodyY+.091f*spring*spring;
     const float w=(skull?.73f:.78f)*moving;
     const auto pose=XMVectorSet(lead*(skull?.026f:.018f)*std::sin(beat),arc,
                                XMVectorGetZ(centre),1);
@@ -164,8 +177,11 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
   }
   if(wolf && (bone==7 || bone==8)) {
     const float side=bone==7?1.f:-1.f;
-    const auto earRotation=XMMatrixRotationZ(side*bounded(gesture.ears,.15f)*(1-collapse));
-    transform*=XMMatrixTranslation(-side*.08f,-1.f,-.60f)*earRotation*XMMatrixTranslation(side*.08f,1.f,.60f);
+    const float twitch=bounded(gesture.ears,.15f)*(1-collapse);
+    const float listen=twitch*(1.f+side*bounded(gesture.headYaw,.35f));
+    const auto earRotation=XMMatrixRotationZ(side*listen)*XMMatrixRotationY(-side*listen*1.24f);
+    const auto hinge=XMVector3TransformCoord(XMVectorSet(side*.098f,1.084f,.594f,1),transform);
+    transform*=XMMatrixTranslationFromVector(-hinge)*earRotation*XMMatrixTranslationFromVector(hinge);
     rotation*=earRotation;
     if(earFold>0) {
       // Bend from the moving base of the pinna, never the bind origin.
@@ -182,8 +198,8 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
                      bone==20?XMVectorSet(0,.57f,-.823f,1):XMVectorSet(0,.39f,-.966f,1);
     const auto pivot=XMVector3TransformCoord(hinge,transform*brush);
     const float follow=std::cos(phase-1.68f-.68f*segment)*moving;
-    const auto tailRotation=XMMatrixRotationX(.010f*settle+.032f*follow-.040f*catchLoad)*
-                            XMMatrixRotationY(.045f*lag);
+    const auto tailRotation=XMMatrixRotationX(.010f*settle+(.048f+.052f*bound)*follow-.075f*catchLoad)*
+                            XMMatrixRotationY((.065f+.014f*segment)*lag);
     brush*=XMMatrixTranslationFromVector(-pivot)*tailRotation*XMMatrixTranslationFromVector(pivot);
     brushRotation*=tailRotation;
     transform*=brush;
@@ -212,7 +228,64 @@ inline void ApplyBeastCombat(visual::BodyPalette& palette,Asset asset,float atta
   if((wolf && ((bone>=1 && bone<=8) || (bone>=19 && bone<=21))) || (!wolf && bone<=1)) {
     transform*=body;rotation*=bodyRotation;
   }
+  if(gallop>0 && bone>0 && bone<=21) {
+    const bool rear=bone==1 || bone>=19;
+    const float settleBlade=.025f*gallop-.018f*gallop*front;
+    // Rise through the loaded hind pair. Waiting for the airborne
+    // peak folds the femur flat while the hock takes all of push-off.
+    const float thrust=.5f+.5f*std::cos(phase-4.15f);
+    const float rise=.078f*gallop*thrust*thrust;
+    const float height=rear?launch+rise:bone==2?.66f*launch+.042f*tuck+.41f*rise:
+                       bone==3 || bone>=9?.50f*launch+settleBlade:
+                       .26f*launch+.012f*gallop;
+    const float coil=rear?.036f*tuck-.12f*launch+.35f*rise:
+                     bone==2?.01f*tuck:.185f*launch-.02f*tuck;
+    transform*=XMMatrixTranslation(0,height,coil);
+  }
   if(!wolf) {transform*=support.transform;rotation*=support.rotation;}
+  // A boar cuts up and out. The inside tusk passes the leg as the
+  // snout clears it, before the forelegs compress. Work in supported
+  // space so a cross-slope cannot carry the whole head off its socket.
+  if(!wolf && performing && bone<=1 && clip.attack.weight>0 &&
+      (clip.attack.action==bestiary::Action::Maul || clip.attack.action==bestiary::Action::Snap)) {
+    const auto& marks=bestiary::Get(clip.role,clip.attack.action).marks;
+    const float t=bounded(clip.attack.frame,120.f)/marks[1];
+    const auto smooth=[&](float a,float b){const float u=unit((t-a)/(b-a));return u*u*(3-2*u);};
+    const float weight=unit(clip.attack.weight)*(1-collapse)*(1-reaction);
+    const float side=heavy?-1.f:1.f;
+    const float heave=smooth(.93f,1.18f)*(1-smooth(1.2f,1.46f));
+    const auto nape=XMVectorSet(0,.93f,.48f,1);
+    if(bone==0) {
+      const float sweep=unit((t-.55f)/.9f);
+      const float twist=side*weight*std::sin(XM_PI*sweep)*std::sin(XM_2PI*sweep);
+      const auto socket=XMVector3TransformCoord(nape,transform);
+      const auto hook=XMMatrixRotationRollPitchYaw(.035f*twist*side,.06f*twist,.091f*twist);
+      transform*=XMMatrixTranslationFromVector(-socket)*hook*XMMatrixTranslationFromVector(socket);
+      rotation*=hook;
+      // Share the lift with the shoulders, keeping the pelvis seated.
+      const auto hip=XMVector3TransformCoord(XMVectorSet(0,.82f,-.49f,1),transform);
+      const auto rise=XMMatrixRotationX(-.096f*heave*weight);
+      transform*=XMMatrixTranslationFromVector(-hip)*rise*XMMatrixTranslationFromVector(hip);
+      rotation*=rise;
+    } else {
+      const float blend=weight*smooth(.54f,.88f)*(1-smooth(1.33f,1.71f));
+      if(blend>0) {
+        const auto base=XMVector3TransformCoord(nape,XMLoadFloat4x4(&palette.joints[0]));
+        const float reach=heavy?0.f:.049f*smooth(.84f,1.f)*(1-smooth(1.015f,1.20f));
+        const auto socket=base+XMVectorSet(0,.018f*heave,reach,0);
+        const float cut=smooth(.876f,1.168f)*(1-smooth(1.182f,1.47f));
+        const float grade=bounded(gesture.supportPitch,.38f);
+        const float pitch=.48f+1.50f*grade-.92f*cut-(.48f+.42f*grade)*smooth(1.19f,1.51f);
+        const float pass=std::clamp((.366f-side*XMVectorGetX(socket))/.93f,-.12f,.52f);
+        const float yaw=side*(pass+.189f*smooth(1.012f,1.245f));
+        const float roll=.18f*bounded(gesture.supportRoll,.30f)-side*.084f*cut;
+        const auto target=XMQuaternionRotationRollPitchYaw(pitch,yaw,roll);
+        const auto centre=XMVectorLerp(XMVector3TransformCoord(nape,transform),socket,blend);
+        rotation=XMMatrixRotationQuaternion(XMQuaternionSlerp(XMQuaternionRotationMatrix(rotation),target,blend));
+        transform=XMMatrixTranslationFromVector(-nape)*rotation*XMMatrixTranslationFromVector(centre);
+      }
+    }
+  }
   XMStoreFloat4x4(&palette.joints[bone],transform);
   XMStoreFloat4x4(&palette.normals[bone],rotation);
  }

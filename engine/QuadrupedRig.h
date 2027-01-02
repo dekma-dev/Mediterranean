@@ -90,8 +90,16 @@ inline void BoarContacts(visual::BodyPalette& palette,const Gesture& gesture,flo
    const float reach=fore?ramp((u-.34f)/.37f)*ramp((1-u)/.23f):
                           ramp(u/.21f)*ramp((.58f-u)/.32f);
    const float sweep=stride*(.5f*duty-phase+ramp(u));
-   float z=move*(sweep+run*(fore?.098f:-.127f)*reach);
-   float y=move*(swing*((fore?.074f:.073f)+(fore?.044f:.058f)*run)+.019f*reach*run);
+   // The outside cloven hoof trails behind the hip during extension.
+   // Recover earlier on the first hind leg, while its mate still pushes.
+   const float floatTime=ramp(u/.138f)*ramp((1-u)/.138f);
+   // The leading hoof lands ahead of its mate. Delay forward
+   // unfolding at the carpus while the hocks travel under the gut.
+   const float pass=fore?(lead?-.232f:-.073f):(lead?.041f:.182f);
+   const float offset=(lead?.031f:-.031f)*(1-1.6f*floatTime);
+   float z=move*(sweep+run*(offset+(fore?.104f:-.154f)*reach+pass*swing));
+   float y=move*(swing*((fore?.074f:.073f)+(fore?.055f:.024f)*run)+
+                 (.023f*reach+(fore?.081f:.071f)*floatTime)*run);
    // During the gather the hind cloven pair passes outside the forefeet.
    const float lane=fore?ramp(u/.16f)*ramp((.72f-u)/.36f):ramp((u-.19f)/.39f)*ramp((1-u)/.17f);
    float x=side*move*((fore?-.028f:.028f)*swing-.018f+(fore?-.055f:.063f)*lane*run);
@@ -109,7 +117,7 @@ inline void BoarContacts(visual::BodyPalette& palette,const Gesture& gesture,flo
    z+=advance*(fore?(lead?.23f:.153f):(lead?-.108f:-.075f));
    x+=side*advance*(fore?.049f:.023f);
    y+=lift*(fore?.108f:.064f);
-   const float roll=move*swing*((fore?.38f:.29f)+run*.18f)*(.86f+.83f*std::cos(XM_PI*u))+
+   const float roll=move*swing*((fore?.38f:.29f)+run*(fore?.326f:.21f))*(.86f+.83f*std::cos(XM_PI*u))+
                     lift*(fore?.34f:.19f);
    const auto marker=XMLoadFloat3(&leg.paw);
    if(recoil>0) {
@@ -192,36 +200,47 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
    if(run>0) {
      // In stance dz/dphase is minus the ground distance per cycle.
      // Meet it at both ends of the swing with a cubic Hermite curve.
-     constexpr float duty=.29f;
+     constexpr float duty=bestiary::Performance::wolfBoundStance;
      const float phase=clip.StepPhase(i);
      const float stride=bestiary::Get(clip.role,bestiary::Action::Bound).stride;
-     const float start=fore?.648f:-.012f;
+     const bool lead=(i%2==0)==leader;
+     const float start=(fore?.604f:-.086f)+(lead?.016f:-.016f);
      const float u=std::max(0.f,(phase-duty)/(1-duty));
      const float roll=smooth(phase/duty);
      const float up=std::sin(XM_PI*u);
      const float sweep=start-stride*(phase-smooth(u));
      // Curl the carpus under the chest, reach as the other leg loads.
      // The hind pad crosses under the hip later, then reaches outside.
-     const float swing=fore?.119f:-.020f;
+     const float swing=fore?.061f:-.033f;
      // The lead foreleg reaches before touchdown while the hind feet
      // still trail. Match both position and slope back to stance.
-     const float stretch=fore?smooth((u-.38f)/.36f)*smooth((1-u)/.22f):
-                              smooth(u/.205f)*smooth((.54f-u)/.26f);
-     const float z=sweep+swing*std::sin(XM_2PI*u)*up+stretch*(fore?.108f:-.096f);
-     const float height=fore?.205f+.028f*std::cos(XM_PI*u):.113f+.021f*std::cos(XM_PI*u);
+     const float stretch=fore?smooth((u-.39f)/.36f)*smooth((1-u)/.21f):
+                              smooth(u/.206f)*smooth((.56f-u)/.32f);
+     const float pass=fore?0.f:smooth((u-.35f)/.34f)*smooth((1-u)/.16f);
+     // Keep one carpus folded through suspension as the other reaches
+     // for the ground. Unfold the first hind limb under the belly.
+     const float recover=fore?(lead?-.145f:.043f):(lead?-.017f:.054f);
+     const float reach=fore?(lead?.092f:.148f):(lead?-.314f:-.327f);
+     const float z=sweep+swing*std::sin(XM_2PI*u)*up+stretch*reach-.049f*pass+recover*up*up;
+     const float height=fore?.107f+.038f*std::cos(XM_PI*u):.047f+.014f*std::cos(XM_PI*u);
      const float lane=fore?smooth(u/.146f)*smooth((.70f-u)/.41f):smooth((u-.19f)/.48f)*smooth((1-u)/.113f);
      const float center=fore?.079f:.271f;
      pad.x+=run*lane*((i%2?-center:center)-pad.x);
      pad.z+=run*(z-pad.z);
-     pad.y+=run*(.065f+height*up*up+stretch*(fore?.0272f:.008f)-pad.y);
-     if(fore)aim(.58f-.91f*(roll-smooth(u))-.69f*up*up,run);
+     // Roll off the pad early enough to clear the opposite lead at both
+     // suspensions. A lone sinusoid leaves the soles tracing the floor.
+     const float free=smooth(u/.104f)*smooth((1-u)/.110f);
+     pad.y+=run*(.065f+height*up*up+stretch*(fore?.031f:.017f)+free*(fore?.071f:.058f)-pad.y);
+     if(fore)aim(.64f-.88f*(roll-smooth(u))-.706f*up*up,run);
      else {
        // Roll over the pad through push-off, trail the toes behind
        // the heel, then bring them under the stifle before landing.
-       const float extension=smooth(phase/.39f);
-       const float gather=smooth((phase-.452f)/.306f);
-       const float plant=smooth((phase-.758f)/.242f);
-       aim(.65f-1.54f*extension+1.76f*gather-.22f*plant-.16f*stretch,run);
+       const float extension=smooth((phase-.090f)/.277f);
+       const float gather=smooth((phase-.457f)/.325f);
+       const float plant=smooth((phase-.782f)/.218f);
+       // Let the hock drop as the paw passes the belly. The toe
+       // trajectory stays fixed and the stifle clears the hip.
+       aim(.74f-1.63f*extension+2.06f*gather-.43f*plant-.18f*stretch+.125f*pass,run);
      }
      toePitch[i]+=run*up*up*(fore?.56f:.27f);
    }
@@ -346,8 +365,22 @@ inline void Solve(visual::BodyPalette& palette,Asset asset,const Gesture& gestur
      const float length=XMVectorGetX(XMVector3Length(axis));
      if(!(length>.0001f))continue;
      const auto direction=axis/length;
-     const float reach=std::clamp(length,.126f,.997f*(upper+lower));
-     const float travel=std::clamp(length-reach,0.f,i<2?.066f+support:.031f);
+     // Begin sliding the scapula before the elbow reaches its stop.
+     // A hard reach clamp makes the inverse solution snap straight
+     // twice per stride, especially on the leading side at touchdown.
+     const float limitReach=.997f*(upper+lower);
+     float reach=std::clamp(length,.126f,limitReach);
+     if(gait>0) {
+       const float band=i<2?.045f*gait+.024f*run:.067f*run;
+       const float excess=band-std::abs(length-limitReach);
+       if(excess>0)reach-=excess*excess/(4*band);
+     }
+     // On a steep descent the short side must yield at compression
+     // as well as at extension. Otherwise the 126 mm bend stop drives
+     // a pinned heel through the slope. Let the loaded scapula slide
+     // farther down the ribs when the forepaw reaches for lower ground.
+     const float travelLimit=i<2?.066f+support+(.029f+.075f*weight)*run:.031f;
+     const float travel=std::clamp(length-reach,-.045f*weight,travelLimit);
      const auto socket=hip+direction*travel;
      const auto end=socket+direction*reach;
      // A fixed, anatomical bend plane remains defined even at full

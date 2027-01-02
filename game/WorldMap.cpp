@@ -464,10 +464,15 @@ std::vector<Vec2> WorldMap::FindPath(Vec2 from,Vec2 to,float radius) const {
       if ((dx==0 && dz==0) || x+dx<0 || x+dx>=columns || z+dz<0 || z+dz>=rows) continue;
       const int next=(z+dz)*columns+x+dx;
       if(nodes[next].stamp==closed)continue;
-      if(grid) {
-        if((grid->blocked[current]&Edge(dx,dz)) || (grid->blocked[next]&Edge(0,0)))continue;
+      // A clear hero-sized edge also clears a smaller companion. A blocked
+      // one may be a valid narrow passage. Test those with the real radius.
+      // Keep the author's unindexed road pass and the original tie breaks.
+      if(navigation_ && radius<=.45f) {
+        const auto& masks=navigation_->blocked;
+        const bool blocked=(masks[current]&(Edge(0,0)|Edge(dx,dz))) || (masks[next]&Edge(0,0));
+        if(blocked && (grid || !CanTravel(point(current),point(next),radius)))continue;
       } else if(!CanTravel(point(current),point(next),radius))continue;
-      const float rise=grid?grid->height[next]-grid->height[current]:Height(point(next))-Height(point(current));
+      const float rise=navigation_?navigation_->height[next]-navigation_->height[current]:Height(point(next))-Height(point(current));
       const float nextCost=nodes[current].cost+std::hypot(dx!=0 && dz!=0?1.41421356f:1.f,rise);
       if(nodes[next].stamp==epoch && nextCost>=nodes[next].cost)continue;
       nodes[next]={nextCost,current,epoch};

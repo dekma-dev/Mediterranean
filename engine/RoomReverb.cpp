@@ -15,7 +15,9 @@ bool RoomReverb::Initialize(IXAudio2* engine,IXAudio2MasteringVoice* master){
   IUnknown* effect=nullptr;
   if(!engine||!master||FAILED(XAudio2CreateReverb(&effect)))return false;
   const HRESULT queried=effect->QueryInterface(__uuidof(IXAPO),reinterpret_cast<void**>(&processor_));
-  XAUDIO2_EFFECT_DESCRIPTOR descriptor{effect,TRUE,2};XAUDIO2_EFFECT_CHAIN chain{1,&descriptor};
+  // The first environmental send enables the effect in the same operation
+  // set as playback. Character selection has no wet input.
+  XAUDIO2_EFFECT_DESCRIPTOR descriptor{effect,FALSE,2};XAUDIO2_EFFECT_CHAIN chain{1,&descriptor};
   XAUDIO2_SEND_DESCRIPTOR output{0,master};XAUDIO2_VOICE_SENDS sends{1,&output};
   const HRESULT created=SUCCEEDED(queried)?engine->CreateSubmixVoice(&voice_,2,roomSampleRate,0,0,&sends,&chain):queried;
   effect->Release();

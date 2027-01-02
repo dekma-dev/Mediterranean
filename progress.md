@@ -1,5 +1,64 @@
 # Mediterranean Progress
 
+## 0.1.98 — First world image (2027-01-02)
+
+The first world render now fills the static depth cache underneath the opaque Chronicles artwork, before roster interaction. On Enter, the engine submits the selected scene once into the existing back buffer. It drains the submitted DXGI events in order and returns through the message pump before presenting. A resized buffer gets a new image. The same handoff runs after device recovery and in direct playback. The normal two-frame queue, frame limits and rendering quality are unchanged. If DXGI completion events are unavailable, the existing presentation fallback still applies.
+
+The native admission test compares the loading image with and without the scene, verifies retained world and HUD pixels, keeps simulation state unchanged, interrupts the latest event with a modal message and forces a resize between completion and presentation. The [entry probes](START_AND_DEBUG.md#first-view-after-choosing-a-hero) use an isolated roster. The session report separates submission, event wait, Present and GPU passes.
+
+Release, 1920 × 1080, RTX 4060, driver 32.0.16.1088, 60 Hz game limit, hidden windows without audio. Three fresh processes per mode ran in cold, prepared, prepared, cold, cold, prepared order on the same executable. Both modes used the completion barrier.
+
+| Median measurement | Cold control | Prepared |
+| --- | ---: | ---: |
+| Draw calls on the selected image | 322 | 255 |
+| GPU time for far shadows | 33.48 ms | 5.88 ms |
+| GPU time for the selected image | 72.96 ms | 42.90 ms |
+| Enter to first gameplay input | 96.33 ms | 81.91 ms |
+
+All three prepared views reused the shadow cache. Both groups had four intervals above 50 ms across 267 subsequent intervals each. The largest prepared outlier was 128.09 ms. Other project viewers and builds were active. The earlier Chronicles work precedes Enter, so these timings do not establish a reduction in total startup time or a sustained FPS gain.
+
+A second series after relinking the current artwork reversed the order. The three cold and three prepared runs respectively gave median Enter-to-input times of 70.72 and 46.10 ms, first-image GPU times of 50.54 and 26.75 ms and far-shadow costs of 21.75 and 2.21 ms. The first process in this series took about 164 s to reach the temporary roster fixture, measured from output directory creation. The other five took 2.97–3.01 s. A concurrent linker and a busy D drive were observed during the outlier. The delay preceded both the preload and the timed entry, and the exact cause is unresolved.
+
+The four-leg direct travel run took 88.34 s with muted XAudio2. Its separate first-image handoff took 121.42 ms including 46.71 ms of event waits. For 5,214 subsequent intervals the median was 16.75 ms, p99 was 21.50 ms and the maximum was 31.38 ms. The earlier 0.1.97 run logged four intervals above 33.334 ms and a 61.63 ms maximum, with the same median and p99 of 21.25 ms. The new run's longest interval spent 29.70 ms inside Present. The busiest worker window peaked at 61.48 CPU ms/s and its longest frame was 22.46 ms. All 292 cues were delivered, with zero reported mixer glitches.
+
+Release validation passed for GPU queue, pacing, admission, execution, benchmark statistics, camera controls and graphics lifecycle. The recovery test passed on rerun after isolating the quit message from a previous window fixture. Both device reconstructions reproduced the original pixels. The native smoke test exercised fullscreen restoration, resize and world/UI captures at three sizes. Foreground input feel and audio remain manual checks.
+
+## 0.1.97 — Iskra leads the way (2027-01-02)
+
+After the Greyfield rescue, a marked walking route gives Iskra the next bend and its exit. She leads by up to five metres, waits within sight, looks back and leaves blue paw prints on the ground. The trail uses eight reusable impressions spaced by actual distance travelled. Loot takes priority and pursuit brings her back to heel. Clearing the pin, arriving or sending her to the orchard ends guidance. The route remains optional. The player keeps control and the save format is unchanged.
+
+The atlas sends the two points through the regular command schedule. The simulation checks clearance and travel limits again. Command replay now checks the companion's position, heading and job. The HUD reports leading and waiting in English and Russian. The [manual checks](tests/manual-smoke.md#follow-iskra-0197) cover the handoff between map, combat and loot.
+
+The navigation index now proves open edges for smaller actors. A blocked edge still receives a check at the wolf's actual 0.28 m radius. The implementation reuses the existing height and clearance arrays. Three Release runs of 350 searches per radius across 50 streets produced companion medians of 21.3, 22.6 and 22.8 µs before the change and 10.5, 10.8 and 15.9 µs afterwards. The corresponding player medians were 7.1, 7.5 and 7.6 µs before and 7.5, 7.5 and 11.3 µs afterwards. Each run returned 1,547 companion waypoints and 1,162 player waypoints. An independent 10 cm sampling check covered every segment.
+
+The session report now matches completed frame IDs to each CPU window and records the GPU wait on its slowest frame. The 1080p province test measures snapshot restore and path search separately. With synchronous output to a redirected console, its three route changes took 585, 471 and 641 ms. Each restore and search together took under 1.5 ms. None of these three frames waited for GPU capacity. The busiest worker window had a longest frame of 18.44 ms. The route test now collects completion records in memory and writes them after the game loop exits.
+
+With output deferred, the hidden 1920 × 1080 route on the RTX 4060 completed 5,224 frames. Median frame interval was 16.75 ms and p99 was 21.25 ms. The three stalls at route changes disappeared. After frame six the longest interval was 24.74 ms. Frame two still took 61.63 ms, including 44.57 ms waiting for GPU capacity. The busiest worker window peaked at 46.87 CPU ms per second and contained a longest interval of 17.47 ms. The audio device received all 294 cues with zero reported glitches. Other local builds ran during development. The route output change affects the measurement harness and does not establish a reduction in foreground game stalls.
+
+All 14 targeted Release tests passed. The native hunt and atlas checks passed at 1280 × 720 and 960 × 540 for Warrior and Mage. Scheduled simulation tests covered 30, 60 and 144 Hz, a blocked corner, trace replay, combat interruption, pickup, recall and arrival. Localization and whitespace checks passed.
+
+## 0.1.96 — Background audio and worker CPU peaks (2027-01-02)
+
+The graphics benchmark runs without a sound device. A separate [native mixer test](START_AND_DEBUG.md#audio-and-background-cpu) exposed six continuously running sources, including three recorded scores, even in character selection and with both volume controls at zero. The new scheduler keeps buffers queued and resumes each track at its paused position. Music and ambient layers overlap through fades. The fallback drum track stays synchronized with its score. Full mute stops XAudio2 after the fade. Environmental reverb activates on demand. Idle frames skip acoustic searches, repeated voice flushes and unchanged mixer commands.
+
+Three Release runs per version alternated in A/B, B/A, A/B order. Each scene lasted three seconds after settling. The program silenced its mastering voice only. The table shows mean process cycles minus main thread cycles in millions, plus the mean of each run's 95th percentile of 30 mixer peaks sampled at 100 ms intervals.
+
+| Scene | Worker cycles before | After | Mixer peak p95 before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Character selection | 149.4 | 47.7 | 4,389 | 733 |
+| Village | 132.0 | 46.2 | 4,272 | 800 |
+| Combat | 170.9 | 114.3 | 5,831 | 4,267 |
+| Both controls muted | 142.5 | <0.01 | 4,319 | Stopped |
+| Return to village | 125.6 | 49.3 | 4,887 | 1,097 |
+
+All six combat runs submitted 29 cues each. XAudio2 reported zero glitches across the measured scenes. Selection used one active source and the village used two. Mean selection update p99 on the main thread rose from 58.6 to 59.7 µs while the median fell from 17.2 to 3.9 µs. Individual peaks varied during other local work. These numbers isolate sound processing and do not establish a frame rate gain or rule out other sources of stalls. A stopped mixer can retain its last quantum counter.
+
+The 1920 × 1080 Release province session completed four routes on the RTX 4060. It delivered all 292 cues over 5,208 frames with zero rejected packets and zero reported audio glitches. Across 87 windows of at least one second, the highest combined worker CPU rate was 31.1 ms per second in the window ending at frame 2,476. The highest XAudio2 processing peak occurred in a different window ending at frame 2,596. Windows CPU time counters have coarse resolution over short intervals.
+
+The median frame interval was 16.75 ms and p99 was 21.75 ms. Four intervals exceeded 50 ms, all at spawn. Two came at startup. The other two coincided with the playback fixture restoring a snapshot and finding a new route. The longest interval was 288.94 ms. The maximum main-thread audio update was 1.19 ms. The test used a hidden window and muted output. Foreground pacing and audible transitions still need separate checks.
+
+All ten targeted Release tests passed, covering audio, frame admission and pacing, the GPU queue, the execution loop, graphics recovery, benchmark statistics and localization.
+
 ## 0.1.94 — Driver worker spikes during movement and combat (2026-12-31)
 
 The hidden Release suite reproduced the intermittent CPU spikes on a GeForce RTX 4060 with driver 32.0.16.1088. In one baseline run, other threads consumed 7.786 ms of CPU time per frame during walking and 5.938 ms in combat. The busy threads started in `nvwgf2umx.dll`. The measurements identify the module and timing. They do not establish the internal driver operation.

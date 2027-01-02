@@ -170,6 +170,7 @@ struct Command {
   bool firstAid=false;
   int dodgeSide=0; // Signed strafe input on the Disengage press, relative to the bow.
   bool returnToCamp=false; // Only meaningful with a recovery request after death.
+  WolfRescue::Guide wolfGuide;
 };
 enum class Quest { Available, Active, Return, Complete };
 struct LootSummary { int bodies=0,gold=0,potions=0,blocked=0; float remaining=0;
@@ -638,7 +639,7 @@ private:
   void ResolveSnare(bool defended,float tail);
   void EndRescue(bool won);
   bool ReadRescue(std::istream& in);
-  void UpdateCompanion(float dt);
+  void UpdateCompanion(float dt,WolfRescue::Guide guide={});
   bool WolfFetch(const Enemy& enemy)const;
   std::vector<Vec2> wolfPath_;
   std::size_t wolfStep_=0;

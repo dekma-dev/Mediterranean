@@ -1,4 +1,5 @@
 #include "game/BeastLocomotion.h"
+#include "game/CastEffects.h"
 #include "game/CombatEffects.h"
 #include "game/Game.h"
 #include "game/RenderFrame.h"
@@ -8,6 +9,7 @@
 #include "engine/Audio.h"
 #include "engine/Renderer.h"
 #include "engine/CreatureRig.h"
+#include "engine/CharacterModel.h"
 #include "engine/WolfMouth.h"
 #include "engine/Polearm.h"
 #include "engine/AtlasArt.h"
@@ -130,18 +132,41 @@ void WolfMotion() {
    };
    Check(gape(.90f)>.065f && gape(1.f)>.035f && gape(1.16f)<.002f,"Bite no longer closes across contact");
    float spread=0;
+   unsigned gathered=0,extended=0,highGathered=0,highExtended=0;
+   XMFLOAT3 previous[2]{},velocity[2]{};
    for(unsigned frame=0;frame<120;++frame) {
      authored::Gesture g;
      g.beast.role=role;g.beast.bound=g.beast.moving=1;g.beast.cycle=frame/120.f;
      const auto pose=authored::Pose(A::Wolf,1,0,0,0,g);
+     // An extended silhouette alone does not establish suspension.
+     // Check the edges of all four pads in both parts of the cycle.
+     float clearance=1.f;
+     for(unsigned i=0;i<4;++i)for(bool front:{false,true})
+       clearance=std::min(clearance,authored::articulation::Sole(pose,A::Wolf,i,front).y);
+     float span=0;
+     for(unsigned i=0;i<2;++i) {
+       const auto leg=Limb(A::Wolf,i);
+       const auto elbow=Point(pose,leg.lower,leg.knee);
+       const XMFLOAT3 delta{elbow.x-previous[i].x,elbow.y-previous[i].y,elbow.z-previous[i].z};
+       if(frame>=2)Check(Distance(delta,velocity[i])<.009f,"Foreleg snaps at full extension");
+       previous[i]=elbow;velocity[i]=delta;
+     }
      for(unsigned i:{2u,3u}) {
        const auto leg=Limb(A::Wolf,i);
        const auto knee=Point(pose,leg.lower,leg.knee),heel=Point(pose,leg.ankle,leg.wrist);
        Check(knee.y>heel.y,"Gallop drives the hock above the stifle");
+       Check(Point(pose,leg.upper,leg.hip).y>knee.y+.015f,"Gallop folds the stifle above the pelvis");
        for(unsigned fore:{0u,1u})
-         spread=std::max(spread,Paw(pose,A::Wolf,fore).z-Paw(pose,A::Wolf,i).z);
+         span=std::max(span,Paw(pose,A::Wolf,fore).z-Paw(pose,A::Wolf,i).z);
      }
+     spread=std::max(spread,span);
+     if(clearance>.008f && span<.60f)++gathered;
+     if(clearance>.008f && span>1.60f)++extended;
+     if(clearance>.030f && span<.60f)++highGathered;
+     if(clearance>.030f && span>1.60f)++highExtended;
    }
+   Check(gathered>=6 && extended>=6,"Missing gathered or extended suspension in wolf gallop");
+   Check(highGathered>=3 && highExtended>=3,"Wolf skims the ground during one of its two suspensions");
    Check(spread>1.49f,"Wolf no longer extends through suspension");
    // The second stroke already travels with the actor. Test the visual
    // root through wind-up, take-off, the followUp flag change and landing.
@@ -181,6 +206,18 @@ void WolfMotion() {
 void BoarMotion() {
  using namespace authored;
  using B=bestiary::Action;
+ for(float side:{-1.f,1.f}) {
+   const auto ear=articulation::BoarSkin({side*.29f,1.274f,.813f});
+   Check(ear.bones[2]==articulation::pinna+unsigned(side<0) && ear.weights.z>.9f,
+         "The outer boar ear stays on the skull when the pinna turns");
+   for(float end:{-.43f,.47f}) {
+     const auto claw=articulation::BoarSkin({side*.158f,.084f,end});
+     Check(claw.weights.w>.999f && claw.bones[3]==articulation::hoof+(end<0?2:0)+unsigned(side<0),
+           "Inner claw followed the boar's trunk during swing");
+   }
+ }
+ const auto tail=articulation::BoarSkin({.135f,.545f,-1.075f});
+ Check(tail.bones[2]==articulation::switchTip && tail.weights.z>.95f,"The boar tail lost its switch");
  for(auto role:{bestiary::Role::Boar,bestiary::Role::Matriarch}) {
    // A follow-up turns the shoulder and snout through the cone, but
    // must not drag the ground-contact targets in the same arc.
@@ -230,7 +267,7 @@ void BoarMotion() {
    for(auto action:{B::Prowl,B::Bound,B::Retreat,B::Maul,B::Snap}) {
      const auto& clip=bestiary::Get(role,action);
      float low=10,high=-10,lift[4]={};
-     unsigned airborne=0;
+     unsigned airborne=0,highFlight=0,splitFlight=0;
      for(unsigned frame=0;frame<120;++frame) {
        Gesture g;
        auto& b=g.beast;b.role=role;
@@ -242,21 +279,29 @@ void BoarMotion() {
        Finite(pose);
        const auto nose=quadruped::Point(pose,1,{0,.78f,1.105f});
        low=std::min(low,nose.y);high=std::max(high,nose.y);
-       bool flying=true;
+       float lowest=1.f;
        for(unsigned i=0;i<4;++i) {
          const auto toe=articulation::Sole(pose,A::Boar,i,true);
          const auto heel=articulation::Sole(pose,A::Boar,i,false);
          const float clearance=std::min(heel.y,toe.y);
          Check(clearance>-.0001f,"Cloven hoof crosses the floor before terrain IK");
          lift[i]=std::max(lift[i],clearance);
-         flying&=clearance>.008f;
+         lowest=std::min(lowest,clearance);
          if(action<=B::Retreat && b.Stance(i))
            Check(std::abs(heel.y-toe.y)<.0001f && clearance<.008f,"Loaded boar hoof tips off the ground");
        }
-       if(flying)++airborne;
+       if(lowest>.008f)++airborne;
+       if(lowest>.030f) {
+         ++highFlight;
+         const auto separation=[&](unsigned i) {
+           return std::abs(quadruped::Paw(pose,A::Boar,i).z-quadruped::Paw(pose,A::Boar,i+1).z);
+         };
+         if(separation(0)>.18f && separation(2)>.18f)++splitFlight;
+       }
      }
      if(action==B::Bound) {
-       Check(airborne>0 && high-low<.16f,"Boar gallop lost suspension or rocks the whole skull");
+       Check(airborne>=3 && high-low<.16f,"Boar gallop lost suspension or rocks the whole skull");
+       Check(highFlight>=10 && splitFlight>=4,"Boar gallop lost its split-hoof flight phase");
        for(float h:lift)Check(h>.062f,"Boar drags a hoof during recovery");
      }
      if(action==B::Snap || action==B::Maul)
@@ -523,6 +568,36 @@ void Solvers() {
  }
 }
 void Terrain() {
+ // Check the completed solve on the steep downhill and the next
+ // upslope. A legal target can still be missed at either reach stop.
+ for(bool charging:{false,true}) {
+   rpg::Enemy e;e.id=408;e.kind=rpg::EnemyKind::Wolf;e.elite=true;
+   e.position={-38.5f,24.7f};e.health=e.MaxHealth();e.state=rpg::EnemyState::Pursuing;e.facing=0;
+   presentation::BeastLocomotion b;b.Reset(e.id);b.Place(e);
+   motion::MovementSample m{};m.forward=1;
+   unsigned supports=0;
+   for(int frame=0;frame<120;++frame) {
+     const float speed=charging?(frame<60?1.3f:4.f):4.1f;
+     e.movementDistance=speed/60;e.position.z+=e.movementDistance;
+     const float remaining=(120-frame)/60.f;
+     e.windup=charging && remaining<=e.WindupDuration()?remaining:0.f;
+     const rpg::Vec2 aim{e.position.x,e.position.z+1.55f};
+     b.Update(1.f/60,e,m,{},1,true,true,rpg::BeastOutcome::None,false,charging?&aim:nullptr);
+     if(frame<64)continue;
+     const auto rig=authored::Pose(A::Wolf,float(b.clock),b.phase,0,b.travel,b.gesture);
+     for(unsigned i=0;i<4;++i)if(b.feet.Planted(i)) {
+       ++supports;
+       float gap=1.f;
+       for(bool toe:{false,true}) {
+         const auto edge=authored::articulation::Sole(rig,A::Wolf,i,toe);
+         const auto ground=rpg::WorldMap::Height({e.position.x+edge.x,e.position.z+edge.z});
+         gap=std::min(gap,edge.y+rpg::WorldMap::Height(e.position)-ground);
+       }
+       Check(gap>-.001f && gap<.015f,"Wolf missed a loaded contact at a reach stop on the bank");
+     }
+   }
+   Check(supports>20,"Wolf did not load the slope during the test");
+ }
  // A short bank under the paw may differ from the body's support plane.
  // Probe the whole pad at a rotated heading and nonzero world position.
  for(auto role:{bestiary::Role::Wolf,bestiary::Role::Leader})for(float grade:{-.28f,.28f}) {
@@ -602,7 +677,7 @@ void RatesAndLifecycle() {
    beast.Update(.02f,enemy,movement,{},1,false,true);
    Check(beast.feet.count==0,"Entering detailed range emitted stale contact sounds");
    enemy.windup=0;enemy.state=rpg::EnemyState::Idle;beast.idleBlend=1;beast.idleVelocity=0;
-   beast.clock=double(motion::tau)*20-.001;beast.Update(.0005f,enemy,movement,{},1,false);
+   beast.clock=12.6/(.94+.016*(enemy.id%9))-.001;beast.Update(.0005f,enemy,movement,{},1,false);
    const auto old=beast.gesture;beast.Update(.001f,enemy,movement,{},1,false);
    Check(std::abs(old.headYaw-beast.gesture.headYaw)<.001f && std::abs(old.tail-beast.gesture.tail)<.001f,"Idle clock wrap snapped a gesture");
  }
@@ -833,6 +908,19 @@ void Archive() {
 }
 void Hunt() {
  using O=rpg::BeastOutcome;using B=bestiary::Action;
+ // A low bite slides to the bottom edge of a tilted shield. Test the
+ // projection in the shield's own axes, including a smaller defender.
+ for(float scale:{.88f,1.f}) {
+   castfx::Attachments a;
+   a.focus={3,1.1f,7};a.plate=true;
+   a.plateRight={0,0,-scale};a.plateUp={.6f*scale,.8f*scale,0};
+   const auto hit=castfx::ShieldContact(a,{2.4f,.3f,7});
+   Check(Distance(hit,{3-.6f*.381f*scale,1.1f-.8f*.381f*scale,7})<.0001f,
+         "Low beast hit missed the shield rim");
+   Check(Distance(castfx::ShieldContact(a,a.focus),a.focus)<.0001f,"Shield boss moved on direct hit");
+   a.plate=false;
+   Check(Distance(castfx::ShieldContact(a,hit),a.focus)<.0001f,"Shield contact leaked into another weapon");
+ }
  auto game=std::make_unique<Game>();game->Initialize();
  auto frame=std::make_unique<presentation::RenderFrame>();
  for(int hz:{30,60,144})for(unsigned i=0;i<std::size(fieldtest::hunts);++i) {
@@ -850,6 +938,8 @@ void Hunt() {
      return a;
    };
    int released=-1;bool reaction=false;
+   const bool highBlock=role==bestiary::Role::Leader && take.defense==fieldtest::Defense::Guard;
+   float nearest=1.f,tuskGap=1.f,cutHeight=0,cutRise=0;
    for(int tick=0;tick<hz*3;++tick) {
      game->ExecuteCommand(fieldtest::HuntInput(*game,i,tick==0),1.f/hz);
      game->TakeSoundEvents();
@@ -868,17 +958,89 @@ void Hunt() {
          const auto jaw=probe.Mouth(e.position,a.facing,take.wolf,float(a.clock),a.attack);
          const float gap=std::hypot(jaw.x-s.Player().x,jaw.z-s.Player().z);
          const float height=jaw.y-rpg::WorldMap::Height(s.Player());
-         if(expected!=O::Miss)Check(gap<.56f && height>.25f && height<1.5f,"Distant or buried animal hit");
+         if(expected!=O::Miss)Check((highBlock || gap<.56f) && height>.25f && height<1.5f,"Distant or buried animal hit");
          else Check(gap>1.8f,"Missed animal steered after the player");
          if(take.wolf && expected==O::Absorbed)
            Check(gap>.36f,"Wolf jaw continued through a raised shield toward the player");
+         if(highBlock)
+           Check(height>.56f,"Leader ducked below the lower edge of the raised shield");
          if(hz==60)std::cout<<"Hunt "<<i<<" gap "<<gap<<" height "<<height<<"\n";
+       }
+     }
+     // Test the leading edge of the upper jaw against the moving shield.
+     // Distance to the player's origin misses the tilted plate entirely.
+     if(highBlock && (released<0 || (tick-released)*10<=hz)) {
+       const auto& a=read();
+       const auto& p=frame->Scene().Player();
+       const auto plate=castfx::FromPose(frame->Player().pose,{p.position.x,p.worldHeight,p.position.z},
+         game->PlayerPose().facing,rpg::WeaponForm::Blade,true,true,true,p.outfit.model);
+       const auto rig=authored::Pose(A::Wolf,float(a.clock),a.phase,a.attack,a.travel,a.gesture);
+       const auto tip=authored::quadruped::Point(rig,5,{0,.908f,1.014f});
+       const auto world=XMMatrixRotationY(a.facing)*XMMatrixTranslation(e.position.x,rpg::WorldMap::Height(e.position),e.position.z);
+       const auto offset=XMVector3TransformCoord(XMLoadFloat3(&tip),world)-XMLoadFloat3(&plate.focus);
+       const auto right=XMLoadFloat3(&plate.plateRight),up=XMLoadFloat3(&plate.plateUp);
+       const float size=XMVectorGetX(XMVector3Length(up));
+       const auto local=[&](FXMVECTOR dir){return XMVectorGetX(XMVector3Dot(offset,dir))/(size*size);};
+       Check(size>.5f,"Invalid shield scale");
+       if(std::hypot(local(right)/.235f,(local(up)+.042f)/.339f)<=1.f) {
+         // SpellReleasePoint sits 95 mm ahead of the leather face in local space.
+         const float gap=local(XMVector3Cross(right,up))+.095f*size;
+         Check(gap>-.021f,"Leader clipped through the moving shield");
+         if(released>=0)nearest=std::min(nearest,std::abs(gap));
+       }
+     }
+     if(!take.wolf && expected==O::Hit && released>=0 && tick-released<=hz/4) {
+       const auto& a=read();
+       const auto& p=frame->Scene().Player();
+       const auto rig=authored::Pose(A::Boar,float(a.clock),a.phase,a.attack,a.travel,a.gesture);
+       const auto world=XMMatrixRotationY(a.facing)*XMMatrixTranslation(e.position.x-p.position.x,
+         rpg::WorldMap::Height(e.position)-p.worldHeight,e.position.z-p.position.z);
+       const auto local=[&](XMFLOAT3 point) {
+         const auto pos=authored::quadruped::Point(rig,1,point);
+         return XMVector3TransformCoord(XMLoadFloat3(&pos),world);
+       };
+       const auto disc=local({0,.65f,1.409f});
+       const float x=XMVectorGetX(disc),z=XMVectorGetZ(disc);
+       // The outside of the snout passes alongside the leg as the
+       // inside cutter sweeps up. Test the entire follow-through.
+       Check(std::hypot(x,z)>.235f,"Boar snout returned through defender");
+       // Centres of the bend, cutting edge and tip on the inner tusk.
+       // The tip curves back toward the cheek, away from the target.
+       const XMVECTOR cutter[]={
+         local(take.elite?XMFLOAT3{.196f,.671f,1.171f}:XMFLOAT3{-.178f,.661f,1.148f}),
+         local(take.elite?XMFLOAT3{.201f,.712f,1.165f}:XMFLOAT3{-.180f,.688f,1.146f}),
+         local(take.elite?XMFLOAT3{.169f,.798f,1.091f}:XMFLOAT3{-.16f,.742f,1.10f})};
+       if(tick==released)cutHeight=XMVectorGetY(cutter[0]);
+       if(tick-released==hz/15)cutRise=XMVectorGetY(cutter[0])-cutHeight;
+       // A close pass on the return stroke is too late to explain a hit.
+       const float scale=visual::ModelScale(p.outfit.model);
+       const auto facing=XMMatrixScaling(scale,scale,scale)*XMMatrixRotationY(game->PlayerPose().facing);
+       for(const auto& leg:frame->Player().pose.legs) {
+         const auto knee=XMVector3TransformCoord(XMLoadFloat3(&leg.joint),facing);
+         // A rising cutter may brush the thigh or shin between
+         // samples of the knee crossing, especially on a shorter rig.
+         for(auto endpoint:{leg.root,leg.end}) {
+           const auto limb=XMVector3TransformCoord(XMLoadFloat3(&endpoint),facing)-knee;
+           const float length2=XMVectorGetX(XMVector3LengthSq(limb));
+           Check(length2>.001f,"Invalid defender leg");
+           for(const auto& tusk:cutter) {
+             const float u=XMVectorGetX(XMVector3Dot(tusk-knee,limb))/length2;
+             const auto separation=tusk-knee-limb*std::clamp(u,0.f,1.f);
+             if((tick-released)*30<=hz)
+               tuskGap=std::min(tuskGap,XMVectorGetX(XMVector3Length(separation)));
+           }
+         }
        }
      }
      if(released>=0 && tick==released+hz/4) {
        const auto& layer=read().gesture.beast.reaction;
        reaction=layer.action==B::Break && layer.weight>.1f;
      }
+   }
+   if(highBlock)Check(nearest<.037f,"Leader did not reach shield face");
+   if(!take.wolf && expected==O::Hit) {
+     std::cout<<"Tusk "<<i<<"/"<<hz<<" limb distance "<<tuskGap<<" rise "<<cutRise<<"\n";
+     Check(tuskGap<.13f && cutRise>.05f,"Inside tusk did not cut up at impact");
    }
    Check(released>0 && reaction==(expected!=O::Hit),"Check or recovery missing");
    const auto& p=read().gesture.beast;

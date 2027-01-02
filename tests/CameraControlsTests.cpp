@@ -66,18 +66,31 @@ void ProvinceSession(bool repeatMarsh=false) {
  std::vector<rpg::Vec2> route;
  double elapsed=0,arrived=-1;
  int frames=0;
+ // The playback callback is inside input-to-present timing. Even a single
+ // flushed line can block on a redirected console or a busy volume.
+ struct Setup {
+   double restoreMs=0,pathMs=0,arrival=0;
+   rpg::Vec2 reached{};
+   int frames=0;
+ };
+ std::array<Setup,destinations.size()> setup{};
  const auto play=[&](Game& game,Input::Frame& frame,double dt) {
    const auto& s=game.State();
    if(arrived>=0 && elapsed-arrived>=3) {
-     const auto p=s.Player();
-     std::cout<<"Reached "<<p.x<<","<<p.z<<" at "<<arrived<<" s, "<<frames<<" frames total"<<std::endl;
+     auto& done=setup[leg];
+     done.reached=s.Player();done.arrival=arrived;done.frames=frames;
      if(++leg==destinations.size())return false;
      route.clear();elapsed=0;arrived=-1;frames=0;next=0;
    }
    if(route.empty()) {
      if(initial.empty())initial=s.Save();
+     using Clock=std::chrono::steady_clock;
+     const auto begin=Clock::now();
      Check(game.RestoreSnapshot(initial),"Session reset");
+     const auto restored=Clock::now();
      route=s.Map().FindPath(s.Player(),repeatMarsh?destinations.back():destinations[leg],.45f);
+     setup[leg]={std::chrono::duration<double,std::milli>(restored-begin).count(),
+                 std::chrono::duration<double,std::milli>(Clock::now()-restored).count()};
      Check(!route.empty(),"Missing session route");
    }
    Check(elapsed<45 && ++frames<6000,"Trip did not reach the destination");
@@ -103,6 +116,11 @@ void ProvinceSession(bool repeatMarsh=false) {
    return true;
  };
  Check(ExecutionTestAccess::Session(e,play)==0 && leg==destinations.size(),"Incomplete engine playback");
+ for(size_t i=0;i<setup.size();++i){
+   const auto& done=setup[i];
+   std::cout<<"Reached "<<done.reached.x<<","<<done.reached.z<<" at "<<done.arrival<<" s, "<<done.frames<<" frames total\n"
+            <<"Leg "<<i+1<<" snapshot / route ms "<<done.restoreMs<<" / "<<done.pathMs<<'\n';
+ }
 }
 // Opt-in hardware run. Use real input, simulation, map guidance and both
 // action rows. Measure DX11 Present separately from Game::Update. Never
@@ -1037,6 +1055,28 @@ void HuntInput(Driver& d,Renderer& renderer,const std::filesystem::path& output,
  d.Settle();f8();shot(L"wolf-return");ride();
  Check(s.Watch().atVillage && s.Watch().rescue.wolf.visible,"Companion lost after coach");
  d.game->SetCameraOrbit(.45f,.21f,5.8f);d.Settle();shot(L"wolf-home");
+ // Mark the open village street through the actual atlas, then recall the
+ // wolf with a right click. Movement input remains untouched throughout.
+ const auto from=s.Player();
+ const float scale=compact?.75f:1.f;
+ d.Button('M',true);d.Button('M',false);
+ d.Point(LONG(std::round(scale*(477.5f+1.85f*480/WorldMap::atlasDepth))),
+         LONG(std::round(scale*(366+3.f*480/WorldMap::atlasDepth))));
+ d.Step();shot(nullptr);d.Button(VK_LBUTTON,true);d.Button(VK_LBUTTON,false);
+ Check(d.game->HudInterface().hasWaypoint,"Wolf map marker");
+ shot(L"wolf-map");
+ d.Button('M',true);d.Button('M',false);
+ d.game->SetCameraOrbit(.22f,.61f,8.3f);
+ for(int i=0;i<54;++i)d.Step();
+ Check(s.Watch().rescue.wolf.guiding,"Wolf did not pick up atlas route");
+ shot(L"wolf-tracks");
+ d.Settle();d.Settle();shot(L"wolf-wait");
+ Check(s.Watch().rescue.wolf.waiting && TuskHunt::Distance(from,s.Player())==0,"Scout moved player or failed to wait");
+ d.Button('M',true);d.Button('M',false);d.Step();shot(nullptr);
+ d.Button(VK_RBUTTON,true);d.Button(VK_RBUTTON,false);
+ d.Button('M',true);d.Button('M',false);d.Settle();d.Settle();
+ Check(!d.game->HudInterface().hasWaypoint && !s.Watch().rescue.wolf.guiding &&
+   TuskHunt::Distance(from,s.Watch().rescue.wolf.position)<2.2f,"Map recall did not restore heel");
  d.Settle();f8();shot(L"storm-board");ride();
  Check(TuskHunt::NearHorn(s.Player()) && !s.Watch().hunt.Active(),"F8 storm ride");
  d.Settle();shot(L"trophy");

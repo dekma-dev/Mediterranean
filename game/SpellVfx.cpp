@@ -569,7 +569,7 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
        }
      }
    }
-   if(edge>0 && !e.followUp)for(int side:{-1,1}) {
+   if(edge>0 && !e.followUp && !block)for(int side:{-1,1}) {
      // Tusks trace two rising hooks. The wolf's upper and lower jaws
      // converge. A missed attack stays at the mouth and has no hit flare.
      const auto curve=[&](float u){
@@ -581,8 +581,11 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
      };
      ContactRibbon(r,curve,rush?.041f:.024f,ink,{head.cs,0,-head.sn},fullDetail?9:5);
    }
-   if(landed && age<.25f) {
-     const float light=1-combat::Smooth(age/.25f);
+   // A blocked bite sparks at the plate. Keep the muzzle and the
+   // shield edge visible through the instant of impact.
+   const float flash=block?.14f:.25f;
+   if(landed && age<flash) {
+     const float light=1-combat::Smooth(age/flash);
      if(partial) {
        // A cracked guard keeps its cold rim while hot splinters carry
        // through along the actual direction of the blow.
@@ -593,7 +596,7 @@ void EnemyContact(Renderer& r,const rpg::CombatVisualEvent& e,float age,bool ful
          r.DrawEffectStreak(split,rim.At(d*.07f,.27f-.54f*age,.48f*age),.013f,{.52f,.82f,1,.81f*light});
        }
      }
-     r.DrawEffectGlow(center,(block?.24f:.15f)*light,
+     r.DrawEffectGlow(center,(block?.097f:.15f)*light,
        block?XMFLOAT4{.61f,.84f,1,light}:XMFLOAT4{1,.70f,.34f,light*.78f});
      for(int i=0;i<(fullDetail?8:3);++i) {
        const float a=Rand(e.actor*13+i)*tau,velocity=1.25f+Rand(e.actor+i)*1.7f;

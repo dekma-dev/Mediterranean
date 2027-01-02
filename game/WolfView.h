@@ -1,6 +1,7 @@
 #pragma once
 #include "game/TuskView.h"
 #include "game/WolfRescue.h"
+#include "game/BeastLocomotion.h"
 
 namespace wolfview {
 using namespace tuskview;
@@ -11,17 +12,14 @@ inline constexpr C moon{.34f,.96f,1,.94f},whiteHot{1,.96f,.78f,1};
 inline V Between(V a,V b,float f) {
   return {a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f};
 }
-inline void Wolf(Renderer& r,Q p,float angle,float clock,float stride,float travel,bool caught,bool wounded,bool scent) {
-  authored::Gesture pose{};
-  const auto slope=[&](float a,float span){
-    return rpg::WorldMap::Height(Hunt::Along(p,a,span))-rpg::WorldMap::Height(Hunt::Along(p,a,-span));
-  };
-  pose.supportPitch=-std::atan(slope(angle,.5f));
-  pose.supportRoll=std::atan(slope(angle+pi*.5f,.28f)/.56f);
+inline void Wolf(Renderer& r,Q p,float angle,float clock,float stride,float travel,bool caught,bool wounded,bool scent,float glance=0) {
+  auto pose=presentation::BeastLocomotion::Roam(p,angle,true,stride,travel*3.6f,travel*3.6f);
   pose.tail=(caught?.035f:.13f)*std::sin(clock*(scent?8.f:4.8f));
   pose.ears=scent?.13f:caught?-.12f:.07f*std::sin(clock*2.3f);
   pose.headPitch=scent?.16f:caught?.11f:.043f*std::sin(2*clock);
   pose.headYaw=travel>.35f?0:.16f*std::sin(1.8f*clock);
+  pose.headYaw+=glance;
+  pose.ears+=.11f*std::abs(glance);
   pose.jaw=.12f+.06f*std::sin(clock*5);
   pose.collapse=caught?(wounded?.46f:.18f):0.f;
   r.DrawAnimatedAsset(A::Wolf,At(p,0),angle,clock,stride,0,travel,3,
@@ -146,7 +144,16 @@ inline void Draw(Renderer& r,const rpg::GateWatch& patrol,Q player,float height,
     const bool home=w.phase==State::Rest;
     const auto p=home?Hunt::Along(rpg::TrailCamp::sites[0].point,1.58f,1.94f):dog.position;
     if((!home && !dog.visible) || Hunt::Distance(player,p)>27)return;
-    Wolf(r,p,home?-1.73f:dog.yaw,t,dog.stride,dog.travel,false,false,dog.pointing);
+    // At a turn she keeps her paws on the outward leg and looks over
+    // her shoulder toward the player. Leave the scent pose independent.
+    float glance=0;
+    if(!home && dog.waiting){
+      const float facing=std::atan2(player.x-p.x,player.z-p.z);
+      const float delta=std::remainder(facing-dog.yaw,2*pi);
+      const float pulse=std::max(0.f,std::sin(1.91f*t));
+      glance=std::clamp(delta,-.67f,.67f)*pulse*pulse*(1-dog.travel);
+    }
+    Wolf(r,p,home?-1.73f:dog.yaw,t,dog.stride,home?0.f:dog.travel,false,false,dog.pointing,glance);
     if(dog.pointing) {
       const auto pin=At(p,1.47f+.08f*std::sin(t*5));
       r.DrawMesh(M::Crystal,pin,{.145f,.28f,.145f},signal,S::Glow,t);

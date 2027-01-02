@@ -10,7 +10,7 @@ struct TrainingPropPose {
 };
 // Small dynamic draw values; the large static scenery cache stays renderer-side.
 struct WorldPresentation {
-  struct Animal { rpg::Vec2 position{};float yaw=0,gait=0,travel=0; };
+  struct Animal { rpg::Vec2 position{};float yaw=0,gait=0,travel=0,speed=0; };
   std::array<Animal,2> animals{};
   std::array<facial::Pose,rpg::WorldMap::residents.size()> residents{};
   bool wildlife=false;

@@ -3,6 +3,7 @@
 #include "engine/Audio.h"
 #include "game/Game.h"
 #include "platform/Win32Window.h"
+#include "platform/MessagePump.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -19,6 +20,20 @@ struct GraphicsLifecycleTestAccess {
   static unsigned Recoveries(const Engine& e){return e.graphicsRecoveries_;}
   static UINT DeviceFlags(const Engine& e){return e.renderer_->device_->GetCreationFlags();}
   static bool ClockReset(const Engine& e){return e.resetFrameClock_;}
+  static void EnterRecoveredWorld(Engine& e){
+    if(!e.entry_.pending || e.renderer_->WorldEntryImage()!=Renderer::EntryImage::None)
+      throw std::runtime_error("Replacement device inherited stale entry state");
+    const auto before=e.completedEntries_;
+    const auto deadline=GetTickCount64()+10000;
+    while(e.entry_.pending && GetTickCount64()<deadline){
+      if(platform::PumpMessages().quit)throw std::runtime_error("Unexpected quit during recovery");
+      e.AdvanceWorldEntry();
+    }
+    if(e.entry_.pending)throw std::runtime_error("Recovered image did not complete in time");
+    if(e.completedEntries_!=before+1 || e.entry_.frame!=1 ||
+       e.renderer_->WorldEntryImage()!=Renderer::EntryImage::None || !e.resetFrameClock_)
+      throw std::runtime_error("Invalid first frame or clock after recovery");
+  }
   static bool CurrentWorldResources(const Renderer& r) {
     if(!r.terrainView_ || !r.mapView_)return false;
     Microsoft::WRL::ComPtr<ID3D11Device> terrain,map;
@@ -85,6 +100,10 @@ void Protocol() {
   }
 }
 void NativeRecovery() {
+  // Protocol's hidden window posts WM_QUIT on destruction. It belongs to
+  // that fixture only, before the recovery test creates its own window.
+  MSG quit{};
+  while(PeekMessageW(&quit,nullptr,WM_QUIT,WM_QUIT,PM_REMOVE)){}
   Engine engine;Check(engine.Initialize(GetModuleHandleW(nullptr),960,540,false,false),"Initialize hidden engine");
   const auto initialFlags=GraphicsLifecycleTestAccess::DeviceFlags(engine);
   auto& game=GraphicsLifecycleTestAccess::Session(engine);
@@ -129,6 +148,8 @@ void NativeRecovery() {
       "Reconstruction bypassed CPU preparation or retained staging packets");
     Check(GraphicsLifecycleTestAccess::CurrentWorldResources(restored),"World textures missing or bound to the old device");
     Check(GraphicsLifecycleTestAccess::DeviceFlags(engine)==initialFlags,"Device recovery changed scheduling flags");
+    GraphicsLifecycleTestAccess::EnterRecoveredWorld(engine);
+    Check(game.State().Save()==save,"Publishing a recovered image changed the saved state");
     frame(generation?L"restored-2.png":L"restored-1.png");
     Check(Bytes(directory/"before.png")==Bytes(directory/(generation?"restored-2.png":"restored-1.png")),"Restored frame differs from original session");
   }

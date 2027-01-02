@@ -291,10 +291,11 @@ bool Renderer::CreateTargets(int width, int height) {
  width_=width; height_=height; return true;
 }
 bool Renderer::Resize(int width, int height) {
- if(!ready_ || frameActive_ || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Resize outside idle renderer");
+ if(!ready_ || frameActive_ || entryImage_==EntryImage::Submitted || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Resize outside idle renderer");
  if(width<0 || height<0 || width>D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || height>D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
   return Check(E_INVALIDARG,L"Resize renderer dimensions");
  if (width<=0 || height<=0 || (width==width_ && height==height_)) return true;
+ entryImage_=EntryImage::None; // A completed image belongs to the old dimensions.
  bindings_.Clear();
  portraits_={};
  target_.Reset();depth_.Reset();effectDepthView_.Reset();effectDepthResource_.Reset();
@@ -715,22 +716,29 @@ bool Renderer::CreateMaterials(resources::TexturePreparation& preparation,const 
  for (auto& channel : sampler.BorderColor) channel=1;
  return Check(device_->CreateSamplerState(&sampler,shadowSampler_.GetAddressOf()),L"Create shadow sampler");
 }
-Renderer::FrameCapacity Renderer::AcquireFrameCapacity(bool wait) {
- if(!ready_ || frameActive_ || FAILED(failureCode_)) {
+Renderer::FrameCapacity Renderer::AcquireFrameCapacity(Admission mode) {
+ if(!ready_ || frameActive_ || FAILED(failureCode_) ||
+    entryImage_!=(mode==Admission::Entry?EntryImage::Submitted:EntryImage::None)) {
   Check(E_UNEXPECTED,L"Acquire frame capacity outside idle renderer");return FrameCapacity::Failed;
  }
  if(!Check(device_->GetDeviceRemovedReason(),L"Check graphics device before admission"))return FrameCapacity::Failed;
- const HRESULT result=wait?gpuQueue_.WaitForCapacity():gpuQueue_.Poll();
+ const HRESULT result=mode==Admission::Entry?gpuQueue_.WaitForIdle():
+   mode==Admission::Wait?gpuQueue_.WaitForCapacity():gpuQueue_.Poll();
  if(!Check(result,L"Acquire queued GPU frame capacity"))return FrameCapacity::Failed;
  // Device removal also signals a DXGI completion event. Do not treat it as
  // permission to consume a new input edge or advance gameplay.
  if(result==S_OK && !Check(device_->GetDeviceRemovedReason(),L"Check graphics device after admission"))return FrameCapacity::Failed;
  return result==S_OK?FrameCapacity::Ready:FrameCapacity::Deferred;
 }
-Renderer::FrameCapacity Renderer::PollFrameCapacity(){return AcquireFrameCapacity(false);}
-Renderer::FrameCapacity Renderer::WaitFrameCapacity(){return AcquireFrameCapacity(true);}
+Renderer::FrameCapacity Renderer::PollFrameCapacity(){return AcquireFrameCapacity(Admission::Poll);}
+Renderer::FrameCapacity Renderer::WaitFrameCapacity(){return AcquireFrameCapacity(Admission::Wait);}
+Renderer::FrameCapacity Renderer::WaitForWorldEntry(){
+ const auto result=AcquireFrameCapacity(Admission::Entry);
+ if(result==FrameCapacity::Ready)entryImage_=EntryImage::Ready;
+ return result;
+}
 bool Renderer::BeginFrame() {
- if(!ready_ || frameActive_ || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Begin frame outside idle renderer");
+ if(!ready_ || frameActive_ || entryImage_!=EntryImage::None || FAILED(failureCode_)) return Check(E_UNEXPECTED,L"Begin frame outside idle renderer");
  // A bounded CPU submission failure discards only its completed frame.
  // HRESULT/device/protocol failures remain sticky until reconstruction.
  frameFailed_=false;error_.clear();
@@ -2244,6 +2252,16 @@ bool Renderer::EndPortrait() {
  return success;
 }
 bool Renderer::EndFrame(bool vsync) {
+ return FinishFrame(vsync?Delivery::VSync:Delivery::Immediate);
+}
+bool Renderer::SubmitWorldEntry() {return FinishFrame(Delivery::Entry);}
+bool Renderer::PresentWorldEntry() {
+ if(entryImage_!=EntryImage::Ready || FAILED(failureCode_))return Check(E_UNEXPECTED,L"Present before world ready");
+ if(!Check(device_->GetDeviceRemovedReason(),L"Check device before world entry"))return false;
+ entryImage_=EntryImage::None;
+ return Check(swapChain_->Present(1,0),L"Present first world frame");
+}
+bool Renderer::FinishFrame(Delivery delivery) {
  // A failure in the final flush needs the same queue fence and cleanup
  // as a failure while drawing the HUD. Never present a partial world.
  if(FrameActive() && !portrait_ && !FlushHud())frameFailed_=true;
@@ -2264,12 +2282,18 @@ bool Renderer::EndFrame(bool vsync) {
  // Flip presentation unbinds the back buffer behind the OM state cache.
  // Release it explicitly so even two consecutive HUD-only frames bind it.
  if(!Check(bindings_.Targets(0,nullptr,nullptr),L"Release frame targets"))return false;
+ if(delivery==Delivery::Entry) {
+  // No Present to submit the event, and no readback or extra render target.
+  context_->Flush();
+  entryImage_=EntryImage::Submitted;
+  return true;
+ }
  // An offscreen capture has already read the whole frame. Keep one stable
  // render surface instead of rotating invisible buffers between readbacks.
  // Submit the completion event even without Present. Timed frames, visible
  // windows and normal VSync runs always take the real presentation path.
- if(offlineReadback_ && !vsync) {context_->Flush();return true;}
- return Check(swapChain_->Present(vsync?1:0,0),L"Present frame");
+ if(offlineReadback_ && delivery==Delivery::Immediate) {context_->Flush();return true;}
+ return Check(swapChain_->Present(delivery==Delivery::VSync?1:0,0),L"Present frame");
 }
 
 bool Renderer::CapturePixels(std::vector<std::uint8_t>& pixels) {

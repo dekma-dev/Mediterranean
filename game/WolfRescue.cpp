@@ -171,7 +171,7 @@ bool Simulation::WolfFetch(const Enemy& e) const {
     map_.CanTravel(player_,e.position,.28f);
 }
 
-void Simulation::UpdateCompanion(float dt) {
+void Simulation::UpdateCompanion(float dt,WolfRescue::Guide guide) {
   auto& w=watch_.rescue;
   auto& dog=w.wolf;
   if(w.phase!=P::Follow || !WatchVisible() || Hunting() || sparring_ || health_<=0) {
@@ -207,35 +207,89 @@ void Simulation::UpdateCompanion(float dt) {
     dog.scent=scent && FreeToFetch(*this)?scent:0;
     if(!dog.scent)goal=player_;
   }
-  // Stay at the hero's flank on open ground and reuse a short route around
-  // obstacles. Navigation data never enters world snapshots or the save.
-  if(!dog.scent) {
-    const auto heel=H::Along(player_,facing_+2.42f,1.68f);
-    if(valid(player_,heel))goal=heel;
+  // Use the atlas's already cleared walking route. Lead to a visible bend
+  // and point down the next leg without disappearing around the corner.
+  // Combat, nearby loot and invalidated directions take precedence.
+  const auto ahead=[](Vec2 a,Vec2 b,float limit){
+    const float length=H::Distance(a,b);
+    if(length<=limit)return b;
+    const float f=limit/length;
+    return Vec2{a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f};
+  };
+  const bool wasGuiding=dog.guiding;
+  dog.guiding=false;dog.lookTo={};
+  if(!dog.scent && search && guide.active && map_.CanStand(guide.corner,.45f) &&
+     WorldMap::Offshore(guide.corner)==WorldMap::Offshore(player_)) {
+    auto bend=guide.corner;
+    // The walking route is refreshed at 4 Hz. Skip a reached point during
+    // the gap only if the hero can already round the corner.
+    if(H::Distance(player_,bend)<.65f && map_.CanStand(guide.next,.45f) &&
+       map_.CanTravel(player_,ahead(player_,guide.next,W::lead),.45f))bend=guide.next;
+    const auto aim=ahead(player_,bend,W::lead);
+    if(H::Distance(player_,aim)>.1f && map_.CanTravel(player_,aim,.45f)) {
+      dog.guiding=true;goal=aim;
+      dog.lookTo=aim;
+      if(map_.CanStand(guide.next,.45f)) {
+        const auto exit=ahead(aim,H::Distance(aim,bend)<.05f?guide.next:bend,1.65f);
+        if(map_.CanTravel(aim,exit,.45f))dog.lookTo=exit;
+      }
+    }
   }
+  if(!dog.scent && !dog.guiding) {
+    // Prefer the other shoulder to running into the player beside a wall.
+    for(float side:{2.42f,-2.42f}){
+      const auto heel=H::Along(player_,facing_+side,1.68f);
+      if(valid(player_,heel)){goal=heel;break;}
+    }
+  }
+  const auto destination=goal;
   wolfRepath_-=dt;
   if(valid(dog.position,goal)) {
     wolfPath_.clear();wolfStep_=0;wolfRepath_=0;
   } else {
-    if(wolfRepath_<=0) {
+    if(wolfRepath_<=0 || (wasGuiding!=dog.guiding && !wolfPath_.empty()) ||
+       (!wolfPath_.empty() && H::Distance(goal,wolfPath_.back())>2.25f)) {
       wolfPath_=map_.FindPath(dog.position,goal,clearance);
       wolfStep_=0;wolfRepath_=.6f;
     }
     while(wolfStep_<wolfPath_.size() && H::Distance(dog.position,wolfPath_[wolfStep_])<.08f)++wolfStep_;
+    // Cut back onto the direct route as soon as the swept body fits.
+    while(wolfStep_+1<wolfPath_.size() && valid(dog.position,wolfPath_[wolfStep_+1]))++wolfStep_;
+    if(wolfStep_>=wolfPath_.size())dog.guiding=false;
     goal=wolfStep_<wolfPath_.size()?wolfPath_[wolfStep_]:dog.position;
   }
   const bool routing=wolfStep_<wolfPath_.size();
   const float distance=H::Distance(dog.position,goal);
-  const float left=std::max(0.f,distance-(routing?0.f:dog.scent?.78f:.35f));
-  const float yaw=left>.03f?Bearing(dog.position,goal):dog.scent?Bearing(dog.position,goal):facing_;
+  const float left=std::max(0.f,distance-(routing?0.f:dog.scent?.78f:dog.guiding?.17f:.35f));
+  dog.waiting=dog.guiding && !routing && left<(dog.waiting?.48f:.09f);
+  const auto look=dog.waiting && H::Distance(dog.position,dog.lookTo)>.35f?dog.lookTo:goal;
+  const float yaw=left>.03f || dog.scent || dog.guiding?Bearing(dog.position,look):facing_;
   dog.yaw=motion::Turn(dog.yaw,yaw,8.5f,dt);
-  const float speed=std::min(8.6f,4.3f*left)*std::max(.0f,std::cos(yaw-dog.yaw));
+  const float speed=dog.waiting?0.f:std::min(8.6f,4.3f*left)*std::max(.0f,std::cos(yaw-dog.yaw));
   const float step=std::min(left,motion::Travel(dog.speed,speed,14.f,dt));
   const auto before=dog.position;
-  if(step>0)Move(dog.position,{std::sin(yaw)*step,std::cos(yaw)*step},clearance);
+  if(step>0 && !dog.waiting)Move(dog.position,{std::sin(yaw)*step,std::cos(yaw)*step},clearance);
   const float moved=H::Distance(before,dog.position);
+  // Place alternating tracks by distance actually travelled, including
+  // slides. A reversal, idle turn or a change of jobs never paints a line.
+  if(!dog.guiding) {
+    if(wasGuiding){dog.tracks={};dog.cursor=0;dog.travelled=0;}
+  } else {
+    for(auto& print:dog.tracks)print.life=std::max(0.f,print.life-dt);
+    constexpr float interval=.68f;
+    dog.travelled+=moved;
+    if(dog.travelled>=interval && moved>.00001f) {
+      dog.travelled-=interval;
+      const float f=1.f-dog.travelled/moved;
+      const auto p=Vec2{before.x+(dog.position.x-before.x)*f,before.z+(dog.position.z-before.z)*f};
+      const auto angle=Bearing(before,dog.position);
+      const auto foot=H::Along(p,angle+1.5707963f,dog.cursor%2?.105f:-.105f);
+      dog.tracks[dog.cursor]={foot,angle,1.85f};
+      dog.cursor=(dog.cursor+1)%unsigned(dog.tracks.size());
+    }
+  }
   dog.travel=motion::Ease(dog.travel,dt>0?std::min(1.f,moved/(dt*3.6f)):0.f,14.f,dt);
   dog.stride=std::fmod(dog.stride+moved*3.76f,6.2831853f);
-  dog.pointing=dog.scent && !routing && distance<=1.05f;
+  dog.pointing=dog.scent && !routing && H::Distance(dog.position,destination)<=1.05f;
 }
 }

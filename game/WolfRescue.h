@@ -1,5 +1,6 @@
 #pragma once
 #include "game/TuskHunt.h"
+#include <array>
 
 namespace rpg {
 // The snare and the tusker share a clearing and a single combat slot.
@@ -53,12 +54,25 @@ struct WolfRescue {
       default:return "E   Free Iskra";
     }
   }
+  // A held map instruction contains the next two points, never a pointer
+  // into the atlas. The wolf chooses how far it can safely walk toward them.
+  struct Guide {
+    Vec2 corner{},next{};
+    bool active=false;
+  };
+  static constexpr float lead=5.f;
   // Presentation and path following are rebuilt on arrival and load.
   struct Companion {
+    struct Print {Vec2 position{};float yaw=0,life=0;};
+    std::array<Print,8> tracks{};
+    unsigned cursor=0;
+    float travelled=0;
     Vec2 position{};
     float yaw=0,speed=0,stride=0,travel=0;
     unsigned scent=0;
     bool visible=false,pointing=false;
+    bool guiding=false,waiting=false;
+    Vec2 lookTo{};
   } wolf;
 };
 }

@@ -23,6 +23,9 @@ std::uint64_t Observe(const Simulation& state) {
   f.Add(state.Dashing());f.Add(state.DashPhase());f.Add(state.AttackSeconds());f.Add(state.AttackAbility());
   f.Add(state.PrayerWard());f.Add(state.PrayerSeconds());f.Add(state.PrayerAnswered());
   const auto watch=state.Watch();
+  const auto& dog=watch.rescue.wolf;
+  f.Add(dog.visible);f.Add(dog.scent);f.Add(dog.pointing);f.Add(dog.guiding);f.Add(dog.waiting);
+  if(dog.visible){f.Add(dog.position);f.Add(dog.yaw);f.Add(dog.speed);f.Add(dog.lookTo);}
   f.Add(watch.lanterns.aid);
   f.Add(watch.bread.warmth);
   f.Add(watch.camp.kindling);f.Add(watch.camp.tending);

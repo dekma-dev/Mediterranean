@@ -17,6 +17,13 @@ public:
   rpg::Vec2 Endpoint() const { return endpoint_; }
   float Distance() const { return distance_; }
   unsigned Searches() const { return searches_; }
+  // A re-pin can arrive before this frame's HUD publication. Never send a
+  // stale route, an unmarked quest or a route left over from another island.
+  rpg::WolfRescue::Guide Scout(rpg::Vec2 pin) const {
+    if(!marked_ || state_!=State::Travelling || points_.empty() ||
+       pin.x!=destination_.x || pin.z!=destination_.z)return {};
+    return {points_.front(),points_[points_.size()>1?1:0],true};
+  }
   static float Separation(rpg::Vec2 a,rpg::Vec2 b) { return std::hypot(a.x-b.x,a.z-b.z); }
   static bool HasObjective(const rpg::Simulation& s) {
     return s.Watch().tracking || s.TrackedHunt()>=0 || s.ReplayActive() || s.AnchorState()!=rpg::AnchorQuest::Complete ||
